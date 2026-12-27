@@ -17,6 +17,8 @@ fn symbols_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("madake-device-symbols-{}", std::process::id()));
+        // プロセス番号は使い回される。前の実行のシンボルが残っていると「シンボルが無い端末」にならない
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::env::set_var(USER_SYMBOLS_PATH_ENV, &dir);
         dir

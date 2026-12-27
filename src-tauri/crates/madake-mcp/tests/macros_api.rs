@@ -30,6 +30,7 @@ fn macros_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let dir = std::env::temp_dir().join(format!("madake-macros-api-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir); // プロセス番号は使い回される。前の実行のマクロを持ち越さない
         std::fs::create_dir_all(&dir).unwrap();
         std::env::set_var(madake_core::macros::USER_MACROS_PATH_ENV, &dir);
         dir

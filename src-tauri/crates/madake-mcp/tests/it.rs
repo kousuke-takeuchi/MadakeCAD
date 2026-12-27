@@ -35,6 +35,8 @@ pub(crate) fn isolate_user_folders() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let root = std::env::temp_dir().join(format!("madake-it-{}", std::process::id()));
+        // Process ids are reused: a folder left by an earlier run must not leak into this one.
+        let _ = std::fs::remove_dir_all(&root);
         for (var, sub) in [
             (madake_core::frame_template::USER_FRAME_TEMPLATES_PATH_ENV, "frames"),
             (madake_core::templates::USER_TEMPLATES_PATH_ENV, "templates"),

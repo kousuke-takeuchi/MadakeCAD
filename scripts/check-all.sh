@@ -27,7 +27,14 @@ case "${1:-}" in
 esac
 LOG_DIR="${CHECK_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/check-all.XXXXXX")}" || exit 1
 mkdir -p "$LOG_DIR" || exit 1
+LOG_DIR=$(cd "$LOG_DIR" && pwd) || exit 1  # no "//" (macOS ends TMPDIR with "/") and no relative path
 : >"$LOG_DIR/results" || exit 1
+# Tests leave temp folders behind, some named by process id. Ids are reused, so a leftover can leak into a
+# later run. Each run gets its own temp folder, removed at the end.
+RUN_TMP="$LOG_DIR/tmp"
+mkdir -p "$RUN_TMP" || exit 1
+export TMPDIR="$RUN_TMP"
+trap 'rm -rf "$RUN_TMP"' EXIT
 # Ctrl-C stops the lanes too (background jobs of a script ignore it otherwise).
 trap 'trap - TERM; kill 0' INT TERM
 
