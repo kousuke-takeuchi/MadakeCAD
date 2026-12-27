@@ -28,7 +28,7 @@ pub const SHUNT_OHMS: f64 = 1e9;
 /// 変換器の効率の既定値。
 pub const DEFAULT_ETA: f64 = 0.9;
 /// 電圧の指定がない電源の電圧 (V)。
-pub const DEFAULT_VOLTAGE: f64 = 24.0;
+pub const DEFAULT_VOLTAGE: f64 = crate::electrical_data::DEFAULT_SOURCE_VOLTAGE;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum SpiceError {

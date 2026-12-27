@@ -47,7 +47,7 @@
 | 部品DBの項目 | 図面での設定先 |
 |---|---|
 | 型番 | ［型番/値］ |
-| 定格電流 | 属性 `current_a`。検証とシミュレーションで使います。 |
+| 定格電圧、定格電流 | 「電気特性」の「部品DB」の値（{doc}`/how-to/simulation/electrical`）。検証とシミュレーションで使います。 |
 | 接点構成（リレーなど） | 属性 `contact_config`。接点数の確認と端子番号に使います（{doc}`/how-to/parts/contact-terminals`）。 |
 | 端子の定義（リレーなど） | 属性 `function_template`。端子番号に使います。 |
 

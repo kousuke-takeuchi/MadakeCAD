@@ -53,6 +53,13 @@ Link APIの薄いターミナルクライアント: `status`・`project`・`netl
 
 帳票は常に図面全体が対象で、絞り込めるのは`--terminal TB1`だけ(同じ参照記号が複数シートにある場合は`--sheet <ID>`を併用)。候補は`madake terminals`で調べる。
 
+## 電気特性
+
+- `POST /api/v1/electrical/view` に `{"sheet_id", "entity_ids", "drafts"?}` を送ると `{"view": ...}` が返ります。役割、機器、項目ごとの表示文字・出所 (`part`、`input`、`unset`、`default`)・読み取れない元の文字です。電気的な役割のない部品と、役割の違う部品をまとめた指定では `view` は null です。
+- コマンド `set_device_electrical` (`id` は機器のid、`values` は項目名と、数値か `"500mA"` のような文字。null は入力の取り消し)。同じ項目のシンボルの属性は削除します。
+- コマンド `set_electrical_settings` (`settings` に `ampacity_table`、`reduction_factor`、`voltage_drop_percent`、`default_source_voltage`)。
+- `current_a` などのシンボルの属性とシミュレーションの置き換えはこれまでどおり使えて、保存した値より優先します。型付きの項目名 (`rated_a`) も同じ値として読みます。
+
 ## 機能シートの下書き
 
 大きな配線図は、機能ごとに1枚へ分けると紙で読みやすい。下書きは、全ての配線を持つ**元の図**のファイルから、開いているプロジェクトへ機能シートを1枚作る。**何を**載せるか(どの機器を、左から何列目に置くか)は呼び出し側が決め、**どう**描くか(箱の中身・ピンの辺と順・配線・札・電源と接地の印・間隔)は MadakeCAD が決める。元のファイルは読むだけで書き換えず、開いているプロジェクトであってはならない。

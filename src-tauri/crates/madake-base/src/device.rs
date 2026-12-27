@@ -128,7 +128,7 @@ pub struct Device {
     pub functions: Vec<Function>,
     /// この図面で入力した電気特性 (v38、[`crate::electrical`])。部品DBの値はシンボルの属性が持つ。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub electrical: crate::electrical::Ratings,
+    pub electrical: crate::electrical_data::Ratings,
 }
 
 /// シンボル1個の機器の指し先 (元に戻すときに使う)。

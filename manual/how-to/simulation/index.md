@@ -9,6 +9,7 @@ run
 operate
 conditions
 study-cases
+electrical
 ratings
 command-line
 ```

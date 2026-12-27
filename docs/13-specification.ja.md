@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6094仕様項目**。
+全6領域・**6129仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -588,6 +588,34 @@
 - 以前の図面を開いても、接点表の端子はどの組み合わせでも元のままです。接点構成を超えた接点だけが番号を失います。 <sub>`an_old_drawing_keeps_its_contact_table`</sub>
 - 検証、配線、シミュレーションのメッセージは、シンボルのピン番号ではなく、図面に印字した端子番号で書きます。 <sub>`messages_name_the_printed_terminal`</sub>
 - ポートにつないだ接点の警告も、印字した端子番号で書きます。 <sub>`the_port_warning_names_the_printed_terminal`</sub>
+
+### electrical_tests
+
+- 接頭語と単位を付けた数値は、項目の基本の単位の値として読み取ります。 <sub>`input_with_prefix_and_unit_is_read`</sub>
+- 「3P 20A」のように数が複数ある文字は、推測せずに形式のエラーにします。 <sub>`input_with_several_numbers_is_refused`</sub>
+- 別の量の単位を付けた値は、単位のエラーにします。 <sub>`input_with_another_unit_is_refused`</sub>
+- 負の値、100%を超える割合、小数の極数は、範囲のエラーにします。 <sub>`input_out_of_range_is_refused`</sub>
+- 値は、単位と m・k の接頭語を付けて表示します。 <sub>`values_are_shown_with_their_unit`</sub>
+- 入力した値は単位を換算して機器に保存し、元に戻すと消えます。 <sub>`an_entered_value_is_stored_on_the_device_and_undone`</sub>
+- 読み取れない入力は、何も変えずにエラーにします。 <sub>`an_unreadable_entry_changes_nothing`</sub>
+- 値を入力すると、同じ項目の以前の属性は取り除き (属性が入力を隠さないように)、元に戻すと両方戻ります。 <sub>`an_entry_replaces_the_older_attribute`</sub>
+- 入力した値を消すと、部品DBの値に戻ります。 <sub>`removing_an_entry_returns_to_the_part_value`</sub>
+- Link API・MCP・CLI が書いた属性は、入力値と部品DBの値より優先します。 <sub>`an_attribute_is_stronger_than_the_stored_values`</sub>
+- 消費電力と電圧だけの直流の負荷は、割り算した電流で計算します。 <sub>`a_dc_load_current_comes_from_power_and_voltage`</sub>
+- 交流の負荷は、交流を計算しないため消費電力から電流を作りません。 <sub>`an_ac_load_current_is_not_derived`</sub>
+- 参照記号を変えて複製した部品には、元の部品で入力した値を引き継ぎます。 <sub>`a_copy_keeps_the_entered_values`</sub>
+- 電気の設定はコマンドで保存し、範囲外は断り、元に戻せます。 <sub>`electrical_settings_are_stored_and_undone`</sub>
+- 既定の設定は、図面のファイルに書きません。 <sub>`default_settings_are_not_saved`</sub>
+- 画面には値の出所を示し、部品DBと違う値を入力したときは部品DBの値も示します。 <sub>`the_view_names_the_source_of_each_value`</sub>
+- 読み取れない以前の値は文字のまま示し、項目は未設定にします。 <sub>`the_view_keeps_an_unreadable_old_value`</sub>
+- 読み取れない下書きには、適用の前に理由を示します。 <sub>`the_view_reports_a_bad_draft`</sub>
+- 端子台と、参照記号のない部品には、電気特性を表示しません。 <sub>`parts_without_an_electrical_role_have_no_view`</sub>
+- 同じ役割の部品を複数選ぶと、違う値は「複数の値」になり、役割が違うと表示しません。 <sub>`several_parts_share_one_view`</sub>
+- 以前の図面を開くと、読み取れる定格の属性は機器へ移し、読み取れないものは残して、確認する値を知らせます。 <sub>`migration_moves_readable_values_and_lists_the_rest`</sub>
+- 誤って同じ参照記号を付けた2つの部品は別の機器のままで、それぞれの値を移します。 <sub>`migration_keeps_each_duplicate_value`</sub>
+- 交流の電圧の属性は、交流の印が失われないように移しません。 <sub>`migration_keeps_an_ac_voltage_as_text`</sub>
+- 意味の変わる変換をした図面は、保存すると古いファイルの写しを残します。 <sub>`saving_a_migrated_drawing_keeps_the_old_file`</sub>
+- 前の版の部品DBは、写しを残して定格の列を足し、以前の列から型付きの定格を読み取ります。 <sub>`an_older_parts_database_reads_typed_ratings`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -1199,7 +1227,7 @@
 - 電源や変換器の「AC100V/DC24V」は、交流の入力と並ぶ直流の電圧が1つだけなので、出力 24V と読み取ります。 <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
 - 「AC100-240V/DC24V 5A」は出力 24V と読み取り、入力の範囲は電圧として使いません。 <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
 - 「DC24V 5A」は、電源では 24V、ヒューズと負荷では 5A と読み取ります。 <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
-- 変換器の「AC200V」は入力の電圧なので、出力の電圧としては読み取りません。 <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- 「AC200V」は、電源の電圧にも変換器の出力にも、直流の電圧としては使いません。 <sub>`an_ac_voltage_alone_is_not_a_direct_voltage`</sub>
 - 「24V 5W」は、電源では 24V、負荷では約 0.21A と読み取ります。 <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
 - 「RLY-24V」のような型番からは、電圧も電流も読み取りません。 <sub>`a_part_number_gives_no_value_for_any_part`</sub>
 - どちらが出力か分からない2つの電圧は、読み取りません。 <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
@@ -1526,7 +1554,7 @@
 - インターロックが働き、K1 に電圧がかかっている間は、K1 の b接点が K2 を動かしません。 <sub>`a_break_contact_interlocks_another_coil`</sub>
 - 定格の半分の電圧しかかからないコイルは、接点を動かしません。 <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
 - 定格電圧は値の欄から読むので、48V のコイルは 24V の電源では動きません。 <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
-- コイルは定格電圧のちょうど80%で動きます (30V のコイルに 24V)。 <sub>`a_coil_operates_at_eighty_percent_of_its_rating`</sub>
+- コイルは定格電圧のちょうど85%で動きます (30V のコイルに 25.5V)。 <sub>`a_coil_operates_at_eighty_five_percent_of_its_rating`</sub>
 - 値の欄の電圧のうち、コイルの定格として使うのは直流だけで、接点の交流の定格は使いません。 <sub>`the_coil_rating_is_the_direct_voltage`</sub>
 - 電圧がかかっているのに動作電圧に届かないコイルは、両方の電圧を示して注意します。 <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
 - 動作したコイル、電圧のないコイル、手で操作したコイルには、動作電圧の注意を出しません。 <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
@@ -1537,7 +1565,7 @@
 - コイルに電圧がかからないリレーを手で操作すると、指定どおりに計算して注意を出します。 <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
 - 操作と開路の両方に指定した機器は、開いたままです。 <sub>`open_wins_over_an_energized_coil`</sub>
 - 図面の属性で操作状態にした機器も、操作した機器の一覧に並びます。 <sub>`a_device_operated_by_attribute_is_listed`</sub>
-- 計算の前提には、定格電圧の80%以上がかかったコイルに接点が連動することを示します。 <sub>`the_assumptions_describe_the_coil_rule`</sub>
+- 計算の前提には、動作電圧 (既定は定格の85%) 以上がかかったコイルに接点が連動することを示します。 <sub>`the_assumptions_describe_the_coil_rule`</sub>
 - 値の欄に電力があるランプは、電力を電圧で割った電流が流れます。 <sub>`a_lamp_draws_the_current_of_its_wattage`</sub>
 - 値の欄に電流があるランプは、その電流が流れます。 <sub>`a_lamp_draws_the_current_in_its_value`</sub>
 - 値の欄が型番だけなら電流は流れず、読み取れない定格としても指摘しません。 <sub>`a_part_number_in_the_value_is_not_a_rating`</sub>
@@ -5148,6 +5176,16 @@
 - ⌘Z=元に戻す / ⇧⌘Z=やり直し で、WindowsとLinuxではCtrlでも同じ <sub>`editor shortcuts: 元に戻す・やり直し`</sub>
 - 修飾キー無しのZや⌥を足した組み合わせ、Z以外のキーは元に戻す・やり直しにならない <sub>`editor shortcuts: 元に戻す・やり直し`</sub>
 
+### electrical
+
+- 値の出所を「部品DB」「入力」「未設定」「既定」の印で示し、複数の部品を選んだときは示さない <sub>`electrical ratings section`</sub>
+- 読み取れない入力は、単位と入力例を示して理由を表示し、保護機器の定格電流では極数の欄も案内する <sub>`electrical ratings section`</sub>
+- 部品DBと違う値には部品DBの値と戻す操作を、読み取れなかった以前の値には元の文字を表示する <sub>`electrical ratings section`</sub>
+- 定格電流も消費電力もない負荷には入力の案内を、複数の部品を選んだときは表示の条件を示す <sub>`electrical ratings section`</sub>
+- 変えた欄だけを適用し、読めない入力は適用せず、空にした入力欄は取り消しにする <sub>`electrical ratings section`</sub>
+- 型番を変えると、以前の版の配置で残った前の部品の定格は取り消し、新しい版で入力した値は残す <sub>`electrical ratings section`</sub>
+- 型付きの定格を持つ部品は part_ratings に写し、型番を変えると前の部品の定格を残さない <sub>`electrical ratings section`</sub>
+
 ### entityKindLabels
 
 - 図面に置ける全てのエンティティ種別に「種類」行のラベルがある (電線品番凡例ブロックも盤の凡例表も含む)。 <sub>`entity kind labels`</sub>
@@ -5440,6 +5478,9 @@
 - 定格が変わらないときは、定格のメッセージを表示しない <sub>`messages about ratings from the parts database`</sub>
 - 参照記号が空の部品は、メッセージで「部品」と表示する <sub>`messages about ratings from the parts database`</sub>
 - 実機ブロックの表示を切り替えると、変更が反映された後にメッセージで表示する <sub>`messages about ratings from the parts database`</sub>
+- シンボルの変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる <sub>`applying symbol properties together with electrical ratings`</sub>
+- シンボルに変更がなくても、入力した電気特性は適用する <sub>`applying symbol properties together with electrical ratings`</sub>
+- 型番を変えると、以前の版の配置で入った前の部品の定格を取り消す <sub>`applying symbol properties together with electrical ratings`</sub>
 
 ### symbolPickerDynamic
 

@@ -996,6 +996,27 @@ async fn get_devices(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Va
     .await
 }
 
+#[derive(serde::Deserialize)]
+struct ElectricalViewBody {
+    sheet_id: uuid::Uuid,
+    entity_ids: Vec<uuid::Uuid>,
+    #[serde(default)]
+    drafts: std::collections::BTreeMap<madake_core::electrical::Field, String>,
+}
+
+/// 選択したシンボルの電気特性 (項目ごとの値と出所)。役割のない部品は`view`がnull。
+async fn post_electrical_view(
+    State(doc): State<SharedDoc>,
+    Json(body): Json<ElectricalViewBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let project = doc.snapshot().project;
+        let view = madake_core::electrical::view(&project, body.sheet_id, &body.entity_ids, &body.drafts);
+        Ok(Json(serde_json::json!({ "view": view })))
+    })
+    .await
+}
+
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければ400。
 async fn get_terminal_chart(
     State(doc): State<SharedDoc>,
@@ -1576,6 +1597,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/variants/finish", post(post_variants_finish))
         .route("/api/v1/search", get(get_search))
         .route("/api/v1/devices", get(get_devices))
+        .route("/api/v1/electrical/view", post(post_electrical_view))
         .route("/api/v1/terminals", get(get_terminals))
         .route("/api/v1/terminals/chart", get(get_terminal_chart))
         .route("/api/v1/terminals/check", get(get_terminal_check))

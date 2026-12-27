@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::device::DeviceId;
 use crate::model::{Entity, Project, Sheet, SymbolInstance};
@@ -17,66 +17,13 @@ use crate::relay_xref::{relay_role, RelayRole};
 use crate::symbol::{DefIndex, SimRole, SymbolDef};
 use crate::{EntityId, SheetId};
 
-/// 型付きの電気データを持つ形式の版。版番号はここだけに書く。
-pub const ELECTRICAL_DATA_FORMAT: u32 = 38;
+pub use crate::electrical_data::{ElectricalSettings, Field, RatingValue, Ratings, AMPACITY_TABLE, ELECTRICAL_DATA_FORMAT};
 
 /// 部品DBから写した値を持つシンボルの属性 ([`Ratings`]のJSON)。
 pub const PART_RATINGS_ATTR: &str = "part_ratings";
 
 /// コイルが動作するとみなす電圧の、定格に対する割合の既定値。規格で確かめた値ではなく、このアプリの既定。
 pub const DEFAULT_PICKUP_RATIO: f64 = 0.85;
-
-/// 許容電流の表。今は1つだけ。
-pub const AMPACITY_TABLE: &str = "pvc_60c";
-
-/// 電気特性の項目。JSONと属性の名前は snake_case。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Field {
-    System,
-    RatedV,
-    RatedA,
-    RatedW,
-    PowerFactor,
-    VMin,
-    Duty,
-    CoilV,
-    CoilSystem,
-    CoilA,
-    ContactA,
-    PickupRatio,
-    ProtectiveKind,
-    Poles,
-    BreakingKa,
-    Curve,
-    NominalV,
-    FrequencyHz,
-    ShortCircuitKa,
-    RIntOhm,
-    IMaxA,
-    VOut,
-    IOutA,
-    VInMin,
-    VInMax,
-    ILimitA,
-    Eta,
-    PrimaryV,
-    SecondaryV,
-    RatedVa,
-    ImpedancePct,
-    ResistanceOhm,
-}
-
-/// 項目の値。数は基本単位 (A, V, W, Ω, Hz, VA)。`*_ka`はkA、割合は0〜1。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(untagged)]
-pub enum RatingValue {
-    Number(f64),
-    Text(String),
-}
-
-/// 項目ごとの値。
-pub type Ratings = BTreeMap<Field, RatingValue>;
 
 /// 入力の形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -422,35 +369,8 @@ pub fn resolved_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet>
     }
 }
 
-/// プロジェクトに保存する電気の設定。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct ElectricalSettings {
-    /// 許容電流の表の名前。今は [`AMPACITY_TABLE`] だけ。
-    pub ampacity_table: String,
-    /// 許容電流に掛ける低減係数 (0 より大きく 1 以下)。
-    pub reduction_factor: f64,
-    /// 電圧降下の限度 (電源電圧に対する %)。
-    pub voltage_drop_percent: f64,
-    /// 電圧の指定がない電源の電圧 (V)。
-    pub default_source_voltage: f64,
-}
-
-impl Default for ElectricalSettings {
-    fn default() -> Self {
-        Self {
-            ampacity_table: AMPACITY_TABLE.into(),
-            reduction_factor: 1.0,
-            voltage_drop_percent: 3.0,
-            default_source_voltage: crate::spice::DEFAULT_VOLTAGE,
-        }
-    }
-}
 
 impl ElectricalSettings {
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-
     pub fn validate(&self) -> Result<(), String> {
         if self.ampacity_table != AMPACITY_TABLE {
             return Err(format!("許容電流の表「{}」はありません", self.ampacity_table));

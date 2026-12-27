@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6094 specification clauses** across 6 areas.
+**6129 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -588,6 +588,34 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Opening an old drawing prints exactly the contact table it had, for every small relay; only contacts beyond the configuration lose their number. <sub>`an_old_drawing_keeps_its_contact_table`</sub>
 - Messages of verification, wiring and simulation name the terminal printed on the drawing, not the pin of the symbol. <sub>`messages_name_the_printed_terminal`</sub>
 - A relay contact wired to a port without naming a contact is warned with the printed terminal. <sub>`the_port_warning_names_the_printed_terminal`</sub>
+
+### electrical_tests
+
+- A number with a prefix and unit is read into the base unit of the field. <sub>`input_with_prefix_and_unit_is_read`</sub>
+- Text that holds more than one value, such as "3P 20A", is refused instead of being guessed. <sub>`input_with_several_numbers_is_refused`</sub>
+- A value with the unit of another quantity is refused as a wrong unit. <sub>`input_with_another_unit_is_refused`</sub>
+- A negative value, a ratio above 100 % and a fractional number of poles are refused. <sub>`input_out_of_range_is_refused`</sub>
+- Values are shown with their unit, using m and k prefixes. <sub>`values_are_shown_with_their_unit`</sub>
+- An entered value is stored on the device with its unit converted, and undo removes it again. <sub>`an_entered_value_is_stored_on_the_device_and_undone`</sub>
+- An entry that cannot be read changes nothing. <sub>`an_unreadable_entry_changes_nothing`</sub>
+- Entering a value removes the older attribute for the same item, so the attribute does not hide the entry, and undo brings both back. <sub>`an_entry_replaces_the_older_attribute`</sub>
+- Removing an entered value goes back to the value of the parts database. <sub>`removing_an_entry_returns_to_the_part_value`</sub>
+- An attribute written by the Link API, MCP or CLI is stronger than the entered and the part values. <sub>`an_attribute_is_stronger_than_the_stored_values`</sub>
+- A direct current load with only its power and voltage gets the current from the two. <sub>`a_dc_load_current_comes_from_power_and_voltage`</sub>
+- An alternating current load gets no current from its power, because AC is not calculated. <sub>`an_ac_load_current_is_not_derived`</sub>
+- Copying a part under a new reference designator keeps the values entered for it. <sub>`a_copy_keeps_the_entered_values`</sub>
+- The project settings are stored by a command, rejected when out of range, and restored by undo. <sub>`electrical_settings_are_stored_and_undone`</sub>
+- Default settings are not written into the project file. <sub>`default_settings_are_not_saved`</sub>
+- The panel shows where each value comes from, and offers the part value when the entry differs. <sub>`the_view_names_the_source_of_each_value`</sub>
+- A value that could not be read stays visible as text and the item is shown as not set. <sub>`the_view_keeps_an_unreadable_old_value`</sub>
+- A draft that cannot be read is marked with its reason before it is applied. <sub>`the_view_reports_a_bad_draft`</sub>
+- Terminals and parts without a reference designator have no electrical section. <sub>`parts_without_an_electrical_role_have_no_view`</sub>
+- With several parts of one role selected, differing values are marked as mixed; different roles show nothing. <sub>`several_parts_share_one_view`</sub>
+- Opening an older drawing moves readable rating attributes to the device and leaves unreadable ones, listing what to check. <sub>`migration_moves_readable_values_and_lists_the_rest`</sub>
+- Two parts that carry the same reference designator by mistake are separate devices, and each keeps its own value. <sub>`migration_keeps_each_duplicate_value`</sub>
+- An AC voltage attribute is not moved into a plain voltage, so the alternating mark is not lost. <sub>`migration_keeps_an_ac_voltage_as_text`</sub>
+- An older file that will change meaning keeps a copy of the original when it is saved. <sub>`saving_a_migrated_drawing_keeps_the_old_file`</sub>
+- A parts database of the previous version gets the ratings column, keeps a copy, and reads typed ratings from the older columns. <sub>`an_older_parts_database_reads_typed_ratings`</sub>
 
 ### Frame templates (plot frames)
 
@@ -1199,7 +1227,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - AC100V/DC24V on a power supply is read as a 24 V DC output, because it names one DC voltage beside an AC input. <sub>`an_ac_input_and_one_dc_output_give_the_output`</sub>
 - AC100-240V/DC24V 5A is read as a 24 V output, and the input range is not taken for a voltage. <sub>`an_ac_input_range_does_not_hide_the_dc_output`</sub>
 - DC24V 5A is read as 24 V for a supply and as 5 A for a fuse or a load. <sub>`a_dc_voltage_with_a_current_is_read_for_each_part`</sub>
-- AC200V on a converter is its input, so its output is not read from it. <sub>`an_ac_voltage_alone_is_not_a_converter_output`</sub>
+- AC200V is not used as a DC voltage, neither for a power source nor as a converter output. <sub>`an_ac_voltage_alone_is_not_a_direct_voltage`</sub>
 - 24V 5W is read as a 24 V supply, and as about 0.21 A for a load. <sub>`a_voltage_with_a_power_is_read_for_each_part`</sub>
 - Part numbers such as RLY-24V give no voltage and no current. <sub>`a_part_number_gives_no_value_for_any_part`</sub>
 - Two voltages of which the output cannot be told are not read. <sub>`an_unclear_pair_of_voltages_is_not_read`</sub>
@@ -1526,7 +1554,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An interlock works: while K1 is energized its break contact keeps K2 from picking up. <sub>`a_break_contact_interlocks_another_coil`</sub>
 - A coil that gets only half of its rated voltage does not operate its contact. <sub>`a_coil_at_half_voltage_does_not_operate`</sub>
 - The rated voltage is read from the value field: a 48 V coil does not operate on a 24 V supply. <sub>`a_coil_rated_above_the_supply_does_not_operate`</sub>
-- A coil operates at exactly 80 % of its rated voltage (24 V on a 30 V coil). <sub>`a_coil_operates_at_eighty_percent_of_its_rating`</sub>
+- A coil operates at exactly 85 % of its rated voltage (25.5 V on a 30 V coil). <sub>`a_coil_operates_at_eighty_five_percent_of_its_rating`</sub>
 - Only a direct voltage in the value is the coil rating; the alternating voltage of the contacts is ignored. <sub>`the_coil_rating_is_the_direct_voltage`</sub>
 - A coil that has some voltage but less than it needs is named in a warning with both voltages. <sub>`a_coil_below_its_pickup_voltage_is_a_warning`</sub>
 - A coil that operates, one without voltage, and one operated by hand get no pickup warning. <sub>`a_coil_that_needs_no_notice_has_no_pickup_warning`</sub>
@@ -1537,7 +1565,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Operating by hand a relay whose coil has no voltage is calculated as asked, with a warning. <sub>`operating_an_unpowered_relay_is_a_warning`</sub>
 - A device listed both as operated and as open stays open. <sub>`open_wins_over_an_energized_coil`</sub>
 - A device operated by its drawing attribute is listed among the operated ones. <sub>`a_device_operated_by_attribute_is_listed`</sub>
-- The assumptions say that contacts follow their coil once it has 80 % of its rated voltage. <sub>`the_assumptions_describe_the_coil_rule`</sub>
+- The assumptions say that contacts follow their coil once it has the pick-up voltage, 85 % by default. <sub>`the_assumptions_describe_the_coil_rule`</sub>
 - A lamp with a wattage in its value draws the watts divided by the volts. <sub>`a_lamp_draws_the_current_of_its_wattage`</sub>
 - A lamp with a current in its value draws that current. <sub>`a_lamp_draws_the_current_in_its_value`</sub>
 - A part number in the value draws nothing and is not reported as an unreadable rating. <sub>`a_part_number_in_the_value_is_not_a_rating`</sub>
@@ -5148,6 +5176,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Cmd+Z is undo and Shift+Cmd+Z is redo, with Ctrl working the same <sub>`editor shortcuts: 元に戻す・やり直し`</sub>
 - plain Z, Option combinations and other keys are not undo or redo <sub>`editor shortcuts: 元に戻す・やり直し`</sub>
 
+### electrical
+
+- marks where each value comes from, but not for several parts <sub>`electrical ratings section`</sub>
+- explains a format or unit error with an example <sub>`electrical ratings section`</sub>
+- shows the part value with a way back, and the old unreadable text <sub>`electrical ratings section`</sub>
+- asks for the current or power of a load, and explains a multiple selection <sub>`electrical ratings section`</sub>
+- applies only changed readable fields and clears an emptied entry <sub>`electrical ratings section`</sub>
+- cancels a value left by an older placement but keeps entries made on a newer one <sub>`electrical ratings section`</sub>
+- writes typed ratings from a part and replaces them on a part number change <sub>`electrical ratings section`</sub>
+
 ### entityKindLabels
 
 - has a label for every entity kind that can be placed on a sheet <sub>`entity kind labels`</sub>
@@ -5440,6 +5478,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports nothing when the ratings stay the same <sub>`messages about ratings from the parts database`</sub>
 - names a symbol without a reference generically <sub>`messages about ratings from the parts database`</sub>
 - reports a device block switch only after the update succeeds <sub>`messages about ratings from the parts database`</sub>
+- sends the symbol change and the ratings as one operation <sub>`applying symbol properties together with electrical ratings`</sub>
+- applies the ratings when the symbol itself is unchanged <sub>`applying symbol properties together with electrical ratings`</sub>
+- cancels the old part's migrated rating on a part number change <sub>`applying symbol properties together with electrical ratings`</sub>
 
 ### symbolPickerDynamic
 
