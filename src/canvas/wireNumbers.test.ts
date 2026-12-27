@@ -6,7 +6,6 @@ import {
   WIRE_NO_FONT,
   WIRE_NO_GAP,
   needsWireNumberGroups,
-  shownWireNumber,
   wireNumberFont,
   wireNumberLabels,
 } from "./wireNumbers";
@@ -130,18 +129,6 @@ describe("wireNumberLabels with the groups of the backend", () => {
     const gone = wire([[0, 30], [40, 30]], null);
     const labels = wireNumberLabels(sheet([a, gone]), [{ number: "5", wire_ids: [a.id, "deleted"], borrowing_wire_ids: [] }]);
     expect(labels).toEqual([{ number: "9", at: { x: 10, y: 10 - WIRE_NO_GAP }, align: "center" }]);
-  });
-});
-
-describe("shownWireNumber", () => {
-  // ja: 線番の無い配線は同じまとまりの番号を表示し、番号のある配線は自分の番号を表示する
-  it("shows the borrowed number of the group for a wire without its own", () => {
-    const own = wire([[0, 10], [20, 10]], "5");
-    const borrower = wire([[20, 10], [20, 30]], null);
-    const groups = [{ number: "5", wire_ids: [own.id], borrowing_wire_ids: [borrower.id] }];
-    expect(shownWireNumber(own as never, groups)).toBe("5");
-    expect(shownWireNumber(borrower as never, groups)).toBe("5");
-    expect(shownWireNumber(borrower as never, [])).toBe("");
   });
 });
 

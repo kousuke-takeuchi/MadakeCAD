@@ -83,7 +83,6 @@ const buf = reactive({
   sq: 0.75,
   part_no: "",
   length_m: "",
-  /** 線番 (ネット単位。確定でset_wire_numbersコマンドを送る)。 */
   reference: "",
   value: "",
   name: "",

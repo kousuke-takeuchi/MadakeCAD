@@ -259,7 +259,7 @@
     "propertyHint": "Número de esta red",
     "setLog": "Números de hilo: número de hilo establecido en {number} (deshacer con Cmd+Z)",
     "clearedLog": "Números de hilo: número de hilo borrado (deshacer con Cmd+Z)",
-    "borrowedLog": "Números de hilo: este hilo muestra el número {number} de otro hilo de su red. Bórrelo en el hilo que lo lleva",
+    "otherChangedLog": "Números de hilo: también cambiaron los números en las hojas donde continúa la red: {sheets}",
     "scopes": {
       "project": "Todo el proyecto",
       "sheet": "Hoja actual",
@@ -306,6 +306,8 @@
       "title": "Cambiar un número emitido",
       "question": "El número {from} está emitido. ¿Cambiarlo a {to}?",
       "detail": "Cambia el número de {count} hilo(s) de esta red. El estado sigue siendo Emitido.",
+      "detailState": "Cambia el número de {count} hilo(s) de esta red. El estado pasa a ser {state}.",
+      "detailClear": "Se borra el número de {count} hilo(s) de esta red.",
       "change": "Cambiar"
     },
     "menu": {

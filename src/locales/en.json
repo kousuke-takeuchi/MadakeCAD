@@ -259,7 +259,7 @@
     "propertyHint": "Number of this net",
     "setLog": "Wire numbers: wire number set to {number} (undo with Cmd+Z)",
     "clearedLog": "Wire numbers: wire number cleared (undo with Cmd+Z)",
-    "borrowedLog": "Wire numbers: this wire shows the number {number} of another wire of its net. Clear it on the wire that carries it",
+    "otherChangedLog": "Wire numbers: the numbers on the sheets the net continues on also changed: {sheets}",
     "scopes": {
       "project": "Whole project",
       "sheet": "Current sheet",
@@ -306,6 +306,8 @@
       "title": "Change an issued number",
       "question": "Number {from} is issued. Change it to {to}?",
       "detail": "The number of {count} wire(s) on this net changes. The state stays Issued.",
+      "detailState": "The number of {count} wire(s) on this net changes. The state becomes {state}.",
+      "detailClear": "The number of {count} wire(s) on this net is cleared.",
       "change": "Change"
     },
     "menu": {

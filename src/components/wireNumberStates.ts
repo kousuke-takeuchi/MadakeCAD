@@ -1,5 +1,5 @@
 // 線番の状態の一括変更と、配線の右クリックメニューの対象を決める (画面33)。
-import type { Entity, Project, Wire, WireNumberEntry } from "../ipc";
+import type { Entity, Patch, Project, Sheet, Wire, WireNumberEntry } from "../ipc";
 
 export type NumberState = WireNumberEntry["state"];
 
@@ -16,6 +16,14 @@ function targetWires(project: Project, sheetId: string | null, wireIds: readonly
 export function entriesOf(project: Project, wires: readonly Wire[]): WireNumberEntry[] {
   const ids = new Set(wires.map((w) => w.number).filter((n): n is string => !!n));
   return [...ids].map((id) => project.wire_numbers?.[id]).filter((e): e is WireNumberEntry => !!e);
+}
+
+/** 編集で配線が変わったシートのうち、`sheetId` のほかの名前 (シートの順)。 */
+export function otherSheetNames(patch: Patch, sheets: readonly Sheet[], sheetId: string | null): string[] {
+  const touched = new Set(
+    patch.ops.flatMap((op) => (op.op === "entity_upserted" && op.entity.kind === "wire" ? [op.sheet_id] : [])),
+  );
+  return sheets.filter((s) => s.id !== sheetId && touched.has(s.id)).map((s) => s.name);
 }
 
 export interface StateChange {

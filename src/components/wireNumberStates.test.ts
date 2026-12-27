@@ -1,7 +1,7 @@
 // 線番の状態の一括変更と右クリックメニュー (画面33) の仕様テスト。
 import { describe, expect, it } from "vitest";
-import { numbersToChange, wireMenuItems, type StateChange } from "./wireNumberStates";
-import type { Project, Wire, WireNumberEntry } from "../ipc";
+import { numbersToChange, otherSheetNames, wireMenuItems, type StateChange } from "./wireNumberStates";
+import type { Patch, Project, Sheet, Wire, WireNumberEntry } from "../ipc";
 
 const entry = (id: string, text: string, state: WireNumberEntry["state"]): WireNumberEntry => ({ id, text, state, seq: 1 });
 const wire = (id: string, number?: string) => ({ id, kind: "wire", points: [], color: "black", sq: 0.75, number }) as unknown as Wire;
@@ -29,6 +29,16 @@ const change = (over: Partial<StateChange> = {}): StateChange => ({
   digitsOnly: true,
   to: "auto",
   ...over,
+});
+
+describe("otherSheetNames", () => {
+  // ja: 線番の変更が続きのシートにも及んだときは、そのシートの名前を順に返し、編集したシートは含めない
+  it("names the other sheets whose wires an edit changed, in sheet order", () => {
+    const sheets = [{ id: "s1", name: "A" }, { id: "s2", name: "B" }, { id: "s3", name: "C" }] as Sheet[];
+    const op = (sheet_id: string, id: string) => ({ op: "entity_upserted", sheet_id, entity: wire(id) });
+    const patch = { revision: 2, ops: [op("s3", "x"), op("s1", "a"), op("s2", "f"), op("s2", "h")] } as unknown as Patch;
+    expect(otherSheetNames(patch, sheets, "s1")).toEqual(["B", "C"]);
+  });
 });
 
 describe("numbersToChange", () => {

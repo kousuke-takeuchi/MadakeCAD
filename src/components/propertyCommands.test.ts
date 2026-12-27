@@ -1,7 +1,7 @@
 // プロパティパネルの編集がCommandへどう変換されるか (docs/internal/specs/m2-drawing-parity.md §2・§3)。
 import { describe, expect, it } from "vitest";
 
-import type { Patch, Entity, Sheet, SymbolInstance } from "../ipc";
+import type { Entity, Sheet, SymbolInstance } from "../ipc";
 import {
   annotationTextCommand,
   harnessUpdateCommand,
@@ -10,8 +10,6 @@ import {
   symbolDisplayName,
   nameplateUpdateCommand,
   symbolAttrs,
-  wireNumberCommand,
-  wireNumberLog,
   wireUpdateCommand,
 } from "./propertyCommands";
 
@@ -30,70 +28,6 @@ function wire(net: string | null): Entity {
     net,
   } as Entity;
 }
-
-describe("wireNumberLog", () => {
-  // ja: 線番の変更と削除は、図面が変わったときだけ「設定しました」「消しました」と知らせ、ほかの配線の番号を表示しているだけの配線では、消えていないことを知らせる
-  it("says a number was cleared only when the drawing changed, and explains a number shown from another wire", () => {
-    const changed: Patch = { revision: 2, ops: [{ op: "sheet_removed", sheet_id: "s1" }] };
-    const same: Patch = { revision: 1, ops: [] };
-    expect(wireNumberLog(" 7 ", "5", changed)).toEqual({ key: "wireNumbers.setLog", values: { number: "7" }, severity: "info" });
-    expect(wireNumberLog("", "5", changed)).toMatchObject({ key: "wireNumbers.clearedLog", severity: "info" });
-    expect(wireNumberLog("", "5", same)).toEqual({ key: "wireNumbers.borrowedLog", values: { number: "5" }, severity: "warning" });
-  });
-});
-
-describe("wireNumberCommand", () => {
-  // ja: 線番を持たない配線に表示していたネットの番号を変えずに確定しても、コマンドは送らない
-  it("sends nothing when the number borrowed from the net is left as shown", () => {
-    expect(wireNumberCommand("s1", wire(null), "5", "5")).toBeNull();
-    expect(wireNumberCommand("s1", wire(null), "6", "5")).toEqual({
-      type: "set_wire_numbers",
-      sheet_id: "s1",
-      numbers: [{ wire_id: "w1", number: "6" }],
-    });
-  });
-
-  // ja: 線番を書き換えて確定するとset_wire_numbersコマンドが1件だけ組み立てられる(undoで戻せる)
-  it("builds a single set_wire_numbers command for an edited wire number", () => {
-    expect(wireNumberCommand("s1", wire("3"), "W7")).toEqual({
-      type: "set_wire_numbers",
-      sheet_id: "s1",
-      numbers: [{ wire_id: "w1", number: "W7" }],
-    });
-  });
-
-  // ja: 線番を空にして確定すると、その配線の線番を消すコマンドになる
-  it("clears the wire number when the field is emptied", () => {
-    expect(wireNumberCommand("s1", wire("3"), "")).toEqual({
-      type: "set_wire_numbers",
-      sheet_id: "s1",
-      numbers: [{ wire_id: "w1", number: null }],
-    });
-  });
-
-  // ja: 前後の空白は落とされ、空白だけの入力は線番を消す扱いになる
-  it("trims the entered number and treats whitespace as clearing it", () => {
-    expect(wireNumberCommand("s1", wire(null), "  12  ")).toMatchObject({
-      numbers: [{ wire_id: "w1", number: "12" }],
-    });
-    expect(wireNumberCommand("s1", wire("12"), "   ")).toMatchObject({
-      numbers: [{ wire_id: "w1", number: null }],
-    });
-  });
-
-  // ja: 線番が変わっていなければコマンドを送らない(無駄なundo履歴を作らない)
-  it("sends nothing when the wire number did not change", () => {
-    expect(wireNumberCommand("s1", wire("12"), "12")).toBeNull();
-    expect(wireNumberCommand("s1", wire("12"), " 12 ")).toBeNull();
-    expect(wireNumberCommand("s1", wire(null), "")).toBeNull();
-  });
-
-  // ja: 配線以外を選んでいるときは線番コマンドを作らない
-  it("builds nothing for entities other than wires", () => {
-    const symbol = { kind: "symbol", id: "s", reference: "K1" } as Entity;
-    expect(wireNumberCommand("s1", symbol, "12")).toBeNull();
-  });
-});
 
 function harness(name: string, note = ""): Entity {
   return {

@@ -4,7 +4,7 @@ import { X } from "lucide-vue-next";
 import { useI18n } from "vue-i18n";
 import { useModal } from "./modalRegistry";
 
-defineProps<{ from: string; to: string; wires: number }>();
+defineProps<{ from: string; to: string; wires: number; state: "auto" | "manual" | "issued" | null }>();
 const emit = defineEmits<{ change: []; cancel: [] }>();
 const { t } = useI18n();
 
@@ -20,7 +20,11 @@ useModal(() => true, () => emit("cancel"));
       </div>
       <div class="dbody">
         <p>{{ t("wireNumbers.confirm.question", { from, to: to || t("wireNumbers.none") }) }}</p>
-        <p class="caption">{{ t("wireNumbers.confirm.detail", { count: wires }) }}</p>
+        <p v-if="state === null" class="caption">{{ t("wireNumbers.confirm.detailClear", { count: wires }) }}</p>
+        <p v-else-if="state === 'issued'" class="caption">{{ t("wireNumbers.confirm.detail", { count: wires }) }}</p>
+        <p v-else class="caption">
+          {{ t("wireNumbers.confirm.detailState", { count: wires, state: t(`wireNumbers.state.${state}`) }) }}
+        </p>
       </div>
       <div class="dfoot">
         <button class="btn primary" @click="emit('change')">{{ t("wireNumbers.confirm.change") }}</button>

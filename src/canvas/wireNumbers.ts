@@ -6,7 +6,7 @@
 // 1回描く単位) は画面側では調べず、バックエンドの答え (WireNumberGroup) を使う。
 // 答えの無い配線は、同じ文字列のものを束ねる。
 
-import type { Point, Sheet, Wire, WireNumberGroup } from "../ipc";
+import type { Point, Sheet, WireNumberGroup } from "../ipc";
 import { annotationScale } from "./annotationText";
 
 /** 線番テキストの文字高さ (mm)。svg.rsのWIRE_NO_FONTと一致させること (既定値)。 */
@@ -37,11 +37,6 @@ function lengthSq(a: Point, b: Point): number {
 /** 配線の線番 (前後の空白は落とす。無ければ空)。 */
 function ownNumber(wire: { net?: string | null }): string {
   return (wire.net ?? "").trim();
-}
-
-/** 配線に表示する線番。自分の番号が無ければ、同じまとまりの番号 (帳票と同じ)。 */
-export function shownWireNumber(wire: Wire & { id: string }, groups: readonly WireNumberGroup[]): string {
-  return ownNumber(wire) || (groups.find((g) => g.borrowing_wire_ids.includes(wire.id))?.number ?? "");
 }
 
 /**

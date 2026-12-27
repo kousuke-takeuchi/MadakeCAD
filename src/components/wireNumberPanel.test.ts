@@ -1,6 +1,6 @@
 // 線番のプロパティ欄 (画面33) が送るコマンドと確認の仕様テスト。
 import { describe, expect, it } from "vitest";
-import { commonValue, planNumberApply, sharedCommand, unifyCommand, type NumberDraft } from "./wireNumberPanel";
+import { commonValue, planNumberApply, planUnify, refreshed, sharedCommand, type NumberDraft } from "./wireNumberPanel";
 import type { WireNumberInfo } from "../ipc";
 
 const entry = (id: string, text: string, state: "auto" | "manual" | "issued" = "auto") => ({ id, text, state, seq: 1 });
@@ -54,14 +54,39 @@ describe("planNumberApply", () => {
 
   // ja: 確定した番号の変更は確認を求め、状態は確定のまま
   it("asks before changing an issued number and keeps it issued", () => {
-    const plan = planNumberApply(draft({ text: "110", state: "issued", current: "issued" }), info());
+    const issued = info({ numbers: [entry("n1", "101", "issued")] });
+    const plan = planNumberApply(draft({ text: "110", state: "issued", current: "issued" }), issued);
     expect(plan).toEqual({
       kind: "confirm",
       from: "101",
       to: "110",
       wires: 5,
-      command: { type: "set_wire_number", anchors: ["w1"], text: "110", state: "issued", allow_duplicate: false },
+      state: "issued",
+      command: {
+        type: "set_wire_number",
+        anchors: ["w1"],
+        text: "110",
+        state: "issued",
+        allow_duplicate: false,
+        change_issued: true,
+      },
     });
+  });
+
+  // ja: 確定した番号の状態も一緒に変えるときと、番号を空にするときは、確認に変更後の状態 (削除なら無し) を渡す
+  it("tells the confirmation the state after the change, or none when the number is cleared", () => {
+    const issued = info({ numbers: [entry("n1", "101", "issued")] });
+    const restated = planNumberApply(draft({ text: "110", state: "auto", current: "issued" }), issued);
+    expect(restated).toMatchObject({ kind: "confirm", state: "auto", command: { state: "auto" } });
+    const cleared = planNumberApply(draft({ text: "", state: "issued", current: "issued" }), issued);
+    expect(cleared).toMatchObject({ kind: "confirm", to: "", state: null });
+  });
+
+  // ja: 2つの番号があるネットでは、表示していない確定の番号が無くなるときも確認を求める
+  it("asks also when an issued number that is not shown would be removed", () => {
+    const two = info({ numbers: [entry("n2", "102", "issued"), entry("n1", "101")] });
+    const plan = planNumberApply(draft({ text: "110" }), two);
+    expect(plan).toMatchObject({ kind: "confirm", from: "102", to: "110", command: { change_issued: true } });
   });
 
   // ja: 状態だけを変えると、ネットの番号すべての状態を変える
@@ -82,17 +107,36 @@ describe("planNumberApply", () => {
   });
 });
 
-describe("unifyCommand", () => {
+describe("refreshed", () => {
+  // ja: 図面が変わると欄を読み直すが、入力した番号と選び直した状態は適用するまで残す
+  it("reloads the fields after a drawing change but keeps what was typed or chosen", () => {
+    const fields = { text: "101", shown: "101", state: "auto", shownState: "auto" } as const;
+    const now = { text: "5", state: "manual" } as const;
+    expect(refreshed(fields, now)).toEqual({ text: "5", shown: "5", state: "manual", shownState: "manual" });
+    expect(refreshed({ ...fields, text: "110", state: "issued" }, now)).toEqual({
+      text: "110",
+      shown: "5",
+      state: "issued",
+      shownState: "manual",
+    });
+    expect(refreshed(fields, null)).toMatchObject({ text: "", state: "auto" });
+  });
+});
+
+describe("planUnify", () => {
   // ja: 「そろえる」は、表示している番号とその状態をネット全体に付ける
   it("puts the shown number and its state on the whole net", () => {
-    const two = info({ numbers: [entry("n1", "102", "manual"), entry("n2", "108")] });
-    expect(unifyCommand("w1", two)).toEqual({
-      type: "set_wire_number",
-      anchors: ["w1"],
-      text: "102",
-      state: "manual",
-      allow_duplicate: true,
+    const two = info({ numbers: [entry("n1", "102", "issued"), entry("n2", "108")] });
+    expect(planUnify("w1", two)).toEqual({
+      kind: "send",
+      command: { type: "set_wire_number", anchors: ["w1"], text: "102", state: "issued", allow_duplicate: true },
     });
+  });
+
+  // ja: 2つとも確定しているときの「そろえる」は、無くなる確定の番号を示して確認を求める
+  it("asks before removing the second number when both are issued", () => {
+    const two = info({ numbers: [entry("n1", "102", "issued"), entry("n2", "108", "issued")] });
+    expect(planUnify("w1", two)).toMatchObject({ kind: "confirm", from: "108", to: "102", command: { change_issued: true } });
   });
 });
 

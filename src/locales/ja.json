@@ -258,8 +258,8 @@
     "propertyLabel": "線番",
     "propertyHint": "このネットの線番",
     "setLog": "線番: {number} に設定しました (Cmd+Zで元に戻せます)",
-    "clearedLog": "線番: 線番を消しました (Cmd+Zで元に戻せます)",
-    "borrowedLog": "線番: この配線は、同じネットのほかの配線の線番 {number} を表示しています。線番を付けた配線で削除してください",
+    "clearedLog": "線番: 線番を削除しました (Cmd+Zで元に戻せます)",
+    "otherChangedLog": "線番: ネットが続くほかのシートの線番も変更しました: {sheets}",
     "scopes": {
       "project": "プロジェクト全体",
       "sheet": "現在のシート",
@@ -306,6 +306,8 @@
       "title": "確定した線番の変更",
       "question": "線番 {from} は確定しています。{to} に変更しますか？",
       "detail": "このネットの配線 {count} 本の線番を変更します。状態は「確定」のままです。",
+      "detailState": "このネットの配線 {count} 本の線番を変更します。状態は「{state}」になります。",
+      "detailClear": "このネットの配線 {count} 本の線番を削除します。",
       "change": "変更"
     },
     "menu": {

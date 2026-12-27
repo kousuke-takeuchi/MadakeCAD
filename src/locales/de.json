@@ -259,7 +259,7 @@
     "propertyHint": "Nummer dieses Netzes",
     "setLog": "Leitungsnummern: Leitungsnummer auf {number} gesetzt (rückgängig mit Cmd+Z)",
     "clearedLog": "Leitungsnummern: Leitungsnummer entfernt (rückgängig mit Cmd+Z)",
-    "borrowedLog": "Leitungsnummern: Diese Leitung zeigt die Nummer {number} einer anderen Leitung ihres Netzes. Entfernen Sie sie an der Leitung, die sie trägt",
+    "otherChangedLog": "Leitungsnummern: Auch die Nummern auf den Blättern, auf denen sich das Netz fortsetzt, wurden geändert: {sheets}",
     "scopes": {
       "project": "Gesamtes Projekt",
       "sheet": "Aktuelles Blatt",
@@ -306,6 +306,8 @@
       "title": "Festgeschriebene Nummer ändern",
       "question": "Die Nummer {from} ist festgeschrieben. In {to} ändern?",
       "detail": "Die Nummer von {count} Leitung(en) dieses Netzes wird geändert. Der Status bleibt „Festgeschrieben“.",
+      "detailState": "Die Nummer von {count} Leitung(en) dieses Netzes wird geändert. Der Status wird „{state}“.",
+      "detailClear": "Die Nummer von {count} Leitung(en) dieses Netzes wird entfernt.",
       "change": "Ändern"
     },
     "menu": {

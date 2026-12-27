@@ -259,7 +259,7 @@
     "propertyHint": "此网络的线号",
     "setLog": "线号: 线号已设为 {number}(Cmd+Z 可撤销)",
     "clearedLog": "线号: 线号已清除(Cmd+Z 可撤销)",
-    "borrowedLog": "线号: 此导线显示的是同一网络中其他导线的线号 {number}。请在带有该线号的导线上清除",
+    "otherChangedLog": "线号: 网络延续到的其他图纸上的线号也已更改: {sheets}",
     "scopes": {
       "project": "整个项目",
       "sheet": "当前图页",
@@ -306,6 +306,8 @@
       "title": "更改已确定的线号",
       "question": "线号 {from} 已确定。要更改为 {to} 吗?",
       "detail": "此网络的 {count} 根导线的线号将更改。状态保持为已确定。",
+      "detailState": "此网络的 {count} 根导线的线号将更改。状态变为{state}。",
+      "detailClear": "此网络的 {count} 根导线的线号将清除。",
       "change": "更改"
     },
     "menu": {

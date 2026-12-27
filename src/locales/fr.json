@@ -259,7 +259,7 @@
     "propertyHint": "Numéro de ce réseau",
     "setLog": "Numéros de fil : numéro de fil défini sur {number} (annuler avec Cmd+Z)",
     "clearedLog": "Numéros de fil : numéro de fil effacé (annuler avec Cmd+Z)",
-    "borrowedLog": "Numéros de fil : ce fil affiche le numéro {number} d'un autre fil de son réseau. Effacez-le sur le fil qui le porte",
+    "otherChangedLog": "Numéros de fil : les numéros des feuilles où le réseau se poursuit ont aussi changé : {sheets}",
     "scopes": {
       "project": "Projet entier",
       "sheet": "Feuille courante",
@@ -306,6 +306,8 @@
       "title": "Modifier un numéro figé",
       "question": "Le numéro {from} est figé. Le remplacer par {to} ?",
       "detail": "Le numéro de {count} fil(s) de ce réseau change. L'état reste Figé.",
+      "detailState": "Le numéro de {count} fil(s) de ce réseau change. L'état devient {state}.",
+      "detailClear": "Le numéro de {count} fil(s) de ce réseau est effacé.",
       "change": "Modifier"
     },
     "menu": {

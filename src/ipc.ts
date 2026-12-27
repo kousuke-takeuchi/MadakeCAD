@@ -454,7 +454,6 @@ export interface WireNumberEntry {
   seq: number;
 }
 
-/** シートに描く線番1件 (印刷と同じまとまり)。 */
 /** 線番の文字を作る要素。 */
 export type NumberToken =
   | { type: "text"; text: string }
@@ -503,6 +502,7 @@ export interface NumberCounts {
   changes: boolean;
 }
 
+/** シートに描く線番1件 (印刷と同じまとまり)。 */
 export interface WireNumberGroup {
   number: string;
   wire_ids: string[];
@@ -663,6 +663,8 @@ export type Command =
       text: string;
       state?: WireNumberEntry["state"];
       allow_duplicate?: boolean;
+      /** 確定した線番の変更・削除を認める (画面の確認のあと)。 */
+      change_issued?: boolean;
     }
   | { type: "set_wire_number_state"; ids: string[]; state: WireNumberEntry["state"] }
   | { type: "set_wire_numbering"; rule: NumberingRule }
