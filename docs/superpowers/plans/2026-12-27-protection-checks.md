@@ -5,7 +5,7 @@ Spec: `docs/superpowers/specs/2026-12-25-electrical-model-design.md`, level 5 an
 ## Scope and decisions
 
 - Ratings only. No coordination, no trip curves, no short-circuit calculation. Stated in the assumptions.
-- Project verification only (a single-sheet verification cannot see the other sheets).
+- Project and single-sheet verification. A sheet checked alone cannot judge whether the project has protective earth.
 - Topology is the alternating-current graph (`ac_calc`): wires, cable cores, contacts in any state, jumpers,
   label and cross-sheet joins. Sources, converters and transformers are boundaries.
 - A zone is what stays connected when protective devices are removed. Upstream devices of a zone are the

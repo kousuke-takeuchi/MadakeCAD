@@ -874,7 +874,9 @@
       "plc-io": "PLC I/O 报表",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "load-table": "Load and voltage drop table",
+      "protection-table": "Protection table"
     },
     "targetLabel": "范围:",
     "targetProject": "整个项目",
@@ -2178,7 +2180,7 @@
       "elec": {
         "approximate_mode": "电流和电压按近似值判定。",
         "coil_voltage": "线圈电压低于动作电压。",
-        "fuse_rating": "电流超过熔断器额定值。",
+        "fuse_rating": "电流超过保护装置的额定值。",
         "no_current_attr": "有元件未设置电流值。",
         "unreachable_load": "有负载未连接到电源。",
         "voltage_drop": "电压降超过允许值。",
@@ -2195,7 +2197,11 @@
         "device_excluded": "有未纳入计算的元件。",
         "exclusive_contacts": "同时闭合所有触点会使电源短路。",
         "contact_rating": "电流超过触点的额定值。",
-        "transformer_rating": "负载超过变压器的额定容量。"
+        "transformer_rating": "负载超过变压器的额定容量。",
+        "breaking_capacity": "分断能力不足。",
+        "pe_missing": "缺少保护接地。",
+        "protection_exceeds_wire": "保护装置的额定值超过电线的载流量。",
+        "voltage_class_mixed": "直流与交流混用。"
       },
       "panel": {
         "off_rail": "有元件未安装在DIN导轨上。",

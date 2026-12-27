@@ -161,7 +161,7 @@ pub enum Commands {
         /// 帳票の出力形式 (省略時は出力先の拡張子から判定。.pdf以外はcsv)
         #[arg(long, value_enum, value_name = "FORMAT")]
         format: Option<ReportFormat>,
-        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は9種すべて、noneで帳票なし)
+        /// 一括PDFに付ける帳票 (pdf-bookのみ有効。カンマ区切りで並べた順に付く。省略時は11種すべて、noneで帳票なし)
         #[arg(long, value_enum, value_delimiter = ',', value_name = "KIND")]
         reports: Vec<ReportChoice>,
         /// 一括PDFの表紙を付けない (pdf-bookのみ有効)
@@ -1098,19 +1098,35 @@ mod tests {
         );
     }
 
-    /// Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app.
-    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。
+    /// Without --reports, madake export pdf-book attaches all eleven reports, in the same order as the dialog in the app.
+    /// --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で11種の帳票をすべて付ける。
     #[test]
     fn export_pdf_book_attaches_every_report_by_default() {
         let api = FakeApi::default();
         run(&parse(&["madake", "export", "pdf-book", &tmp("book.pdf")]), &api).unwrap();
         let all = [
             "wire-list", "terminal-chart", "terminal-diagram", "bom", "cable-list", "xref",
-            "plc-io", "panel-placement", "panel-wiring",
+            "plc-io", "panel-placement", "panel-wiring", "load-table", "protection-table",
         ];
         assert_eq!(
             api.calls(),
             vec![format!("export_pdf_book({}, {all:?}, cover=true)", tmp("book.pdf"))]
+        );
+    }
+
+    /// `madake export load-table` and `protection-table` write the two protection reports.
+    /// `madake export load-table` と `protection-table` は、保護の確認の2つの帳票を書き出す。
+    #[test]
+    fn export_writes_the_load_and_protection_tables() {
+        let api = FakeApi::default();
+        run(&parse(&["madake", "export", "load-table", &tmp("l.csv")]), &api).unwrap();
+        run(&parse(&["madake", "export", "protection-table", &tmp("g.pdf")]), &api).unwrap();
+        assert_eq!(
+            api.calls(),
+            vec![
+                format!("export_report(load-table, csv, {}, None)", tmp("l.csv")),
+                format!("export_report(protection-table, pdf, {}, None)", tmp("g.pdf")),
+            ]
         );
     }
 

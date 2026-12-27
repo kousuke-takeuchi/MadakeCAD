@@ -558,3 +558,132 @@ fn protective_conductors_are_left_out_of_the_wire_check() {
     assert!(exceeds(&p).is_empty());
     assert!(!names(&found(&p, "elec.not_judged"), earth[0]));
 }
+
+use crate::protection_report::{
+    load_table_csv, load_table_rows_with, protection_table_csv, protection_table_rows, LOAD_TABLE_COLUMNS,
+    PROTECTION_TABLE_COLUMNS,
+};
+
+fn cell<'a>(columns: &[&str], row: &'a [String], name: &str) -> &'a str {
+    &row[columns.iter().position(|c| *c == name).unwrap_or_else(|| panic!("列 {name}"))]
+}
+
+fn row_of<'a>(rows: &'a [Vec<String>], reference: &str) -> &'a [String] {
+    rows.iter().find(|r| r[1] == reference).unwrap_or_else(|| panic!("{reference}: {rows:?}"))
+}
+
+fn lengths(p: &mut Project, metres: f64) {
+    for e in p.sheets[0].entities.values_mut() {
+        if let Entity::Wire(w) = e {
+            w.length_m = Some(metres);
+        }
+    }
+}
+
+/// The protection table lists each device with its rating, the wires behind it and the smallest ampacity.
+/// 保護機器一覧には、機器ごとに定格、下流の電線の本数、一番小さい太さと許容電流を載せる。
+#[test]
+fn the_protection_table_lists_the_device_and_its_thinnest_wire() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fuse(&mut p, "F1", "10A", ("P", "Q"), 2.0);
+    lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 0.5);
+    let rows = protection_table_rows(&p);
+    let row = row_of(&rows, "F1");
+    let get = |name| cell(&PROTECTION_TABLE_COLUMNS, row, name);
+    assert_eq!(get("定格電流(A)"), "10");
+    assert_eq!(get("保護する電線"), "4本");
+    assert_eq!(get("最小の太さ(sq)"), "0.5");
+    assert_eq!(get("最小の許容電流(A)"), "5");
+    assert_eq!(get("判定"), "超過");
+    assert!(get("理由").contains("0.5sq"), "{row:?}");
+    assert!(protection_table_csv(&p).starts_with(&PROTECTION_TABLE_COLUMNS.join(",")));
+}
+
+/// A device whose wires all carry its rating is listed as passing, and one without a rating as not judged.
+/// 下流の電線がすべて定格以上の機器は「適合」、定格が分からない機器は「未判定」と理由を載せる。
+#[test]
+fn the_protection_table_tells_passing_from_not_judged() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    fuse(&mut p, "F1", "10A", ("P", "Q"), 2.0);
+    lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 2.0);
+    fuse(&mut p, "F2", "", ("P", "R"), 2.0);
+    lamp(&mut p, "PL2", "0.1A", ("R", "M2"), 2.0);
+    place(&mut p, 0, "battery", "G2", "DC24V", &[], &[("1", "P2", 2.0), ("2", "M2", 2.0)]);
+    let rows = protection_table_rows(&p);
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "F1"), "判定"), "適合");
+    let unrated = row_of(&rows, "F2");
+    assert_eq!(cell(&PROTECTION_TABLE_COLUMNS, unrated, "判定"), "未判定");
+    assert!(cell(&PROTECTION_TABLE_COLUMNS, unrated, "理由").contains("定格電流"), "{unrated:?}");
+}
+
+/// Without the circuit solver the load table still lists direct-current loads and says they are not judged.
+/// 回路計算プログラムがなくても、直流の負荷は一覧に載せ、判定していない理由を示す。
+#[test]
+fn the_load_table_without_a_solver_says_why_it_is_not_judged() {
+    let mut p = project();
+    battery(&mut p, &[]);
+    lamp(&mut p, "PL1", "0.1A", ("P", "M"), 0.75);
+    let rows = load_table_rows_with(&p, None);
+    let row = row_of(&rows, "PL1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "定格電流(A)"), "0.1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "未判定");
+    assert!(cell(&LOAD_TABLE_COLUMNS, row, "理由").contains("ngspice"), "{row:?}");
+    assert!(load_table_csv(&p).starts_with(&LOAD_TABLE_COLUMNS.join(",")));
+}
+
+/// With wire lengths entered, the load table gives the current, the voltage at the load and the drop.
+/// 電線の長さを入力すると、負荷の一覧に計算電流、負荷の電圧、電圧降下を載せる。
+#[test]
+fn the_load_table_gives_the_direct_current_drop() {
+    let Some(exe) = crate::ngspice::find_ngspice() else { return };
+    let mut p = project();
+    battery(&mut p, &[]);
+    lamp(&mut p, "PL1", "1A", ("P", "M"), 0.75);
+    lengths(&mut p, 1.0);
+    let rows = load_table_rows_with(&p, Some(&exe));
+    let row = row_of(&rows, "PL1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電源方式"), "直流");
+    assert!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)").starts_with('0') || cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)").starts_with('1'), "{row:?}");
+    assert!(!cell(&LOAD_TABLE_COLUMNS, row, "負荷の電圧(V)").is_empty(), "{row:?}");
+    assert!(!cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)").is_empty(), "{row:?}");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "適合");
+}
+
+/// A load whose wires have no length is not judged for its drop, never passed.
+/// 長さが未入力の電線で給電する負荷は、電圧降下を「適合」にせず「未判定」にする。
+#[test]
+fn a_load_behind_wires_without_length_is_not_passed() {
+    let Some(exe) = crate::ngspice::find_ngspice() else { return };
+    let mut p = project();
+    battery(&mut p, &[]);
+    lamp(&mut p, "PL1", "1A", ("P", "M"), 0.75);
+    let rows = load_table_rows_with(&p, Some(&exe));
+    let row = row_of(&rows, "PL1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "未判定");
+    assert!(cell(&LOAD_TABLE_COLUMNS, row, "理由").contains("長さ"), "{row:?}");
+    assert!(cell(&LOAD_TABLE_COLUMNS, row, "電圧降下(%)").is_empty(), "{row:?}");
+}
+
+/// An alternating-current load is listed with its drop, without the circuit solver.
+/// 交流の負荷は、回路計算プログラムがなくても電圧降下を一覧に載せる。
+#[test]
+fn the_load_table_gives_the_alternating_current_drop() {
+    let mut p = project();
+    place(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U", 2.0), ("2", "V", 2.0)]);
+    lamp(&mut p, "H1", "", ("U", "V"), 2.0);
+    for e in p.sheets[0].entities.values_mut() {
+        if let Entity::Symbol(s) = e {
+            if s.reference == "H1" {
+                s.attrs.insert("current_a".into(), "10".into());
+            }
+        }
+    }
+    lengths(&mut p, 10.0);
+    let rows = load_table_rows_with(&p, None);
+    let row = row_of(&rows, "H1");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "電源方式"), "交流");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "計算電流(A)"), "10");
+    assert_eq!(cell(&LOAD_TABLE_COLUMNS, row, "判定"), "超過", "{row:?}");
+}

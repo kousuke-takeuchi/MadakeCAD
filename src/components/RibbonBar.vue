@@ -454,6 +454,10 @@ const reportGroups = computed<RibbonGroup[]>(() => [
         { label: t("reports.kind.xref"), icon: Network, action: () => openReport("xref") },
         { label: t("reports.ribbonPlcIo"), icon: Cpu, action: () => openReport("plc-io") },
       ],
+      [
+        { label: t("reports.kind.load-table"), icon: Table2, action: () => openReport("load-table") },
+        { label: t("reports.kind.protection-table"), icon: Table2, action: () => openReport("protection-table") },
+      ],
     ],
   },
   {

@@ -1242,7 +1242,7 @@ pub struct ImportDxfParams {
 pub struct ExportPdfBookParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring`。省略時は全部 (この順)、空の配列は帳票なし。
+    /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `load-table` / `protection-table`。省略時は全部 (この順)、空の配列は帳票なし。
     #[serde(default)]
     pub include_reports: Option<Vec<madake_core::report_sheet::ReportKind>>,
     /// 表紙を付けるか。省略時は付ける。
@@ -1266,7 +1266,7 @@ pub struct TerminalRefParams {
 pub struct ExportReportParams {
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
-    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `plc-assignments`。
+    /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `load-table` / `protection-table` / `plc-assignments`。
     pub kind: madake_core::report_sheet::ReportKind,
     /// 出力形式。`csv`(表計算用) / `pdf`(図枠+表題欄付きのA4横ページ)。
     pub format: madake_core::report_sheet::ReportFormat,
@@ -2362,7 +2362,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、1行は端子から端子までの接続1件で、n端子のつながりはn-1行 (配線を何本に分けて描いても、ラベルでシートをまたいでも1行。端子台の左右は別の端子、ジャンパは行にしない)。長さは配線1本だけの接続と芯にだけ書く。どの接続にも使わない配線と芯も1行ずつ出す。備考は確認が必要な行に付く印: `multi`=端の端子に別の端子が重なっている、`none`=相手の端子が無くラベル名だけ、`loop`=つながっている端子の間の2本目の配線) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
+        description = "帳票1種を1ファイルへ書き出す。kind= wire-list(From-To電線リスト: From/To/嵌合相手/備考/線番/色/sq/長さ/品番/ハーネス/ケーブル芯。嵌合相手はG14の`mates_with`宣言、1行は端子から端子までの接続1件で、n端子のつながりはn-1行 (配線を何本に分けて描いても、ラベルでシートをまたいでも1行。端子台の左右は別の端子、ジャンパは行にしない)。長さは配線1本だけの接続と芯にだけ書く。どの接続にも使わない配線と芯も1行ずつ出す。備考は確認が必要な行に付く印: `multi`=端の端子に別の端子が重なっている、`none`=相手の端子が無くラベル名だけ、`loop`=つながっている端子の間の2本目の配線) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。外部側=左・内部側=右のグラフィカル図) / bom(部品表。型番を部品DBで引き当てたメーカ・品名・単価・通貨・金額・購入先の列と通貨ごとの合計行付き) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / cable-list(ケーブル一覧) / panel-wiring(盤内配線図) / load-table(負荷・電圧降下一覧) / protection-table(保護機器一覧) / plc-assignments(PLCモジュール1つのI/O割付表: アドレス/信号名/コメント。entity_id=PLCモジュールのシンボルのid、モジュールが1つなら省略可。CSVは数式対策の`'`を付けないので、そのまま読み込み直せる)。format= csv または pdf(図枠+表題欄付きA4横。行が多ければ自動でページ分割)。端子接続図は図面のためCSV不可。端子台の帳票はentity_idで端子台1台に絞れる。戻り値のcountはCSVなら行数、PDFならページ数"
     )]
     async fn export_report(
         &self,
@@ -2456,7 +2456,7 @@ impl MadakeMcp {
     }
 
     #[tool(
-        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) を並べた順に帳票ページが付く。include_reportsを省くと9種すべてがこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
+        description = "図面一式を1つのPDFにまとめて指定パスに書き出す。ページ順は 表紙(プロジェクト名・図面一覧・最新改訂) → 回路図の全シート → 選択した帳票。include_reportsに wire-list(From-To電線リスト) / terminal-chart(端子台チャート) / terminal-diagram(端子接続図。端子台1つにつき1ページのグラフィカル図) / bom(部品表) / cable-list(ケーブル一覧) / xref(クロスリファレンス表) / plc-io(PLC I/Oレポート) / panel-placement(盤内部品配置表) / panel-wiring(盤内配線図) / load-table(負荷・電圧降下一覧) / protection-table(保護機器一覧) を並べた順に帳票ページが付く。include_reportsを省くと11種すべてがこの順で付き(アプリの「PDF一括出力」の初期状態と同じ)、空の配列なら帳票は付かない。帳票はA4横の図枠付きページで、行が多ければ自動でページ分割される"
     )]
     async fn export_pdf_book(
         &self,
@@ -2600,8 +2600,8 @@ impl ServerHandler for MadakeMcp {
             "MadakeCAD - 産業用電気図面CAD。開いているプロジェクトの図面(シンボル配置・配線)を \
              読み取り・編集できる。座標系は用紙mm単位・左上原点。編集はundo/redo履歴に乗り、\
              UIへリアルタイム反映される。帳票はFrom-To電線リスト・端子台チャート・端子接続図・\
-             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図の\
-             9種で、export_report(CSV/図枠付きPDF)または\
+             部品表・クロスリファレンス表・PLC I/Oレポート・盤内部品配置表・ケーブル一覧・盤内配線図・負荷・電圧降下一覧・保護機器一覧の\
+             11種で、export_report(CSV/図枠付きPDF)または\
              export_pdf_book(表紙+回路図全シート+帳票を1PDFへ)で出力する。"
                 .into(),
         );

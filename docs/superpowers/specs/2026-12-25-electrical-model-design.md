@@ -348,6 +348,20 @@ Running an analysis is not a command; it changes nothing in the document.
      contains it. Otherwise the current is not calculated from power; an entered rated current is still used, and the
      difference is reported as not judged.
 6. **Protection checks.** Level 5 and the two report kinds.
+   As built (2026-12-27, `protection.rs`, `protection_report.rs`), where the text above left a point open:
+   - Ratings only. Disconnectors and a supply's output current limit are not protective devices.
+   - A zone is what stays connected when protective devices are removed (contacts in any state count as
+     connected). Zones on a supply terminal (0 V, neutral) are judged by the devices feeding their loads. The lead
+     from a source to the first device is not compared, and a drawing without any device compares nothing; both
+     are stated in the assumptions instead of one finding per wire.
+   - Several devices: an excess when any of them alone exceeds the ampacity of a wire they feed directly;
+     otherwise a pass only when the sum fits, else `elec.not_judged`.
+   - `elec.breaking_capacity` is a new code (the text above named none). Several sources are not added up.
+     Transformer and converter outputs have no short-circuit field, so they are not judged.
+   - `elec.voltage_class_mixed` compares AC with DC only; no voltage bands are defined.
+   - `elec.pe_missing`: a pin named or numbered `PE` without protective earth, or an AC supply in a project with
+     no protective earth. Parts without a PE pin are not judged.
+   - Reports `load-table` and `protection-table`, CSV and framed pages.
 
 ## Test plan
 

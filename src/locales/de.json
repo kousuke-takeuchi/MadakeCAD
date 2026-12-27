@@ -874,7 +874,9 @@
       "plc-io": "SPS-E/A-Bericht",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "load-table": "Load and voltage drop table",
+      "protection-table": "Protection table"
     },
     "targetLabel": "Bereich:",
     "targetProject": "Gesamtes Projekt",
@@ -2178,7 +2180,7 @@
       "elec": {
         "approximate_mode": "Ströme und Spannungen sind Näherungswerte.",
         "coil_voltage": "Eine Spule erhält weniger als ihre Anzugsspannung.",
-        "fuse_rating": "Der Strom übersteigt den Sicherungsnennwert.",
+        "fuse_rating": "Der Strom überschreitet den Nennwert eines Schutzgeräts.",
         "no_current_attr": "Ein Bauteil hat keinen Stromwert.",
         "unreachable_load": "Eine Last ist nicht mit der Versorgung verbunden.",
         "voltage_drop": "Der Spannungsfall übersteigt den Grenzwert.",
@@ -2195,7 +2197,11 @@
         "device_excluded": "Einige Geräte sind nicht in die Berechnung einbezogen.",
         "exclusive_contacts": "Würden alle Kontakte gleichzeitig schließen, wäre die Versorgung kurzgeschlossen.",
         "contact_rating": "Ein Strom überschreitet den Bemessungsstrom eines Kontakts.",
-        "transformer_rating": "Eine Last überschreitet die Bemessungsleistung eines Transformators."
+        "transformer_rating": "Eine Last überschreitet die Bemessungsleistung eines Transformators.",
+        "breaking_capacity": "Das Ausschaltvermögen ist zu niedrig.",
+        "pe_missing": "Der Schutzleiter fehlt.",
+        "protection_exceeds_wire": "Der Nennstrom eines Schutzgeräts übersteigt die Strombelastbarkeit einer Leitung.",
+        "voltage_class_mixed": "Gleich- und Wechselstrom sind vermischt."
       },
       "panel": {
         "off_rail": "Ein Bauteil sitzt nicht auf einer Hutschiene.",

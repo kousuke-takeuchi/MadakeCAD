@@ -31,8 +31,8 @@ describe("report generation dialog store", () => {
     mockBlocks();
   });
 
-  // ja: 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図 の9つ
-  it("offers the nine report kinds of the reports tab", () => {
+  // ja: 帳票の種類は From-To電線リスト・端子台チャート・端子接続図・部品表・ケーブル一覧・XRef表・PLC I/Oレポート・盤内部品配置表・盤内配線図・負荷・電圧降下一覧・保護機器一覧 の11個
+  it("offers the eleven report kinds of the reports tab", () => {
     expect(REPORT_KINDS).toEqual([
       "wire-list",
       "terminal-chart",
@@ -43,6 +43,8 @@ describe("report generation dialog store", () => {
       "plc-io",
       "panel-placement",
       "panel-wiring",
+      "load-table",
+      "protection-table",
     ]);
   });
 

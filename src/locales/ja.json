@@ -874,7 +874,9 @@
       "plc-io": "PLC I/Oレポート",
       "panel-placement": "盤内部品配置表",
       "cable-list": "ケーブル一覧",
-      "panel-wiring": "盤内配線図"
+      "panel-wiring": "盤内配線図",
+      "load-table": "負荷・電圧降下一覧",
+      "protection-table": "保護機器一覧"
     },
     "targetLabel": "対象:",
     "targetProject": "プロジェクト全体",
@@ -2178,7 +2180,7 @@
       "elec": {
         "approximate_mode": "電流と電圧は近似値で判定しています。",
         "coil_voltage": "コイルの電圧が動作電圧に届きません。",
-        "fuse_rating": "電流がヒューズ定格を超えています。",
+        "fuse_rating": "電流が保護機器の定格を超えています。",
         "no_current_attr": "電流値が未設定の部品があります。",
         "unreachable_load": "電源に接続されていない負荷があります。",
         "voltage_drop": "電圧降下が許容値を超えています。",
@@ -2195,7 +2197,11 @@
         "device_excluded": "計算の対象に含めていない部品があります。",
         "exclusive_contacts": "接点をすべて閉じると電源が短絡する回路があります。",
         "contact_rating": "接点の定格を超える電流があります。",
-        "transformer_rating": "変圧器の定格容量を超える負荷があります。"
+        "transformer_rating": "変圧器の定格容量を超える負荷があります。",
+        "breaking_capacity": "遮断容量が不足しています。",
+        "pe_missing": "保護接地がありません。",
+        "protection_exceeds_wire": "保護機器の定格が電線の許容電流を超えています。",
+        "voltage_class_mixed": "直流と交流が混在しています。"
       },
       "panel": {
         "off_rail": "DINレールに取り付けていない部品があります。",

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6528仕様項目**。
+全6領域・**6537仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1374,6 +1374,12 @@
 - ネット名がPEだけで保護接地の印も電位もないときは、判定していないと知らせる。 <sub>`a_net_only_named_pe_is_not_judged`</sub>
 - 交流の電源があるのに、図面に保護接地がひとつもなければ指摘する。 <sub>`an_ac_supply_without_any_protective_earth_is_reported`</sub>
 - 保護接地の電線は、保護機器の定格とは比べない。 <sub>`protective_conductors_are_left_out_of_the_wire_check`</sub>
+- 保護機器一覧には、機器ごとに定格、下流の電線の本数、一番小さい太さと許容電流を載せる。 <sub>`the_protection_table_lists_the_device_and_its_thinnest_wire`</sub>
+- 下流の電線がすべて定格以上の機器は「適合」、定格が分からない機器は「未判定」と理由を載せる。 <sub>`the_protection_table_tells_passing_from_not_judged`</sub>
+- 回路計算プログラムがなくても、直流の負荷は一覧に載せ、判定していない理由を示す。 <sub>`the_load_table_without_a_solver_says_why_it_is_not_judged`</sub>
+- 電線の長さを入力すると、負荷の一覧に計算電流、負荷の電圧、電圧降下を載せる。 <sub>`the_load_table_gives_the_direct_current_drop`</sub>
+- 長さが未入力の電線で給電する負荷は、電圧降下を「適合」にせず「未判定」にする。 <sub>`a_load_behind_wires_without_length_is_not_passed`</sub>
+- 交流の負荷は、回路計算プログラムがなくても電圧降下を一覧に載せる。 <sub>`the_load_table_gives_the_alternating_current_drop`</sub>
 
 ### rating
 
@@ -3313,6 +3319,11 @@
 - 実際のPNGファイルから読み込んだロゴを持つテンプレートで描いた図面は、その画像を含むPDFとして書き出される。 <sub>`a_loaded_logo_reaches_the_pdf`</sub>
 - 画像の拡張子を持つが画像として読めないロゴファイルがあっても、書き出しは止まらない。図面はPDFになる。 <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
 
+### protection_sheets
+
+- 負荷・電圧降下一覧と保護機器一覧は、載せるものがなくても、見出しだけのCSVと図枠付きのページで書き出せる。 <sub>`the_protection_reports_have_csv_and_pages`</sub>
+- 2つの帳票は、依頼では load-table と protection-table と指定し、並びは従来の帳票の後ろになる。 <sub>`the_protection_reports_are_requested_by_name`</sub>
+
 ### raster
 
 - シートは用紙寸法×指定した1mmあたりのピクセル数の大きさのPNGになる。 <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
@@ -4144,7 +4155,8 @@
 - エクスポート種別はドキュメント表記どおりの'wire-list'を受け付ける。 <sub>`export_kind_accepts_wire_list_spelling`</sub>
 - madake export pdf-book は --reports に並べた帳票をその順で送り、既定では表紙付きで依頼する。 <sub>`export_pdf_book_sends_the_requested_reports_in_order`</sub>
 - --no-cover を付けると一括PDFから表紙が外れる。 <sub>`export_pdf_book_can_drop_the_cover`</sub>
-- --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で9種の帳票をすべて付ける。 <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- --reports を省くと、madake export pdf-book はアプリのダイアログと同じ順で11種の帳票をすべて付ける。 <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- `madake export load-table` と `protection-table` は、保護の確認の2つの帳票を書き出す。 <sub>`export_writes_the_load_and_protection_tables`</sub>
 - --reports の none を帳票名と一緒に指定すると、何も書き出さずに断る。 <sub>`export_pdf_book_refuses_none_mixed_with_reports`</sub>
 - madake terminalsは図面全体の端子台を一覧し、--sheetでシートを絞れる。 <sub>`terminals_lists_blocks_and_forwards_sheet`</sub>
 - madake export terminal-chart は図面全体のチャートを、拡張子.csvからCSVと判断して書き出す。 <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>

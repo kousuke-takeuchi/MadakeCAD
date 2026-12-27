@@ -5,3 +5,4 @@ pub mod raster;
 pub mod report_sheet;
 pub mod terminal_diagram;
 pub mod panel_wiring;
+mod protection_sheets;

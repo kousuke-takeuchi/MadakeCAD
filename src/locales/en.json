@@ -874,7 +874,9 @@
       "plc-io": "PLC I/O report",
       "panel-placement": "Panel placement table",
       "cable-list": "Cable list",
-      "panel-wiring": "Panel wiring diagram"
+      "panel-wiring": "Panel wiring diagram",
+      "load-table": "Load and voltage drop table",
+      "protection-table": "Protection table"
     },
     "targetLabel": "Target:",
     "targetProject": "Whole project",
@@ -2178,7 +2180,7 @@
       "elec": {
         "approximate_mode": "Currents and voltages are approximate.",
         "coil_voltage": "A coil gets less than its pick-up voltage.",
-        "fuse_rating": "Current exceeds the fuse rating.",
+        "fuse_rating": "The current exceeds the rating of a protective device.",
         "no_current_attr": "A component has no current value.",
         "unreachable_load": "A load is not connected to the supply.",
         "voltage_drop": "Voltage drop exceeds the limit.",
@@ -2195,7 +2197,11 @@
         "device_excluded": "Some devices are left out of the calculation.",
         "exclusive_contacts": "Closing all contacts at once would short the supply.",
         "contact_rating": "A current exceeds a contact rating.",
-        "transformer_rating": "A load exceeds the rated capacity of a transformer."
+        "transformer_rating": "A load exceeds the rated capacity of a transformer.",
+        "breaking_capacity": "The breaking capacity is too low.",
+        "pe_missing": "Protective earth is missing.",
+        "protection_exceeds_wire": "A protective device is rated above the ampacity of a wire.",
+        "voltage_class_mixed": "AC and DC are mixed."
       },
       "panel": {
         "off_rail": "A component is not mounted on a DIN rail.",

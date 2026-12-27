@@ -19,6 +19,8 @@ export const REPORT_KINDS: ReportKind[] = [
   "plc-io",
   "panel-placement",
   "panel-wiring",
+  "load-table",
+  "protection-table",
 ];
 
 /** 端子台1つを対象に選べる帳票 (それ以外は常にプロジェクト全体)。 */

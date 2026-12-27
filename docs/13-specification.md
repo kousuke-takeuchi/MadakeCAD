@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6528 specification clauses** across 6 areas.
+**6537 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1374,6 +1374,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net only named PE, with no earth mark or potential, is not judged rather than passed. <sub>`a_net_only_named_pe_is_not_judged`</sub>
 - An AC supply in a drawing with no protective earth anywhere is reported. <sub>`an_ac_supply_without_any_protective_earth_is_reported`</sub>
 - Protective conductors are not compared with protective devices. <sub>`protective_conductors_are_left_out_of_the_wire_check`</sub>
+- The protection table lists each device with its rating, the wires behind it and the smallest ampacity. <sub>`the_protection_table_lists_the_device_and_its_thinnest_wire`</sub>
+- A device whose wires all carry its rating is listed as passing, and one without a rating as not judged. <sub>`the_protection_table_tells_passing_from_not_judged`</sub>
+- Without the circuit solver the load table still lists direct-current loads and says they are not judged. <sub>`the_load_table_without_a_solver_says_why_it_is_not_judged`</sub>
+- With wire lengths entered, the load table gives the current, the voltage at the load and the drop. <sub>`the_load_table_gives_the_direct_current_drop`</sub>
+- A load whose wires have no length is not judged for its drop, never passed. <sub>`a_load_behind_wires_without_length_is_not_passed`</sub>
+- An alternating-current load is listed with its drop, without the circuit solver. <sub>`the_load_table_gives_the_alternating_current_drop`</sub>
 
 ### rating
 
@@ -3313,6 +3319,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet drawn with a template whose logo was loaded from a real PNG file is exported to a PDF that contains the image. <sub>`a_loaded_logo_reaches_the_pdf`</sub>
 - A logo file that has an image extension but is not a readable image does not stop the export: the sheet still becomes a PDF. <sub>`a_broken_logo_image_does_not_stop_the_pdf_export`</sub>
 
+### protection_sheets
+
+- The load table and the protection table are written as CSV and as framed pages, even with nothing to list. <sub>`the_protection_reports_have_csv_and_pages`</sub>
+- The two reports are named load-table and protection-table in requests, after the existing kinds. <sub>`the_protection_reports_are_requested_by_name`</sub>
+
 ### raster
 
 - A sheet becomes a PNG whose size is the paper size times the requested pixels per millimetre. <sub>`a_sheet_becomes_a_png_of_the_paper_size`</sub>
@@ -4144,7 +4155,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The export kind accepts the 'wire-list' spelling used in documentation. <sub>`export_kind_accepts_wire_list_spelling`</sub>
 - madake export pdf-book sends the reports listed with --reports, in that order, and asks for a cover by default. <sub>`export_pdf_book_sends_the_requested_reports_in_order`</sub>
 - --no-cover drops the cover page from the PDF book. <sub>`export_pdf_book_can_drop_the_cover`</sub>
-- Without --reports, madake export pdf-book attaches all nine reports, in the same order as the dialog in the app. <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- Without --reports, madake export pdf-book attaches all eleven reports, in the same order as the dialog in the app. <sub>`export_pdf_book_attaches_every_report_by_default`</sub>
+- `madake export load-table` and `protection-table` write the two protection reports. <sub>`export_writes_the_load_and_protection_tables`</sub>
 - --reports none together with a report name is refused before anything is written. <sub>`export_pdf_book_refuses_none_mixed_with_reports`</sub>
 - madake terminals lists the terminal blocks of the whole project, or of one sheet with --sheet. <sub>`terminals_lists_blocks_and_forwards_sheet`</sub>
 - madake export terminal-chart writes the whole project's chart, choosing CSV from the .csv extension. <sub>`export_terminal_chart_defaults_to_csv_for_the_whole_project`</sub>

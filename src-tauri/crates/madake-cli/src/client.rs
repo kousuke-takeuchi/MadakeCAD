@@ -47,6 +47,10 @@ pub enum ExportKind {
     /// 盤内配線図 (帳票。盤に置いた部品ごとの端子の線番・行き先・線色/sq)。
     #[value(name = "panel-wiring")]
     PanelWiring,
+    #[value(name = "load-table")]
+    LoadTable,
+    #[value(name = "protection-table")]
+    ProtectionTable,
     /// 図面一式を1つのPDFへ (表紙+回路図全シート+選択帳票)。
     #[value(name = "pdf-book")]
     PdfBook,
@@ -78,6 +82,8 @@ impl ExportKind {
             ExportKind::PanelPlacement => Some(ReportKind::PanelPlacement),
             ExportKind::CableList => Some(ReportKind::CableList),
             ExportKind::PanelWiring => Some(ReportKind::PanelWiring),
+            ExportKind::LoadTable => Some(ReportKind::LoadTable),
+            ExportKind::ProtectionTable => Some(ReportKind::ProtectionTable),
             ExportKind::Svg
             | ExportKind::Pdf
             | ExportKind::Dxf
@@ -110,6 +116,8 @@ impl ExportKind {
             ExportKind::PanelPlacement => "盤内部品配置表",
             ExportKind::CableList => "ケーブル一覧",
             ExportKind::PanelWiring => "盤内配線図",
+            ExportKind::LoadTable => "負荷・電圧降下一覧",
+            ExportKind::ProtectionTable => "保護機器一覧",
             ExportKind::PdfBook => "図面一式PDF",
         }
     }
@@ -180,6 +188,12 @@ pub enum ReportKind {
     /// 盤内配線図。
     #[value(name = "panel-wiring")]
     PanelWiring,
+    /// 負荷・電圧降下一覧。
+    #[value(name = "load-table")]
+    LoadTable,
+    /// 保護機器一覧。
+    #[value(name = "protection-table")]
+    ProtectionTable,
 }
 
 /// `--reports` の値。帳票の種類か、どれも付けない `none`。
@@ -202,6 +216,8 @@ impl clap::ValueEnum for ReportChoice {
             Self::Kind(PlcIo),
             Self::Kind(PanelPlacement),
             Self::Kind(PanelWiring),
+            Self::Kind(LoadTable),
+            Self::Kind(ProtectionTable),
             Self::None,
         ]
     }
@@ -227,6 +243,8 @@ impl ReportKind {
             ReportKind::PanelPlacement => "panel-placement",
             ReportKind::CableList => "cable-list",
             ReportKind::PanelWiring => "panel-wiring",
+            ReportKind::LoadTable => "load-table",
+            ReportKind::ProtectionTable => "protection-table",
         }
     }
 }
