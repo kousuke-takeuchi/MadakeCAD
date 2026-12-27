@@ -8,7 +8,20 @@
 <body>
 <div class="board">
   <h1>MadakeCAD デザイン一覧</h1>
-  <p class="lead">MadakeCAD の画面デザインです。規則は DESIGN.md、値は tokens.css、部品の見た目は app.css が正です。01 から 06 は新しい画面の案、32 から 37 は再設計の案 (2026-12-27 承認)、10 から 26 は実装済みの画面を実装 (src/components/) から移したものです。</p>
+  <p class="lead">MadakeCAD の画面デザインです。規則は DESIGN.md、値は tokens.css、部品の見た目は app.css が正です。01 から 06 は新しい画面の案、32 から 37 は再設計の案 (2026-12-27 承認)、38 から 42 は新しい画面の案 (承認待ち)、10 から 26 は実装済みの画面を実装 (src/components/) から移したものです。</p>
+
+  <section>
+    <p class="frame-title">新しい画面の案 (2026-12-27、承認待ち)</p>
+    <table class="tbl" style="width:1000px">
+      <tr><th style="width:280px">画面</th><th>内容</th><th style="width:150px">状態</th></tr>
+      <tr><td><a href="screens/38-termination-rules.html">38 端末処理のルールと端子の容量</a></td><td>線径と端子の種類から端末処理の初期値を決めるルール、型番ごとの電線の本数と線径</td><td>承認待ち、未実装</td></tr>
+      <tr><td><a href="screens/39-potentials.html">39 電位の設定</a></td><td>ネットの種類、極・相、公称電圧の入力、プロジェクトの電位の一覧、不一致の表示</td><td>承認待ち、未実装</td></tr>
+      <tr><td><a href="screens/40-split-strip.html">40 端子台を複数のシンボルに分ける</a></td><td>描く端子の範囲、内部側の向き、ジャンパの種類、離れた端子へのジャンパの図示</td><td>承認待ち、未実装</td></tr>
+      <tr><td><a href="screens/41-simulation-additions.html">41 シミュレーションパネルの追加</a></td><td>表示の範囲、状態が安定しない接点、計算していない部品と理由、負荷ごとの電圧降下</td><td>承認待ち、未実装</td></tr>
+      <tr><td><a href="screens/42-electrical-settings.html">42 電気の設定</a></td><td>許容電流の表、低減係数、電圧降下の限度、既定の電源電圧</td><td>承認待ち、未実装</td></tr>
+    </table>
+    <p class="frame-note">各画面の最後に、利用者の判断が必要な点と、いまのコードにないデータを記載しています。</p>
+  </section>
 
   <section>
     <p class="frame-title">デザインシステム</p>
