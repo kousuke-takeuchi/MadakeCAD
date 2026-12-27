@@ -132,7 +132,10 @@ fn placed_devices(project: &Project) -> BTreeSet<DeviceId> {
 }
 
 /// 参照記号ごとの、その参照記号を使う機器の数 (2台以上のものだけ)。
-pub(crate) fn shared_tags(project: &Project) -> BTreeMap<(String, String, String), usize> {
+pub(crate) type SharedTags = BTreeMap<(String, String, String), usize>;
+
+/// 図面にある参照記号の重複。
+pub(crate) fn shared_tags(project: &Project) -> SharedTags {
     let mut counts = BTreeMap::new();
     for id in placed_devices(project) {
         if let Some(d) = project.devices.get(&id) {
@@ -144,7 +147,7 @@ pub(crate) fn shared_tags(project: &Project) -> BTreeMap<(String, String, String
 }
 
 /// 編集の前の[`shared_tags`]より重複が増えていれば断る。
-pub(crate) fn check_tags(before: &BTreeMap<(String, String, String), usize>, project: &Project) -> Result<()> {
+pub(crate) fn check_tags(before: &SharedTags, project: &Project) -> Result<()> {
     for (tag, n) in shared_tags(project) {
         if n > before.get(&tag).copied().unwrap_or(1) {
             return invalid(format!("参照記号 {} は別のデバイスで使用しています", tag.2));
@@ -153,9 +156,22 @@ pub(crate) fn check_tags(before: &BTreeMap<(String, String, String), usize>, pro
     Ok(())
 }
 
-/// 接頭文字の次の番号 (整え案でないシートの最大の番号 + 1)。`extra`はまだ図面に無い使用中の参照記号。
-pub fn next_reference<'a>(project: &'a Project, prefix: &str, extra: impl Iterator<Item = &'a str>) -> String {
-    let used = placed(project).map(|(_, _, s)| s.reference.as_str()).chain(extra);
+/// 接頭文字の次の番号 (最大の番号 + 1)。整え案のシートは、置く先の`sheet_id`だけを数える。
+/// `extra`はまだ図面に無い使用中の参照記号。
+fn next_reference<'a>(
+    project: &'a Project,
+    sheet_id: SheetId,
+    prefix: &str,
+    extra: impl Iterator<Item = &'a str>,
+) -> String {
+    let sheets = project.sheets.iter().filter(|s| !s.is_variant() || s.id == sheet_id);
+    let used = sheets
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| match e {
+            Entity::Symbol(s) => Some(s.reference.as_str()),
+            _ => None,
+        })
+        .chain(extra);
     let max = used
         .filter_map(|r| {
             let rest = r.trim().strip_prefix(prefix)?;
@@ -171,11 +187,24 @@ pub fn next_reference<'a>(project: &'a Project, prefix: &str, extra: impl Iterat
 
 /// 参照記号も機器も無いまま足すシンボルに、参照記号を付ける (ネットの印と接頭文字の無いシンボルは除く)。
 pub(crate) fn number_new_symbols(project: &Project, cmds: &mut [Command]) {
-    let mut given: Vec<String> = Vec::new();
+    let blank = |c: &Command| matches!(c, Command::AddEntity { entity: Entity::Symbol(s), .. } if s.reference.trim().is_empty());
+    if !cmds.iter().any(blank) {
+        return;
+    }
+    // 同じ編集が指定する参照記号は、後ろのコマンドのものも避ける
+    let mut given: Vec<String> = cmds
+        .iter()
+        .filter_map(|c| match c {
+            Command::AddEntity { entity: Entity::Symbol(s), .. }
+            | Command::UpdateEntity { entity: Entity::Symbol(s), .. } => Some(s.reference.clone()),
+            Command::MoveToDevice { reference, .. } => Some(reference.clone()),
+            Command::UpdateDevice { tag: Some(tag), .. } => Some(tag.product.clone()),
+            _ => None,
+        })
+        .collect();
     for cmd in cmds {
-        let Command::AddEntity { entity: Entity::Symbol(s), .. } = cmd else { continue };
+        let Command::AddEntity { sheet_id, entity: Entity::Symbol(s) } = cmd else { continue };
         if !s.reference.trim().is_empty() {
-            given.push(s.reference.clone());
             continue;
         }
         if let Some(device) = s.device.and_then(|d| project.devices.get(&d)) {
@@ -186,7 +215,7 @@ pub(crate) fn number_new_symbols(project: &Project, cmds: &mut [Command]) {
         if def.is_net_mark() || def.ref_prefix.trim().is_empty() {
             continue;
         }
-        s.reference = next_reference(project, def.ref_prefix.trim(), given.iter().map(String::as_str));
+        s.reference = next_reference(project, *sheet_id, def.ref_prefix.trim(), given.iter().map(String::as_str));
         given.push(s.reference.clone());
     }
 }
@@ -194,19 +223,21 @@ pub(crate) fn number_new_symbols(project: &Project, cmds: &mut [Command]) {
 /// 機器を`devices`の内容にし、参照記号・型番を写している図面の文字も合わせる (一度に行うので入れ替えもできる)。
 fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
     let mut old = Vec::new();
-    // 機器id → (元の参照記号, 新しい参照記号)、型番の変わった機器 → 新しい型番
+    // 機器id → (元の参照記号, 新しい参照記号)、型番の変わった機器 → (元の型番, 新しい型番)
     let mut renamed: HashMap<DeviceId, (String, String)> = HashMap::new();
-    let mut reparted: HashMap<DeviceId, String> = HashMap::new();
+    let mut reparted: HashMap<DeviceId, (String, String)> = HashMap::new();
     // 1台だけが使っていた参照記号の付け替え (相手の指定と計算ケースは文字で機器を指す)
+    let in_use = placed_devices(project);
     let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
-    for d in project.devices.values() {
+    for d in in_use.iter().filter_map(|id| project.devices.get(id)) {
         *holders.entry(d.tag.product.as_str()).or_insert(0) += 1;
     }
     let by_text: BTreeMap<String, String> = devices
         .iter()
         .filter_map(|new| {
             let was = project.devices.get(&new.id)?;
-            (was.tag.product != new.tag.product && holders.get(was.tag.product.as_str()) == Some(&1))
+            let others = holders.get(was.tag.product.as_str()).copied().unwrap_or(0) - usize::from(in_use.contains(&new.id));
+            (was.tag.product != new.tag.product && others == 0)
                 .then(|| (was.tag.product.clone(), new.tag.product.clone()))
         })
         .collect();
@@ -221,7 +252,7 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
         }
         let main = |d: &Device| d.parts.first().map(|p| p.part_no.clone()).unwrap_or_default();
         if main(device) != main(&new) {
-            reparted.insert(new.id, main(&new));
+            reparted.insert(new.id, (main(device), main(&new)));
         }
         old.push(std::mem::replace(device, new.clone()));
         ops.push(PatchOp::DeviceUpserted { device: new });
@@ -255,8 +286,10 @@ fn retag(project: &mut Project, devices: Vec<Device>) -> Applied {
                         s.reference.clone_from(new);
                     }
                     let part = s.device.and_then(|d| reparted.get(&d));
-                    if let Some(part) = part.filter(|_| !through.contains(&s.symbol_id)) {
-                        if !s.value.trim().is_empty() || holder.contains_key(&s.id) {
+                    if let Some((was, part)) = part.filter(|_| !through.contains(&s.symbol_id)) {
+                        // 元の型番と違う値 (嵌合相手の型番など) は残す
+                        let had = !s.value.trim().is_empty() && s.value.trim() == was.trim();
+                        if had || holder.contains_key(&s.id) {
                             s.value.clone_from(part);
                         }
                         // 端子の定義は型番ごとのもの
@@ -458,6 +491,7 @@ pub fn renumber_plan(
 ) -> Vec<RenumberRow> {
     let selected: BTreeSet<DeviceId> = match scope {
         RenumberScope::Selection { entity_ids, .. } => {
+            let entity_ids: BTreeSet<&EntityId> = entity_ids.iter().collect();
             placed(project).filter(|(_, _, s)| entity_ids.contains(&s.id)).filter_map(|(_, _, s)| s.device).collect()
         }
         _ => BTreeSet::new(),
@@ -485,23 +519,25 @@ pub fn renumber_plan(
 
     let movable: BTreeSet<DeviceId> =
         targets.iter().filter(|d| !d.tag_fixed && split(&d.tag.product).is_some()).map(|d| d.id).collect();
-    let mut used: BTreeSet<(&str, u32)> = first
+    let mut used: BTreeSet<(&str, u64)> = first
         .keys()
         .filter(|id| !movable.contains(id))
-        .filter_map(|id| split(&project.devices.get(id)?.tag.product).map(|(p, n, _)| (p, n)))
+        .filter_map(|id| split(&project.devices.get(id)?.tag.product).map(|(p, n, _)| (p, u64::from(n))))
         .collect();
 
+    // 接頭文字ごとの、次に調べる番号
+    let mut cursor: HashMap<&str, u64> = HashMap::new();
     let mut rows: Vec<RenumberRow> = Vec::new();
     for d in targets {
         let current = d.tag.product.clone();
         let mut next = current.clone();
         if movable.contains(&d.id) {
             let (prefix, _, width) = split(&d.tag.product).expect("番号のある参照記号だけ");
-            let mut n = start;
-            while used.contains(&(prefix, n)) {
-                n = n.saturating_add(1);
+            let n = cursor.entry(prefix).or_insert(u64::from(start));
+            while used.contains(&(prefix, *n)) {
+                *n += 1;
             }
-            used.insert((prefix, n));
+            used.insert((prefix, *n));
             // ゼロ埋めの桁は保つ
             next = format!("{prefix}{n:0width$}");
         }
@@ -535,6 +571,13 @@ pub fn renumber_plan(
         .map(|d| (d.id, d.tag.product.as_str()))
         .chain(rows.iter().map(|r| (r.device, r.next.as_str())))
         .collect();
+    // 参照記号 → (使う機器の数, 番号を確定した機器の数)
+    let mut users: HashMap<&str, (usize, usize)> = HashMap::new();
+    for (id, tag) in &after {
+        let n = users.entry(tag).or_default();
+        n.0 += 1;
+        n.1 += usize::from(project.devices[id].tag_fixed);
+    }
     let states: Vec<RenumberState> = rows
         .iter()
         .map(|row| {
@@ -547,13 +590,11 @@ pub fn renumber_plan(
             if row.next.is_empty() {
                 return RenumberState::Empty;
             }
-            let mut others = after.iter().filter(|(id, tag)| **id != row.device && **tag == row.next).peekable();
-            if others.peek().is_none() {
-                RenumberState::Change
-            } else if others.any(|(id, _)| project.devices[id].tag_fixed) {
-                RenumberState::FixedConflict
-            } else {
-                RenumberState::Duplicate
+            // 確定した行はここに来ないので、確定した機器はどれもほかの機器
+            match users[row.next.as_str()] {
+                (1, _) => RenumberState::Change,
+                (_, 0) => RenumberState::Duplicate,
+                _ => RenumberState::FixedConflict,
             }
         })
         .collect();
@@ -628,10 +669,12 @@ pub(crate) fn moved_symbol(
             return invalid(format!("{tag} には空いている{name}がありません"));
         }
     }
-    // 型番と部品の定義は移った先の機器のもの
-    if let Some(part) = target.parts.first() {
+    // 型番と部品の定義は移った先の機器のもの (移った先に型番が無ければ、元の機器の型番を持ち込まない)
+    let main = |d: &Device| d.parts.first().map(|p| p.part_no.clone());
+    let own = s.device.and_then(|d| project.devices.get(&d)).and_then(main);
+    if main(target).is_some() || own.as_deref() == Some(s.value.trim()) {
         if !new.value.trim().is_empty() {
-            new.value.clone_from(&part.part_no);
+            new.value = main(target).unwrap_or_default();
         }
         new.attrs.remove(CONTACT_CONFIG_ATTR);
         new.attrs.remove(TEMPLATE_ATTR);

@@ -283,6 +283,10 @@ Stage 2 as built (`docs/superpowers/plans/2026-12-27-device-tags.md`):
 - A symbol added with an empty reference is numbered over the project. A template or macro whose references are used is
   renumbered on insertion.
 - A rename also updates footprints, PLC rows, `mates_with` and study cases, for a tag held by one device.
+- An agent turn is not reverted when a later edit gave the old reference to another device (`RevertConflict`).
+- A device drawn by one symbol has no "変更の対象" row. Giving it the reference of a device it can share (a placed
+  contact and its coil) moves the symbol there; the interface sends `MoveToDevice`.
+- `UpdateDevice` with new parts writes the part number only on symbols that carried the old one.
 - Moving one symbol to another device is its own command, `MoveToDevice`, which refuses a full device.
 - `renumber_plan` gives the preview to the dialog (Tauri `renumber_preview`, `POST /api/v1/devices/renumber-preview`).
 - Not built: the MCP tools `list_devices`, `rename_device`, `set_device_part` (agents use `execute_commands`).
@@ -294,7 +298,8 @@ Stage 4 as built (same plan):
 - A contactor was already one device. New kinds: a breaker with coil-less auxiliary contacts (no `erc.orphan_contact`;
   no terminal numbers for the contacts), and push button symbols where one carries `contact_config`.
 - The bill of materials counts a relay, contactor, breaker or switch once per reference, or once per coil or body in
-  an old duplicate, and lists the further `Device.parts` with their quantities.
+  an old duplicate (each with its own part number), and lists the further `Device.parts` of every kind of device with
+  their quantities.
 
 Three rules were settled in the review of stage 1:
 

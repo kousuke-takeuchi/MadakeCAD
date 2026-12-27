@@ -991,7 +991,7 @@ fn class_changed(a: &SymbolInstance, b: &SymbolInstance) -> bool {
 
 fn link_fields_differ(a: &SymbolInstance, b: &SymbolInstance) -> bool {
     let template = |key: &str| {
-        device_function::use_of(&b.symbol_id).is_some() && a.attrs.get(key) != b.attrs.get(key)
+        (device_function::use_of(&b.symbol_id).is_some() || is_push_button(&b.symbol_id)) && a.attrs.get(key) != b.attrs.get(key)
     };
     template(crate::relay_xref::CONTACT_CONFIG_ATTR)
         || template(device_function::TEMPLATE_ATTR)

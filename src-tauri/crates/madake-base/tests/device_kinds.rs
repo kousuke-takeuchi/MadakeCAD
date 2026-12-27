@@ -124,3 +124,58 @@ fn an_old_contactor_becomes_one_device() {
     madake_base::io::migrate(&mut project).unwrap();
     assert_eq!(Engine::new(project).project().devices.len(), 1);
 }
+
+/// これらのシンボルを1枚目に置いた、旧形式の図面。
+fn old(symbols: &[(&str, &str, &str)]) -> Engine {
+    let mut project = Project::new("old");
+    for (n, (symbol, reference, value)) in (1..).zip(symbols) {
+        let e = sym(n, symbol, reference, value, &[]);
+        project.sheets[0].entities.insert(e.id(), e);
+    }
+    project.format_version = madake_base::device::DEVICE_TABLE_FORMAT - 1;
+    madake_base::io::migrate(&mut project).unwrap();
+    Engine::new(project)
+}
+
+/// In an old file, switches and breakers that repeat a reference are counted one by one with their own part numbers.
+/// 旧形式の図面で参照記号が重複するスイッチと遮断器は、それぞれの型番で1台ずつ数えます。
+#[test]
+fn old_duplicates_are_counted_with_their_own_parts() {
+    let e = old(&[
+        ("pushbutton_no", "PB1", "DEMO-PB"),
+        ("pushbutton_no", "PB1", "DEMO-PB"),
+        ("breaker_3p", "Q1", "DEMO-A"),
+        ("breaker_3p", "Q1", "DEMO-B"),
+    ]);
+    assert_eq!(bom(&e), [row("PB1, PB1", "DEMO-PB", "2"), row("Q1", "DEMO-A", "1"), row("Q1", "DEMO-B", "1")]);
+}
+
+/// The further parts of a device that one symbol draws are listed, and a quantity of two or more stays in one row.
+/// 1個のシンボルで描くデバイスでも、2つ目以降の部品を表示し、主な部品の数量は1行にまとめます。
+#[test]
+fn the_parts_of_a_single_symbol_device_are_listed() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "lamp", "H1", "DEMO-LAMP", &[])).unwrap();
+    let id = *e.project().devices.keys().next().unwrap();
+    let parts = vec![
+        DevicePart { part_no: "DEMO-LAMP".into(), quantity: 2 },
+        DevicePart { part_no: "DEMO-COVER".into(), quantity: 1 },
+    ];
+    e.execute(Command::UpdateDevice { id, tag: None, parts: Some(parts), description: None, attrs: None, tag_fixed: None })
+        .unwrap();
+    assert_eq!(bom(&e), [row("H1", "DEMO-LAMP", "2"), row("H1", "DEMO-COVER", "1")]);
+}
+
+/// Two old push buttons with one reference become one device when one of them gets a contact configuration.
+/// 旧形式の図面で重複する押しボタンは、片方に接点構成を設定すると1つのデバイスになります。
+#[test]
+fn a_contact_configuration_joins_old_push_buttons() {
+    let mut e = old(&[("pushbutton_no", "PB1", "DEMO-PB"), ("pushbutton_nc", "PB1", "")]);
+    assert_eq!(e.project().devices.len(), 2);
+    let sheet_id = e.project().sheets[0].id;
+    let mut configured = e.project().sheets[0].entities[&Uuid::from_u128(1)].clone();
+    let Entity::Symbol(s) = &mut configured else { panic!() };
+    s.attrs.insert("contact_config".into(), "1NO+1NC".into());
+    e.execute(Command::UpdateEntity { sheet_id, entity: configured }).unwrap();
+    assert_eq!(e.project().devices.len(), 1);
+}

@@ -795,3 +795,15 @@ fn place_symbol_describes_unnumbered_pins_spacers_captions_and_the_text_size() {
     let get = &tools.iter().find(|(t, _)| t == "get_pins").expect("get_pins").1;
     assert!(get.contains("すき間") && get.contains("見出し"), "{get}");
 }
+
+/// place_symbol returns the reference that the application gave to a part placed without one.
+/// place_symbolは、参照記号を省いて置いた部品に付いた参照記号を返す。
+#[tokio::test]
+async fn place_symbol_returns_the_given_reference() {
+    let (doc, bridge) = fixture();
+    let sheet = first_sheet(&doc);
+    for reference in ["K1", "K2"] {
+        let placed = call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "relay_coil", "x": 40.0, "y": 40.0})).await;
+        assert_eq!(placed["reference"], reference, "{placed}");
+    }
+}

@@ -343,3 +343,127 @@ fn reverting_a_turn_restores_the_reference() {
     e.revert_range(start, e.undo_depth(), EditOrigin::Agent).unwrap();
     assert_eq!(refs(&e, &[1, 2, 3]), ["K1"; 3]);
 }
+
+/// A symbol without a reference does not take a number that a later command of the same edit gives.
+/// 参照記号の無いシンボルに付ける番号は、同じ編集の後ろのコマンドが指定する参照記号とも重なりません。
+#[test]
+fn a_new_number_avoids_the_references_of_the_same_edit() {
+    let (mut e, s) = engine();
+    let commands = vec![
+        Command::AddEntity { sheet_id: s, entity: sym(1, "resistor", "", "", 40.0, &[]) },
+        Command::AddEntity { sheet_id: s, entity: sym(2, "resistor", "R1", "", 60.0, &[]) },
+    ];
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(refs(&e, &[1, 2]), ["R2", "R1"]);
+}
+
+/// Symbols placed without a reference on a comparison sheet get different numbers.
+/// 比較用のシートに参照記号の無いシンボルを続けて置くと、別々の番号が付きます。
+#[test]
+fn numbers_on_a_comparison_sheet_do_not_repeat() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "resistor", "R1", "", 40.0, &[]));
+    let (commands, run) = madake_base::variants::start_commands(&e.project().sheets[0].clone(), 1, 1).unwrap();
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    let copy = run.variants[0].sheet_id;
+    add(&mut e, copy, sym(2, "resistor", "", "", 60.0, &[]));
+    add(&mut e, copy, sym(3, "resistor", "", "", 80.0, &[]));
+    assert_eq!(refs(&e, &[2, 3]), ["R2", "R3"]);
+}
+
+/// A copied sheet gives a reference without a number and a numbered one of the same letters different references.
+/// シートを複製すると、番号の無い参照記号と、同じ文字で始まる番号付きの参照記号の写しは、別々の参照記号になります。
+#[test]
+fn a_copied_sheet_keeps_bare_and_numbered_references_apart() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "resistor", "RA", "", 40.0, &[]));
+    add(&mut e, s, sym(2, "resistor", "RA2", "", 60.0, &[]));
+    e.execute(Command::DuplicateSheet { sheet_id: s, name: None }).unwrap();
+    let copies: std::collections::BTreeSet<String> = e.project().sheets[1]
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) => Some(s.reference.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies.into_iter().collect::<Vec<_>>(), ["RA3", "RA4"]);
+}
+
+/// Changing the part number of a mated connector keeps the different part number of the other half.
+/// 嵌合するコネクタの型番を変えても、相手側の別の型番は変わりません。
+#[test]
+fn a_new_part_number_keeps_a_different_value() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "connector_plug", "J1", "DEMO-P", 20.0, &[]));
+    add(&mut e, s, sym(2, "connector_socket", "J1", "DEMO-S", 40.0, &[]));
+    let id = device(&e, 1);
+    let before = text(&e);
+    let parts = vec![DevicePart { part_no: "DEMO-P2".into(), quantity: 1 }];
+    e.execute(Command::UpdateDevice { id, tag: None, parts: Some(parts), description: None, attrs: None, tag_fixed: None })
+        .unwrap();
+    assert_eq!([get(&e, 1).value, get(&e, 2).value], ["DEMO-P2", "DEMO-S"]);
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// A contact that moves to a device without a part number does not bring the part number of its old device.
+/// 型番の無いデバイスへ接点を移しても、元のデバイスの型番は持ち込みません。
+#[test]
+fn a_moved_contact_leaves_the_old_part_number() {
+    let (mut e, s) = relays();
+    add(&mut e, s, sym(20, "relay_coil", "K3", "", 120.0, &[]));
+    let before = text(&e);
+    e.execute(move_to(s, 2, "K3")).unwrap();
+    assert_eq!(get(&e, 2).value, "");
+    assert!(e.project().devices[&device(&e, 20)].parts.is_empty());
+    undo_redo_is_exact(&mut e, &before);
+}
+
+/// An agent turn is not reverted when a later edit gave the old reference to another device.
+/// 後の編集が元の参照記号を別のデバイスに使っていれば、エージェントの変更は戻さず、何も変えません。
+#[test]
+fn a_turn_is_not_reverted_onto_a_used_reference() {
+    let (mut e, s) = relays();
+    let start = e.undo_depth();
+    let cmd = rename(device(&e, 1), "K7");
+    e.execute_as(cmd, EditOrigin::Agent).unwrap();
+    let end = e.undo_depth();
+    add(&mut e, s, sym(20, "relay_coil", "K1", "", 120.0, &[]));
+    let before = text(&e);
+    let refused = e.revert_range(start, end, EditOrigin::Agent).unwrap_err();
+    assert!(refused.to_string().contains("K1 は別のデバイスで使用しています"), "{refused}");
+    assert_eq!(text(&e), before);
+}
+
+/// A start number at the upper limit still gives every device its own number.
+/// 開始番号が上限でも、デバイスごとに別の番号が付きます。
+#[test]
+fn the_largest_start_number_does_not_repeat() {
+    let (e, _) = resistors();
+    let rows = renumber_plan(e.project(), &RenumberScope::Project, u32::MAX, &BTreeMap::new());
+    assert_eq!([rows[0].next.as_str(), rows[1].next.as_str()], ["R4294967295", "R4294967296"]);
+}
+
+/// Renaming a device to the reference of a device it could share is refused too, so a rename never joins two devices.
+/// 1つのデバイスを分け合える相手でも、使用中の参照記号への改名は断り、2つのデバイスをまとめません。
+#[test]
+fn a_rename_never_joins_two_devices() {
+    let (mut e, s) = relays();
+    add(&mut e, s, sym(20, "relay_contact_no", "K9", "", 120.0, &[]));
+    let before = text(&e);
+    assert!(e.execute(rename(device(&e, 20), "K1")).is_err());
+    assert_eq!(text(&e), before);
+}
+
+/// A reference used only on a comparison sheet can be given on a real sheet.
+/// 比較用のシートだけで使う参照記号は、通常のシートの部品に付けられます。
+#[test]
+fn a_comparison_sheet_does_not_hold_a_reference() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "resistor", "R1", "", 40.0, &[]));
+    let (commands, run) = madake_base::variants::start_commands(&e.project().sheets[0].clone(), 1, 1).unwrap();
+    e.execute_batch(commands, EditOrigin::User).unwrap();
+    add(&mut e, run.variants[0].sheet_id, sym(2, "resistor", "R9", "", 60.0, &[]));
+    e.execute(rename(device(&e, 1), "R9")).unwrap();
+    assert_eq!(get(&e, 1).reference, "R9");
+}

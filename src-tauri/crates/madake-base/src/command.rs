@@ -634,6 +634,8 @@ struct HistoryEntry {
     forward: Vec<Command>,
     inverse: Vec<Command>,
     origin: EditOrigin,
+    /// 編集の前にあった参照記号の重複 (旧形式の図面だけ)。巻き戻しで元の重複へ戻すのは断らない。
+    shared: crate::device_edit::SharedTags,
 }
 
 /// 写し ([`Engine::snapshot`]) と中身を分け合う図面。写しを持つものがある間の最初の書き換えで複製し、
@@ -780,6 +782,7 @@ impl Engine {
             forward: vec![cmd],
             inverse,
             origin,
+            shared,
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -821,6 +824,7 @@ impl Engine {
             forward: cmds,
             inverse,
             origin,
+            shared,
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -864,11 +868,17 @@ impl Engine {
         // 新しい編集から順に戻す(逆コマンドはLIFOで適用しないと前提が崩れる)
         let mut commands = 0usize;
         let mut inverses: Vec<Command> = Vec::new();
+        let shared = crate::device_edit::shared_tags(&self.project);
+        let mut allowed = shared.clone();
         for entry in self.undo_stack[start..end].iter().rev() {
             if entry.origin != origin {
                 continue;
             }
             commands += 1;
+            for (tag, n) in &entry.shared {
+                let most = allowed.entry(tag.clone()).or_insert(*n);
+                *most = (*most).max(*n);
+            }
             inverses.extend(entry.inverse.iter().cloned());
         }
         if inverses.is_empty() {
@@ -901,7 +911,10 @@ impl Engine {
             crate::device_table::reconcile(&mut self.project, &mut ops, &mut inverse, &removals);
             self.update_links(&mut ops);
         }
-        if let Err(e) = validate_reverted(&snapshot, &self.project, &ops) {
+        // 戻す参照記号を、後の編集がほかの機器に使っていれば戻さない
+        let checked = validate_reverted(&snapshot, &self.project, &ops)
+            .and_then(|()| crate::device_edit::check_tags(&allowed, &self.project));
+        if let Err(e) = checked {
             self.nets = Default::default();
             self.project = snapshot;
             return Err(CoreError::RevertConflict(e.to_string()));
@@ -921,6 +934,7 @@ impl Engine {
             forward: inverses,
             inverse,
             origin: EditOrigin::User,
+            shared,
         });
         self.redo_stack.clear();
         self.revision += 1;
@@ -975,6 +989,7 @@ impl Engine {
             forward,
             inverse: entry.inverse,
             origin: entry.origin,
+            shared: entry.shared,
         });
         self.revision += 1;
         Ok(Some(Patch {
@@ -1003,6 +1018,7 @@ impl Engine {
             forward: entry.forward,
             inverse,
             origin: entry.origin,
+            shared: entry.shared,
         });
         self.revision += 1;
         Ok(Some(Patch {
@@ -1016,7 +1032,7 @@ impl Engine {
     /// 編集で同じ参照記号の機器が増えたら、図面を編集の前に戻して断る。
     fn refuse_shared_tags(
         &mut self,
-        before: &std::collections::BTreeMap<(String, String, String), usize>,
+        before: &crate::device_edit::SharedTags,
         inverse: &[Command],
     ) -> Result<()> {
         let Err(e) = crate::device_edit::check_tags(before, &self.project) else { return Ok(()) };
@@ -3108,12 +3124,12 @@ fn restore_moved(sheet_id: SheetId, dx: f64, dy: f64, mut old: Vec<Entity>) -> V
     vec![Command::RestoreMoved { sheet_id, dx, dy, old }]
 }
 
-/// 適用で生成する値を先に埋める (履歴には値の入ったコマンドを残し、同じものを作り直せるようにする)。
-/// 他のコマンドは、呼び出し側がidを持たせるか、逆コマンドに作ったものが丸ごと入る。
 fn default_start() -> u32 {
     1
 }
 
+/// 適用で生成する値を先に埋める (履歴には値の入ったコマンドを残し、同じものを作り直せるようにする)。
+/// 他のコマンドは、呼び出し側がidを持たせるか、逆コマンドに作ったものが丸ごと入る。
 fn resolve(cmd: &mut Command) {
     if let Command::AddSheet { id, .. } = cmd {
         id.get_or_insert_with(uuid::Uuid::new_v4);
@@ -3273,7 +3289,6 @@ mod tests {
         })
     }
 
-    /// シンボルを1個置くコマンド (idと属性だけを変える)。
     /// 同じ参照記号の機器は2台置けないので、置くシンボルごとに分ける。
     fn named(mut entity: Entity, reference: &str) -> Entity {
         if let Entity::Symbol(s) = &mut entity {
@@ -3282,6 +3297,7 @@ mod tests {
         entity
     }
 
+    /// シンボルを1個置くコマンド (idと属性だけを変える)。
     fn place(symbol_id: &str) -> Entity {
         Entity::Symbol(SymbolInstance {
             device: None,

@@ -239,14 +239,28 @@ struct Device {
     has_coil: bool,
     /// 本体のシンボル (電磁接触器の主接点、遮断器)。
     main_symbol_id: String,
-    /// コイルか本体を持つデバイス。
-    units: BTreeSet<crate::device::DeviceId>,
-    /// 保存しているデバイス (部品の一覧を引く)。
-    devices: BTreeSet<crate::device::DeviceId>,
+    /// 接点でないシンボル (コイル、主接点、遮断器、押しボタンなど) を持つ。
+    body: bool,
+}
+
+/// 部品の行の、参照記号と数量。
+#[derive(Default)]
+struct Counted {
+    refs: Vec<String>,
+    quantity: usize,
+}
+
+impl Counted {
+    fn add(&mut self, reference: String) {
+        self.refs.push(reference);
+        self.quantity += 1;
+    }
 }
 
 impl Device {
-    fn add(&mut self, s: &crate::model::SymbolInstance, coil: bool) {
+    fn add(&mut self, s: &crate::model::SymbolInstance) {
+        let relay = crate::relay_xref::relay_role(&s.symbol_id);
+        let coil = relay == Some(crate::relay_xref::RelayRole::Coil);
         if self.symbol_id.is_empty() {
             self.symbol_id = s.symbol_id.clone();
         }
@@ -255,10 +269,7 @@ impl Device {
         if main && self.main_symbol_id.is_empty() {
             self.main_symbol_id = s.symbol_id.clone();
         }
-        self.devices.extend(s.device);
-        if coil || main {
-            self.units.extend(s.device);
-        }
+        self.body |= coil || relay.is_none();
         if !s.value.trim().is_empty() {
             if self.value.is_empty() {
                 self.value = s.value.clone();
@@ -267,6 +278,19 @@ impl Device {
                 self.coil_value = s.value.clone();
             }
         }
+    }
+
+    /// 部品表の行の (型番, シンボル)。
+    fn row(&self) -> (String, String) {
+        let symbol_id = if !self.main_symbol_id.is_empty() {
+            self.main_symbol_id.clone()
+        } else if self.has_coil {
+            crate::relay_xref::COIL_SYMBOL_ID.to_string()
+        } else {
+            self.symbol_id.clone()
+        };
+        let value = if self.coil_value.is_empty() { &self.value } else { &self.coil_value };
+        (value.clone(), symbol_id)
     }
 }
 
@@ -283,12 +307,14 @@ fn base_bom_rows_with(
     let item_numbers = crate::panel::item_numbers(project);
     // シンボルの列に印字する名前 (id → 名前)。集計と並び順はidのままで、印字だけを置き換える
     let mut names: BTreeMap<String, String> = BTreeMap::new();
-    let mut groups: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, String), Counted> = BTreeMap::new();
     // 部分表示 (1つの機器を複数の図に分けて描くブロック) は、同じ参照記号なら1つの部品。
     // 型番は、シート順→シート内の並び順で最初の「空でない型番」を取る
     let mut views: BTreeMap<String, String> = BTreeMap::new();
-    // リレーのコイルと接点は参照記号ごとに1台
-    let mut relays: BTreeMap<String, Device> = BTreeMap::new();
+    // 複数のシンボルで描くデバイス (リレー、電磁接触器、遮断器、スイッチ): 参照記号 → シンボル
+    let mut relays: BTreeMap<String, Vec<&crate::model::SymbolInstance>> = BTreeMap::new();
+    // 部品を2つ以上持つデバイス → (参照記号, シンボル)
+    let mut assemblies: BTreeMap<crate::device::DeviceId, (String, String)> = BTreeMap::new();
     // 1極のプラグ・ソケット: 参照記号 → (型番, シンボル) の集まり
     let mut halves: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
     // 配置比較用の複製シートは数えない (この下の集計もすべて同じ)
@@ -308,6 +334,14 @@ fn base_bom_rows_with(
                 if marks.contains(s.symbol_id.as_str()) {
                     continue;
                 }
+                let assembly = s.device.filter(|d| {
+                    project.devices.get(d).is_some_and(|d| d.parts.len() > 1 || d.parts.iter().any(|p| p.quantity > 1))
+                });
+                if let Some(id) = assembly {
+                    assemblies
+                        .entry(id)
+                        .or_insert_with(|| (s.reference.trim().to_string(), s.symbol_id.clone()));
+                }
                 if crate::block::is_view(s) && !s.reference.trim().is_empty() {
                     let part = views.entry(s.reference.clone()).or_default();
                     if part.trim().is_empty() {
@@ -325,8 +359,7 @@ fn base_bom_rows_with(
                             })
                         });
                     if shared {
-                        let device = relays.entry(reference.to_string()).or_default();
-                        device.add(s, relay == Some(crate::relay_xref::RelayRole::Coil));
+                        relays.entry(reference.to_string()).or_default().push(s);
                         continue;
                     }
                     if crate::mate::is_mate_half(&s.symbol_id) {
@@ -337,43 +370,38 @@ fn base_bom_rows_with(
                 }
                 // 貫通のシンボル (コネクタの接点) は、同じ参照記号を1つのコネクタとして数える (値は極の番号なので行を分けない)
                 if throughs.contains(s.symbol_id.as_str()) {
-                    let refs = groups.entry((String::new(), s.symbol_id.clone())).or_default();
-                    if !refs.contains(&s.reference) {
-                        refs.push(s.reference.clone());
+                    let row = groups.entry((String::new(), s.symbol_id.clone())).or_default();
+                    if !row.refs.contains(&s.reference) {
+                        row.add(s.reference.clone());
                     }
                     continue;
                 }
                 groups
                     .entry((s.value.clone(), s.symbol_id.clone()))
                     .or_default()
-                    .push(s.reference.clone());
+                    .add(s.reference.clone());
             }
         }
     }
-    // デバイスの2つ目以降の部品と、2個以上の数量: (型番, シンボル) → 参照記号ごとの数
-    let mut extra: BTreeMap<(String, String), BTreeMap<String, u32>> = BTreeMap::new();
-    for (reference, device) in relays {
-        let symbol_id = if !device.main_symbol_id.is_empty() {
-            device.main_symbol_id
-        } else if device.has_coil {
-            crate::relay_xref::COIL_SYMBOL_ID.to_string()
-        } else {
-            device.symbol_id
-        };
-        let value = if device.coil_value.is_empty() { device.value } else { device.coil_value };
-        // 旧形式の図面の重複は、コイルか本体を持つデバイスの数だけ数える
-        let units = device.units.len().max(1);
-        for id in &device.devices {
-            let Some(stored) = project.devices.get(id) else { continue };
-            for part in &stored.parts {
-                let quantity = if part.part_no == value { part.quantity.saturating_sub(1) } else { part.quantity };
-                if quantity > 0 {
-                    *extra.entry((part.part_no.clone(), symbol_id.clone())).or_default().entry(reference.clone()).or_default() += quantity;
-                }
+    for (reference, symbols) in relays {
+        let mut whole = Device::default();
+        let mut devices: BTreeMap<Option<crate::device::DeviceId>, Device> = BTreeMap::new();
+        for s in symbols {
+            whole.add(s);
+            devices.entry(s.device).or_default().add(s);
+        }
+        let row = whole.row();
+        for device in devices.keys().flatten() {
+            if let Some(assembly) = assemblies.get_mut(device) {
+                assembly.1.clone_from(&row.1);
             }
         }
-        let refs = groups.entry((value, symbol_id)).or_default();
-        refs.extend(std::iter::repeat_n(reference, units));
+        // 旧形式の図面で重複する参照記号は、接点だけのものを除いて、それぞれの型番で1台ずつ数える
+        let bodies: Vec<&Device> = devices.values().filter(|d| d.body).collect();
+        let units = if bodies.len() > 1 { bodies.into_iter().map(Device::row).collect() } else { vec![row] };
+        for unit in units {
+            groups.entry(unit).or_default().add(reference.clone());
+        }
     }
     for (reference, parts) in halves {
         // 型番ごとに1行 (シンボルは名前順で最初のもの)。型番の無い片側は、型番のある行に含める
@@ -385,40 +413,51 @@ fn base_bom_rows_with(
             by_value.remove("");
         }
         for key in by_value {
-            groups.entry(key).or_default().push(reference.clone());
+            groups.entry(key).or_default().add(reference.clone());
         }
     }
     for (reference, value) in views {
         groups
             .entry((value, crate::block::BLOCK_SYMBOL_ID.to_string()))
             .or_default()
-            .push(reference);
+            .add(reference);
+    }
+    // デバイスの2つ目以降の部品と、2個以上の数量。同じ型番とシンボルの行があれば、その行に足す
+    let mut extra: BTreeMap<(String, String), Counted> = BTreeMap::new();
+    for (id, (reference, symbol_id)) in assemblies {
+        for (i, part) in project.devices[&id].parts.iter().enumerate() {
+            // 主な部品の1個は、シンボルの行で数えている
+            let quantity = part.quantity.saturating_sub(u32::from(i == 0)) as usize;
+            if quantity == 0 {
+                continue;
+            }
+            let key = (part.part_no.clone(), symbol_id.clone());
+            let row = match groups.get_mut(&key) {
+                Some(row) => row,
+                None => extra.entry(key).or_default(),
+            };
+            if !row.refs.contains(&reference) {
+                row.refs.push(reference.clone());
+            }
+            row.quantity += quantity;
+        }
     }
     // 部品の行は参照記号の順。BTreeMapの(型番, シンボル)順を安定ソートで保つので、同順はその順になる
-    let mut groups: Vec<((String, String), Vec<String>)> = groups.into_iter().collect();
-    for (_, refs) in &mut groups {
-        refs.sort_by(|a, b| natural_cmp(a, b));
+    // 追加の部品の行は、同じ参照記号の行の後ろに並べる
+    let mut all: Vec<((String, String), Counted)> = groups.into_iter().chain(extra).collect();
+    for (_, row) in &mut all {
+        row.refs.sort_by(|a, b| natural_cmp(a, b));
     }
-    fn first_reference(refs: &[String]) -> Option<&str> {
-        refs.iter().map(|r| r.trim()).find(|r| !r.is_empty())
+    fn first_reference(row: &Counted) -> Option<&str> {
+        row.refs.iter().map(|r| r.trim()).find(|r| !r.is_empty())
     }
-    // 追加の部品は、そのデバイスの行の後ろに並べる
-    let counted = groups.into_iter().map(|(key, refs)| {
-        let quantity = refs.len();
-        (key, refs, quantity)
-    });
-    let added = extra.into_iter().map(|(key, by_ref)| {
-        let quantity = by_ref.values().sum::<u32>() as usize;
-        (key, by_ref.into_keys().collect::<Vec<_>>(), quantity)
-    });
-    let mut all: Vec<((String, String), Vec<String>, usize)> = counted.chain(added).collect();
-    all.sort_by(|(_, a, _), (_, b, _)| match (first_reference(a), first_reference(b)) {
+    all.sort_by(|(_, a), (_, b)| match (first_reference(a), first_reference(b)) {
         (Some(a), Some(b)) => natural_cmp(a, b),
         (a, b) => a.is_none().cmp(&b.is_none()),
     });
     let mut rows: Vec<Vec<String>> = all
         .into_iter()
-        .map(|((value, symbol_id), refs, quantity)| {
+        .map(|((value, symbol_id), Counted { refs, quantity })| {
             let mut items: Vec<u32> = refs
                 .iter()
                 .filter_map(|r| item_numbers.get(r.trim()).copied())

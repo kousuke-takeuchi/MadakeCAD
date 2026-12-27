@@ -1008,21 +1008,29 @@ fn rename_references(project: &Project, entities: &mut [&mut Entity]) {
         }
     }
     let mut renames: BTreeMap<String, String> = BTreeMap::new();
-    // 番号の無い参照記号が図面にもあれば、番号を付けて別の機器にする
-    let taken = used_references(project);
-    for reference in entities.iter().filter_map(|e| device_reference(e)) {
-        let reference = reference.trim();
-        if split_reference(reference).is_none() && taken.contains(reference) {
-            let next = (2u32..).map(|n| format!("{reference}{n}")).find(|r| !taken.contains(r.as_str()));
-            renames.insert(reference.to_string(), next.expect("空いた番号"));
-        }
-    }
     for (prefix, numbers) in wanted {
         let mut next = used.get(&prefix).copied().unwrap_or(0);
         for (_, old, width) in numbers {
             next = next.saturating_add(1);
             renames.insert(old, format!("{prefix}{next:0width$}"));
         }
+    }
+    // 番号の無い参照記号が図面にもあれば、図面にも一群にも無い番号を付けて別の機器にする
+    let taken = used_references(project);
+    let bare: BTreeSet<String> = entities
+        .iter()
+        .filter_map(|e| device_reference(e))
+        .map(str::trim)
+        .filter(|r| split_reference(r).is_none() && taken.contains(r))
+        .map(str::to_string)
+        .collect();
+    for reference in bare {
+        let given: BTreeSet<&str> = renames.values().map(String::as_str).collect();
+        let next = (2u32..)
+            .map(|n| format!("{reference}{n}"))
+            .find(|r| !taken.contains(r.as_str()) && !given.contains(r.as_str()))
+            .expect("空いた番号");
+        renames.insert(reference, next);
     }
     let rename = |reference: &mut String| {
         if let Some(new) = renames.get(reference.trim()) {
