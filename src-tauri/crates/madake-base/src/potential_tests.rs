@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::cable::test_support::{insert, wire};
+use crate::command::{Command, Engine};
 use crate::geometry::Point;
 use crate::model::*;
 use crate::potential::{project_potentials, NetPotential, Origin, Pole, PotentialDef, PotentialKind, PowerSystem, Potentials, POTENTIAL_ATTR};
@@ -244,4 +245,56 @@ fn a_potential_definition_is_checked() {
     assert!(def(PotentialKind::Ac, Some(-1.0), None).validate().is_err());
     assert!(def(PotentialKind::Pe, Some(0.0), None).validate().is_err());
     assert!(def(PotentialKind::Dc, Some(f64::NAN), None).validate().is_err());
+}
+
+/// Setting a potential writes it on the label, undo puts the label back, and clearing removes it.
+/// 電位を指定するとラベルに書き込み、元に戻すと指定前の状態になり、解除すると指定が消えます。
+#[test]
+fn set_potential_is_one_undo_step() {
+    let mut p = project(1);
+    let id = define(&mut p, 0, "P24", "");
+    let sheet_id = p.sheets[0].id;
+    let mut engine = Engine::new(p);
+    let read = |e: &Engine| match &e.project().sheets[0].entities[&id] {
+        Entity::NetLabel(l) => PotentialDef::of(&l.attrs),
+        _ => unreachable!(),
+    };
+    let potential = Some(PotentialDef { kind: PotentialKind::Dc, nominal_v: Some(24.0), pole: Some(Pole::Plus) });
+    engine.execute(Command::SetPotential { sheet_id, id, potential: potential.clone() }).unwrap();
+    assert_eq!(read(&engine), potential.clone().map(Ok));
+    engine.execute(Command::SetPotential { sheet_id, id, potential: None }).unwrap();
+    assert_eq!(read(&engine), None);
+    engine.undo().unwrap();
+    assert_eq!(read(&engine), potential.map(Ok));
+    engine.undo().unwrap();
+    assert_eq!(read(&engine), None);
+}
+
+/// A potential is refused on a part that is not a label or a power symbol, and when its fields do not fit.
+/// ラベルでも電源の印でもない部品と、項目が合わない指定は受け付けません。
+#[test]
+fn set_potential_refuses_other_targets_and_bad_fields() {
+    let mut p = project(1);
+    let lamp = part(&mut p, 0, "lamp", "H1", "", &[], &[]);
+    let id = define(&mut p, 0, "P24", "");
+    let sheet_id = p.sheets[0].id;
+    let mut engine = Engine::new(p);
+    let good = PotentialDef { kind: PotentialKind::Dc, nominal_v: Some(24.0), pole: None };
+    let bad = PotentialDef { kind: PotentialKind::Pe, nominal_v: Some(24.0), pole: None };
+    assert!(engine.execute(Command::SetPotential { sheet_id, id: lamp, potential: Some(good) }).is_err());
+    assert!(engine.execute(Command::SetPotential { sheet_id, id, potential: Some(bad) }).is_err());
+    assert_eq!(engine.undo_depth(), 0);
+}
+
+/// Verification reports a potential conflict once, for one sheet and for the whole project.
+/// 検証は、電位の食い違いをシート1枚でもプロジェクト全体でも1件だけ指摘します。
+#[test]
+fn verification_reports_the_conflict_once() {
+    let mut p = project(1);
+    define(&mut p, 0, "P", P24);
+    define(&mut p, 0, "P", N24);
+    let count = |d: &[crate::verify::Diagnostic]| d.iter().filter(|d| d.code == "potential.conflict").count();
+    assert_eq!(count(&crate::verify::verify_project(&p)), 1);
+    let defs = sheet_symbol_defs(&p.sheets[0]);
+    assert_eq!(count(&crate::verify::verify_sheet(&p.sheets[0], &defs)), 1);
 }

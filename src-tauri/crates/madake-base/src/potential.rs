@@ -297,6 +297,32 @@ fn terminals(s: &SymbolInstance, def: &SymbolDef, opts: &DeckOptions) -> Vec<Ter
     }
 }
 
+/// `id` のネットラベルか印に、電位の指定を書いた (None は消した) 写し。
+pub(crate) fn with_potential(
+    project: &Project,
+    sheet_id: SheetId,
+    id: EntityId,
+    potential: Option<&PotentialDef>,
+) -> crate::Result<Entity> {
+    let invalid = crate::CoreError::InvalidCommand;
+    if let Some(d) = potential {
+        d.validate().map_err(invalid)?;
+    }
+    let sheet = project.sheet(sheet_id).ok_or(crate::CoreError::SheetNotFound(sheet_id))?;
+    let mut entity = sheet.entities.get(&id).cloned().ok_or_else(|| invalid(format!("要素 {id} がありません")))?;
+    let defs = sheet_symbol_defs(sheet);
+    let attrs = match &mut entity {
+        Entity::NetLabel(l) => &mut l.attrs,
+        Entity::Symbol(s) if DefIndex::new(&defs).get(s).is_some_and(|d| d.is_net_mark()) => &mut s.attrs,
+        _ => return Err(invalid("電位は、ネットラベルと電源や接地の印に指定できます".into())),
+    };
+    match potential {
+        Some(d) => attrs.insert(POTENTIAL_ATTR.into(), d.attr_text()),
+        None => attrs.remove(POTENTIAL_ATTR),
+    };
+    Ok(entity)
+}
+
 /// プロジェクト全体の電位。整えバリアントのシートは含めない。
 pub fn project_potentials(project: &Project) -> Potentials {
     potentials_with(project, &sheet_symbol_defs)
@@ -428,6 +454,15 @@ pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Ve
     conflicts.extend(unreadable);
     follow(&mut nets, &poles, &pin_net);
     Potentials { nets, conflicts }
+}
+
+/// シート1枚の検証で指摘する、電位の食い違い。
+pub(crate) fn sheet_conflicts(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<Diagnostic> {
+    let mut alone = Project::new("");
+    let mut own = sheet.clone();
+    own.variant_of = None;
+    alone.sheets = vec![own];
+    potentials_with(&alone, &|_| symbols.to_vec()).conflicts
 }
 
 /// すべて同じ値なら、その値。

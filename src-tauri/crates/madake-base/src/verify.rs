@@ -82,6 +82,7 @@ pub struct CheckCounts {
 
 /// シート1枚で行う図面の検査の種類 (指摘コード)。
 const SHEET_CHECKS: &[&str] = &[
+    "potential.conflict",
     "erc.cable_core_overflow",
     "erc.cable_core_unassigned",
     "erc.cable_cores_shorted",
@@ -261,6 +262,7 @@ fn report_scoped(
             // 多芯ケーブルの芯数超過 (M4 §5)
             all.extend(crate::cable::check_cables(sheet));
             all.extend(crate::port::check_ports(sheet));
+            all.extend(crate::potential::sheet_conflicts(sheet, symbols));
             all
         }
         Scope::Project => electrical.collect(),
@@ -584,6 +586,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     }
     let electrical = project_electrical(&schematic, exe);
     diags.extend(electrical.diagnostics);
+    diags.extend(crate::potential::project_potentials(project).conflicts);
     let netlist = crate::xref::extract_netlist_project(project);
     diags.extend(project_label_conflicts(&netlist));
     diags.extend(project_contact_poles(project, &netlist));
