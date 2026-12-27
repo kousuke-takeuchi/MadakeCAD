@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6664仕様項目**。
+全6領域・**6671仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -324,6 +324,7 @@
 - undoやredoをしたあとの新しい編集も検査され、存在しない要素を指す注記は拒否される。 <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - 適用できないundoは図面を何も変えずに専用のエラーを返し、その編集とそれより古い編集を履歴から外す。先に元に戻した内容はやり直せる。 <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - 元に戻す操作が失敗して履歴が外れたあと、それより前のAIのターンを戻そうとすると断られ、後のAIの編集には触れない。 <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- 元に戻す操作が失敗して履歴が外れたあと、前のAIのターンの編集は残っていると数えるが、取り消しは断られる。先に取り消したターンは取り消し済みのまま、後のターンは取り消せる。 <sub>`a_failed_undo_keeps_track_of_which_turns_are_left`</sub>
 - 失敗した編集の一部を取り消せない場合も、プログラムは止まらない。残りを取り消し、履歴を外し、画面が図面を読み直せるように版の番号を進める。 <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
 - 断る編集を取り消せない場合は、プログラムを止めずに、その編集を認めて履歴に残す。 <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - 開いたファイルの表題欄に、新しい編集では使えない名前の欄があっても、表題欄の変更は元に戻せて、その欄も戻る。 <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
@@ -774,6 +775,12 @@
 - AIのターンを［元に戻す］で戻したあと、チャットからそのターンを取り消しても、後のAIの編集は変わらない。 <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
 - AIのターンの後半だけを［元に戻す］で戻していた場合、そのターンを取り消すと残りだけが戻り、後のAIの編集は残る。 <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
 - ［元に戻す］のあと［やり直し］で戻したAIのターンは、チャットからも取り消せる。 <sub>`a_redone_turn_can_still_be_reverted`</sub>
+- AIのターンで残っている編集の数は、元に戻すと減り、やり直すと増える。手作業の編集と、後の編集は数えない。 <sub>`the_edits_left_of_a_turn_follow_undo_and_redo`</sub>
+- 一方のターンで取り消した編集は、期間の重なるターンの取り消しでは飛ばす。最初の取り消しを元に戻すと、また対象になる。 <sub>`an_edit_is_reverted_only_once`</sub>
+- 後の編集で図面がもう元の内容になっていれば、ターンを取り消しても図面は変わらず、取り消し済みになる。その編集を元に戻すと、また対象になる。 <sub>`a_revert_without_any_change_still_settles_the_turn`</sub>
+- 200回の上限で履歴から外れた編集も、図面に残っている編集として数える。そのターンの取り消しは断られる。 <sub>`dropped_edits_still_count_as_left`</sub>
+- 取り消したターンは、その編集が200回の上限で履歴から外れても、続いて取り消しの操作が外れても、取り消し済みのまま変わらない。 <sub>`a_reverted_turn_stays_reverted_past_the_limit`</sub>
+- ターンの途中で別の図面を開くと、そのターンに残るのは、開いたあとの編集だけになる。 <sub>`a_turn_keeps_only_the_edits_made_after_the_drawing_was_replaced`</sub>
 
 ### プロジェクトファイルI/O (.mdkproj)
 

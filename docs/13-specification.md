@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6664 specification clauses** across 6 areas.
+**6671 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -324,6 +324,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A new edit made after undo and redo is still checked, so a note pointing at a missing object is refused. <sub>`edits_after_undo_and_redo_are_still_checked`</sub>
 - An undo that cannot be applied changes nothing, says so, and drops that edit and every older one, while what was undone before can still be redone. <sub>`a_failed_undo_drops_the_history_and_keeps_the_redo_history`</sub>
 - After an undo failed and the history was dropped, reverting an older agent turn is refused instead of touching newer agent edits. <sub>`a_failed_undo_does_not_let_an_older_turn_reach_newer_edits`</sub>
+- After an undo failed and the history was dropped, the older agent turn still counts its edits but its revert is refused, a turn reverted before stays reverted, and a newer turn can be reverted. <sub>`a_failed_undo_keeps_track_of_which_turns_are_left`</sub>
 - When commands of a failed batch cannot be taken back, the program keeps running, takes back the rest, drops the history and advances the revision so that the screen reads the drawing again. <sub>`a_rollback_that_fails_does_not_stop_the_program`</sub>
 - When a refused edit cannot be taken back, the edit is kept and recorded instead of stopping the program. <sub>`a_refused_edit_that_cannot_be_taken_back_is_kept`</sub>
 - A title block edit can be undone even when the opened file held a field name that is not allowed for new edits, and that field comes back. <sub>`undo_restores_a_title_block_field_with_a_name_that_is_not_allowed`</sub>
@@ -774,6 +775,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - After the user took an agent turn back with undo, reverting that turn from the chat does not touch a newer agent edit. <sub>`reverting_an_undone_turn_keeps_newer_agent_edits`</sub>
 - When only the end of an agent turn was undone, reverting the turn takes back what is left of it and keeps newer agent edits. <sub>`reverting_a_partly_undone_turn_takes_back_only_what_is_left`</sub>
 - An agent turn that was undone and then redone can still be reverted from the chat. <sub>`a_redone_turn_can_still_be_reverted`</sub>
+- The number of agent edits left of a turn goes down with each undo, comes back with each redo, and does not count edits by hand or later edits. <sub>`the_edits_left_of_a_turn_follow_undo_and_redo`</sub>
+- An edit that was reverted through one turn is skipped by the revert of an overlapping turn, until the first revert is undone. <sub>`an_edit_is_reverted_only_once`</sub>
+- When a later edit already brought the drawing back, reverting the turn changes nothing and the turn counts as reverted; undoing that later edit makes the turn count again. <sub>`a_revert_without_any_change_still_settles_the_turn`</sub>
+- Edits dropped by the 200-edit limit still count as left in the drawing, and reverting their turn is refused. <sub>`dropped_edits_still_count_as_left`</sub>
+- A reverted turn stays reverted when its edits, and later the revert itself, are dropped by the 200-edit limit. <sub>`a_reverted_turn_stays_reverted_past_the_limit`</sub>
+- Opening another drawing during a turn leaves only the edits made after it in the turn. <sub>`a_turn_keeps_only_the_edits_made_after_the_drawing_was_replaced`</sub>
 
 ### Project file I/O (.mdkproj)
 

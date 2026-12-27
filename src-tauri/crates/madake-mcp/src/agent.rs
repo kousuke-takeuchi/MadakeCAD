@@ -52,16 +52,10 @@ impl DocBridge for SharedDocBridge {
 
     fn revert_agent_edits(
         &self,
-        depths: AppliedUndoDepth,
+        _depths: AppliedUndoDepth,
         revisions: AppliedRevisions,
     ) -> Result<RevertReport, RevertError> {
-        match self
-            .0
-            .revert_agent_edits(
-                (depths.start as usize, depths.end as usize),
-                (revisions.start, revisions.end),
-            )
-        {
+        match self.0.revert_agent_edits((revisions.start, revisions.end)) {
             Ok(reverted) => Ok(RevertReport {
                 reverted: reverted.as_ref().map(|r| r.commands as u64).unwrap_or(0),
                 revision: reverted
