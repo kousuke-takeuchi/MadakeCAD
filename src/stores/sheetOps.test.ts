@@ -7,7 +7,7 @@ import { i18n } from "../i18n";
 import { ipc, type Command, type Patch, type Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useMessagesStore } from "./messages";
-import { gapAt, gapToIndex, renameKey, useSheetOpsStore } from "./sheetOps";
+import { gapAt, gapToIndex, renameKey, sheetCounts, useSheetOpsStore } from "./sheetOps";
 import { useToastsStore } from "./toasts";
 import { useWireNumbersStore } from "./wireNumbers";
 
@@ -171,10 +171,10 @@ describe("moving a sheet", () => {
 
 describe("duplicating a sheet", () => {
   const copy = () =>
-    sheet("s4", "電源回路 (2)", { b: symbol("b", "K2"), c: symbol("c", "J1"), x: { kind: "wire", id: "x" } });
+    sheet("s4", "電源回路 (2)", { b: symbol("b", "K2"), c: symbol("c", "J1"), d: symbol("d", "K2"), x: { kind: "wire", id: "x" } });
 
-  // ja: 複製したシートを開き、新しい参照記号の数 (同じ記号のままの部品は数えない) と線番が未採番であることを通知する
-  it("opens the copy and reports the new references (not the parts that keep theirs) and the unnumbered wires", async () => {
+  // ja: 複製したシートを開き、新しい参照記号の数 (同じ記号のままの部品は数えず、コイルと接点は1個と数える) と線番が未採番であることを通知する
+  it("opens the copy and reports the new references (a coil and its contact count once, parts that keep theirs do not count) and the unnumbered wires", async () => {
     added = copy();
     await useSheetOpsStore().duplicate("s1");
     expect(sent).toEqual([{ type: "duplicate_sheet", sheet_id: "s1" }]);
@@ -200,6 +200,12 @@ describe("duplicating a sheet", () => {
 });
 
 describe("deleting a sheet", () => {
+  // ja: 確認に表示する部品の数は、同じ参照記号のコイルと接点を1個と数え、参照記号のない部品も数える
+  it("counts a coil and its contact as one part in the confirmation", () => {
+    const entities = { a: symbol("a", "K1"), b: symbol("b", "K1"), c: symbol("c", ""), w: { kind: "wire", id: "w" } };
+    expect(sheetCounts(sheet("s1", "電源回路", entities))).toEqual({ parts: 2, wires: 1 });
+  });
+
   // ja: 削除の前に確認し、確定すると削除する
   it("asks before deleting and deletes when confirmed", async () => {
     const ops = useSheetOpsStore();

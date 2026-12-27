@@ -30,20 +30,27 @@ export function renameKey(ev: Pick<KeyboardEvent, "key" | "isComposing" | "keyCo
   return ev.key === "Enter" ? "commit" : ev.key === "Escape" ? "cancel" : null;
 }
 
-/** シートの部品 (シンボルと盤の部品) と配線の数。 */
+/** シートの部品 (シンボルと盤の部品) と配線の数。同じ参照記号のコイルと接点は部品1個と数える。 */
 export function sheetCounts(sheet: Sheet): { parts: number; wires: number } {
-  const kinds = Object.values(sheet.entities).map((e) => e.kind);
-  return {
-    parts: kinds.filter((k) => k === "symbol" || k === "footprint").length,
-    wires: kinds.filter((k) => k === "wire").length,
-  };
+  const parts = new Set<string>();
+  let wires = 0;
+  for (const [id, e] of Object.entries(sheet.entities)) {
+    if (e.kind === "symbol") parts.add(e.reference || id);
+    else if (e.kind === "footprint") parts.add(id);
+    else if (e.kind === "wire") wires += 1;
+  }
+  return { parts: parts.size, wires };
 }
 
-/** 複製で参照記号が変わった部品の数。 */
+/** 複製で参照記号が変わった部品の数 (同じ参照記号のコイルと接点は1個)。 */
 function renamedParts(source: Sheet, copy: Sheet): number {
   const used = new Set<string>();
   for (const e of Object.values(source.entities)) if (e.kind === "symbol") used.add(e.reference);
-  return Object.values(copy.entities).filter((e) => e.kind === "symbol" && e.reference && !used.has(e.reference)).length;
+  const added = new Set<string>();
+  for (const e of Object.values(copy.entities)) {
+    if (e.kind === "symbol" && e.reference && !used.has(e.reference)) added.add(e.reference);
+  }
+  return added.size;
 }
 
 const t = (key: string, params: Record<string, unknown> = {}) => i18n.global.t(`sheetOps.${key}`, params);

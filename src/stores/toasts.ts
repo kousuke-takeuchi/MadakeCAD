@@ -68,7 +68,9 @@ export const useToastsStore = defineStore("toasts", () => {
     items.value.push({ ...input, id, actions });
     if (input.record !== false) {
       const { title, body } = input;
-      const line = body ? i18n.global.t("messages.toastText", { title, body }) : title;
+      // 文の終わりの句点は、つなぐ側の句点と重ねない
+      const sentence = title.replace(/([^.])[。.]$/, "$1");
+      const line = body ? i18n.global.t("messages.toastText", { title: sentence, body }) : title;
       useUiStore().log(line, SEVERITY_OF[input.kind], input.detail);
     }
     if (input.kind === "ok" || input.kind === "info") {

@@ -3,7 +3,7 @@
 // M4 §8: シートには種別 (回路図 / 盤レイアウト) があり、追加時に選ぶ。表示中のシートの
 // 種別は行の右端に出し、盤レイアウトシートを開くとリボン・左ドックも盤の面へ切り替わる。
 import { LayoutPanelTop, Plus, X } from "lucide-vue-next";
-import { computed, onBeforeUnmount, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { isPanelSheet, sheetKind, sheetKindLabelKey } from "../canvas/sheets";
 import { useAddSheet } from "../composables/addSheet";
@@ -55,6 +55,16 @@ watch(
   () => ops.sheetsChanged(),
 );
 
+// 横に収まらないときも、表示中のシートのタブが見えるようにする
+const tabsEl = ref<HTMLElement>();
+watch(
+  () => store.activeSheet?.id,
+  async () => {
+    await nextTick();
+    tabsEl.value?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  },
+);
+
 // 表示中のシートの種別に合わせてリボン (パネルタブ) と左ドック (未配置部品) を切り替える
 watch(
   () => sheetKind(store.activeSheet),
@@ -65,21 +75,22 @@ watch(
 
 <template>
   <div class="file-tabs">
-    <div class="tabs">
+    <div ref="tabsEl" class="tabs">
       <template v-for="(s, i) in store.project?.sheets ?? []" :key="s.id">
         <div v-if="ops.drag?.where === 'tab' && ops.drag.gap === i" class="drop-line" />
         <component
           :is="renaming(s.id) ? 'div' : 'button'"
           class="tab"
           data-sheet
-          :class="{ active: s.id === store.activeSheet?.id, dragging: ops.drag?.id === s.id }"
+          :title="renaming(s.id) ? undefined : s.name"
+          :class="{ active: s.id === store.activeSheet?.id, dragging: ops.drag?.id === s.id, renaming: renaming(s.id) }"
           @click="store.activeSheetId = s.id"
           @pointerdown="!renaming(s.id) && drag.start($event, s.id)"
           @contextmenu.prevent="ops.openMenu(s.id, 'tab', $event.clientX, $event.clientY)"
         >
           <LayoutPanelTop v-if="isPanelSheet(s)" :size="10" class="kind-icon" />
           <SheetNameInput v-if="renaming(s.id)" />
-          <template v-else>{{ s.name }}</template>
+          <span v-else class="tab-name">{{ s.name }}</span>
           <span v-if="renaming(s.id) && ops.renameError" class="name-error" role="alert">{{ ops.renameError }}</span>
           <X
             v-if="s.id === store.activeSheet?.id && !renaming(s.id)"
@@ -118,13 +129,16 @@ watch(
   user-select: none;
   flex: none;
 }
-.tabs { display: flex; align-items: flex-end; gap: 2px; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drop-line { width: 2px; align-self: stretch; margin-top: 3px; background: var(--acad-blue); }
+.tab.renaming { padding-block: 0; }
 .tab.dragging { opacity: 0.6; }
 .name-error {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 0;
+  /* タブの行は横にスクロールするので、切り取られないように fixed にする (位置は元の場所のまま) */
+  position: fixed;
+  align-self: flex-start;
+  margin-top: 25px;
   z-index: 30;
   padding: 2px 6px;
   font-size: 10px;
@@ -134,7 +148,7 @@ watch(
   border-radius: 3px;
 }
 .tab {
-  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -158,6 +172,8 @@ watch(
 .spacer { flex: 1; }
 /* シート種別 (デザイン「シート種別: 盤レイアウト」) */
 .kind-badge {
+  flex: none;
+  white-space: nowrap;
   align-self: center;
   padding: 1px 8px;
   border-radius: 999px;
@@ -169,7 +185,7 @@ watch(
   color: var(--acad-blue);
   font-weight: 600;
 }
-.add-wrap { position: relative; display: flex; }
+.add-wrap { position: relative; display: flex; flex: none; }
 .add {
   width: 22px;
   height: 22px;

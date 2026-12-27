@@ -1,6 +1,8 @@
 // トースト (作図領域の右下の通知) の仕様テスト。
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18n } from "../i18n";
+import { useMessagesStore } from "./messages";
 import { TOAST_LIMIT, TOAST_TIMEOUT_MS, useToastsStore } from "./toasts";
 
 describe("toasts", () => {
@@ -16,6 +18,15 @@ describe("toasts", () => {
     toasts.push({ kind: "err", title: "a" });
     toasts.push({ kind: "err", title: "b" });
     expect(toasts.visible.map((t) => t.title)).toEqual(["a", "b"]);
+  });
+
+  // ja: 見出しが句点で終わるトーストも、ステータスバーでは句点を1つだけにして本文とつなぐ
+  it("joins a heading that ends with a full stop and its text with one full stop in the log", () => {
+    const original = i18n.global.locale.value;
+    i18n.global.locale.value = "ja";
+    useToastsStore().push({ kind: "ok", title: "追加しました。", body: "線番は未採番です。" });
+    i18n.global.locale.value = original;
+    expect(useMessagesStore().items[0].text).toBe("追加しました。線番は未採番です。");
   });
 
   // ja: 成功と情報のトーストは5秒で消える

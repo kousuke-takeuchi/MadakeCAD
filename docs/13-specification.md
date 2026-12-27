@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6140 specification clauses** across 6 areas.
+**6142 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6288,8 +6288,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - drops the outdated drag position but keeps the rename of a sheet that is still there <sub>`sheets changed by another client`</sub>
 - moves by one and stops at both ends <sub>`moving a sheet`</sub>
 - turns a drop position into the order after the move <sub>`moving a sheet`</sub>
-- opens the copy and reports the new references (not the parts that keep theirs) and the unnumbered wires <sub>`duplicating a sheet`</sub>
+- opens the copy and reports the new references (a coil and its contact count once, parts that keep theirs do not count) and the unnumbered wires <sub>`duplicating a sheet`</sub>
 - says only that the sheet was added for an empty sheet <sub>`duplicating a sheet`</sub>
+- counts a coil and its contact as one part in the confirmation <sub>`deleting a sheet`</sub>
 - asks before deleting and deletes when confirmed <sub>`deleting a sheet`</sub>
 - refuses to delete the last sheet <sub>`deleting a sheet`</sub>
 
@@ -6473,6 +6474,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### toasts
 
 - lists toasts oldest first so that the newest is at the bottom <sub>`toasts`</sub>
+- joins a heading that ends with a full stop and its text with one full stop in the log <sub>`toasts`</sub>
 - removes success and information toasts after five seconds <sub>`toasts`</sub>
 - keeps error and warning toasts until they are closed <sub>`toasts`</sub>
 - shows at most the four newest toasts <sub>`toasts`</sub>
