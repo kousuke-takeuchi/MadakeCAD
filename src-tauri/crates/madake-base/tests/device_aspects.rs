@@ -455,3 +455,41 @@ fn copied_connectors_pair_with_the_copied_partner() {
     assert_ne!(partner.tag.product, "CN1");
     assert!([partner.tag.designation(), partner.tag.product.clone()].contains(mate), "{mate}: {:?}", partner.tag);
 }
+
+/// Two contacts without a coil that share a reference in two locations stay two devices when other parts are edited, copied or removed.
+/// 位置の違う同じ参照記号の接点は、コイルが無くても、ほかの部品の追加や削除で1つのデバイスにまとまらない。
+#[test]
+fn contacts_in_two_locations_are_not_joined_by_later_edits() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "relay_contact_no", "K1", "", 20.0, &[]));
+    add(&mut e, s, sym(2, "relay_contact_no", "K2", "", 40.0, &[]));
+    e.execute(retag(device(&e, 1), tag("", "MP1", "K1"))).unwrap();
+    e.execute(retag(device(&e, 2), tag("", "MP2", "K1"))).unwrap();
+    let before = text(&e);
+    add(&mut e, s, sym(3, "relay_contact_no", "K1", "", 60.0, &[]));
+    e.execute(Command::DeleteEntities { sheet_id: s, ids: vec![Uuid::from_u128(3)] }).unwrap();
+    assert_ne!(device(&e, 1), device(&e, 2));
+    let place = |n| e.project().devices[&device(&e, n)].tag.designation();
+    assert_eq!([place(1), place(2)], ["+MP1-K1", "+MP2-K1"]);
+    assert_eq!(text(&e), before);
+}
+
+/// The chart of a terminal strip drawn with two symbols is headed by its location when another strip has the same reference.
+/// 2つのシンボルで描いた端子台の端子台表は、同じ参照記号の端子台が別の位置にあると、位置を付けた名前になる。
+#[test]
+fn a_strip_drawn_with_two_symbols_is_named_by_its_location() {
+    let (mut e, s) = engine();
+    add(&mut e, s, sym(1, "terminal_block_4p", "TB1", "", 20.0, &[]));
+    add(&mut e, s, sym(2, "terminal_block_4p", "TB1", "", 80.0, &[("strip_poles", "5-8")]));
+    add(&mut e, s, sym(3, "terminal_block_4p", "TB2", "", 140.0, &[]));
+    assert_eq!(device(&e, 1), device(&e, 2), "one strip");
+    let name = |e: &Engine| {
+        let chart = madake_base::terminal_chart::terminal_chart_in_project(e.project(), Uuid::from_u128(1)).unwrap();
+        assert_eq!(chart.symbols, 2);
+        chart.reference
+    };
+    assert_eq!(name(&e), "TB1");
+    e.execute(retag(device(&e, 1), tag("", "MP1", "TB1"))).unwrap();
+    e.execute(retag(device(&e, 3), tag("", "MP2", "TB1"))).unwrap();
+    assert_eq!(name(&e), "+MP1-TB1");
+}

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6616仕様項目**。
+全6領域・**6632仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3747,6 +3747,7 @@
 - 書き出した図面 (SVG、DXF、KiCad) にも位置が付き、紙の図面やほかのソフトでも部品を区別できる。 <sub>`exported_drawings_tell_the_parts_apart`</sub>
 - 図面そのものの参照記号は変わらず、機能と位置を使わない図面の出力は、図面の参照記号のままになる。 <sub>`the_stored_drawing_and_drawings_without_locations_stay_as_they_are`</sub>
 - 書き出したDXFとKiCadを読み込み直しても、2つの盤のリレーは別の部品のままになる。 <sub>`a_round_trip_keeps_the_parts_apart`</sub>
+- 部品を置くツールとピンを調べるツールは位置を付けた名前を返し、その名前で配線できる。2つの部品に当たる参照記号は断る。 <sub>`tools_take_the_names_they_print`</sub>
 
 ### stroke_fonts_api
 
@@ -4494,6 +4495,10 @@
 - 日本の慣用では電磁接触器がMC、補助リレーがCR、配線用遮断器がMCCB、表示灯がPLになる <sub>`device tag`</sub>
 - 参照記号だけでは区別できない組は、機能と位置を付けた表示で返す <sub>`device tag`</sub>
 - 区別できないデバイスがあるときだけ、参照記号の文字でまとめる処理が読む図面の参照記号を機能と位置付きにする <sub>`device tag`</sub>
+- 計算ケースの右クリックメニューは、同じ参照記号の2台のうち、右クリックした1台だけを指す <sub>`device tag`</sub>
+- ケーブルの芯の行き先は、同じ参照記号の部品が2つあると位置を付けて示す <sub>`device tag`</sub>
+- 盤の銘板の説明は、同じ参照記号でも位置ごとの部品の説明になる <sub>`device tag`</sub>
+- 参照記号が同じで位置の違うコネクタが2つあっても、嵌合の破線は指定した位置の相手へ引く <sub>`device tag`</sub>
 
 ### deviceTree
 
@@ -5548,9 +5553,19 @@
 - 未採番の配線が無いときの案内は、付け直せる線番がある方式だけを示す (手動だけなら「すべて」、確定だけなら示さない) <sub>`controls without a function`</sub>
 - 端子番号の振り直しに、選べない「選択行」の指定は表示しない <sub>`controls without a function`</sub>
 
+### deviceAspectScreens
+
+- 参照記号だけの形式で同じ参照記号の部品があると、図面の表示とともに、区別できないことと対処を警告する <sub>`function and location rows`</sub>
+- 機能と位置を付ける形式では図面の表示に位置が付き、警告も案内も表示しない <sub>`function and location rows`</sub>
+- ほかの部品と同じ名前になる位置と、使用できない文字は、適用する前にエラーで知らせる <sub>`function and location rows`</sub>
+- 複数の部品を選ぶと、値が違う欄は「複数の値」と表示し、同じ値の欄はその値を入れ、入力前は適用できない <sub>`function and location of several parts`</sub>
+- 適用や元に戻す操作で図面の値が変わると、選択したままでも欄の値が図面の値に変わる <sub>`fields of several parts after an edit`</sub>
+- 区別できない部品があるときに「参照記号だけ」を選ぶと、組と対処を示し、保存できない <sub>`tag style dialog screen`</sub>
+
 ### deviceAspects
 
 - 同じ参照記号は位置が違えば使え、同じ位置にすると重複の名前を知らせる <sub>`device aspects`</sub>
+- 接点の参照記号をK1にして位置を入力すると、その位置のリレーへ移すことを名前で案内し、使用中のエラーにしない <sub>`device aspects`</sub>
 - 機能と位置に =、+、- は入力できない <sub>`device aspects`</sub>
 - 複数選択では部品のシンボルを数え、ケーブルや配線を除いたデバイスに、入力した欄だけを適用する <sub>`device aspects`</sub>
 
@@ -5928,6 +5943,9 @@
 - すべてを変更するときは、デバイスの参照記号の変更を1回送る <sub>`applying a device reference`</sub>
 - このシンボルだけのときは、このシンボルの移し替えを送る <sub>`applying a device reference`</sub>
 - 1個だけの接点をコイルと同じ参照記号にすると、デバイスの改名ではなく移し替えを送る <sub>`applying a device reference`</sub>
+- 接点だけを移すと同時に位置を変えても、移る先の機能と位置を付けた1つの操作になり、元に戻す1回で戻る <sub>`applying a device reference`</sub>
+- 接点だけの位置を変えると、参照記号が同じでもその接点だけを移し、元のデバイスの位置は変えない <sub>`applying a device reference`</sub>
+- 1個だけの接点を、同じ参照記号が2台あるときに位置を入力してリレーに入れると、その位置のリレーへ移す <sub>`applying a device reference`</sub>
 - 参照記号の変更と電気特性の入力は、元に戻す1回で戻る1つの操作にまとめる <sub>`applying a device reference`</sub>
 - このシンボルだけを別のデバイスへ移すとき、入力した電気特性は移った先のデバイスに付き、元のデバイスは変わらない <sub>`applying a device reference`</sub>
 - 型番と参照記号の変更は、同じ型番のシンボルも含めて1回の操作で送る <sub>`applying a device reference`</sub>
@@ -7481,6 +7499,7 @@
 ### 部品対応付け・電線長書き戻し
 
 - 複数のシンボルで描いたデバイスは1行になり、デバイスを鍵にして、コイルのシートと型番を表示する。 <sub>`test_part_rows_have_one_row_per_device`</sub>
+- 参照記号が同じ2つの部品は、機能と位置を付けた名前で表示する。ほかの部品は図面の参照記号のまま表示する。 <sub>`test_parts_with_one_reference_are_told_apart_by_location`</sub>
 - シンボルのidで保存した対応付けも、そのデバイスの行に表示する。 <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
 - デバイスの対応付けはどのシンボルからも引けるので、ネットから対応付けたオブジェクトにたどれる。 <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>
 - デバイスの対応付けを外すと、以前の版がFreeCADのオブジェクトに書いたシンボルのidも削除する。 <sub>`test_untag_removes_old_symbol_ids_too`</sub>

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6616 specification clauses** across 6 areas.
+**6632 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3747,6 +3747,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Exported drawings (SVG, DXF and KiCad) carry the location too, so the parts stay apart on paper and in other programs. <sub>`exported_drawings_tell_the_parts_apart`</sub>
 - The drawing itself keeps the reference alone, and a drawing without function and location is exported exactly as it is stored. <sub>`the_stored_drawing_and_drawings_without_locations_stay_as_they_are`</sub>
 - Importing an exported pair of panels back keeps the two relays apart. <sub>`a_round_trip_keeps_the_parts_apart`</sub>
+- A tool that places or wires parts answers with the full name and takes it back, and refuses the reference that fits two parts. <sub>`tools_take_the_names_they_print`</sub>
 
 ### stroke_fonts_api
 
@@ -4494,6 +4495,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - uses the Japanese letters when that prefix set is chosen <sub>`device tag`</sub>
 - lists the devices that the reference alone cannot tell apart <sub>`device tag`</sub>
 - gives split devices their full name in the view that groups by reference <sub>`device tag`</sub>
+- operates only the clicked one of two parts with the same reference <sub>`device tag`</sub>
+- names the end of a cable core by its location when the reference is shared <sub>`device tag`</sub>
+- keeps the panel descriptions of two parts with one reference apart <sub>`device tag`</sub>
+- draws the mating line to the partner at the named location <sub>`device tag`</sub>
 
 ### deviceTree
 
@@ -5548,9 +5553,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - suggests only a method that can change the numbers on the drawing <sub>`controls without a function`</sub>
 - has no selected-rows choice when renumbering terminals <sub>`controls without a function`</sub>
 
+### deviceAspectScreens
+
+- warns in the plain style that another part cannot be told apart <sub>`function and location rows`</sub>
+- shows the full name without a warning in the style with function and location <sub>`function and location rows`</sub>
+- reports a used name and a forbidden sign before applying <sub>`function and location rows`</sub>
+- marks mixed values, fills common ones and waits for an entry <sub>`function and location of several parts`</sub>
+- follows the drawing while the selection stays <sub>`fields of several parts after an edit`</sub>
+- names the parts that block the plain style and disables saving <sub>`tag style dialog screen`</sub>
+
 ### deviceAspects
 
 - reports a duplicate only for the same function, location and reference <sub>`device aspects`</sub>
+- names the relay a lone contact joins when two relays share the reference <sub>`device aspects`</sub>
 - rejects the signs in function and location <sub>`device aspects`</sub>
 - applies only the filled fields to the devices of the selected parts <sub>`device aspects`</sub>
 
@@ -5928,6 +5943,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - renames the device with one command for all symbols <sub>`applying a device reference`</sub>
 - moves only this symbol when the scope is this symbol <sub>`applying a device reference`</sub>
 - moves a lone contact onto the coil's device <sub>`applying a device reference`</sub>
+- moves one contact to a new reference and location in one step <sub>`applying a device reference`</sub>
+- moves one contact when only the location changes <sub>`applying a device reference`</sub>
+- joins the relay at the entered location when two relays share the reference <sub>`applying a device reference`</sub>
 - sends a rename and the entered ratings as one operation <sub>`applying a device reference`</sub>
 - writes the entered ratings to the device the symbol moved to <sub>`applying a device reference`</sub>
 - sends the part number and the rename as one operation <sub>`applying a device reference`</sub>
@@ -7481,6 +7499,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### Part linking & wire-length write-back
 
 - A device drawn with several symbols has one row, keyed by the device and showing the coil's sheet and part. <sub>`test_part_rows_have_one_row_per_device`</sub>
+- Two parts that share a reference are listed with their function and location; other parts keep the reference of the drawing. <sub>`test_parts_with_one_reference_are_told_apart_by_location`</sub>
 - A link stored with the id of one symbol is shown on the row of its device. <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
 - The link of a device is found from any of its symbols, so nets reach the linked object. <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>
 - Unlinking a device also removes the id of its symbols that an older version wrote on FreeCAD objects. <sub>`test_untag_removes_old_symbol_ids_too`</sub>
