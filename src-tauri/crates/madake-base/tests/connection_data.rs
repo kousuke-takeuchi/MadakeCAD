@@ -881,6 +881,10 @@ fn random_command(rng: &mut Rng, engine: &Engine, next: &mut u32) -> Option<Comm
         9 if !symbols.is_empty() => {
             let mut s = symbols[rng.below(symbols.len() as u64) as usize].clone();
             s.reference = format!("TB{}", 1 + rng.below(30));
+            // 電線を1本だけ接続できる端子台にすると、図面の順も変わる
+            if rng.below(3) == 0 {
+                s.attrs.insert("terminal_max_wires".into(), "1".into());
+            }
             Command::UpdateEntity { sheet_id: sheet.id, entity: Entity::Symbol(s) }
         }
         10 if !symbols.is_empty() => {
@@ -921,7 +925,10 @@ fn assert_same_conductors(project: &Project, context: &str) {
             list.iter().flat_map(|c| [(c.net, c.from.clone()), (c.net, c.to.clone())]).collect();
         ends.sort();
         ends.dedup();
-        (list.len(), ends.len())
+        let mut wires: Vec<_> = list.iter().flat_map(|c| c.wires.clone()).collect();
+        wires.sort();
+        wires.dedup();
+        (list.len(), ends, wires)
     };
     let mut plain = project.clone();
     plain.net_sequences.clear();

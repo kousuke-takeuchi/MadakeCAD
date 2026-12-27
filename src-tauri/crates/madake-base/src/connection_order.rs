@@ -5,7 +5,7 @@
 //! 食い違わないときだけ使う。使わないときは図面の順にして、理由を [`Unapplied`] に残す。
 //! 順を使っても道の区間の和は変わらないので、配線が欠けたり、接続が重なったりしない。
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -141,17 +141,42 @@ impl Builder<'_> {
         let resolved = self.resolve(ends);
         let group_of: HashMap<usize, usize> =
             groups.iter().enumerate().flat_map(|(k, g)| g.ends.iter().map(move |&e| (e, k))).collect();
-        // 指定ごとの、端子が一番多いまとまりと、そのまとまりの端子とちょうど同じか
-        let homes: Vec<Option<(usize, bool)>> = resolved
+        // 指定ごとの、まとまりと、そのまとまりにある端子
+        let shared: Vec<BTreeMap<usize, BTreeSet<usize>>> = resolved
             .iter()
             .map(|list| {
-                let mut shared: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+                let mut shared: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
                 for &end in list.iter().flatten() {
-                    shared.entry(*group_of.get(&end)?).or_default().insert(end);
+                    if let Some(&k) = group_of.get(&end) {
+                        shared.entry(k).or_default().insert(end);
+                    }
                 }
-                let (&k, found) = shared.iter().max_by_key(|(k, found)| (found.len(), usize::MAX - **k))?;
+                shared
+            })
+            .collect();
+        // 指定ごとの、端子がちょうど同じまとまり
+        let same: Vec<Option<usize>> = resolved
+            .iter()
+            .zip(&shared)
+            .map(|(list, shared)| {
+                let (&k, found) = shared.first_key_value()?;
                 let exact = found.len() == groups[k].ends.len() && list.len() == found.len() && list.iter().all(Option::is_some);
-                Some((k, exact))
+                (shared.len() == 1 && exact).then_some(k)
+            })
+            .collect();
+        // 端子がちょうど同じ指定がなければ、端子が一番多いまとまり。別の指定があるまとまりには当てない
+        // (ネットを分けて片方だけ指定し直したとき、もう片方を知らせ続ける)
+        let ordered: BTreeSet<usize> = same.iter().flatten().copied().collect();
+        let homes: Vec<Option<(usize, bool)>> = shared
+            .iter()
+            .zip(&same)
+            .map(|(shared, same)| match same {
+                Some(k) => Some((*k, true)),
+                None => shared
+                    .iter()
+                    .filter(|(k, _)| !ordered.contains(k))
+                    .max_by_key(|(k, found)| (found.len(), usize::MAX - **k))
+                    .map(|(&k, _)| (k, false)),
             })
             .collect();
 
@@ -233,10 +258,13 @@ impl Builder<'_> {
             }
             _ => {}
         }
-        match self.problem(&moved, routes, tree, ends, node_of_end) {
-            None => moved,
-            Some(_) => order,
+        // 長さや端末処理を記録した組は、記録を失わないように崩さない
+        let kept: BTreeSet<(usize, usize)> = moved.windows(2).map(|w| pair(w[0], w[1])).collect();
+        let loses = routes.iter().any(|r| !kept.contains(&pair(r.ends[0], r.ends[1])) && self.records(r, ends).next().is_some());
+        if loses || self.problem(&moved, routes, tree, ends, node_of_end).is_some() {
+            return order;
         }
+        moved
     }
 
     /// 道に電線か芯がある (重ねた端子だけの道ではない)。
@@ -289,7 +317,12 @@ impl Builder<'_> {
         let mut wire = None;
         let mut covered = 0.0;
         for &e in &route.path {
-            let Cond::Wire(w, length) = self.edges[e].cond else { return false };
+            let (w, length) = match self.edges[e].cond {
+                Cond::Wire(w, length) => (w, length),
+                // ラベルと重ねた端子には電線がない
+                Cond::None => continue,
+                Cond::Core(_) => return false,
+            };
             if wire.is_some_and(|x| x != w) {
                 return false;
             }
@@ -301,10 +334,15 @@ impl Builder<'_> {
         if (covered - w.length).abs() >= crate::netlist::CONNECT_EPS {
             return false;
         }
+        !self.records(route, ends).any(|d| d.data.length_m == Some(length))
+    }
+
+    /// 道の両端の組に記録した、長さと端末処理。
+    fn records<'s>(&'s self, route: &Route, ends: &'s [End]) -> impl Iterator<Item = &'s ConnectionDataEntry> {
         let [a, b] = route.ends.map(|e| &ends[e].refs);
-        !self.stored.data.iter().any(|d| {
+        self.stored.data.iter().filter(move |d| {
             let key = &d.key;
-            d.data.length_m == Some(length) && (a.contains(&key.a) && b.contains(&key.b) || a.contains(&key.b) && b.contains(&key.a))
+            a.contains(&key.a) && b.contains(&key.b) || a.contains(&key.b) && b.contains(&key.a)
         })
     }
 

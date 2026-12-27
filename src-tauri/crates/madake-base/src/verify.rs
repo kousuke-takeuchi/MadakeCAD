@@ -115,6 +115,7 @@ const SHEET_CHECKS: &[&str] = &[
 const PROJECT_CHECKS: &[&str] = &[
     "conn.attribute_conflict",
     "conn.data_orphaned",
+    "conn.sequence_stale",
     "conn.terminal_many_wires",
     "conn.terminal_overfilled",
     "erc.coil_without_contact",
@@ -594,7 +595,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
                 && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
         }));
     }
-    let electrical = project_electrical(&schematic, exe);
+    let mut electrical = project_electrical(&schematic, exe);
     diags.extend(electrical.diagnostics);
     diags.extend(crate::potential::project_potentials(project).conflicts);
     let netlist = crate::xref::extract_netlist_project(project);
@@ -619,6 +620,12 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     // 1つの接続の配線で線色・線径・品番が違う
     diags.extend(crate::connection::conflict_diagnostics(charts.table()));
     diags.extend(crate::connection_data::diagnostics(project, charts.table()));
+    if let Some(note) = crate::net_sequence::calculation_note(charts.table()).filter(|_| !electrical.assumptions.is_empty()) {
+        electrical.assumptions.push(note.into());
+        for d in diags.iter_mut().filter(|d| d.code == "elec.assumptions") {
+            d.message.push_str(&format!(" {note}"));
+        }
+    }
     crate::device_function::name_terminals(project, &mut diags);
     let checks = if project.sheets.iter().any(|s| !s.is_panel()) {
         CheckCounts {

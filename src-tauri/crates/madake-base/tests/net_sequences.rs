@@ -406,7 +406,7 @@ fn an_older_drawing_opens_without_orders() {
 }
 
 fn request(order: Option<&[u32]>, reset: bool) -> NetOrderRequest {
-    NetOrderRequest { sheet_id: Uuid::nil(), wire_id: id(101), order: order.map(ends), reset }
+    NetOrderRequest { sheet_id: Uuid::nil(), wire_id: Some(id(101)), terminals: Vec::new(), order: order.map(ends), reset }
 }
 
 fn shown(engine: &Engine, sheet: SheetId, order: Option<&[u32]>, reset: bool) -> NetOrderView {
@@ -485,4 +485,257 @@ fn an_order_and_its_data_are_one_step() {
     assert_eq!(find(&engine, "R1:1", "R3:1").length_m, Some(0.7));
     engine.undo().unwrap();
     assert_eq!(state(&engine), before);
+}
+
+fn label(n: u32, at: (f64, f64), name: &str) -> Entity {
+    serde_json::from_value(json!({"kind": "net_label", "id": id(n), "at": {"x": at.0, "y": at.1}, "name": name})).unwrap()
+}
+
+/// 検証結果の行をクリックしたときと同じ、指摘のシンボルから開いた内容。
+fn shown_from_finding(engine: &Engine) -> NetOrderView {
+    let found = madake_base::verify::verify_project(engine.project());
+    let finding = found.iter().find(|d| d.code == "conn.sequence_stale").expect("finding");
+    let request = json!({"sheet_id": finding.sheet_id, "terminals": finding.entity_ids});
+    view(engine.project(), &serde_json::from_value(request).unwrap()).expect("view")
+}
+
+/// A one-conductor terminal in the middle stays there while the pair it is drawn with has recorded data, so no length is lost; the check reports the terminal instead.
+/// 途中に描いた「1本だけ」の端子は、描いた組に長さの記録があれば移しません。記録は失われず、検証が本数の超過を知らせます。
+#[test]
+fn a_recorded_pair_keeps_a_one_conductor_terminal_in_place() {
+    let (mut engine, sheet) = chain(4);
+    record(&mut engine, "R2:1", "R3:1", 0.4);
+    let mut s = symbol(&engine, 2);
+    s.attrs.insert("terminal_max_wires".into(), "1".into());
+    run(&mut engine, Command::UpdateEntity { sheet_id: sheet, entity: Entity::Symbol(s) });
+    assert_eq!(pairs(&engine), DRAWN);
+    assert!(listing(engine.project()).orphans.is_empty());
+    assert_eq!(find(&engine, "R2:1", "R3:1").length_m, Some(0.4));
+    let found = madake_base::verify::verify_project(engine.project());
+    assert!(found.iter().any(|d| d.code == "conn.terminal_overfilled"));
+}
+
+/// A wire with its own length keeps its two terminals together also when it reaches one of them through a net label.
+/// 長さを入力した配線は、ネットラベルを通して端子に届く場合も、両端の端子を隣り合わせにします。
+#[test]
+fn a_wire_with_its_own_length_through_a_label_keeps_its_pair() {
+    let (mut engine, sheet) = chain(3);
+    part_with(&mut engine, sheet, 4, x_of(4), json!({}));
+    let (a, b) = (x_of(3) - 7.5, x_of(4) - 7.5);
+    add(&mut engine, sheet, wire_json(103, &[(a, 50.0), (a, 90.0), (b - 10.0, 90.0)], "red", Some(2.0)));
+    add(&mut engine, sheet, label(201, (b - 10.0, 90.0), "NET1"));
+    add(&mut engine, sheet, label(202, (b, 50.0), "NET1"));
+    assert_eq!(find(&engine, "R3:1", "R4:1").length_m, Some(2.0));
+    assert!(refused(&mut engine, &[3, 1, 2, 4]).contains("長さ"));
+    set_order(&mut engine, &[2, 1, 3, 4]);
+    assert_eq!(find(&engine, "R3:1", "R4:1").length_m, Some(2.0));
+}
+
+/// After a net splits in two and one part gets a new order, the check still reports the other part until it is confirmed too.
+/// ネットが2つに分かれて片方の順を指定し直しても、もう片方を指定し直すまで検証が知らせます。
+#[test]
+fn both_parts_of_a_split_net_are_reported_until_they_are_ordered() {
+    let (mut engine, sheet) = chain(6);
+    set_order(&mut engine, &[2, 1, 3, 5, 4, 6]);
+    run(&mut engine, Command::DeleteEntities { sheet_id: sheet, ids: vec![id(103)] });
+    set_order(&mut engine, &[2, 1, 3]);
+    assert_eq!(stale(&engine), ["端子 R2:1、R1:1、R3:1 がネットから外れたため、指定した接続順を使用していません"]);
+    set_order(&mut engine, &[5, 4, 6]);
+    assert!(stale(&engine).is_empty());
+    assert_eq!(engine.project().net_sequences.len(), 2);
+}
+
+/// A stale order of a net whose wires are all gone can still be opened from the check result and removed.
+/// 配線が全部なくなったネットの使えない順も、検証結果から開いて削除できます。
+#[test]
+fn a_stale_order_without_wires_opens_from_the_finding() {
+    let (mut engine, sheet) = ordered();
+    run(&mut engine, Command::DeleteEntities { sheet_id: sheet, ids: (101..=103).map(id).collect() });
+    let v = shown_from_finding(&engine);
+    assert!(v.stored && v.stale.is_some() && !v.confirmable && v.connections.is_empty());
+    let ends = v.terminals.iter().map(|t| t.end.clone()).collect();
+    run(&mut engine, Command::RemoveNetSequence { ends });
+    assert!(engine.project().net_sequences.is_empty() && stale(&engine).is_empty());
+}
+
+/// The check result of a stale order opens the net with its added terminal, ready to be confirmed.
+/// 使えなくなった順の検証結果から、追加された端子を含むネットを開いて指定し直せます。
+#[test]
+fn a_stale_order_opens_from_the_finding_and_is_confirmed() {
+    let (mut engine, sheet) = ordered();
+    part_with(&mut engine, sheet, 5, x_of(5), json!({}));
+    add(&mut engine, sheet, link(4, "red", None));
+    let v = shown_from_finding(&engine);
+    assert!(v.confirmable);
+    let ends = v.terminals.iter().map(|t| t.end.clone()).collect();
+    run(&mut engine, Command::SetNetSequence { ends, skip_unfit: false });
+    assert!(stale(&engine).is_empty());
+    assert_eq!(engine.project().net_sequences.len(), 1);
+}
+
+/// 端子台TB1からTB3の端子1を、左側どうしと右側どうしでそれぞれ1つのネットにした図面 (配線は左が101-102、右が111-112)。
+fn strips() -> (Engine, SheetId) {
+    let mut engine = Engine::new(Project::new("sample"));
+    let sheet = engine.project().sheets[0].id;
+    for n in 1..=3u32 {
+        let entity = serde_json::from_value(json!({"kind": "symbol", "id": id(n), "symbol_id": "terminal_block_4p",
+            "at": {"x": 100.0 * f64::from(n), "y": 60.0}, "reference": format!("TB{n}")}))
+        .unwrap();
+        add(&mut engine, sheet, entity);
+    }
+    let at = |engine: &Engine, n: u32, side: usize| {
+        let s = symbol(engine, n);
+        let def = madake_base::symbol::resolve_symbol(&s.symbol_id).unwrap();
+        let mut at: Vec<Point> =
+            madake_base::netlist::pin_positions(&s, &def).into_iter().filter(|(p, _)| p == "1").map(|(_, p)| p).collect();
+        at.sort_by(|a, b| a.x.total_cmp(&b.x));
+        (at[side].x, at[side].y)
+    };
+    for side in 0..2 {
+        for n in 1..=2u32 {
+            let (a, b) = (at(&engine, n, side), at(&engine, n + 1, side));
+            let y = 5.0 + 5.0 * f64::from(n) + 20.0 * side as f64;
+            add(&mut engine, sheet, wire_json(100 + 10 * side as u32 + n, &[a, (a.0, y), (b.0, y), b], "red", None));
+        }
+    }
+    (engine, sheet)
+}
+
+fn view_of(engine: &Engine, sheet: SheetId, wire: u32) -> NetOrderView {
+    view(engine.project(), &serde_json::from_value(json!({"sheet_id": sheet, "wire_id": id(wire)})).unwrap()).unwrap()
+}
+
+/// The two sides of a strip terminal have their own orders; a wire opens the order of its side.
+/// 端子台の端子は左右で別々に順を持ち、配線からはその側の順が開きます。
+#[test]
+fn the_sides_of_a_strip_are_ordered_separately() {
+    let (mut engine, sheet) = strips();
+    let (left, right) = (view_of(&engine, sheet, 101), view_of(&engine, sheet, 111));
+    assert_eq!((left.connections.len(), right.connections.len()), (2, 2));
+    assert_eq!(terminals(&left), terminals(&right));
+    assert!(left.terminals.iter().zip(&right.terminals).all(|(l, r)| l.end != r.end));
+    let right_before = right.connections.iter().map(|c| c.key.clone()).collect::<Vec<_>>();
+    let ends: Vec<EndRef> = [1, 0, 2].iter().map(|&i: &usize| left.terminals[i].end.clone()).collect();
+    run(&mut engine, Command::SetNetSequence { ends, skip_unfit: false });
+    assert_eq!(terminals(&view_of(&engine, sheet, 101)), ["TB2:1", "TB1:1", "TB3:1"]);
+    let after = view_of(&engine, sheet, 111);
+    assert!(!after.custom && !after.stored);
+    assert_eq!(after.connections.iter().map(|c| c.key.clone()).collect::<Vec<_>>(), right_before);
+}
+
+/// Changing the number of levels of a strip keeps the order on the same terminal under its new name, and undo is exact.
+/// 端子台の段数を変えると、順は名前の変わった同じ端子を指し、元に戻すと完全に一致します。
+#[test]
+fn the_order_survives_a_change_of_strip_levels() {
+    let (mut engine, sheet) = strips();
+    let left = view_of(&engine, sheet, 101);
+    let ends: Vec<EndRef> = [1, 0, 2].iter().map(|&i: &usize| left.terminals[i].end.clone()).collect();
+    run(&mut engine, Command::SetNetSequence { ends, skip_unfit: false });
+    let before = state(&engine);
+    run(&mut engine, Command::SetTerminalLevels { sheet_id: sheet, entity_id: id(2), levels: 2 });
+    let pins: Vec<String> = engine.project().net_sequences[0].ends.iter().map(|e| e.pin.clone()).collect();
+    assert_eq!(pins, ["1a", "1", "1"]);
+    engine.undo().unwrap();
+    assert_eq!(state(&engine), before);
+}
+
+/// The two ends of a cable core stay next to each other in an order.
+/// ケーブルの芯の両端の端子は、順でも隣り合わせにします。
+#[test]
+fn a_cable_core_keeps_its_pair() {
+    let (mut engine, sheet) = chain(4);
+    let cable = serde_json::from_value(json!({"kind": "cable", "id": id(300), "reference": "W1", "core_count": 2,
+        "points": [{"x": 60.0, "y": 62.5}, {"x": 60.0, "y": 67.5}], "cores": [{"core": "1", "wire": id(101)}]}))
+    .unwrap();
+    add(&mut engine, sheet, cable);
+    assert_eq!(find(&engine, "R1:1", "R2:1").cores, ["W1/1"]);
+    assert!(refused(&mut engine, &[1, 3, 2, 4]).contains("芯"));
+    set_order(&mut engine, &[1, 2, 4, 3]);
+    assert_eq!(find(&engine, "R1:1", "R2:1").cores, ["W1/1"]);
+}
+
+/// Terminals placed on top of each other stay next to each other in an order.
+/// 重ねて配置した端子は、順でも隣り合わせにします。
+#[test]
+fn stacked_terminals_keep_their_pair() {
+    let (mut engine, sheet) = chain(3);
+    let stacked = serde_json::from_value(json!({"kind": "symbol", "id": id(4), "symbol_id": "resistor",
+        "at": {"x": x_of(3) - 15.0, "y": 50.0}, "reference": "R4", "rotation": 180}))
+    .unwrap();
+    add(&mut engine, sheet, stacked);
+    let v = shown(&engine, sheet, None, false);
+    let all: Vec<EndRef> = v.terminals.iter().map(|t| t.end.clone()).collect();
+    assert_eq!(all.len(), 4, "{:?}", terminals(&v));
+    let torn = vec![all[2].clone(), all[0].clone(), all[1].clone(), all[3].clone()];
+    let error = engine.execute(Command::SetNetSequence { ends: torn, skip_unfit: false }).unwrap_err().to_string();
+    assert!(error.contains("重ねて"), "{error}");
+}
+
+/// An order covers a net joined by labels over two sheets, and a second wire between two terminals stays listed.
+/// 順は、ネットラベルで2枚のシートにまたがるネットにも使え、二重に描いた配線は電線リストに残ります。
+#[test]
+fn an_order_spans_sheets_and_keeps_a_parallel_wire() {
+    let (mut engine, first) = chain(2);
+    run(&mut engine, serde_json::from_value(json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"})).unwrap());
+    let second = engine.project().sheets[1].id;
+    part_with(&mut engine, second, 3, x_of(3), json!({}));
+    add(&mut engine, first, label(201, (x_of(2) - 7.5, 50.0), "NET1"));
+    add(&mut engine, second, label(202, (x_of(3) - 7.5, 50.0), "NET1"));
+    let (a, b) = (x_of(1) - 7.5, x_of(2) - 7.5);
+    add(&mut engine, first, wire_json(110, &[(a, 50.0), (a, 90.0), (b, 90.0), (b, 50.0)], "red", None));
+    let rows = wire_list_rows(engine.project()).len();
+    set_order(&mut engine, &[2, 1, 3]);
+    assert_eq!(pairs(&engine), ["R2:1>R1:1", "R1:1>R3:1"]);
+    assert_eq!(wire_list_rows(engine.project()).len(), rows);
+}
+
+/// Trying drafts of a sheet side by side and taking one over keeps the order of the original net.
+/// 整え案を作って1案を採用しても、元のネットの順は残ります。
+#[test]
+fn adopting_a_draft_keeps_the_order() {
+    use madake_base::variants::{adopt_commands, start_commands};
+    let (mut engine, sheet) = ordered();
+    let stored = engine.project().net_sequences.clone();
+    let (commands, run_info) = start_commands(engine.project().sheet(sheet).unwrap(), 2, 1).unwrap();
+    engine.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(pairs(&engine), CUSTOM);
+    let chosen = &run_info.variants[0];
+    let copy = engine.project().sheet(chosen.sheet_id).unwrap().clone();
+    let mut moved = match copy.entities.get(&chosen.id_map[&id(102)]) {
+        Some(Entity::Wire(w)) => w.clone(),
+        other => panic!("{other:?}"),
+    };
+    for p in &mut moved.points[1..3] {
+        p.y += 40.0;
+    }
+    run(&mut engine, Command::UpdateEntity { sheet_id: chosen.sheet_id, entity: Entity::Wire(moved) });
+    let project = engine.project();
+    let ids: Vec<SheetId> = run_info.variants.iter().map(|v| v.sheet_id).collect();
+    let commands =
+        adopt_commands(project.sheet(sheet).unwrap(), project.sheet(chosen.sheet_id).unwrap(), &chosen.id_map, &ids);
+    engine.execute_batch(commands, EditOrigin::User).unwrap();
+    assert_eq!(engine.project().net_sequences, stored);
+    assert_eq!(pairs(&engine), CUSTOM);
+    assert!(stale(&engine).is_empty());
+}
+
+/// The check says that an order is not part of the circuit calculation, only while an order is in use.
+/// 検証の計算の前提は、指定した接続順を計算に使わないことを、順を使っているときだけ示します。
+#[test]
+fn the_assumptions_say_that_the_order_is_not_calculated() {
+    let (mut engine, sheet) = chain(4);
+    let source = serde_json::from_value(json!({"kind": "symbol", "id": id(9), "symbol_id": "battery",
+        "at": {"x": 50.0, "y": 200.0}, "reference": "BT1", "value": "24V"}))
+    .unwrap();
+    add(&mut engine, sheet, source);
+    let told = |engine: &Engine| {
+        let report = madake_base::verify::verify_project_report(engine.project());
+        let listed = report.assumptions.iter().any(|a| a.contains("接続順"));
+        let finding = report.diagnostics.iter().any(|d| d.code == "elec.assumptions" && d.message.contains("接続順"));
+        assert_eq!(listed, finding);
+        listed
+    };
+    assert!(!told(&engine));
+    set_order(&mut engine, &[1, 3, 2, 4]);
+    assert!(told(&engine));
 }

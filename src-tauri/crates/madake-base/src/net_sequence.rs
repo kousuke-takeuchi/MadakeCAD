@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Command, PatchOp, WireLength};
-use crate::connection::{connection_table, previewed_table, Conductor, ConnectionTable, OrderProblem, ProblemKind};
+use crate::connection::{connection_table, previewed_table, Conductor, ConnectionTable, OrderGroup, OrderProblem, ProblemKind, Unapplied};
 use crate::connection_data::{self, ConnectionInfo, ConnectionKey, EndRef};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::model::{Entity, EntityId, LengthSource, Project, SheetId};
@@ -36,7 +36,8 @@ fn resolved(map: &HashMap<&EndRef, usize>, refs: &[EndRef]) -> BTreeSet<usize> {
     refs.iter().filter_map(|r| map.get(r).copied()).collect()
 }
 
-/// `ends`の順を足した指定の並び。`ends`の端子だけ (ほかは1個まで) を指す前の指定は置き換える。
+/// `ends`の順を足した指定の並び。`ends`の端子を指す前の指定は置き換える。ネットを分けた後など、まだ指定の
+/// ないほかのまとまりの端子を2個以上指すものは、そのまとまりを確認するまで残す。
 fn with_sequence(project: &Project, table: &ConnectionTable, ends: &[EndRef]) -> Vec<NetSequence> {
     let map = end_map(table);
     let new = resolved(&map, ends);
@@ -45,7 +46,10 @@ fn with_sequence(project: &Project, table: &ConnectionTable, ends: &[EndRef]) ->
         .iter()
         .filter(|s| {
             let old = resolved(&map, &s.ends);
-            old.is_disjoint(&new) || old.difference(&new).count() > 1
+            let waits = |g: &OrderGroup| {
+                g.sequence.is_none() && g.ends.iter().all(|e| !new.contains(e)) && g.ends.iter().filter(|e| old.contains(e)).count() > 1
+            };
+            old.is_disjoint(&new) || table.orders.iter().any(waits)
         })
         .cloned()
         .collect();
@@ -221,18 +225,33 @@ pub(crate) fn prune(project: &mut Project) -> (Vec<PatchOp>, Vec<Command>) {
     put(project, list)
 }
 
+/// 指定した順を使っているときの、計算の前提の文。計算は描いた配線をたどるので、順は電圧降下に現れない。
+pub(crate) fn calculation_note(table: &ConnectionTable) -> Option<&'static str> {
+    table.orders.iter().any(|g| g.sequence.is_some()).then_some(
+        "接続順を指定したネットも、図面に描いた配線の経路で計算しています。指定した接続順は、電圧降下に反映していません。",
+    )
+}
+
+/// 使っていない指定の警告が指す、シートとシンボル。
+fn finding_of(table: &ConnectionTable, u: &Unapplied) -> Option<(SheetId, Vec<EntityId>)> {
+    let group = &table.orders[u.group];
+    let sheet = table.ends[*group.ends.first()?].sheet;
+    let mut entities: Vec<EntityId> = Vec::new();
+    for end in group.ends.iter().map(|&e| &table.ends[e]).filter(|e| e.sheet == sheet) {
+        if !entities.contains(&end.entity) {
+            entities.push(end.entity);
+        }
+    }
+    Some((*table.sheets.get(sheet)?, entities))
+}
+
 /// 使っていない指定の警告。
 pub(crate) fn diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
     table
         .unapplied
         .iter()
         .filter_map(|u| {
-            let group = &table.orders[u.group];
-            let sheet = table.ends[*group.ends.first()?].sheet;
-            let sheet_id = *table.sheets.get(sheet)?;
-            let mut entity_ids: Vec<EntityId> =
-                group.ends.iter().filter(|&&e| table.ends[e].sheet == sheet).map(|&e| table.ends[e].entity).collect();
-            entity_ids.dedup();
+            let (sheet_id, entity_ids) = finding_of(table, u)?;
             Some(Diagnostic {
                 severity: Severity::Warning,
                 code: CONN_SEQUENCE_STALE.into(),
@@ -249,7 +268,11 @@ pub(crate) fn diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
 pub struct NetOrderRequest {
     pub sheet_id: SheetId,
     /// ネットの配線1本。
-    pub wire_id: EntityId,
+    #[serde(default)]
+    pub wire_id: Option<EntityId>,
+    /// 配線の代わりに、検証結果`conn.sequence_stale`の`entity_ids`。その指定のネットを開く (配線がなくてもよい)。
+    #[serde(default)]
+    pub terminals: Vec<EntityId>,
     /// この順にした場合を調べる (図面は変えない)。
     #[serde(default)]
     pub order: Option<Vec<EndRef>>,
@@ -316,11 +339,23 @@ fn rows(table: &ConnectionTable, members: &BTreeSet<usize>) -> Vec<(usize, (usiz
         .collect()
 }
 
+/// 尋ねた順の単位と、その端点の1つ。
+fn asked_group(table: &ConnectionTable, request: &NetOrderRequest) -> Option<(usize, usize)> {
+    if let Some(wire) = request.wire_id {
+        let end = end_of_wire(table, (request.sheet_id, wire))?;
+        return Some((table.orders.iter().position(|g| g.ends.contains(&end))?, end));
+    }
+    let named = |u: &&Unapplied| {
+        finding_of(table, u).is_some_and(|(sheet, entities)| sheet == request.sheet_id && entities == request.terminals)
+    };
+    let group = table.unapplied.iter().find(named)?.group;
+    Some((group, *table.orders[group].ends.first()?))
+}
+
 /// 接続順の画面の内容。配線がどの接続にもつながらなければNone。
 pub fn view(project: &Project, request: &NetOrderRequest) -> Option<NetOrderView> {
     let current = connection_table(project);
-    let first = end_of_wire(&current, (request.sheet_id, request.wire_id))?;
-    let group = current.orders.iter().position(|g| g.ends.contains(&first))?;
+    let (group, first) = asked_group(&current, request)?;
     let members: BTreeSet<usize> = current.orders[group].ends.iter().copied().collect();
     let map = end_map(&current);
     let stored = project.net_sequences.iter().any(|s| !resolved(&map, &s.ends).is_disjoint(&members));
