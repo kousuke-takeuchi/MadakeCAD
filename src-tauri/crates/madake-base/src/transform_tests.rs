@@ -1253,3 +1253,99 @@ fn a_followed_bundle_keeps_its_data_and_undoes_exactly() {
     engine.undo().unwrap();
     assert_eq!(serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap(), before);
 }
+
+/// `p` が折れ線の上 (端を含む) にあるか。
+fn passes(ps: &[Point], x: f64, y: f64) -> bool {
+    ps.windows(2).any(|s| {
+        let (a, b) = (s[0], s[1]);
+        (a.x == b.x && x == a.x && (y - a.y) * (y - b.y) <= 0.0) || (a.y == b.y && y == a.y && (x - a.x) * (x - b.x) <= 0.0)
+    })
+}
+
+/// 計画のあとの配線の形 (変わらない配線は元の形)。
+fn shape(sheet: &Sheet, plan: &TransformPlan, n: u128) -> Vec<Point> {
+    plan.changed_wires.iter().find(|w| w.0 == id(n)).map(|w| w.1.clone()).unwrap_or_else(|| match &sheet.entities[&id(n)] {
+        Entity::Wire(w) => w.points.clone(),
+        _ => unreachable!(),
+    })
+}
+
+/// 部品1と2のピンだけを (30, 40) で結ぶスターの分かれ目 (配線3, 4, 5と接続点6)。
+fn star(more: Vec<Entity>) -> Sheet {
+    let mut all = vec![
+        sym(1, 20.0, 20.0),
+        sym(2, 40.0, 20.0),
+        wire(3, &[(25.0, 20.0), (25.0, 40.0), (30.0, 40.0)]),
+        wire(4, &[(35.0, 20.0), (35.0, 40.0), (30.0, 40.0)]),
+        wire(5, &[(45.0, 20.0), (45.0, 50.0), (30.0, 50.0), (30.0, 40.0)]),
+        junction(6, 30.0, 40.0),
+    ];
+    all.extend(more);
+    sheet_of(all)
+}
+
+/// A star point that joins only pins of the moved parts moves with them, together with its wires and its junction.
+/// 動かす部品のピンだけを結ぶ分かれ目 (スター結線の中性点など) は、配線と接続点ごと一緒に動く。
+#[test]
+fn a_star_point_of_the_moved_parts_moves_with_them() {
+    let p = plan(&star(vec![]), &[1, 2], moved(20.0, 0.0));
+    let mut ids = p.rigid_ids.clone();
+    ids.sort();
+    assert_eq!(ids, (1..=6).map(id).collect::<Vec<_>>());
+    assert!(p.updates.is_empty());
+}
+
+/// A star point stays where it is when a part that stays is joined to it, or when moving it would touch another net.
+/// 分かれ目に動かさない部品もつながっているときと、一緒に動かすと別のネットに触れるときは、分かれ目は元の位置に残る。
+#[test]
+fn a_star_point_shared_with_other_things_stays() {
+    let joined = star(vec![sym(7, 35.0, 60.0), wire(8, &[(30.0, 60.0), (30.0, 50.0)]), junction(9, 30.0, 50.0)]);
+    let p = plan(&joined, &[1, 2], moved(20.0, 0.0));
+    assert_eq!(p.rigid_ids, [id(1), id(2)]);
+    assert!((3..=5).all(|n| passes(&shape(&joined, &p, n), 30.0, 40.0)));
+
+    let blocked = star(vec![wire(7, &[(50.0, 40.0), (80.0, 40.0)])]);
+    let p = plan(&blocked, &[1, 2], moved(20.0, 0.0));
+    assert_eq!(p.rigid_ids, [id(1), id(2)]);
+    assert!((3..=5).all(|n| !passes(&shape(&blocked, &p, n), 50.0, 40.0)));
+}
+
+/// A wire between two moved parts bends around a pin of a part that stays instead of touching it.
+/// 動かす2つの部品の間の配線は、動いた先にある動かない部品のピンを避けて曲がる。
+#[test]
+fn a_wire_between_moved_parts_avoids_other_pins() {
+    let sheet = sheet_of(vec![
+        sym(1, 20.0, 20.0),
+        sym(2, 80.0, 20.0),
+        wire(3, &[(25.0, 20.0), (75.0, 20.0)]),
+        sym(4, 55.0, 40.0),
+        wire(5, &[(60.0, 40.0), (60.0, 60.0)]),
+    ]);
+    let path = shape(&sheet, &plan(&sheet, &[1, 2], moved(0.0, 20.0)), 3);
+    assert_eq!([path[0], path[path.len() - 1]], [pt(25.0, 40.0), pt(75.0, 40.0)]);
+    assert!(orthogonal(&path) && !passes(&path, 50.0, 40.0) && !passes(&path, 60.0, 40.0), "{path:?}");
+}
+
+/// A wire selected with a part stays on the pin of a part that is not moved; without following, or alone, it moves as it is.
+/// 部品と一緒に選んだ配線は、動かない部品のピンから外れない。配線を追従させないときと、配線だけを選んだときは、そのままの形で動く。
+#[test]
+fn a_selected_wire_stays_on_a_part_that_stays() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), sym(2, 80.0, 20.0), wire(3, &[(25.0, 20.0), (75.0, 20.0)])]);
+    let p = plan(&sheet, &[1, 3], moved(0.0, 10.0));
+    assert_eq!(p.rigid_ids, [id(1)]);
+    assert_eq!(p.changed_wires, plan(&sheet, &[1], moved(0.0, 10.0)).changed_wires);
+    let path = shape(&sheet, &p, 3);
+    assert_eq!([path[0], path[path.len() - 1]], [pt(25.0, 30.0), pt(75.0, 20.0)]);
+    assert_eq!(plan_with(&sheet, &[1, 3], moved(0.0, 10.0), false).rigid_ids, [id(1), id(3)]);
+    assert_eq!(plan(&sheet, &[3], moved(0.0, 10.0)).rigid_ids, [id(3)]);
+}
+
+/// A pin that stays on the middle of a wire between two moved parts (a connector contact) keeps its connection.
+/// 動かす2つの部品の間の配線の途中に載っている、動かない部品のピン (コネクタの接点など) は、つながったまま残る。
+#[test]
+fn a_staying_pin_on_the_middle_of_a_wire_stays_connected() {
+    let sheet = sheet_of(vec![sym(1, 20.0, 20.0), sym(2, 80.0, 20.0), wire(3, &[(25.0, 20.0), (75.0, 20.0)]), sym(4, 55.0, 20.0)]);
+    let path = shape(&sheet, &plan(&sheet, &[1, 2], moved(0.0, 10.0)), 3);
+    assert!(passes(&path, 50.0, 20.0), "{path:?}");
+    assert_eq!([path[0], path[path.len() - 1]], [pt(25.0, 30.0), pt(75.0, 30.0)]);
+}

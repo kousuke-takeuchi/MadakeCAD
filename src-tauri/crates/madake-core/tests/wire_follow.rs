@@ -445,6 +445,24 @@ fn twin_sheets() -> Vec<(&'static str, Sheet, Vec<Transform>)> {
     vec![("star-delta", main, few), ("small", small, transforms())]
 }
 
+/// 2つの部品を囲む枠の中に収まる配線と接続点。
+fn between(sheet: &Sheet, pair: &[Uuid]) -> Vec<Uuid> {
+    let at = |id: &Uuid| if let Some(Entity::Symbol(s)) = sheet.entities.get(id) { s.at } else { unreachable!() };
+    let (a, b) = (at(&pair[0]), at(&pair[1]));
+    let inside = |p: &Point| {
+        (a.x.min(b.x) - 30.0..=a.x.max(b.x) + 30.0).contains(&p.x) && (a.y.min(b.y) - 30.0..=a.y.max(b.y) + 30.0).contains(&p.y)
+    };
+    sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Wire(w) => w.points.iter().all(inside).then_some(w.id),
+            Entity::Junction(j) => inside(&j.at).then_some(j.id),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The screen and the commands (MCP, Link API, the madake command) give following wires the same shape; both are checked against one list of cases.
 /// 画面での操作とコマンド (MCP・Link API・madakeコマンド) で、追従する配線の形は同じになる。両方を1つの一覧と比べて確かめる。
 #[test]
@@ -452,11 +470,21 @@ fn the_shared_cases_match() {
     let (mut sheets, mut cases) = (serde_json::Map::new(), Vec::new());
     for (name, sheet, transforms) in twin_sheets() {
         sheets.insert(name.into(), trimmed(&sheet));
-        for part in sheet.entities.values().filter_map(|e| if let Entity::Symbol(s) = e { Some(s.id) } else { None }) {
-            for t in &transforms {
-                let plan = planned(&sheet, &[part], t);
+        let parts: Vec<Uuid> = sheet.entities.values().filter_map(|e| if let Entity::Symbol(s) = e { Some(s.id) } else { None }).collect();
+        // 1つずつ、隣り合う2つ、隣り合う2つとその間の配線・接続点 (枠で選んだとき)
+        let mut picks: Vec<Vec<Uuid>> = parts.iter().map(|&p| vec![p]).collect();
+        for pair in parts.windows(2) {
+            picks.push(pair.to_vec());
+            picks.push(pair.iter().copied().chain(between(&sheet, pair)).collect());
+        }
+        for ids in picks {
+            // 2つ以上のときの回転の中心は、画面では部品の外形で決まる。ここでは1つ目の部品の位置に決めておく
+            let Some(Entity::Symbol(first)) = sheet.entities.get(&ids[0]) else { unreachable!() };
+            let several = [step(22.5, 0.0), step(-12.5, 15.0), Transform::Rotate { pivot: Some(first.at) }];
+            for t in if ids.len() == 1 { &transforms[..] } else { &several[..] } {
+                let plan = planned(&sheet, &ids, t);
                 if plan["wires"].as_object().is_some_and(|w| !w.is_empty()) || !plan["links"].as_array().unwrap().is_empty() {
-                    cases.push(serde_json::json!({"sheet": name, "ids": [part], "transform": t, "plan": plan}));
+                    cases.push(serde_json::json!({"sheet": name, "ids": ids, "transform": t, "plan": plan}));
                 }
             }
         }

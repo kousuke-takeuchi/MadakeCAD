@@ -720,6 +720,84 @@ describe("following wires keep what was connected along them", () => {
   });
 });
 
+describe("what belongs to the moved parts and what stays", () => {
+  const onPath = (p: Point, ps: Point[]) =>
+    ps.slice(1).some((b, i) => {
+      const a = ps[i];
+      return (a.x === b.x && p.x === a.x && (p.y - a.y) * (p.y - b.y) <= 0) || (a.y === b.y && p.y === a.y && (p.x - a.x) * (p.x - b.x) <= 0);
+    });
+  const pathOf = (plan: { changedWires: { id: string; points: Point[] }[] }, sheet: Sheet, id: string) =>
+    plan.changedWires.find((w) => w.id === id)?.points ?? (sheet.entities[id] as Wire).points;
+  const junction = (id: string, x: number, y: number) => ({ kind: "junction", id, at: { x, y } }) as Entity;
+  const star = () => [
+    sym("a", 20, 20),
+    sym("b", 40, 20),
+    wire("w1", [25, 20], [25, 40], [30, 40]),
+    wire("w2", [35, 20], [35, 40], [30, 40]),
+    wire("w3", [45, 20], [45, 50], [30, 50], [30, 40]),
+    junction("j", 30, 40),
+  ];
+
+  // ja: 動かす部品のピンだけを結ぶ分かれ目 (スター結線の中性点など) は、配線と接続点ごと一緒に動く
+  it("moves a star point that joins only pins of the moved parts, with its wires and its junction", () => {
+    const plan = planTransform(sheetOf(...star()), resolve, ["a", "b"], move(20, 0), follow);
+    expect([...plan.rigidIds].sort()).toEqual(["a", "b", "j", "w1", "w2", "w3"]);
+    expect(plan.updates).toEqual([]);
+  });
+
+  // ja: 分かれ目に動かさない部品もつながっているときは、分かれ目は元の位置に残り、配線が伸びる
+  it("leaves a star point where it is when a part that stays is joined to it too", () => {
+    const sheet = sheetOf(...star(), sym("c", 35, 60), wire("w4", [30, 60], [30, 50]), junction("k", 30, 50));
+    const plan = planTransform(sheet, resolve, ["a", "b"], move(20, 0), follow);
+    expect(plan.rigidIds).toEqual(["a", "b"]);
+    expect(plan.stale).toEqual([]);
+    for (const id of ["w1", "w2", "w3"]) expect(onPath({ x: 30, y: 40 }, pathOf(plan, sheet, id))).toBe(true);
+  });
+
+  // ja: 分かれ目を一緒に動かすと別の配線の端に重なるときは、分かれ目は元の位置に残る (別のネットとつながらない)
+  it("leaves a star point where it is when moving it would touch another net", () => {
+    const sheet = sheetOf(...star(), wire("x", [50, 40], [80, 40]));
+    const plan = planTransform(sheet, resolve, ["a", "b"], move(20, 0), follow);
+    expect(plan.rigidIds).toEqual(["a", "b"]);
+    for (const id of ["w1", "w2", "w3"]) expect(onPath({ x: 50, y: 40 }, pathOf(plan, sheet, id))).toBe(false);
+  });
+
+  // ja: 動かす2つの部品の間の配線が、動いた先で動かない部品のピンの上を通るときは、そのピンを避けて曲がる
+  it("bends a wire between two moved parts around a pin of a part that stays", () => {
+    const sheet = sheetOf(sym("a", 20, 20), sym("b", 80, 20), wire("w", [25, 20], [75, 20]), sym("c", 55, 40), wire("x", [60, 40], [60, 60]));
+    const path = pathOf(planTransform(sheet, resolve, ["a", "b"], move(0, 20), follow), sheet, "w");
+    expect([path[0], path[path.length - 1]]).toEqual(pts([25, 40], [75, 40]));
+    expect(orthogonal(path)).toBe(true);
+    expect([onPath({ x: 50, y: 40 }, path), onPath({ x: 60, y: 40 }, path)]).toEqual([false, false]);
+  });
+
+  // ja: 部品と一緒に選んだ配線でも、動かない部品につながっている端は外れない。配線を選んでいないときと同じ形になる
+  it("keeps a selected wire on the pin of a part that stays", () => {
+    const sheet = sheetOf(sym("a", 20, 20), sym("b", 80, 20), wire("w", [25, 20], [75, 20]));
+    const plan = planTransform(sheet, resolve, ["a", "w"], move(0, 10), follow);
+    expect(plan.rigidIds).toEqual(["a"]);
+    expect(plan.changedWires).toEqual(planTransform(sheet, resolve, ["a"], move(0, 10), follow).changedWires);
+    const path = pathOf(plan, sheet, "w");
+    expect([path[0], path[path.length - 1]]).toEqual(pts([25, 30], [75, 20]));
+  });
+
+  // ja: 配線を追従させない移動 (Alt) と、配線だけを選んだ移動では、選んだ配線はそのままの形で動く
+  it("moves a selected wire as it is without following or without a part", () => {
+    const sheet = sheetOf(sym("a", 20, 20), sym("b", 80, 20), wire("w", [25, 20], [75, 20]));
+    expect(planTransform(sheet, resolve, ["a", "w"], move(0, 10), { follow: false }).rigidIds).toEqual(["a", "w"]);
+    expect(planTransform(sheet, resolve, ["w"], move(0, 10), follow).rigidIds).toEqual(["w"]);
+  });
+
+  // ja: 動かす2つの部品の間の配線の途中に、動かない部品のピン (コネクタの接点など) が載っているときは、そのピンとの接続が残る
+  it("keeps a pin that stays on the middle of a wire between two moved parts connected", () => {
+    const sheet = sheetOf(sym("a", 20, 20), sym("b", 80, 20), wire("w", [25, 20], [75, 20]), sym("c", 55, 20));
+    const plan = planTransform(sheet, resolve, ["a", "b"], move(0, 10), follow);
+    const path = pathOf(plan, sheet, "w");
+    expect(onPath({ x: 50, y: 20 }, path)).toBe(true);
+    expect([path[0], path[path.length - 1]]).toEqual(pts([25, 30], [75, 30]));
+  });
+});
+
 describe("the sheet after a plan", () => {
   // ja: 計画を当てたあとのシートでは、一緒に動かしたものは新しい位置に、形を変えた配線は新しい形になっている (元のシートは変わらない)
   it("shows moved entities at their new place and reshaped wires in their new shape without changing the original", () => {

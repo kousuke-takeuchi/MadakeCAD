@@ -14,7 +14,7 @@ interface Cases {
   cases: {
     sheet: string;
     ids: string[];
-    transform: { kind: Transform["kind"]; dx?: number; dy?: number };
+    transform: { kind: Transform["kind"]; dx?: number; dy?: number; pivot?: Point };
     plan: { wires: Record<string, XY[]>; links: XY[][]; ties: XY[]; stale: string[] };
   }[];
 }
@@ -48,7 +48,7 @@ describe("the same wire shapes on the screen and in commands", () => {
     for (const [i, c] of cases.entries()) {
       const { sheet, defs } = built.get(c.sheet)!;
       const kind = c.transform.kind;
-      const t = (kind === "translate" ? c.transform : { kind, pivot: selectionPivot(sheet, c.ids, undefined, kind) }) as Transform;
+      const t = (kind === "translate" ? c.transform : { kind, pivot: c.transform.pivot ?? selectionPivot(sheet, c.ids, undefined, kind) }) as Transform;
       const plan = planTransform(sheet, (inst) => defs.get(inst.id), c.ids, t, { follow: true });
       const actual = {
         wires: Object.fromEntries(plan.changedWires.map((w) => [w.id, w.points.map(xy)])),
