@@ -210,8 +210,10 @@ pub fn footprints(sheet: &Sheet) -> impl Iterator<Item = &Footprint> {
 }
 
 /// 部品を落とした高さ`y`に一番近いレールの取付線。近くにレールが無ければNone。
-pub fn rail_snap_y(sheet: &Sheet, y: f64) -> Option<f64> {
+/// 左右の範囲が部品 (`left`から`right`) と重なるレールだけを対象にする。
+pub fn rail_snap_y(sheet: &Sheet, y: f64, left: f64, right: f64) -> Option<f64> {
     rails(sheet)
+        .filter(|r| r.x1.max(r.x2) > left && r.x1.min(r.x2) < right)
         .map(|r| r.y)
         .filter(|ry| (ry - y).abs() <= RAIL_SNAP_TOLERANCE)
         .min_by(|a, b| {
