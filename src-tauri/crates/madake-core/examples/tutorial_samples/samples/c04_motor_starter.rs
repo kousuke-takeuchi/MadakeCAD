@@ -45,7 +45,7 @@ pub fn project() -> Result<Project> {
 
     // ---- 制御回路 (横。P24が左、N24が右) ----
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (290.0, 50.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let f2 = b.symbol("fuse", "F2", "SAMPLE-FU1A", (240.0, 50.0), 0, "")?;
     b.electrical(&f2, &[(Field::RatedA, number(1.0))])?;
     let trip = b.symbol("thermal_overload_contact_nc", "F1", "", (220.0, 90.0), 0, "")?;

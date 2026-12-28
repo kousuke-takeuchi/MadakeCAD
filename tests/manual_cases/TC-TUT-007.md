@@ -22,7 +22,7 @@ howto: tutorials/timer-flicker
 エラーと警告が表示されない
 
 ## Step
-ページの手順6でSW1とK1を操作する
+ページの手順6でSW1とK1の接点を操作する
 ## Expect
 経過前はL1とL3、経過後はL1とL2に電流が流れる
 

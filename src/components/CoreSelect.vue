@@ -2,12 +2,14 @@
 // 芯の選択 (画面35の「芯の選択肢」)。使用中の芯は選べず、接続先を右に表示する。
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { useWireColorName } from "../composables/wireColorName";
 import { useDocumentStore } from "../stores/document";
 import { coreChangeCommand, type CoreChoice, type CoreSelection } from "./cableCores";
 
 const props = defineProps<{ selection: CoreSelection }>();
 const store = useDocumentStore();
 const { t } = useI18n();
+const colorName = useWireColorName();
 
 const chosen = ref(props.selection.current);
 watch(
@@ -18,7 +20,7 @@ const changed = computed(() => chosen.value !== props.selection.current);
 
 function label(choice: CoreChoice): string {
   const name = t("connections.coreSelect.option", { core: choice.key });
-  const core = choice.color ? `${name} (${choice.color})` : name;
+  const core = choice.color ? `${name} (${colorName(choice.color)})` : name;
   if (choice.key === props.selection.current) return core;
   if (!choice.used) return `${core}  ${t("connections.coreSelect.free")}`;
   const where = choice.usedBy

@@ -54,6 +54,17 @@ const searchInput = ref<HTMLInputElement | null>(null);
 type PickerTab = "parts" | "macros";
 const tab = ref<PickerTab>("parts");
 
+/** タブを切り替える。検索語は部品とマクロで別のものなので、引き継がない。 */
+function selectTab(next: PickerTab) {
+  if (tab.value === next) return;
+  tab.value = next;
+  query.value = "";
+  void nextTick(() => searchInput.value?.focus());
+}
+
+/** マクロの一覧が空のときの説明 (1つも無いか、検索と分類に一致しないか)。 */
+const macroCaption = computed(() => t(macros.macros.length ? "macros.noMatch" : "macros.empty"));
+
 /** ピン数可変部品 (選択すると極数バーが出る)。 */
 const dynamicBases = [
   { base: "terminal_block", key: "terminalBlock" },
@@ -145,6 +156,7 @@ watch(
       selectedDyn.value = null;
       levelCount.value = 1;
       blockEditor.close();
+      selectTab("parts");
       macros.query = query.value;
       void parts.search(query.value);
       void macros.load();
@@ -240,10 +252,10 @@ useModal(
         </button>
       </div>
       <div class="tabs">
-        <button class="tab" :class="{ active: tab === 'parts' }" @click="tab = 'parts'">
+        <button class="tab" :class="{ active: tab === 'parts' }" @click="selectTab('parts')">
           {{ t("macros.partsTab") }}
         </button>
-        <button class="tab" :class="{ active: tab === 'macros' }" @click="tab = 'macros'">
+        <button class="tab" :class="{ active: tab === 'macros' }" @click="selectTab('macros')">
           {{ t("macros.pickerTab") }}
         </button>
       </div>
@@ -336,7 +348,7 @@ useModal(
             <span class="macro-tile-name">{{ macroName(tile.macro, locale) }}</span>
           </button>
           <p v-if="macros.loading" class="caption">{{ t("macros.loading") }}</p>
-          <p v-else-if="!macros.tiles.length" class="caption">{{ t("macros.empty") }}</p>
+          <p v-else-if="!macros.tiles.length" class="caption">{{ macroCaption }}</p>
         </div>
 
         <div class="macro-side">
@@ -744,6 +756,8 @@ useModal(
   border-top: 1px solid var(--ribbon-line);
 }
 .pins-label {
+  flex: none;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   color: var(--ui-text);
@@ -788,6 +802,8 @@ useModal(
 }
 .spacer { flex: 1; }
 .place-btn {
+  flex: none;
+  white-space: nowrap;
   border: none;
   background: var(--acad-blue);
   color: var(--card-bg);

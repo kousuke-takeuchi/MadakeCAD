@@ -22,7 +22,7 @@ pub fn project() -> Result<Project> {
     let mut b = Builder::new(9, "PLCの入出力", "SMP-009", "PLCの入出力回路", &["電源"])?;
 
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (200.0, 90.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let fuse = b.symbol("fuse", "F1", "SAMPLE-FU2A", (140.0, 90.0), 0, "")?;
     b.electrical(&fuse, &[(Field::RatedA, number(2.0))])?;
     b.wire(DC_P, &[pin(&fuse, "1")?, (100.0, 90.0)])?;

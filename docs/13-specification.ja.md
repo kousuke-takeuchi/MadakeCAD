@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7273仕様項目**。
+全6領域・**7283仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5822,6 +5822,11 @@
 - 並べ直しのダイアログは回路図シートだけを一覧に出し、通り道の幅の初期値は10 <sub>`auto tool dialogs`</sub>
 - 下書きのダイアログは、開いた直後は作成ボタンを使えない <sub>`auto tool dialogs`</sub>
 
+### cableColors
+
+- ケーブルの［芯線割当］の表には、線色を「黒」のように色名で表示する。色名のない文字は、入力したまま表示する <sub>`colours of the cable cores`</sub>
+- 配線の［芯］の選択肢にも、線色を色名で表示する <sub>`colours of the cable cores`</sub>
+
 ### cableCores
 
 - 選択肢はケーブルの芯で、使用中の芯には接続先が付き、選んだ配線の芯は現在の芯になる <sub>`cable core selection`</sub>
@@ -6382,6 +6387,12 @@
 - 反映している間に閉じて別のシートで開き直すと、前の結果は新しいダイアログに影響しない <sub>`sheet properties store`</sub>
 - 断られた編集は理由を表示し、入力を残して開いたままにする <sub>`sheet properties store`</sub>
 
+### simContextMenu
+
+- Esc キーを押すと、シミュレーションの右クリックメニューだけを閉じる <sub>`simulation context menu`</sub>
+- Esc 以外のキーでは、シミュレーションの右クリックメニューを閉じない <sub>`simulation context menu`</sub>
+- 図面の外側をクリックしても閉じるように、クリックを受ける範囲を画面全体にする <sub>`simulation context menu`</sub>
+
 ### simPanel
 
 - 選択肢は回路図だけで、盤レイアウトとバリアントは含めない。バリアントを計算したときは、そのシートだけにする <sub>`range of the lists`</sub>
@@ -6474,6 +6485,14 @@
 - 段数を2段にすると2段の端子台 (terminal_block_8p_2l) が置かれる <sub>`dynamicSymbolId`</sub>
 - コネクタは段数を上げても段は付かない (コネクタに段は無い) <sub>`dynamicSymbolId`</sub>
 - 段数ステッパーのラベルと範囲ヒントは英語カタログにも日本語カタログにも入っている <sub>`段数ステッパーの表示文字列`</sub>
+
+### symbolPickerTabs
+
+- 「部品」で入力した検索語は、「マクロ」に切り替えると消える。保存したマクロが一覧に表示される <sub>`tabs of the part picker`</sub>
+- 選択中のタブをもう一度クリックしても、検索語は消えない <sub>`tabs of the part picker`</sub>
+- ［部品挿入］は、前にマクロを挿入した後でも、いつも「部品」のタブで開く <sub>`tabs of the part picker`</sub>
+- 保存したマクロが検索に一致しないときは、「まだありません」ではなく、一致するマクロがないことを表示する <sub>`tabs of the part picker`</sub>
+- 極数、段数、配置の文字は、画面の幅が狭くても1行で表示する <sub>`tabs of the part picker`</sub>
 
 ### textEdit
 

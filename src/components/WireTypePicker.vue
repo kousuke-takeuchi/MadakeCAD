@@ -7,6 +7,7 @@ import { schematicToolsAllowed } from "../canvas/panelTools";
 import { wireSwatchColors } from "../canvas/theme";
 import { autoWirePartNo } from "../canvas/wireParts";
 import { anchoredPosition, usePopover } from "../composables/popover";
+import { useWireColorName } from "../composables/wireColorName";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { WIRE_COLOR_CHOICES, WIRE_SQ_CHOICES, useWireTypeStore } from "../stores/wireType";
@@ -15,7 +16,7 @@ import type { EditorController } from "../tools/controller";
 /** メニューの幅 (px)。 */
 const MENU_WIDTH = 260;
 
-const { t, te } = useI18n();
+const { t } = useI18n();
 const doc = useDocumentStore();
 const wireType = useWireTypeStore();
 const controller = inject<EditorController>("controller")!;
@@ -23,7 +24,7 @@ const { open, toggle, close } = usePopover({ closeOnResize: true });
 const anchor = ref({ left: "0px", top: "0px" });
 const disabled = computed(() => !schematicToolsAllowed(doc.activeSheet));
 
-const colorName = (color: string) => (te(`properties.colors.${color}`) ? t(`properties.colors.${color}`) : color);
+const colorName = useWireColorName();
 const swatch = (color: string) => ({ background: wireSwatchColors[color] ?? color });
 const label = (w: { color: string; sq: number }) => `${colorName(w.color)} ${w.sq}sq`;
 

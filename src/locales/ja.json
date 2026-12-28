@@ -714,6 +714,7 @@
     "searchPlaceholder": "マクロを検索",
     "loading": "マクロを読み込み中...",
     "empty": "マクロがまだありません。回路を選択して「マクロとして保存」から作成できます。",
+    "noMatch": "一致するマクロがありません。",
     "none": "マクロが選択されていません",
     "variantSwitchHint": "(挿入中はTabで切替)",
     "valueSetRow": "値セット",

@@ -714,6 +714,7 @@
     "searchPlaceholder": "Search macros",
     "loading": "Loading macros...",
     "empty": "No macros yet. Select a circuit and use Save as macro.",
+    "noMatch": "No matching macros.",
     "none": "No macro selected",
     "variantSwitchHint": "(Tab switches while placing)",
     "valueSetRow": "Value set",

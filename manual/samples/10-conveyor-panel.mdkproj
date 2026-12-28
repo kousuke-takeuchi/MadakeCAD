@@ -3681,6 +3681,7 @@
         }
       ],
       "electrical": {
+        "system": "dc",
         "nominal_v": 24.0
       }
     },
@@ -3934,7 +3935,12 @@
           "part_no": "SAMPLE-PL-24",
           "quantity": 1
         }
-      ]
+      ],
+      "electrical": {
+        "system": "dc",
+        "rated_v": 24.0,
+        "rated_a": 0.02
+      }
     },
     "395d626c-655f-2465-f669-63655ff1f2de": {
       "id": "395d626c-655f-2465-f669-63655ff1f2de",

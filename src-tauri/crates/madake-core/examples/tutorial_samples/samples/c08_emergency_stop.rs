@@ -6,7 +6,7 @@ use madake_core::device::FunctionKind;
 pub fn project() -> Result<Project> {
     let mut b = Builder::new(8, "非常停止とリセット", "SMP-008", "非常停止とリセットの回路", &["制御回路"])?;
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (190.0, 50.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
 
     b.symbol("emergency_stop", "ES1", "SAMPLE-ES-B", (130.0, 90.0), 0, "非常停止")?;
     b.symbol("pushbutton_no", "PB1", "SAMPLE-PB-A", (180.0, 90.0), 0, "リセット")?;

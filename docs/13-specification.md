@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7273 specification clauses** across 6 areas.
+**7283 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5822,6 +5822,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists only schematic sheets for arranging <sub>`auto tool dialogs`</sub>
 - opens the draft dialog with the create button disabled <sub>`auto tool dialogs`</sub>
 
+### cableColors
+
+- shows the colour names in the table of cores, and an unknown name as it is <sub>`colours of the cable cores`</sub>
+- shows the colour name in the choice of a core <sub>`colours of the cable cores`</sub>
+
 ### cableCores
 
 - lists the cores with where each used one goes <sub>`cable core selection`</sub>
@@ -6382,6 +6387,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not let an earlier save touch a dialog opened for another sheet <sub>`sheet properties store`</sub>
 - keeps the input and shows the reason when the edit is refused <sub>`sheet properties store`</sub>
 
+### simContextMenu
+
+- closes with Escape and does not pass the key to the drawing <sub>`simulation context menu`</sub>
+- stays open for the other keys <sub>`simulation context menu`</sub>
+- takes a click anywhere on the screen as a click outside the menu <sub>`simulation context menu`</sub>
+
 ### simPanel
 
 - offers the schematic sheets, or only the calculated variant <sub>`range of the lists`</sub>
@@ -6474,6 +6485,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places the multi-level terminal block id when the level count is raised <sub>`dynamicSymbolId`</sub>
 - never adds a level suffix to a connector, whatever the level count says <sub>`dynamicSymbolId`</sub>
 - has the levels stepper label and hint in both the English and the Japanese catalogue <sub>`段数ステッパーの表示文字列`</sub>
+
+### symbolPickerTabs
+
+- clears the search when the tab changes, so the saved macros are listed <sub>`tabs of the part picker`</sub>
+- keeps the search when the selected tab is clicked again <sub>`tabs of the part picker`</sub>
+- always opens on the parts tab, also after a macro was inserted <sub>`tabs of the part picker`</sub>
+- says that nothing matches when macros exist but the search hides them <sub>`tabs of the part picker`</sub>
+- keeps the labels of the number of poles, levels and the place button on one line <sub>`tabs of the part picker`</sub>
 
 ### textEdit
 

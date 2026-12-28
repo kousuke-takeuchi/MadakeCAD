@@ -1577,6 +1577,7 @@
         }
       ],
       "electrical": {
+        "system": "dc",
         "nominal_v": 24.0
       }
     },

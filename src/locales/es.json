@@ -714,6 +714,7 @@
     "searchPlaceholder": "Buscar macros",
     "loading": "Cargando macros...",
     "empty": "Todavía no hay macros. Seleccione un circuito y use Guardar como macro.",
+    "noMatch": "No hay macros que coincidan.",
     "none": "Ninguna macro seleccionada",
     "variantSwitchHint": "(Tab cambia de variante al colocar)",
     "valueSetRow": "Conjunto de valores",

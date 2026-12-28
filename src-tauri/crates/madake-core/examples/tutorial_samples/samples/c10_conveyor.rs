@@ -36,7 +36,8 @@ pub fn project() -> Result<Project> {
     common_note(&mut b)?;
     b.on_sheet(4);
     in_line(&mut b, 0, "solenoid_valve", "SV1", "SAMPLE-SV-24")?;
-    in_line(&mut b, 2, "lamp", "L4", "SAMPLE-PL-24")?;
+    let stopper_lamp = in_line(&mut b, 2, "lamp", "L4", "SAMPLE-PL-24")?;
+    b.electrical(&stopper_lamp, &lamp_ratings())?;
     spare(&mut b, &[1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 2)?;
     common_note(&mut b)?;
 
@@ -132,7 +133,7 @@ fn control_power(b: &mut Builder) -> Result<()> {
     b.wire(MAIN, &[out2, (155.0, out2.1), (155.0, in2.1), in2])?;
 
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (200.0, 160.0), 0, "直流電源装置")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let f = b.symbol("fuse", "F2", "SAMPLE-FU2A", (140.0, 160.0), 0, "直流主ヒューズ")?;
     b.electrical(&f, &[(Field::RatedA, number(2.0))])?;
     b.wire(DC_P, &[pin(&f, "1")?, (100.0, 160.0)])?;
