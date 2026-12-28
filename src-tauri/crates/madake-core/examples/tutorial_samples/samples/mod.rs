@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use madake_core::connection_data::EndRef;
 use madake_core::device::{DeviceId, Function, FunctionKind, FunctionOrigin};
 use madake_core::electrical::{Field, RatingValue};
 use madake_core::model::*;
@@ -20,6 +21,7 @@ mod c03_control_power;
 mod c04_motor_starter;
 mod c05_forward_reverse;
 mod c06_timer_flicker;
+mod c07_star_delta;
 mod c08_emergency_stop;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -37,6 +39,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "04-motor-starter", build: c04_motor_starter::project },
     Sample { name: "05-forward-reverse", build: c05_forward_reverse::project },
     Sample { name: "06-timer-flicker", build: c06_timer_flicker::project },
+    Sample { name: "07-star-delta", build: c07_star_delta::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
 ];
 
@@ -284,6 +287,16 @@ impl Builder {
                 device: None,
             },
         })?;
+        Ok(())
+    }
+
+    /// ネットの接続順を指定する (画面の［接続順の編集］と同じ)。`ends`は端子 (シンボルとピン番号) を順に並べる。
+    pub fn connection_order(&mut self, ends: &[(&SymbolInstance, &str)]) -> Result<()> {
+        let ends = ends
+            .iter()
+            .map(|(symbol, pin)| EndRef { entity: symbol.id, pin: (*pin).into(), side: None, contact: None })
+            .collect();
+        self.engine.execute(Command::SetNetSequence { ends, skip_unfit: false })?;
         Ok(())
     }
 

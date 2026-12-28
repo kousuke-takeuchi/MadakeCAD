@@ -1388,6 +1388,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/06-timer-flicker.mdkproj を開いた状態で撮る"
+  - id: tutorials-star-delta-wired
+    role: none
+    url: /
+    page: tutorials/star-delta
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-star-delta-finished
+    role: none
+    url: /
+    page: tutorials/star-delta
+    steps: []
+    marks: []
+    manual: "manual/samples/07-star-delta.mdkproj を開いた状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /

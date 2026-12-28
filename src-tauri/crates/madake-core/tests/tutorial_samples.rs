@@ -39,7 +39,7 @@ fn assert_only_warnings(p: &Project, expected: &[&str]) {
 /// 見本ごとの、意図して残す警告。
 fn intended_warnings(name: &str) -> &'static [&'static str] {
     match name {
-        "04-motor-starter" | "05-forward-reverse" => &["G1: 未接続のピン: N"],
+        "04-motor-starter" | "05-forward-reverse" | "07-star-delta" => &["G1: 未接続のピン: N"],
         _ => &[],
     }
 }
@@ -169,6 +169,7 @@ fn samples_reopen_with_title_block() {
         ("04-motor-starter", "SAMPLE-04", "SMP-004", "三相電動機の直入れ始動回路"),
         ("05-forward-reverse", "SAMPLE-05", "SMP-005", "三相電動機の正逆転回路"),
         ("06-timer-flicker", "SAMPLE-06", "SMP-006", "限時動作タイマとフリッカの回路"),
+        ("07-star-delta", "SAMPLE-07", "SMP-007", "三相電動機のスターデルタ始動回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
@@ -213,6 +214,8 @@ fn drawings_are_tidy() {
             let crossings = match sample.name {
                 "03-control-power-supply" => 1,
                 "05-forward-reverse" => 9,
+                // 回路7は、デルタの接触器への分岐と、電動機の下側の端子からの配線が交差する
+                "07-star-delta" => 9,
                 _ => 0,
             };
             assert_eq!((m.crossings, m.label_overlaps, m.symbol_overlaps, m.off_grid), (crossings, 0, 0, 0), "{place}");
@@ -918,4 +921,183 @@ fn flicker_runs_through_its_three_steps() {
     assert_eq!(on("フリッカ1 (開始直後)"), (true, false, false));
     assert_eq!(on("フリッカ2 (K2が動作)"), (true, true, true));
     assert_eq!(on("フリッカ3 (K3が動作)"), (false, true, true));
+}
+
+/// Circuit 7: the start runs the motor in star, the elapsed time (simulated by operating the timer) changes it to delta,
+/// and the stop button or the thermal relay releases every contactor.
+/// 回路7は、始動するとスターで運転し、時間の経過 (タイマの操作で表す) でデルタに切り替わる。
+/// 停止ボタンかサーマルリレーは、全ての電磁接触器を復帰させる。
+#[test]
+fn star_delta_start() {
+    let p = build("07-star-delta");
+    assert_only_warnings(&p, intended_warnings("07-star-delta"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:CB1.1 1:G1.L1",
+            "10 1:K1.1 1:PB1.2 1:PB2.1",
+            "11 1:K1.2 1:K1.A1 1:K4.1 1:K4.1 1:K4.A1 1:PB2.2",
+            "12 1:F1.1 1:K1.2",
+            "13 1:F1.3 1:K1.4",
+            "14 1:F1.5 1:K1.6",
+            "15 1:F1.2 1:K2.1 1:M1.U1",
+            "16 1:F1.4 1:K2.3 1:M1.V1",
+            "17 1:F1.6 1:K2.5 1:M1.W1",
+            "18 1:K2.1 1:K4.2",
+            "19 1:K2.2 1:K3.A1",
+            "2 1:CB1.3 1:G1.L2",
+            "20 1:K2.2 1:K3.1 1:M1.W2",
+            "21 1:K2.4 1:K3.3 1:M1.U2",
+            "22 1:K2.6 1:K3.5 1:M1.V2",
+            "23 1:K3.1 1:K4.2",
+            "24 1:K2.A1 1:K3.2",
+            "25 1:F1.98 1:L1.1",
+            "26 1:K3.2 1:K3.4 1:K3.6",
+            "3 1:CB1.5 1:G1.L3",
+            "4 1:G1.PE 1:PE1.1",
+            "5 1:F2.2 1:PS1.1",
+            "6 1:CB1.2 1:K1.1",
+            "7 1:CB1.4 1:K1.3",
+            "8 1:CB1.6 1:K1.5",
+            "9 1:F1.96 1:PB1.1",
+            "N24 1:K1.A2 1:K2.A2 1:K3.A2 1:K4.A2 1:L1.2 1:PS1.2",
+            "P24 1:F1.95 1:F1.97 1:F2.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "CB1:1 G1:L1 1 黒 5.5",
+            "CB1:2 K1:1 6 黒 5.5",
+            "CB1:3 G1:L2 2 黒 5.5",
+            "CB1:4 K1:3 7 黒 5.5",
+            "CB1:5 G1:L3 3 黒 5.5",
+            "CB1:6 K1:5 8 黒 5.5",
+            "F1:1 K1:2 12 黒 5.5",
+            "F1:2 M1:U1 15 黒 5.5",
+            "F1:3 K1:4 13 黒 5.5",
+            "F1:4 M1:V1 16 黒 5.5",
+            "F1:5 K1:6 14 黒 5.5",
+            "F1:6 M1:W1 17 黒 5.5",
+            "F1:95 F1:97 P24 赤 0.75",
+            "F1:96 PB1:1 9 赤 0.75",
+            "F1:97 F2:1 P24 赤 0.75",
+            "F1:98 L1:1 25 赤 0.75",
+            "F2:2 PS1:1 5 赤 0.75",
+            "G1:PE PE1:1 4 緑 2",
+            "K1:13 PB2:1 10 赤 0.75",
+            "K1:14 K4:A1 11 赤 0.75",
+            "K1:A1 K4:17 11 赤 0.75",
+            "K1:A1 PB2:2 11 赤 0.75",
+            "K1:A2 K4:A2 N24 青 0.75",
+            "K2:1 F1:2 15 黒 5.5",
+            "K2:2 K3:1 20 黒 5.5",
+            "K2:21 K4:16 18 赤 0.75",
+            "K2:22 K3:A1 19 赤 0.75",
+            "K2:3 F1:4 16 黒 5.5",
+            "K2:4 K3:3 21 黒 5.5",
+            "K2:5 F1:6 17 黒 5.5",
+            "K2:6 K3:5 22 黒 5.5",
+            "K2:A1 K3:22 24 赤 0.75",
+            "K2:A2 K3:A2 N24 青 0.75",
+            "K2:A2 L1:2 N24 青 0.75",
+            "K3:1 M1:W2 20 黒 5.5",
+            "K3:2 K3:6 26 黒 5.5",
+            "K3:21 K4:18 23 赤 0.75",
+            "K3:3 M1:U2 21 黒 5.5",
+            "K3:4 K3:6 26 黒 5.5",
+            "K3:5 M1:V2 22 黒 5.5",
+            "K3:A2 K4:A2 N24 青 0.75",
+            "K4:15 K4:17 11 赤 0.75",
+            "K4:15 K4:A1 11 赤 0.75",
+            "L1:2 PS1:2 N24 青 0.75",
+            "PB1:2 PB2:1 10 赤 0.75",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "CB1 / SAMPLE-CB3P / 配線用遮断器(3極) / 1",
+            "F1 / SAMPLE-THR / サーマルリレー ヒータ(3極) / 1",
+            "F2 / SAMPLE-FU1A / ヒューズ / 1",
+            "G1 / SAMPLE-AC200 / 三相交流電源 / 1",
+            "K1, K2, K3 / SAMPLE-MC-24 / 電磁接触器 主接点(3極) / 3",
+            "K4 / SAMPLE-TM-24 / タイマコイル(限時動作) / 1",
+            "L1 / SAMPLE-PL-24 / ランプ / 1",
+            "M1 / SAMPLE-MT550 / 三相電動機(6端子) / 1",
+            "PB1 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
+            "PB2 / SAMPLE-PB-A / 押しボタン(a接点) / 1",
+            "PE1 /  / 保護接地 / 1",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+    let st = |k1: bool, k2: bool, k3: bool, k4: bool, l1: bool| state(&[("K1", k1), ("K2", k2), ("K3", k3), ("K4", k4), ("L1", l1)]);
+    let off = st(false, false, false, false, false);
+    assert_eq!(energized(&p, None), off);
+    assert_eq!(energized(&p, Some("始動直後 (PB2を押す)")), st(true, false, true, true, false));
+    assert_eq!(energized(&p, Some("スター運転中")), st(true, false, true, true, false));
+    assert_eq!(energized(&p, Some("時間が経過 (デルタ運転)")), st(true, true, false, true, false));
+    assert_eq!(energized(&p, Some("デルタ運転中にPB1を押す")), off);
+    assert_eq!(energized(&p, Some("過負荷で停止")), st(false, false, false, false, true));
+}
+
+/// Circuit 7: whatever is operated, the star and the delta contactor are never energized together.
+/// 回路7は、何を操作しても、スターとデルタの電磁接触器が同時には動作しない。
+#[test]
+fn star_and_delta_never_close_together() {
+    let p = build("07-star-delta");
+    let operable = ["PB1", "PB2", "F1", "K1", "K2", "K3", "K4"];
+    for bits in 0..128u8 {
+        let operated: Vec<&str> = (0..7).filter(|i| bits & (1 << i) != 0).map(|i| operable[i]).collect();
+        let on = energized_with(&p, &operated);
+        assert!(!(on["K2"] && on["K3"]), "{operated:?}");
+    }
+}
+
+/// Circuit 7: the motor is connected U1-W2, V1-U2 and W1-V2 in delta, the star contactor joins U2, V2 and W2, and the
+/// thermal relay is ahead of both the motor and the delta contactor.
+/// 回路7の電動機は、デルタではU1-W2、V1-U2、W1-V2を接続し、スターの接触器はU2、V2、W2を1点に短絡する。
+/// サーマルリレーは、電動機とデルタの接触器の両方より電源側にある。
+#[test]
+fn star_delta_main_circuit_connections() {
+    let p = build("07-star-delta");
+    let all = nets(&p);
+    let same = |a: &str, b: &str| all.iter().any(|n| n.split_whitespace().any(|t| t == a) && n.split_whitespace().any(|t| t == b));
+    // デルタの接触器の極は、入力側 (U1の相など) と出力側 (W2など) が対になる
+    for (supply, pole_in, pole_out, winding_end) in
+        [("1:M1.U1", "1:K2.1", "1:K2.2", "1:M1.W2"), ("1:M1.V1", "1:K2.3", "1:K2.4", "1:M1.U2"), ("1:M1.W1", "1:K2.5", "1:K2.6", "1:M1.V2")]
+    {
+        assert!(same(supply, pole_in), "{supply}");
+        assert!(same(pole_out, winding_end), "{winding_end}");
+    }
+    for (pole, end) in [("1:K3.1", "1:M1.W2"), ("1:K3.3", "1:M1.U2"), ("1:K3.5", "1:M1.V2")] {
+        assert!(same(pole, end), "{end}");
+    }
+    assert!(all.iter().any(|n| n.ends_with("1:K3.2 1:K3.4 1:K3.6")), "{all:?}");
+    for (heater, motor) in [("1:F1.2", "1:M1.U1"), ("1:F1.4", "1:M1.V1"), ("1:F1.6", "1:M1.W1")] {
+        assert!(same(heater, motor), "{motor}");
+    }
+}
+
+/// Circuit 7: the wire list follows the connection order of the nets after the thermal relay. Without the order, the
+/// drawing puts the motor in the middle; returning to the drawing order brings that list back.
+/// 回路7のFrom-To電線リストは、サーマルリレーの後のネットに指定した接続順に従う。指定を解除すると、図面の順
+/// (電動機が中央) の一覧になる。
+#[test]
+fn star_delta_wire_list_follows_the_connection_order() {
+    let p = build("07-star-delta");
+    let has = |p: &Project, row: &str| wires(p).iter().any(|w| w.starts_with(row));
+    assert!(has(&p, "K2:1 F1:2 15 "));
+    assert!(has(&p, "F1:2 M1:U1 15 "));
+    let mut engine = madake_core::Engine::new(p.clone());
+    for sequence in p.net_sequences.clone() {
+        engine.execute(madake_core::Command::RemoveNetSequence { ends: sequence.ends.clone() }).unwrap();
+    }
+    assert!(has(engine.project(), "K2:1 M1:U1 15 "));
+    assert!(!has(engine.project(), "K2:1 F1:2 15 "));
+    for _ in 0..p.net_sequences.len() {
+        engine.undo().unwrap();
+    }
+    assert!(has(engine.project(), "K2:1 F1:2 15 "));
 }

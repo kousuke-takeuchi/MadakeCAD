@@ -8,5 +8,6 @@ control-power
 motor-starter
 forward-reverse
 timer-flicker
+star-delta
 emergency-stop
 ```
