@@ -1216,6 +1216,18 @@ mod tests {
         assert!(svg.contains("W1  SAMPLE-CBL  4C×1.25sq  12.5m"), "注記");
     }
 
+    /// The printed sheet of a definition-line cable without a shield has no ellipse, as on the screen.
+    /// シールドのない定義線ケーブルは、画面と同じく、印刷される図面に楕円を描かない。
+    #[test]
+    fn the_printed_sheet_of_an_unshielded_cable_has_no_ellipse() {
+        let (mut engine, sheet_id, _) = three_wires();
+        engine.execute(Command::AddCable { sheet_id, cable: cable(4, (50.0, 5.0), (50.0, 35.0)) }).unwrap();
+        let sheet = engine.project().sheet(sheet_id).unwrap();
+        let svg = crate::svg::project_sheet_to_svg(engine.project(), sheet_id, &sheet_symbol_defs(sheet)).unwrap();
+        assert!(!svg.contains("<ellipse"), "シールドなし");
+        assert!(svg.contains("W1  SAMPLE-CBL"), "注記");
+    }
+
     /// A cable whose definition line does not have two points or that has no cores is refused; a core whose wire is not on the sheet (deleted earlier) is accepted and left to ERC, so undoing a cable deletion never fails.
     /// 定義線が2点でない・芯数が0のケーブルは拒否される。芯の配線がシートに無い (先に消された) だけなら受け付けてERCに任せる (ケーブルの削除の取り消しが失敗しないように)。
     #[test]

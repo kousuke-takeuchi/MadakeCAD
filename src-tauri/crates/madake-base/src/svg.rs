@@ -2250,7 +2250,7 @@ fn sheet_to_svg_with_xrefs(
             Entity::Cable(c) => {
                 if let [a, b, ..] = c.points.as_slice() {
                     line_el(&mut out, a.x, a.y, b.x, b.y, CABLE_STROKE, "#000");
-                    if let Some((center, rx, ry, angle)) = crate::cable::shield_ellipse(c) {
+                    if let Some((center, rx, ry, angle)) = c.shield.as_ref().and_then(|_| crate::cable::shield_ellipse(c)) {
                         let _ = write!(
                             out,
                             "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" transform=\"rotate({} {} {})\" fill=\"none\" stroke=\"#000\" stroke-width=\"{}\"/>\n",
