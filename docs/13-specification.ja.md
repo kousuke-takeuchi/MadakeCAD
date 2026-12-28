@@ -3907,7 +3907,7 @@
 - 整えメトリクスのツール説明には「整えループの目標値として使う」ことと、数える3つの対象が書かれている。 <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics はシートの交差数・ラベル重なり数・シンボル重なり数・グリッド外数をJSONで返す。 <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - 整えメトリクスは数えた問題を1件ずつ (種類・エンティティ・文字・場所) 並べるので、エージェントは直す場所を見つけられる。一覧には上限があり、省いた件数も返す。 <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
-- ほかのシートから表示している線番も、印字する文字として測る。文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
+- ほかのシートから表示している線番も、印字する文字として測る。よける場所がないほど大きい文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
