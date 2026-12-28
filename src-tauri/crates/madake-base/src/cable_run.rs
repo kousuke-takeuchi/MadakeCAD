@@ -219,7 +219,7 @@ pub fn plan_cable_run(devices: &Devices, sheet: &Sheet, defs: &[SymbolDef], spec
 }
 
 /// 向きの単位ベクトル。
-fn unit(dir: PinDir) -> Point {
+pub(crate) fn unit(dir: PinDir) -> Point {
     match dir {
         PinDir::Right => Point::new(1.0, 0.0),
         PinDir::Left => Point::new(-1.0, 0.0),

@@ -97,8 +97,6 @@ import {
   VALUE_LABEL_DY,
   canvasTextAlign,
   functionLabelBelow,
-  functionLabelFallbackAt,
-  functionLabelSlot,
   functionLabelText,
   noteColor,
 } from "./textStyle";
@@ -113,9 +111,7 @@ import { XREF_FONT, deviceXrefAt, xrefTextAt } from "./xref";
 import { annotationScale } from "./annotationText";
 import {
   CONTACT_MAP_FONT,
-  coilLocationAt,
   contactMapLayout,
-  contactMapOrigin,
   deviceBlockBounds,
   deviceBlockLayout,
   deviceBlockLeadAxis,
@@ -124,6 +120,7 @@ import {
   type ContactMapRow,
   type DeviceBlock,
 } from "./relayXref";
+import { coilLocationAt, contactMapOrigin, functionLabelPlacement, wireRects } from "./relayMarks";
 import { GRID_PITCH, Viewport } from "./viewport";
 import { drawingText, setDrawingFont } from "./textSize";
 
@@ -792,16 +789,12 @@ export function drawSymbol(
   }
   // 機能ラベル (G4の第3テキスト欄): 参照記号・型番の反対側=外形の下 (svg.rsと同ルール)
   const functionLabel = functionLabelText(inst);
-  if (functionLabel) {
-    const slot = functionLabelSlot(def);
-    const at = slot
-      ? transformLocal(slot.at, inst)
-      : functionLabelFallbackAt(inst, captionBounds(inst, def));
-    const height = slot?.height ?? FUNCTION_LABEL_FONT;
-    setDrawingFont(ctx, height, vp.scale, "monospace");
+  const placed = functionLabelPlacement(inst, def);
+  if (functionLabel && placed) {
+    setDrawingFont(ctx, placed.height, vp.scale, "monospace");
     // 参照記号・型番を右揃えにした (ブロックの左上の角) あとでも、機能ラベルは中央揃え
     ctx.textAlign = "center";
-    const p = vp.toScreen(at);
+    const p = vp.toScreen(placed.at);
     drawingText(ctx, functionLabel, p.x, p.y);
   }
 }
@@ -818,7 +811,7 @@ export function drawContactMap(
   rows: ContactMapRow[],
 ) {
   if (!rows.length) return;
-  const origin = contactMapOrigin(symbolBounds(inst, def), inst.at.x);
+  const origin = contactMapOrigin(inst, def);
   const layout = contactMapLayout(rows, origin.x, origin.y);
   const topLeft = vp.toScreen({ x: layout.x, y: layout.y });
   const bottomRight = vp.toScreen({
@@ -1593,6 +1586,7 @@ export function renderSheet(
   // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
   const wireNotes = wireNoteLabels(sheet);
   const noteFont = wireNoteFont(sheet);
+  const wires = opts.relay?.coilLocations?.size ? wireRects(sheet) : [];
 
   // 盤レイアウト (盤外形・ダクト・レール・フットプリント) は最背面
   if (!hidden.has("panel")) drawPanel(ctx, vp, sheet, opts.selection, opts.deviceDescriptions);
@@ -1658,7 +1652,7 @@ export function renderSheet(
     const location = opts.relay?.coilLocations?.get(e.id);
     if (location) {
       const at = vp.toScreen(
-        coilLocationAt(e, symbolBounds(e, def), location, wireNotes, noteFont, captionAnchor(e, def)),
+        coilLocationAt(e, def, location, wireNotes, noteFont, wires),
       );
       ctx.fillStyle = theme.xref;
       setDrawingFont(ctx, CONTACT_MAP_FONT, vp.scale, "monospace");

@@ -2045,6 +2045,7 @@ fn sheet_to_svg_with_xrefs(
     // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
     let wire_notes = crate::wire_note::wire_notes(sheet);
     let wire_note_font = crate::wire_note::wire_note_font(sheet);
+    let wire_rects = if relay.coil_locations.is_empty() { Vec::new() } else { crate::relay_xref::wire_rects(sheet) };
     for entity in sheet.entities.values() {
         match entity {
             Entity::Wire(w) => {
@@ -2077,7 +2078,7 @@ fn sheet_to_svg_with_xrefs(
                         }
                     }
                     if let Some(location) = relay.coil_locations.get(&s.id) {
-                        let at = crate::relay_xref::coil_location_at(s, &def, location, &wire_notes, wire_note_font);
+                        let at = crate::relay_xref::coil_location_at(s, &def, location, &wire_notes, wire_note_font, &wire_rects);
                         text_family_el(
                             &mut out,
                             at.x,
@@ -3942,18 +3943,34 @@ mod tests {
         assert!(y > 120.0, "コイル(y=120)より下に置く: {y}");
     }
 
-    /// The sheet holding the contact shows the coil's address in parentheses beside it.
-    /// 接点のあるシートには、その脇にコイルの住所が丸括弧付きで描かれる。
+    /// The sheet holding the contact shows the coil's address in parentheses above it, clear of the wire that leaves the contact to the right.
+    /// 接点のあるシートには、そのすぐ上にコイルの住所が丸括弧付きで描かれ、接点の右へ出る配線には重ならない。
     #[test]
     fn svg_draws_the_coil_location_beside_the_contact() {
         let project = relay_project();
         let svg = project_sheet_to_svg(&project, project.sheets[1].id, &builtin_symbols()).unwrap();
         assert!(svg.contains(">(/1.C2)<"), "コイル所在: {svg}");
-        let (x, _, _) = texts(&svg)
+        let (x, y, _) = texts(&svg)
             .into_iter()
             .find(|(_, _, t)| t == "(/1.C2)")
             .expect("コイル所在テキスト");
-        assert!(x > 250.0, "接点(x=250)の右脇: {x}");
+        assert!((242.5..257.5).contains(&x) && (62.0..69.0).contains(&y), "接点(250, 70)のすぐ上: {x}, {y}");
+    }
+
+    /// The function label of a coil is printed between the coil and its contact map, and the map does not overlap it.
+    /// コイルの機能ラベルは、コイルと接点マップの間に印字され、接点マップと重ならない。
+    #[test]
+    fn svg_prints_the_coil_function_label_above_the_contact_map() {
+        let mut project = relay_project();
+        for e in project.sheets[0].entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                s.attrs.insert(crate::text_style::FUNCTION_LABEL_ATTR.into(), "運転".into());
+            }
+        }
+        let svg = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        let y = |text: &str| texts(&svg).into_iter().find(|(_, _, t)| t == text).unwrap_or_else(|| panic!("{text}")).1;
+        // 1行目の文字高は2mm。その上端が、ラベルのベースラインより下
+        assert!(y("運転") > 120.0 && y("13-14") - 2.0 > y("運転"), "{} {}", y("運転"), y("13-14"));
     }
 
     /// Exporting a single sheet on its own draws no contact map, because the counterpart sheets are unknown.
