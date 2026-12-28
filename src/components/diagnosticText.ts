@@ -47,6 +47,7 @@ export const DIAGNOSTIC_CODES = [
   "erc.unconnected_pin",
   "erc.view_part_mismatch",
   "erc.view_pin_repeated",
+  "erc.wire_overlap",
   "wireno.duplicate_text",
   "wireno.net_has_two",
   "wireno.shared_by_nets",

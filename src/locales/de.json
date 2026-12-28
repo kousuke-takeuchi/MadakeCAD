@@ -2333,7 +2333,8 @@
         "unconnected_pin": "Ein Pin ist nicht verbunden.",
         "view_part_mismatch": "Die Artikelnummern der Teildarstellungen weichen ab.",
         "view_pin_repeated": "Ein Pin erscheint in mehreren Teildarstellungen.",
-        "pin_on_wire": "Ein Pin liegt mitten auf einer Leitung."
+        "pin_on_wire": "Ein Pin liegt mitten auf einer Leitung.",
+        "wire_overlap": "Leitungen verschiedener Netze liegen übereinander."
       },
       "elec": {
         "approximate_mode": "Ströme und Spannungen sind Näherungswerte.",

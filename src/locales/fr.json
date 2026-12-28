@@ -2333,7 +2333,8 @@
         "unconnected_pin": "Une broche n'est pas connectée.",
         "view_part_mismatch": "Les références des vues partielles diffèrent.",
         "view_pin_repeated": "Une broche figure dans plusieurs vues partielles.",
-        "pin_on_wire": "Une broche se trouve au milieu d’un fil."
+        "pin_on_wire": "Une broche se trouve au milieu d’un fil.",
+        "wire_overlap": "Des fils de nets différents sont superposés."
       },
       "elec": {
         "approximate_mode": "Les courants et tensions sont approximatifs.",

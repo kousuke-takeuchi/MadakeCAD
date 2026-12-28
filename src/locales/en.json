@@ -2333,7 +2333,8 @@
         "unconnected_pin": "A pin is not connected.",
         "view_part_mismatch": "Part numbers differ between partial views.",
         "view_pin_repeated": "One pin appears in several partial views.",
-        "pin_on_wire": "A pin lies on the middle of a wire."
+        "pin_on_wire": "A pin lies on the middle of a wire.",
+        "wire_overlap": "Wires of different nets lie on top of each other."
       },
       "elec": {
         "approximate_mode": "Currents and voltages are approximate.",

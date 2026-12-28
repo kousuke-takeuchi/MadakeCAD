@@ -11,7 +11,7 @@ Catch wiring mistakes before they leave the drawing office. MadakeCAD extracts a
 - Deterministic net names (label name, or N001… sequence)
 
 ### ERC (electrical rules check)
-- Unconnected pins (terminal blocks judged per terminal; one wired side counts), pins lying on a wire without a junction, dangling wire ends
+- Unconnected pins (terminal blocks judged per terminal; one wired side counts), pins lying on a wire without a junction, dangling wire ends, wires of different nets lying on top of each other
 - Empty and duplicate reference designators (relay coil/contact sharing is allowed), duplicate or conflicting wire numbers
 - Conflicting net labels on one net (a classic short between potentials), relay contact counts against the part's contact configuration, mated connectors, cables and ports
 
