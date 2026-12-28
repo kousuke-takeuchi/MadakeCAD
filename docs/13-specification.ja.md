@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6730仕様項目**。
+全6領域・**6751仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5923,6 +5923,7 @@
 - 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない <sub>`ribbon`</sub>
 - 選択ツールに切り替える大ボタンの表示名は「選択」になる <sub>`ribbon`</sub>
 - どのタブを開いても、押せるボタンが少なくとも1つ表示される <sub>`ribbon`</sub>
+- どのタブでも、小ボタンの1列は4個までで、リボンの下端からはみ出すボタンはない <sub>`ribbon`</sub>
 - 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる <sub>`ribbon`</sub>
 - 「回路図」タブには、各グループの操作を決まった順に表示する <sub>`ribbon`</sub>
 - 「プロジェクト」タブは、プロジェクト、シート、作図の開始の順にグループを並べる <sub>`ribbon`</sub>
@@ -5935,6 +5936,20 @@
 - 1列に入る数を超えた小ボタンは、リボンからはみ出さないよう次の列へ送られる。 <sub>`ribbon small-button columns`</sub>
 - 小ボタンが1つも無いグループは列も作らない (空の列が幅だけ取らない)。 <sub>`ribbon small-button columns`</sub>
 - 2列に収まらない数の小ボタンは、必要なだけ列を増やして全部が押せる位置に並ぶ。 <sub>`ribbon small-button columns`</sub>
+
+### rulesSettingsScreens
+
+- ルールがないときは、行の追加を案内する文を表示し、「保存」は無効になる <sub>`termination rules dialog`</sub>
+- 誤りのある欄を示し、行の番号と理由を表示する <sub>`termination rules dialog`</sub>
+- 使用されない行の警告を表示しても、「保存」は有効のままになる <sub>`termination rules dialog`</sub>
+- 図面の部品の値が部品DBと同じときは、値と「部品DB」を表示する <sub>`terminal capacity in the properties`</sub>
+- 図面の部品の値が部品DBと違うときは、検証に使う図面の値だけを表示し、「部品DB」は表示しない <sub>`terminal capacity in the properties`</sub>
+- 容量がない部品は「未設定」、部品DBにない型番は「設定...」なし、型番が空の部品は入力の案内を表示する <sub>`terminal capacity in the properties`</sub>
+- 部品DBに保存できて図面に反映できないときは、保存できたことと反映できなかったことの両方を表示する <sub>`terminal capacity dialog`</sub>
+- 部品DBに保存できないときは、値が変わっていないことを表示する <sub>`terminal capacity dialog`</sub>
+- 許容電流の表は開くまで表示せず、開くとコアから読んだ行と、判定する線径の範囲だけを表示する <sub>`electrical settings dialog`</sub>
+- 誤りのある3つの欄ごとに理由を表示し、「適用」は無効になる <sub>`electrical settings dialog`</sub>
+- Esc は保存せずに画面を閉じる <sub>`electrical settings dialog`</sub>
 
 ### saveState
 
@@ -6557,6 +6572,9 @@
 - 初期値に戻すと下書きだけを初期値にし、適用するまで保存しない <sub>`electrical settings dialog store`</sub>
 - 開いている間にほかの操作で設定が変わると知らせ、適用するとこの画面の値で置き換える <sub>`electrical settings dialog store`</sub>
 - 表の値を読めないときは、ダイアログを開かない <sub>`electrical settings dialog store`</sub>
+- 適用に失敗したら、画面を開いたまま理由を表示し、入力した値を残す <sub>`electrical settings dialog store`</sub>
+- 適用の処理中はキャンセルできず、適用できたら画面が閉じる <sub>`electrical settings dialog store`</sub>
+- 適用すると、前の検証結果とシミュレーションの結果は古い結果になる <sub>`electrical settings dialog store`</sub>
 
 ### frameTemplates
 
@@ -7018,6 +7036,9 @@
 - 型番が部品DBにあるかを行に持ち、型番が空なら行はない <sub>`terminal capacity of a part`</sub>
 - 同じ型番の部品はすべてのシートから数え、比較用の複製シートは数えない <sub>`terminal capacity of a part`</sub>
 - リレーのコイルと接点は1個に数え、型番が空の接点にも値を書く <sub>`terminal capacity of a part`</sub>
+- 型番は部品DBと同じく大文字と小文字を区別し、違う型番の部品には値を書かない <sub>`terminal capacity of a part`</sub>
+- 1台の機器に型番が2種類あるときは、型番が空の接点にどちらの値も書かない <sub>`terminal capacity of a part`</sub>
+- 部分表示のブロックは1個に数え、端子ごとに描いた端子台は端子の数だけ数える <sub>`terminal capacity of a part`</sub>
 - 行の表記は図面の部品が持つ本数と線径で、どちらもなければ空になる <sub>`terminal capacity of a part`</sub>
 - 保存すると部品DBに書き、同じ型番の部品を1回の編集で書き換える <sub>`terminal capacity of a part`</sub>
 - 空欄にして保存すると、部品DBの登録と部品の値を削除する <sub>`terminal capacity of a part`</sub>
@@ -7026,6 +7047,8 @@
 - 部品DBに保存できないときは図面を変えず、失敗を表示する <sub>`terminal capacity of a part`</sub>
 - 部品DBに保存できて図面に反映できないときは、そのことを表示し、もう一度保存できる <sub>`terminal capacity of a part`</sub>
 - 本数は1以上の整数、線径は0より大きい数値でなければ保存できない <sub>`terminal capacity of a part`</sub>
+- 部品DBへの保存中はキャンセルできず、反映する部品と値は保存を始めたときのまま変わらない <sub>`terminal capacity of a part`</sub>
+- ［設定...］を押したときに部品DBの登録がなくなっていたら、画面を開かず、行に登録がないと表示する <sub>`terminal capacity of a part`</sub>
 
 ### terminals
 
@@ -7138,6 +7161,7 @@
 - 線径の条件がある行は、線径の条件がない行を含まない。端子の種類が違う行も含まない <sub>`termination rule dialog store`</sub>
 - 開いている間にほかの操作でルールが変わると知らせ、保存するとこの表で置き換える <sub>`termination rule dialog store`</sub>
 - 保存に失敗したら、ダイアログを開いたまま理由を表示する <sub>`termination rule dialog store`</sub>
+- 保存中はキャンセルできず、保存できたら画面が閉じる <sub>`termination rule dialog store`</sub>
 
 ### toasts
 

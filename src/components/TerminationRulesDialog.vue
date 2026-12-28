@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 端末処理のルールのダイアログ (design/opendesign/screens/38-termination-rules.html)。
 import { ArrowDown, ArrowUp, CircleX, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
+import { nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EndKind } from "../ipc";
 import { useTerminationRulesStore, type RuleError, type RuleField } from "../stores/terminationRules";
@@ -20,6 +21,17 @@ const ERROR_KEYS: Record<RuleError["kind"], string> = { range: "errRange", sq: "
 const errorLine = (e: RuleError) => t(`terminationRules.${ERROR_KEYS[e.kind]}`, { row: e.row + 1 });
 
 const value = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value;
+
+const grid = ref<HTMLElement | null>(null);
+/** 行を移動し、移動した行のボタンにフォーカスを残す (同じキーで続けて移動できるように。接続順の編集と同じ)。 */
+async function moveRow(index: number, step: -1 | 1) {
+  rules.moveRow(index, step);
+  await nextTick();
+  const row = grid.value?.querySelectorAll(".er:not(.head)")[index + step];
+  const buttons = [...(row?.querySelectorAll<HTMLButtonElement>(".m button") ?? [])];
+  if (step > 0) buttons.reverse();
+  buttons.find((b) => !b.disabled)?.focus();
+}
 
 async function save() {
   const count = await rules.save();
@@ -46,7 +58,7 @@ useModal(() => rules.open, () => rules.cancel());
           <span class="muted">{{ t("terminationRules.count", { count: rules.draft.length }) }}</span>
         </div>
 
-        <div class="egrid">
+        <div ref="grid" class="egrid">
           <div class="er head">
             <span class="o">{{ t("terminationRules.order") }}</span>
             <span class="s">{{ t("terminationRules.sqMin") }}</span>
@@ -92,8 +104,8 @@ useModal(() => rules.open, () => rules.cancel());
               <input class="cell mono" inputmode="decimal" :aria-label="t('terminationRules.strip')" :value="row.strip" @input="rules.updateRow(i, { strip: value($event) })" />
             </span>
             <span class="m">
-              <button class="ibtn boxed" :title="t('terminationRules.moveUp')" :disabled="i === 0" @click="rules.moveRow(i, -1)"><ArrowUp :size="11" /></button>
-              <button class="ibtn boxed" :title="t('terminationRules.moveDown')" :disabled="i === rules.draft.length - 1" @click="rules.moveRow(i, 1)"><ArrowDown :size="11" /></button>
+              <button class="ibtn boxed" :title="t('terminationRules.moveUp')" :disabled="i === 0" @click="moveRow(i, -1)"><ArrowUp :size="11" /></button>
+              <button class="ibtn boxed" :title="t('terminationRules.moveDown')" :disabled="i === rules.draft.length - 1" @click="moveRow(i, 1)"><ArrowDown :size="11" /></button>
             </span>
             <span class="d">
               <button class="ibtn" :title="t('terminationRules.deleteRow')" @click="rules.removeRow(i)"><Trash2 :size="12" /></button>

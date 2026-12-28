@@ -141,6 +141,7 @@ export const useTerminationRulesStore = defineStore("terminationRules", {
 
     /** 編集を捨てて閉じる (コマンドは送らない)。 */
     cancel() {
+      if (this.saving) return; // 送った編集は取り消せない
       this.$patch(closed());
       this.draft = [];
       this.original = [];

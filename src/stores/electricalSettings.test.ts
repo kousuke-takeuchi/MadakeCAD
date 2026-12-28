@@ -6,6 +6,8 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type Command, type ElectricalSettings, type Project } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useElectricalSettingsStore } from "./electricalSettings";
+import { useSimulationStore } from "./simulation";
+import { useVerificationStore } from "./verification";
 
 const defaults: ElectricalSettings = { ampacity_table: "pvc_60c", reduction_factor: 1, voltage_drop_percent: 3, default_source_voltage: 24 };
 
@@ -100,5 +102,50 @@ describe("electrical settings dialog store", () => {
     const store = useElectricalSettingsStore();
     await expect(store.openDialog()).rejects.toThrow("offline");
     expect(store.open).toBe(false);
+  });
+
+  // ja: 適用に失敗したら、画面を開いたまま理由を表示し、入力した値を残す
+  it("stays open with the reason when applying fails", async () => {
+    vi.spyOn(ipc, "executeCommand").mockRejectedValue(new Error("offline"));
+    const store = await openWith();
+    store.update("reduction", "0.7");
+    expect(await store.apply()).toBe(false);
+    expect([store.open, store.draft.reduction, store.canApply]).toEqual([true, "0.7", true]);
+    expect(store.saveError).toBeTruthy();
+  });
+
+  // ja: 適用の処理中はキャンセルできず、適用できたら画面が閉じる
+  it("cannot be cancelled while the settings are being applied", async () => {
+    let finish = () => {};
+    vi.spyOn(ipc, "executeCommand").mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve({ revision: 1, ops: [] }))),
+    );
+    const store = await openWith();
+    store.update("reduction", "0.7");
+    const applying = store.apply();
+    store.cancel();
+    expect(store.open).toBe(true);
+    finish();
+    expect(await applying).toBe(true);
+    expect(store.open).toBe(false);
+  });
+
+  // ja: 適用すると、前の検証結果とシミュレーションの結果は古い結果になる
+  it("makes earlier verification and simulation results out of date", async () => {
+    vi.spyOn(ipc, "executeCommand").mockImplementation(async (command) => ({
+      revision: 8,
+      ops: command.type === "set_electrical_settings" ? [{ op: "electrical_settings_changed", settings: command.settings }] : [],
+    }));
+    const store = await openWith();
+    useDocumentStore().revision = 7;
+    const verification = useVerificationStore();
+    const simulation = useSimulationStore();
+    verification.$patch({ solve: { state: "solved" } as never, resultRevision: 7 });
+    simulation.$patch({ result: {} as never, resultRevision: 7 });
+    expect([verification.stale, simulation.stale]).toEqual([false, false]);
+    store.update("reduction", "0.7");
+    await store.apply();
+    expect(useDocumentStore().project?.electrical?.reduction_factor).toBe(0.7);
+    expect([verification.stale, simulation.stale]).toEqual([true, true]);
   });
 });

@@ -149,4 +149,20 @@ describe("termination rule dialog store", () => {
     expect(store.open).toBe(true);
     expect(store.saveError).toBeTruthy();
   });
+
+  // ja: 保存中はキャンセルできず、保存できたら画面が閉じる
+  it("cannot be cancelled while the rules are being saved", async () => {
+    let finish = () => {};
+    vi.spyOn(ipc, "executeCommand").mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve({ revision: 1, ops: [] }))),
+    );
+    const store = openWith([rule("A")]);
+    store.removeRow(0);
+    const saving = store.save();
+    store.cancel();
+    expect(store.open).toBe(true);
+    finish();
+    expect(await saving).toBe(0);
+    expect(store.open).toBe(false);
+  });
 });

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6730 specification clauses** across 6 areas.
+**6751 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5923,6 +5923,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not show any button without a working function <sub>`ribbon`</sub>
 - labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
 - has at least one button on every tab <sub>`ribbon`</sub>
+- never stacks more small buttons in a column than the ribbon can show <sub>`ribbon`</sub>
 - orders the schematic tab groups by the drawing workflow <sub>`ribbon`</sub>
 - shows the schematic tab buttons in group order <sub>`ribbon`</sub>
 - orders the project tab groups as project, sheet and start <sub>`ribbon`</sub>
@@ -5935,6 +5936,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - moves the buttons that no longer fit into a further column <sub>`ribbon small-button columns`</sub>
 - makes no column at all for a group with no small buttons <sub>`ribbon small-button columns`</sub>
 - adds as many columns as the buttons need <sub>`ribbon small-button columns`</sub>
+
+### rulesSettingsScreens
+
+- says that there are no rules and disables Save <sub>`termination rules dialog`</sub>
+- marks the wrong fields and names the row and the reason <sub>`termination rules dialog`</sub>
+- warns about an unused row and still allows saving <sub>`termination rules dialog`</sub>
+- shows the values with the database badge when both agree <sub>`terminal capacity in the properties`</sub>
+- does not call a value the database value when the database holds another one <sub>`terminal capacity in the properties`</sub>
+- tells apart an unset capacity, an unknown part number and an empty one <sub>`terminal capacity in the properties`</sub>
+- reports a saved part whose drawing update failed <sub>`terminal capacity dialog`</sub>
+- says that nothing changed when the database save fails <sub>`terminal capacity dialog`</sub>
+- shows the ampacity rows of the core only when the table is opened <sub>`electrical settings dialog`</sub>
+- gives one reason for each wrong field and disables Apply <sub>`electrical settings dialog`</sub>
+- closes on Esc without applying <sub>`electrical settings dialog`</sub>
 
 ### saveState
 
@@ -6557,6 +6572,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - restores the defaults in the draft only <sub>`electrical settings dialog store`</sub>
 - notices a change made elsewhere and replaces it on apply <sub>`electrical settings dialog store`</sub>
 - does not open when the reference values cannot be read <sub>`electrical settings dialog store`</sub>
+- stays open with the reason when applying fails <sub>`electrical settings dialog store`</sub>
+- cannot be cancelled while the settings are being applied <sub>`electrical settings dialog store`</sub>
+- makes earlier verification and simulation results out of date <sub>`electrical settings dialog store`</sub>
 
 ### frameTemplates
 
@@ -7018,6 +7036,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - knows whether the part number is registered <sub>`terminal capacity of a part`</sub>
 - counts the placed parts across sheets without comparison copies <sub>`terminal capacity of a part`</sub>
 - counts a relay with its contacts as one part <sub>`terminal capacity of a part`</sub>
+- matches the part number exactly like the parts database <sub>`terminal capacity of a part`</sub>
+- leaves a contact without a part number alone when its device has two part numbers <sub>`terminal capacity of a part`</sub>
+- counts the partial views of a block as one part and terminals one by one <sub>`terminal capacity of a part`</sub>
 - writes the row from the values the placed part has <sub>`terminal capacity of a part`</sub>
 - saves to the database and then updates the drawing in one edit <sub>`terminal capacity of a part`</sub>
 - removes the values when the fields are emptied <sub>`terminal capacity of a part`</sub>
@@ -7026,6 +7047,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not change the drawing when the database save fails <sub>`terminal capacity of a part`</sub>
 - says so when only the drawing update fails <sub>`terminal capacity of a part`</sub>
 - rejects impossible values <sub>`terminal capacity of a part`</sub>
+- keeps the part and the values of the save that is running <sub>`terminal capacity of a part`</sub>
+- updates the row instead of opening when the part is gone <sub>`terminal capacity of a part`</sub>
 
 ### terminals
 
@@ -7138,6 +7161,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not treat a narrower row as covering a wider one <sub>`termination rule dialog store`</sub>
 - notices a change made elsewhere and replaces it on save <sub>`termination rule dialog store`</sub>
 - stays open with the reason when saving fails <sub>`termination rule dialog store`</sub>
+- cannot be cancelled while the rules are being saved <sub>`termination rule dialog store`</sub>
 
 ### toasts
 

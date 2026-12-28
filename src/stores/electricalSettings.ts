@@ -92,6 +92,7 @@ export const useElectricalSettingsStore = defineStore("electricalSettings", {
     },
 
     cancel() {
+      if (this.saving) return; // 送った編集は取り消せない
       this.$patch(closed());
     },
 
