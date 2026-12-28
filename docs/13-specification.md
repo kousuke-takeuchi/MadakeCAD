@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7281 specification clauses** across 6 areas.
+**7283 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5821,6 +5821,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows the reroute targets <sub>`auto tool dialogs`</sub>
 - lists only schematic sheets for arranging <sub>`auto tool dialogs`</sub>
 - opens the draft dialog with the create button disabled <sub>`auto tool dialogs`</sub>
+
+### cableColors
+
+- shows the colour names in the table of cores, and an unknown name as it is <sub>`colours of the cable cores`</sub>
+- shows the colour name in the choice of a core <sub>`colours of the cable cores`</sub>
 
 ### cableCores
 

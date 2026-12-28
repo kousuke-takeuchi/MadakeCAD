@@ -15,6 +15,7 @@ import { panelUpdateCommand, railOfFootprint, type PanelPatch } from "../canvas/
 import { legendRows } from "../canvas/panel";
 import { legendRows as wireLegendRows } from "../canvas/wireLegend";
 import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
+import { useWireColorName } from "../composables/wireColorName";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
@@ -68,6 +69,7 @@ const store = useDocumentStore();
 const ui = useUiStore();
 const blockEditor = useBlockEditorStore();
 const { t, locale } = useI18n();
+const wireColorName = useWireColorName();
 const controller = inject<EditorController>("controller")!;
 
 const selected = computed<Entity | null>(() => {
@@ -812,7 +814,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <tbody>
           <tr v-for="c in selected.cores" :key="c.core">
             <td class="mono">{{ c.core }}</td>
-            <td>{{ c.color }}</td>
+            <td>{{ wireColorName(c.color) }}</td>
             <td v-if="!selectedIsRun" class="mono">{{ c.wire ? t("cable.assigned") : t("cable.spare") }}</td>
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_a) }}</td>
             <td v-if="selectedIsRun" class="mono">{{ coreEndText(c.end_b) }}</td>

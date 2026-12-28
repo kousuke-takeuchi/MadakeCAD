@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7281仕様項目**。
+全6領域・**7283仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5821,6 +5821,11 @@
 - 引き直しのダイアログは3つの対象を表示し、配線がなければ「選択した配線」を使えない <sub>`auto tool dialogs`</sub>
 - 並べ直しのダイアログは回路図シートだけを一覧に出し、通り道の幅の初期値は10 <sub>`auto tool dialogs`</sub>
 - 下書きのダイアログは、開いた直後は作成ボタンを使えない <sub>`auto tool dialogs`</sub>
+
+### cableColors
+
+- ケーブルの［芯線割当］の表には、線色を「黒」のように色名で表示する。色名のない文字は、入力したまま表示する <sub>`colours of the cable cores`</sub>
+- 配線の［芯］の選択肢にも、線色を色名で表示する <sub>`colours of the cable cores`</sub>
 
 ### cableCores
 
