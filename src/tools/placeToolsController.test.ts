@@ -64,6 +64,28 @@ describe("junction tool", () => {
     expect(sent).toHaveLength(1);
   });
 
+  // ja: 前の接続点が図面に反映される前でも、別の位置のクリックは接続点になる
+  it("keeps a quick click at another position", async () => {
+    const { controller, sent, click } = seed(cross);
+    controller.setTool("junction");
+    click(60, 50);
+    click(70, 50);
+    await Promise.resolve();
+    expect(sent).toMatchObject([{ entity: { at: { x: 60, y: 50 } } }, { entity: { at: { x: 70, y: 50 } } }]);
+  });
+
+  // ja: 非表示にした配線は、接続点のツールを選んだ時点で表示に戻る。ネットラベルと文字も同じ
+  it("shows the hidden display class as soon as its tool is chosen", () => {
+    const { controller } = seed(cross);
+    const ui = useUiStore();
+    for (const [tool, view] of [["junction", "wires"], ["net_label", "net_labels"], ["text", "texts"], ["wire_pick", "wires"]] as const) {
+      ui.toggleViewClass(view);
+      expect(ui.hiddenViewClasses.has(view)).toBe(true);
+      controller.setTool(tool);
+      expect(ui.hiddenViewClasses.has(view)).toBe(false);
+    }
+  });
+
   // ja: 配線のない所をクリックすると、何も置かずに理由を表示する
   it("places nothing away from wires and says why", () => {
     const { controller, sent, click } = seed(cross);
@@ -174,6 +196,37 @@ describe("current wire type", () => {
     expect(useWireTypeStore().$state).toMatchObject({ color: "black", sq: 2 });
     expect(controller.tool).toBe("wire");
     expect(sent).toHaveLength(0);
+  });
+
+  // ja: 接続点やほかの要素と重なる所でも、クリックした配線の線色と線径を取得する
+  it("takes the wire even where another item lies on top of it", () => {
+    const { controller, click } = seed([{ kind: "junction", id: "j", at: { x: 60, y: 40 } }, ...cross]);
+    controller.setTool("wire_pick");
+    click(60, 40);
+    expect(useWireTypeStore().$state).toMatchObject({ color: "black", sq: 2 });
+  });
+
+  // ja: 配線を図面に反映できなかったときは、最近使った電線に残さない
+  it("does not remember the type of a wire that could not be added", async () => {
+    const { controller, click } = seed([]);
+    vi.spyOn(ipc, "executeCommand").mockRejectedValue(new Error("refused"));
+    controller.setTool("wire");
+    click(10, 10);
+    click(30, 10);
+    void controller.keyAction(key("Enter"))?.();
+    await vi.waitFor(() => expect(useUiStore().lastMessage).toContain("refused"));
+    expect(useWireTypeStore().recent).toEqual([]);
+  });
+
+  // ja: 配線を反映している間に線色を変えても、最近使った電線には引いた配線の線色が残る
+  it("remembers the type of the drawn wire, not a type chosen meanwhile", async () => {
+    const { controller, click } = seed([]);
+    controller.setTool("wire");
+    click(10, 10);
+    click(30, 10);
+    void controller.keyAction(key("Enter"))?.();
+    useWireTypeStore().choose({ color: "blue" });
+    await vi.waitFor(() => expect(useWireTypeStore().recent).toEqual([{ color: "red", sq: 0.75 }]));
   });
 
   // ja: 配線のない所をクリックすると、設定を変えずに取得を続ける

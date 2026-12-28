@@ -64,7 +64,7 @@ import {
 import { mirrorMacro } from "./macroMirror";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
-import { junctionTarget, labelTarget, netLabelAt, type PlaceContext } from "./placeTools";
+import { junctionTarget, labelTarget, netLabelAt, wireAt, type PlaceContext } from "./placeTools";
 import { useTextEntryStore } from "../stores/textEntry";
 import { useWireTypeStore } from "../stores/wireType";
 import { prefixFor } from "../canvas/deviceTag";
@@ -87,12 +87,16 @@ import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
 import { useToastsStore } from "../stores/toasts";
 import { inlineErrorText } from "../composables/errorText";
-import { entityViewClass } from "../canvas/viewClasses";
+import { entityViewClass, type ViewClass } from "../canvas/viewClasses";
 import { drawingText, setDrawingFont } from "../canvas/textSize";
 
 /** 接続点、ネットラベル、文字を置くツールと、配線の線色と線径を取得するツール。 */
 export type PlaceToolId = "junction" | "net_label" | "text" | "wire_pick";
 const PLACE_TOOLS: ToolId[] = ["junction", "net_label", "text", "wire_pick"];
+/** 非表示なら、ツールを選んだときに表示へ戻す表示クラス (見えないものの上に置かない)。 */
+const PLACE_VIEW_CLASS: Partial<Record<ToolId, ViewClass>> = {
+  junction: "wires", net_label: "net_labels", text: "texts", wire_pick: "wires",
+};
 
 /**
  * 対話ツール。回路図のツール (配線・部品挿入・ハーネス・マクロ) と
@@ -235,8 +239,8 @@ export class EditorController {
   placeFootprint: UnplacedComponent | null = null;
   /** 配置中のバリアント (Tabで巡回する`macroVariantKeys`の添字)。 */
   macroVariantIndex = 0;
-  /** 接続点を置くコマンドの実行中 (図面に反映する前の連打で重ねて置かない)。 */
-  private placingJunction = false;
+  /** 図面に反映する前の接続点の位置 (連打で同じ位置に重ねて置かない)。 */
+  private placingJunctions: Point[] = [];
   /** 「配線から取得」のあとに戻るツール。 */
   private pickReturn: ToolId = "select";
   snapEnabled = true;
@@ -511,15 +515,17 @@ export class EditorController {
 
   /**
    * コマンドを実行する。2つ以上なら1回の編集としてまとめる (元に戻す1回で全体が戻る)。
-   * 失敗したら理由をステータスバーへ出す (図面は変わらない)。
+   * 失敗したら理由をステータスバーへ出し、falseを返す (図面は変わらない)。
    */
-  private async run(commands: Command[]) {
-    if (!commands.length) return;
+  private async run(commands: Command[]): Promise<boolean> {
+    if (!commands.length) return true;
     try {
       if (commands.length === 1) await this.store.execute(commands[0]);
       else await this.store.executeBatch(commands);
+      return true;
     } catch (e) {
       useUiStore().log(String(e), "error");
+      return false;
     }
   }
 
@@ -577,6 +583,8 @@ export class EditorController {
     this.wireAnchors = [];
     this.shapePoints = [];
     this.dragMode = "none";
+    const viewClass = PLACE_VIEW_CLASS[tool];
+    if (viewClass) useUiStore().showViewClass(viewClass);
     if (changed) {
       // 前のツールで選んでいたものを、次のツールのキー操作 (削除など) に巻き込まない
       this.store.selection = new Set();
@@ -1044,18 +1052,19 @@ export class EditorController {
 
   private async commitJunction(world: Pt) {
     const sheet = this.store.activeSheet;
-    if (!sheet || this.placingJunction) return;
+    if (!sheet) return;
     useUiStore().showViewClass("wires");
     const target = junctionTarget(this.placeContext(sheet), world);
     if ("error" in target) {
       useUiStore().log(i18n.global.t(`placeTools.junction.${target.error}`), "warning");
       return;
     }
-    this.placingJunction = true;
+    if (this.placingJunctions.some((p) => samePoint(p, target.at))) return;
+    this.placingJunctions.push(target.at);
     try {
       await this.run([this.junctionCommand(sheet.id, target.at)]);
     } finally {
-      this.placingJunction = false;
+      this.placingJunctions = this.placingJunctions.filter((p) => !samePoint(p, target.at));
     }
     this.requestRedraw();
   }
@@ -1082,9 +1091,10 @@ export class EditorController {
 
   /** クリックした配線の線色と線径を現在の設定にして、元のツールへ戻る。 */
   private pickWireType(world: Pt) {
-    const id = this.hitTest(world);
-    const hit = id ? this.store.activeSheet?.entities[id] : undefined;
-    if (hit?.kind !== "wire") {
+    const sheet = this.store.activeSheet;
+    // 部品の外形や接続点と重なる所でも配線を取る
+    const hit = sheet ? wireAt({ ...this.placeContext(sheet), tolerance: HIT_TOLERANCE_PX / this.vp.scale }, world) : null;
+    if (!hit) {
       useUiStore().log(i18n.global.t("placeTools.pickNoWire"), "warning");
       return;
     }
@@ -1761,8 +1771,7 @@ export class EditorController {
     for (const at of missingJunctions(sheet, [{ id: entity.id, points: pts }], this.allPins())) {
       commands.push(this.junctionCommand(sheet.id, at));
     }
-    await this.run(commands);
-    useWireTypeStore().used();
+    if (await this.run(commands)) useWireTypeStore().used({ color: entity.color, sq: entity.sq });
     this.requestRedraw();
   }
 

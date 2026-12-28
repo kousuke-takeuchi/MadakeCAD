@@ -2,7 +2,8 @@
 // 接続の規則は Rust 側 madake-base/src/netlist.rs に合わせる: 接続点とネットラベルは、
 // 乗っている配線のすべてにつながる。
 
-import { netTag, tagDir } from "../canvas/netTag";
+import { netTag, tagDest, tagDir } from "../canvas/netTag";
+import { annotationScale } from "../canvas/annotationText";
 import { textWidthMm } from "../canvas/textWidth";
 import { LABEL_FONT } from "../canvas/textStyle";
 import { GRID_PITCH, type Pt } from "../canvas/viewport";
@@ -66,6 +67,18 @@ function snapAlong(p: Point, a: Point, b: Point): Point {
   return p;
 }
 
+/** `world` にいちばん近い、表示中の配線。掴む距離になければ null。 */
+export function wireAt(c: PlaceContext, world: Pt): Wire | null {
+  let best: { w: Wire; d: number } | null = null;
+  for (const w of wiresOf(c)) {
+    for (const [a, b] of segmentsOf(w)) {
+      const d = distance(nearestOn(world, a, b), world);
+      if (d <= c.tolerance && (!best || d < best.d)) best = { w, d };
+    }
+  }
+  return best?.w ?? null;
+}
+
 /** `world` の近くの配線の上の点。交差があれば交差を優先する。配線がなければ null。 */
 function pointOnWire(c: PlaceContext, world: Pt): Point | null {
   const near = wiresOf(c).flatMap((w) =>
@@ -97,18 +110,19 @@ export function junctionTarget(c: PlaceContext, world: Pt): JunctionTarget {
   return junctionAt(c, at) ? { error: "exists" } : { at };
 }
 
-/** ネットラベルの文字 (旗があれば旗) が占める範囲の中か。 */
-function inLabelText(label: NetLabel, p: Pt): boolean {
-  const tag = tagDir(label) ? netTag(label) : null;
-  const xs = tag ? tag.points.map((q) => q.x) : [label.at.x, label.at.x + textWidthMm(label.name, LABEL_FONT)];
-  const ys = tag ? tag.points.map((q) => q.y) : [label.at.y - LABEL_FONT - 0.6, label.at.y - 0.6];
+/** ネットラベルの文字 (旗があれば旗) が占める範囲の中か。文字の大きさはシートの注記文字高に従う (描画と同じ)。 */
+function inLabelText(sheet: Sheet, label: NetLabel, p: Pt): boolean {
+  const font = LABEL_FONT * annotationScale(sheet);
+  const tag = tagDir(label) ? netTag(label, font, sheet.xref_style ?? "zone", tagDest(label)) : null;
+  const xs = tag ? tag.points.map((q) => q.x) : [label.at.x, label.at.x + textWidthMm(label.name, font)];
+  const ys = tag ? tag.points.map((q) => q.y) : [label.at.y - font - 0.6, label.at.y - 0.6];
   return p.x >= Math.min(...xs) && p.x <= Math.max(...xs) && p.y >= Math.min(...ys) && p.y <= Math.max(...ys);
 }
 
 /** クリックした位置のネットラベル (基準の点か、文字の上)。 */
 export function netLabelAt(c: PlaceContext, world: Pt): NetLabel | null {
   const labels = Object.values(c.sheet.entities).filter((e): e is NetLabel => e.kind === "net_label" && c.visible(e));
-  return labels.find((l) => distance(l.at, world) <= c.tolerance / 2) ?? labels.find((l) => inLabelText(l, world)) ?? null;
+  return labels.find((l) => distance(l.at, world) <= c.tolerance / 2) ?? labels.find((l) => inLabelText(c.sheet, l, world)) ?? null;
 }
 
 /**
@@ -129,9 +143,14 @@ export function labelTarget(c: PlaceContext, world: Pt, pins: Point[], free: Poi
   const at = pin ?? end ?? pointOnWire(c, world) ?? free;
   const same = Object.values(c.sheet.entities).find((e): e is NetLabel => e.kind === "net_label" && samePoint(e.at, at));
   if (same) return { existing: same };
-  const on = wires.filter((w) => segmentsOf(w).some(([a, b]) => distance(nearestOn(at, a, b), at) < EPS));
+  // つながるかどうかは、表示していない配線も含めて判定する
+  const all = Object.values(c.sheet.entities).filter((e): e is Wire => e.kind === "wire");
+  const on = all.filter((w) => segmentsOf(w).some(([a, b]) => distance(nearestOn(at, a, b), at) < EPS));
+  const onPin = pins.some((p) => samePoint(p, at));
+  // 端子の上では、通る配線がすべて端子につながっている (接続点は要らない)
   const joined =
+    onPin ||
     junctionAt(c, at) || on.every((w) => samePoint(w.points[0], at) || samePoint(w.points[w.points.length - 1], at));
   if (on.length > 1 && !joined) return { error: "crossing" };
-  return { at: { x: at.x, y: at.y }, attached: on.length > 0 || pins.some((p) => samePoint(p, at)) };
+  return { at: { x: at.x, y: at.y }, attached: on.length > 0 || onPin };
 }

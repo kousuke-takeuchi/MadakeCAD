@@ -62,9 +62,9 @@ export const useWireTypeStore = defineStore("wireType", {
       const color = wire.color?.trim();
       this.choose({ color: color ? (colorKeyOf(color) ?? color) : undefined, sq: wire.sq });
     },
-    /** いまの種類を「最近使った電線」の先頭へ置く (配線を引いたとき)。 */
-    used() {
-      const now = { color: this.color, sq: this.sq };
+    /** 引いた配線の種類を「最近使った電線」の先頭へ置く。反映を待つ間に今の種類が変わっても、引いた種類を残す。 */
+    used(type?: WireType) {
+      const now = { color: type?.color ?? this.color, sq: type?.sq ?? this.sq };
       this.recent = [now, ...this.recent.filter((r) => r.color !== now.color || r.sq !== now.sq)].slice(0, RECENT_WIRE_TYPES);
       this.save();
     },

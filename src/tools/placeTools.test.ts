@@ -1,7 +1,7 @@
 // 接続点とネットラベルを置く位置の判定の仕様テスト。
 import { describe, expect, it } from "vitest";
 import type { Entity, Sheet } from "../ipc";
-import { junctionTarget, labelTarget, netLabelAt, type PlaceContext } from "./placeTools";
+import { junctionTarget, labelTarget, netLabelAt, wireAt, type PlaceContext } from "./placeTools";
 
 const wire = (id: string, ...xy: [number, number][]): Entity =>
   ({ kind: "wire", id, points: xy.map(([x, y]) => ({ x, y })), color: "red", sq: 0.75 }) as unknown as Entity;
@@ -82,6 +82,18 @@ describe("net label placement", () => {
     expect(at(context([...cross, junction("j", 60, 50)]), 60.3, 50.2)).toEqual({ at: { x: 60, y: 50 }, attached: true });
   });
 
+  // ja: 端子の上で配線が交わる所は、接続点がなくても端子でつながっているので、ラベルを置ける
+  it("allows a point where wires already meet on a terminal", () => {
+    expect(at(context(cross), 60.2, 50.1, [{ x: 60, y: 50 }])).toEqual({ at: { x: 60, y: 50 }, attached: true });
+  });
+
+  // ja: 配線を非表示にしていても、配線の上に置いたラベルは接続ありとして扱い、つながっていない交差には置かない
+  it("judges the connection with hidden wires too", () => {
+    const hidden = { visible: (e: Entity) => e.kind !== "wire" };
+    expect(at(context(cross, hidden), 45, 50)).toEqual({ at: { x: 45, y: 50 }, attached: true });
+    expect(at(context(cross, hidden), 60, 50)).toEqual({ error: "crossing" });
+  });
+
   // ja: すでにラベルがある位置をクリックすると、そのラベルを返す
   it("returns the label that is already at the point", () => {
     const l = label("l", 45, 50);
@@ -94,5 +106,22 @@ describe("net label placement", () => {
     expect(netLabelAt(c, { x: 48, y: 48.5 })?.id).toBe("l");
     expect(netLabelAt(c, { x: 48, y: 50 })).toBeNull();
     expect(netLabelAt(c, { x: 57, y: 48.5 })).toBeNull();
+  });
+
+  // ja: 注記文字高を小さくしたシートでは、小さく描かれた文字の範囲だけでラベルを掴む
+  it("follows the note height of the sheet when finding a label by its text", () => {
+    const c = context([label("l", 45, 50)]);
+    expect(netLabelAt(c, { x: 48, y: 47.2 })?.id).toBe("l");
+    c.sheet.annotation_text_mm = 1;
+    expect(netLabelAt(c, { x: 48, y: 47.2 })).toBeNull();
+  });
+});
+
+describe("wire lookup", () => {
+  // ja: 2本の配線が近いときは、クリックに近い方の配線を選ぶ
+  it("returns the wire nearest to the click", () => {
+    const c = context([wire("a", [0, 10], [50, 10]), wire("b", [0, 11], [50, 11])]);
+    expect(wireAt(c, { x: 20, y: 10.8 })?.id).toBe("b");
+    expect(wireAt(c, { x: 20, y: 20 })).toBeNull();
   });
 });
