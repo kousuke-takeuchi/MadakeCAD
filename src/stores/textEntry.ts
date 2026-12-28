@@ -20,6 +20,10 @@ export interface TextEntrySession {
   at: Point;
   /** 変更する要素。null なら新しく置く。 */
   entityId: string | null;
+  /** 開いたときの内容。変えずに閉じたら、開いている間にほかの操作で変わった内容を上書きしない。 */
+  original: string;
+  /** 複数行の文字 (DXFから読み込んだものなど) か。改行を残すため、複数行の欄で入力する。 */
+  multiline: boolean;
   /** 新しいネットラベルが配線にも端子にもつながらない位置か。 */
   dangling: boolean;
 }
@@ -36,12 +40,15 @@ export const useTextEntryStore = defineStore("textEntry", {
     openNew(kind: TextEntryKind, sheetId: string, at: Point, dangling = false) {
       this.value = "";
       this.error = null;
-      this.session = { id: ++this.serial, kind, sheetId, at: { x: at.x, y: at.y }, entityId: null, dangling };
+      this.session = { id: ++this.serial, kind, sheetId, at: { x: at.x, y: at.y }, entityId: null, original: "", multiline: false, dangling };
     },
     openExisting(sheetId: string, entity: Extract<Entity, { kind: TextEntryKind }>) {
       this.value = entity.kind === "text" ? entity.text : entity.name;
       this.error = null;
-      this.session = { id: ++this.serial, kind: entity.kind, sheetId, at: { ...entity.at }, entityId: entity.id, dangling: false };
+      this.session = {
+        id: ++this.serial, kind: entity.kind, sheetId, at: { ...entity.at }, entityId: entity.id,
+        original: this.value, multiline: entity.kind === "text" && /[\r\n]/.test(this.value), dangling: false,
+      };
     },
     cancel() {
       this.session = null;
@@ -63,15 +70,19 @@ export const useTextEntryStore = defineStore("textEntry", {
     async commit(id?: number) {
       const session = this.session;
       if (!session || (id !== undefined && id !== session.id)) return;
-      const value = session.kind === "net_label" ? this.value.trim() : this.value;
+      const raw = this.value;
+      const value = session.kind === "net_label" ? raw.trim() : raw;
       this.cancel();
-      if (!value.trim()) return;
+      if (!value.trim() || (session.entityId && raw === session.original)) return;
       const doc = useDocumentStore();
       const sheet = doc.project?.sheets.find((s) => s.id === session.sheetId);
-      if (!sheet) return;
+      const gone = () => useUiStore().log(i18n.global.t("placeTools.goneLog", { text: value }), "warning");
+      if (!sheet) return gone();
       let command: Command;
       if (session.entityId) {
         const e = sheet.entities[session.entityId];
+        // 入力中にほかの操作で削除された。入力した内容が消えたことを知らせる
+        if (!e) return gone();
         if (e?.kind === "net_label" && e.name !== value) {
           command = { type: "update_entity", sheet_id: sheet.id, entity: { ...e, name: value } };
         } else if (e?.kind === "text" && e.text !== value) {

@@ -69,6 +69,36 @@ describe("text entry on the canvas", () => {
     expect(sent).toEqual([{ type: "update_entity", sheet_id: "s1", entity: { ...label, name: "N24" } }]);
   });
 
+  // ja: 名前を変えずに閉じたときは、開いている間にほかの操作で変わった名前を元に戻さない
+  it("keeps a name another client changed while the editor was open", async () => {
+    const entry = useTextEntryStore();
+    entry.openExisting("s1", label);
+    useDocumentStore().project!.sheets[0].entities.l1 = { ...label, name: "N24" };
+    await entry.confirm();
+    expect(sent).toHaveLength(0);
+  });
+
+  // ja: 入力中にラベルが削除されたときは、入力した内容を反映できなかったことを知らせる
+  it("says so when the label was deleted during the entry", async () => {
+    const entry = useTextEntryStore();
+    entry.openExisting("s1", label);
+    entry.value = "X9";
+    delete useDocumentStore().project!.sheets[0].entities.l1;
+    await entry.confirm();
+    expect(sent).toHaveLength(0);
+    expect(useUiStore().lastMessage).toContain("X9");
+  });
+
+  // ja: 改行のある文字は、改行を残したまま変更できる複数行の入力になる
+  it("opens a text with line breaks as a multi-line entry", () => {
+    const entry = useTextEntryStore();
+    const text = { kind: "text", id: "t1", at: { x: 0, y: 0 }, text: "1行目\n2行目", height: 3.5, rotation: 0 } as Extract<Entity, { kind: "text" }>;
+    entry.openExisting("s1", text);
+    expect(entry.session?.multiline).toBe(true);
+    entry.openExisting("s1", { ...text, text: "1行目" });
+    expect(entry.session?.multiline).toBe(false);
+  });
+
   // ja: 古い入力欄の確定は、あとから開いた入力欄に影響しない
   it("ignores a late commit from a replaced editor", async () => {
     const entry = useTextEntryStore();

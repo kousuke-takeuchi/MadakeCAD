@@ -2,7 +2,7 @@
 // 「文字 1 個」のプロパティ (画面02)。文字、文字高、色、回転と、基準位置、太字。
 // どの欄も変更した時点で図面に反映する (元に戻す1回で戻る)。
 import { ChevronDown } from "lucide-vue-next";
-import { onBeforeUnmount, reactive, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
 import type { Entity } from "../ipc";
@@ -18,13 +18,20 @@ const draft = reactive({ text: "", height: "" });
 /** 図面にある値と、反映を始めた値。同じ変更を2回送らないようにする。 */
 const sent = { text: "", height: "" };
 
-const reset = () => {
-  draft.text = sent.text = props.entity.text;
-  draft.height = sent.height = String(props.entity.height);
-};
-watch(() => [props.entity.text, props.entity.height], reset, { immediate: true });
+/** 改行のある文字 (DXFから読み込んだものなど) は、改行を残すため複数行の欄で入力する。 */
+const multiline = computed(() => /[\r\n]/.test(props.entity.text));
 
-async function apply(patch: Partial<Text>) {
+const resetText = () => void (draft.text = sent.text = props.entity.text);
+const resetHeight = () => void (draft.height = sent.height = String(props.entity.height));
+// 欄ごとに合わせ直す (文字の反映が、入力中の文字高を元に戻さないように)
+watch(() => props.entity.text, resetText, { immediate: true });
+watch(() => props.entity.height, resetHeight, { immediate: true });
+
+/** 変更を1つずつ順に反映する (前の変更が図面に届く前の内容から、次の変更を作らない)。 */
+let queue: Promise<void> = Promise.resolve();
+const apply = (patch: Partial<Text>): Promise<void> => (queue = queue.then(() => applyNow(patch)));
+
+async function applyNow(patch: Partial<Text>) {
   // 削除した文字は書き戻さない
   const current = doc.project?.sheets.find((s) => s.id === props.sheetId)?.entities[props.entity.id];
   if (current?.kind !== "text") return;
@@ -34,6 +41,9 @@ async function apply(patch: Partial<Text>) {
     await doc.execute(command);
   } catch (e) {
     useUiStore().log(String(e), "error");
+    // 反映できなかった欄は、図面にある値に戻す
+    if (patch.text !== undefined) resetText();
+    if (patch.height !== undefined) resetHeight();
   }
 }
 
@@ -43,10 +53,15 @@ async function applyInputs() {
   if (draft.text !== sent.text) patch.text = draft.text;
   if (draft.height !== sent.height) patch.height = Number(draft.height);
   if (!Object.keys(patch).length) return;
-  if ((patch.text !== undefined && !patch.text.trim()) || (patch.height !== undefined && !(patch.height > 0))) {
-    reset();
-    return;
+  if (patch.text !== undefined && !patch.text.trim()) {
+    delete patch.text;
+    resetText();
   }
+  if (patch.height !== undefined && !(Number.isFinite(patch.height) && patch.height > 0)) {
+    delete patch.height;
+    resetHeight();
+  }
+  if (!Object.keys(patch).length) return;
   sent.text = draft.text;
   sent.height = draft.height;
   await apply(patch);
@@ -64,7 +79,8 @@ const checked = (ev: Event) => (ev.target as HTMLInputElement).checked;
   <div class="prow">
     <span class="plabel">{{ t("note.textRow") }}</span>
     <span class="pvalue">
-      <input v-model="draft.text" class="bare text-content" :aria-label="t('note.textRow')" @change="applyInputs" />
+      <textarea v-if="multiline" v-model="draft.text" class="bare text-content" rows="3" :aria-label="t('note.textRow')" @change="applyInputs" />
+      <input v-else v-model="draft.text" class="bare text-content" :aria-label="t('note.textRow')" @change="applyInputs" />
     </span>
   </div>
   <div class="prow">
@@ -116,6 +132,7 @@ const checked = (ev: Event) => (ev.target as HTMLInputElement).checked;
 .plabel { width: 88px; flex: none; padding: 5px 9px; color: var(--ui-muted); }
 .pvalue { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--card-bg); color: var(--ui-text); }
 .bare { width: 100%; min-width: 0; border: none; outline: none; background: transparent; font-size: 10px; color: var(--ui-text); padding: 2px 0; }
+textarea.bare { font-family: inherit; resize: vertical; }
 .mono { font-family: var(--mono-font); }
 .unit { color: var(--ui-muted); }
 .check { display: flex; align-items: center; gap: 5px; font-size: 10px; cursor: pointer; }

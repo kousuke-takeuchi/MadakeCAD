@@ -3200,6 +3200,7 @@
     },
     "labelCrossing": "A net label cannot be placed where unconnected wires cross",
     "danglingLog": "Net label {name} is not connected to a wire or a terminal",
+    "goneLog": "The entry \"{text}\" was not applied because its target was deleted",
     "pickNoWire": "Click a wire",
     "wireType": {
       "title": "Current wire type",

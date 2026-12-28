@@ -433,6 +433,12 @@ async function apply() {
     // 文字の欄は TextProperties が変更した時点で反映する
     return;
   } else if (e.kind === "net_label") {
+    // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
+    if (!buf.name.trim()) {
+      buf.name = e.name;
+      ui.log(t("placeTools.blank.net_label"), "warning");
+      return;
+    }
     // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
     const attrs = { ...(e.attrs ?? {}) };
     if (buf.tag) attrs.tag = buf.tag;
