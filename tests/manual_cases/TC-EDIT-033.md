@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-040
+id: TC-EDIT-033
 title: 複数の部品の型番と向きをまとめて変更する
 objective: 複数選択のプロパティを確認する
 priority: high

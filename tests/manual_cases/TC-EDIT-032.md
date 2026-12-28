@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-039
+id: TC-EDIT-032
 title: リボンのボタンで回転と反転をする
 objective: ［回路図］タブの回転と反転を確認する
 priority: medium
