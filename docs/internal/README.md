@@ -14,6 +14,7 @@
 | [release-audit.md](release-audit.md) | OSS公開前監査(M6): 機密スキャン結果・第三者権利レビュー・公開方法の推奨 |
 | [release-runbook.md](release-runbook.md) | OSS公開 手順書(M6): ユーザーが手で行う公開手順(機密の最終確認→可視性→トピック→タグ→配布物→初動)。**実行はしていない** |
 | [third-party-licenses.md](third-party-licenses.md) | 依存ライセンス一覧(`scripts/gen_licenses.py`で機械生成) |
+| [research/](research/) | 調査の記録(日付順): 参考製品のヘルプ、規格、サイトの調べた結果と決定。最新は[ランディングページとREADME](research/2026-12-29-landing-and-readme.ja.md) |
 | [../superpowers/specs/](../superpowers/specs/2026-08-20-madakecad-design.md) | マスタースペック: アーキテクチャ設計判断の記録 |
 | [../superpowers/plans/](../superpowers/plans/) | 実装プラン(日付順、TDDステップ・進捗付き) |
 | `../references/` | 開発方針の原点・参考図面(社外秘のためgit管理外) |
