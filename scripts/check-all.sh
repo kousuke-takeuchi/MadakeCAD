@@ -52,9 +52,9 @@ step() {
 # build script needs the built frontend in dist/).
 rust_lane() {
   if [ "$FAST" = 1 ]; then
-    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-cli"
+    step rust-test python3 scripts/run_rust_tests.py -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-cli
   else
-    step rust-test sh -c "cd src-tauri && cargo test --no-fail-fast -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-mcp -p madake-agent -p madake-cli"
+    step rust-test python3 scripts/run_rust_tests.py -p madake-base -p madake-layout -p madake-interop -p madake-output -p madake-core -p madake-mcp -p madake-agent -p madake-cli
     step tauri-check sh -c "{ [ -d dist ] || npx vite build; } && cd src-tauri && cargo test -p madake-cad"
   fi
 }

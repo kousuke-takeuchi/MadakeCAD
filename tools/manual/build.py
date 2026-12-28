@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from sphinx.util.tags import Tags
@@ -22,6 +23,8 @@ SOURCE = ROOT / "manual"
 DIST = SOURCE / "dist"
 DOCTREES = SOURCE / "build" / "doctrees"
 VARIANTS = ("manual", "testkit")
+# Worker processes of one Sphinx run. The variants are built at the same time, so two runs share the CPU.
+SPHINX_JOBS = 4
 
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _HTML_EXTERNAL = re.compile(
@@ -76,13 +79,15 @@ def build_variant(variant: str, project: str, release: str, dist: Path) -> Path:
     if archive.exists():
         archive.unlink()
     command = [
-        sys.executable, "-m", "sphinx", "-E", "-W", "--keep-going",
+        sys.executable, "-m", "sphinx", "-E", "-W", "--keep-going", "-j", str(SPHINX_JOBS),
         "-b", "html", "-d", str(DOCTREES / variant),
     ]
     if variant == "testkit":
         command += ["-t", "testkit"]
     command += [str(SOURCE), str(out)]
-    subprocess.run(command, check=True)
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(done.stdout, end="", flush=True)  # in one piece: the other variant prints too
+    done.check_returncode()
     (out / ".buildinfo").unlink(missing_ok=True)
     return out
 
@@ -97,9 +102,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"エラー: {exc}", file=sys.stderr)
         return 2
     variants = [args.only] if args.only else list(VARIANTS)
-    for variant in variants:
+    with ThreadPoolExecutor(len(variants)) as pool:
+        builds = {v: pool.submit(build_variant, v, project, release, DIST) for v in variants}
+    for variant, build in builds.items():
         try:
-            out = build_variant(variant, project, release, DIST)
+            out = build.result()
         except subprocess.CalledProcessError:
             print(f"エラー: {variant} のビルドに失敗しました（上の警告を確認してください）", file=sys.stderr)
             return 1
