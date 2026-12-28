@@ -39,7 +39,7 @@ fn assert_only_warnings(p: &Project, expected: &[&str]) {
 /// 見本ごとの、意図して残す警告。
 fn intended_warnings(name: &str) -> &'static [&'static str] {
     match name {
-        "04-motor-starter" => &["G1: 未接続のピン: N"],
+        "04-motor-starter" | "05-forward-reverse" => &["G1: 未接続のピン: N"],
         _ => &[],
     }
 }
@@ -167,6 +167,7 @@ fn samples_reopen_with_title_block() {
         ("02-self-holding-relay", "SAMPLE-02", "SMP-002", "リレーの自己保持回路"),
         ("03-control-power-supply", "SAMPLE-03", "SMP-003", "制御電源 (AC200V / DC24V)"),
         ("04-motor-starter", "SAMPLE-04", "SMP-004", "三相電動機の直入れ始動回路"),
+        ("05-forward-reverse", "SAMPLE-05", "SMP-005", "三相電動機の正逆転回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
@@ -196,9 +197,9 @@ fn sample_folder_holds_only_the_samples() {
 }
 
 /// The drawings are tidy: on the grid, nothing overlaps, no wire runs over a reference or a part number, and the only
-/// crossings are the two that circuit 3 needs.
+/// crossings are the ones circuit 3 and the phase swap of circuit 5 need.
 /// 図面は整っている。グリッドに乗り、部品と文字は重ならず、配線は参照記号と型番の上を通らない。
-/// 配線の交差は、回路3で避けられない2か所 (シートごとに1か所) だけである。
+/// 配線の交差は、回路3の2か所 (シートごとに1か所) と、回路5の逆転の接触器への分岐と相の入れ替えだけである。
 #[test]
 fn drawings_are_tidy() {
     use madake_core::tidy::{text_boxes, tidy_metrics, TextKind};
@@ -207,7 +208,12 @@ fn drawings_are_tidy() {
         for sheet in &p.sheets {
             let place = format!("{} {}", sample.name, sheet.name);
             let m = tidy_metrics(sheet, &[]);
-            let crossings = usize::from(sample.name == "03-control-power-supply");
+            // 回路3は直流の母線、回路5は逆転の接触器への分岐と相の入れ替えで、配線が交差する
+            let crossings = match sample.name {
+                "03-control-power-supply" => 1,
+                "05-forward-reverse" => 9,
+                _ => 0,
+            };
             assert_eq!((m.crossings, m.label_overlaps, m.symbol_overlaps, m.off_grid), (crossings, 0, 0, 0), "{place}");
             let wires = madake_core::relay_xref::wire_rects(sheet);
             for t in text_boxes(sheet, &[]).iter().filter(|t| matches!(t.kind, TextKind::Reference | TextKind::Value)) {
@@ -633,4 +639,196 @@ fn direct_on_line_motor_starter() {
     // 運転中の表示灯は点灯したままになる
     assert_eq!(energized_with(&p, &["K1", "PB1"]), state(&[("K1", false), ("L1", true), ("L2", false)]));
     assert_eq!(energized_with(&p, &["K1", "F1"]), state(&[("K1", false), ("L1", true), ("L2", true)]));
+}
+
+/// Circuit 5: either start button runs its direction and the other one cannot energize its contactor while that runs.
+/// The stop button and the thermal relay release both.
+/// 回路5は、押した起動ボタンの向きに運転し、運転中はもう一方の電磁接触器が動作しない。
+/// 停止ボタンとサーマルリレーは、どちらの向きの運転も停止する。
+#[test]
+fn forward_and_reverse_with_interlock() {
+    let p = build("05-forward-reverse");
+    assert_only_warnings(&p, intended_warnings("05-forward-reverse"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:CB1.1 1:G1.L1",
+            "10 1:K1.1 1:K2.1 1:PB1.2 1:PB2.1 1:PB3.1",
+            "11 1:K1.2 1:K2.1 1:PB2.2",
+            "12 1:K1.A1 1:K2.2",
+            "13 1:F2.1 1:K1.2 1:K2.6",
+            "14 1:F2.3 1:K1.4 1:K2.4",
+            "15 1:F2.5 1:K1.6 1:K2.2",
+            "16 1:K1.1 1:K2.2 1:PB3.2",
+            "17 1:K1.2 1:K2.A1",
+            "18 1:F2.2 1:M1.U 1:X1.1",
+            "19 1:F2.4 1:M1.V 1:X1.2",
+            "2 1:CB1.3 1:G1.L2",
+            "20 1:F2.6 1:M1.W 1:X1.3",
+            "21 1:K1.2 1:L1.1",
+            "22 1:K2.2 1:L2.1",
+            "23 1:F2.98 1:L3.1",
+            "3 1:CB1.5 1:G1.L3",
+            "4 1:G1.PE 1:PE1.1 1:PE2.1 1:X1.4",
+            "5 1:F1.2 1:PS1.1",
+            "6 1:CB1.2 1:K1.1 1:K2.1",
+            "7 1:CB1.4 1:K1.3 1:K2.3",
+            "8 1:CB1.6 1:K1.5 1:K2.5",
+            "9 1:F2.96 1:PB1.1",
+            "N24 1:K1.A2 1:K2.A2 1:L1.2 1:L2.2 1:L3.2 1:PS1.2",
+            "P24 1:F1.1 1:F2.95 1:F2.97 1:K1.1 1:K2.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "CB1:1 G1:L1 1 黒 2",
+            "CB1:2 K1:1 6 黒 2",
+            "CB1:3 G1:L2 2 黒 2",
+            "CB1:4 K1:3 7 黒 2",
+            "CB1:5 G1:L3 3 黒 2",
+            "CB1:6 K1:5 8 黒 2",
+            "F1:1 F2:97 P24 赤 0.75",
+            "F1:2 PS1:1 5 赤 0.75",
+            "F2:1 K1:2 13 黒 2",
+            "F2:1 K2:6 13 黒 2",
+            "F2:2 X1:1 18 黒 2",
+            "F2:3 K1:4 14 黒 2",
+            "F2:3 K2:4 14 黒 2",
+            "F2:4 X1:2 19 黒 2",
+            "F2:5 K1:6 15 黒 2",
+            "F2:5 K2:2 15 黒 2",
+            "F2:6 X1:3 20 黒 2",
+            "F2:95 K1:23 P24 赤 0.75",
+            "F2:96 PB1:1 9 赤 0.75",
+            "F2:97 K2:23 P24 赤 0.75",
+            "F2:98 L3:1 23 赤 0.75",
+            "G1:PE X1:4 4 緑 2",
+            "K1:1 K2:1 6 黒 2",
+            "K1:13 PB3:1 10 赤 0.75",
+            "K1:14 K2:31 11 赤 0.75",
+            "K1:23 K2:23 P24 赤 0.75",
+            "K1:24 L1:1 21 赤 0.75",
+            "K1:3 K2:3 7 黒 2",
+            "K1:31 K2:14 16 赤 0.75",
+            "K1:31 PB3:2 16 赤 0.75",
+            "K1:32 K2:A1 17 赤 0.75",
+            "K1:5 K2:5 8 黒 2",
+            "K1:A1 K2:32 12 赤 0.75",
+            "K1:A2 K2:A2 N24 青 0.75",
+            "K2:13 PB2:1 10 赤 0.75",
+            "K2:13 PB3:1 10 赤 0.75",
+            "K2:24 L2:1 22 赤 0.75",
+            "K2:31 PB2:2 11 赤 0.75",
+            "K2:A2 L1:2 N24 青 0.75",
+            "L1:2 L2:2 N24 青 0.75",
+            "L2:2 L3:2 N24 青 0.75",
+            "L3:2 PS1:2 N24 青 0.75",
+            "M1:U X1:1 18 黒 2",
+            "M1:V X1:2 19 黒 2",
+            "M1:W X1:3 20 黒 2",
+            "PB1:2 PB2:1 10 赤 0.75",
+            "PE1:1 X1:4 4 緑 2",
+            "PE2:1 X1:4 4 緑 2",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "CB1 / SAMPLE-CB3P / 配線用遮断器(3極) / 1",
+            "F1 / SAMPLE-FU1A / ヒューズ / 1",
+            "F2 / SAMPLE-THR / サーマルリレー ヒータ(3極) / 1",
+            "G1 / SAMPLE-AC200 / 三相交流電源 / 1",
+            "K1, K2 / SAMPLE-MC-24 / 電磁接触器 主接点(3極) / 2",
+            "L1, L2, L3 / SAMPLE-PL-24 / ランプ / 3",
+            "M1 / SAMPLE-MT075 / 三相電動機 / 1",
+            "PB1 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
+            "PB2, PB3 / SAMPLE-PB-A / 押しボタン(a接点) / 2",
+            "PE1, PE2 /  / 保護接地 / 2",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+            "X1 / SAMPLE-TB-4P / 端子台(4極) / 1",
+            "W1 / SAMPLE-CV4C / ケーブル / 1",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+    let st = |k1: bool, k2: bool, l3: bool| state(&[("K1", k1), ("K2", k2), ("L1", k1), ("L2", k2), ("L3", l3)]);
+    assert_eq!(energized(&p, None), st(false, false, false));
+    assert_eq!(energized(&p, Some("正転 (PB2を押す)")), st(true, false, false));
+    assert_eq!(energized(&p, Some("逆転 (PB3を押す)")), st(false, true, false));
+    assert_eq!(energized(&p, Some("正転中にPB3を押す")), st(true, false, false));
+    assert_eq!(energized(&p, Some("逆転中にPB2を押す")), st(false, true, false));
+    assert_eq!(energized(&p, Some("過負荷で停止")), st(false, false, true));
+    assert_eq!(energized_with(&p, &["PB2", "PB1"]), st(false, false, false));
+    assert_eq!(energized_with(&p, &["PB3", "PB1"]), st(false, false, false));
+    assert_eq!(energized_with(&p, &["PB3", "F2"]), st(false, false, true));
+}
+
+/// Circuit 5: whatever is operated, the two main contactors never short two phases together, because each coil goes
+/// through the break contact of the other.
+/// 回路5は、何を操作しても、片方のコイルがもう一方のb接点を通るので、正転と逆転の電磁接触器が同時には動作しない。
+/// 2つの起動ボタンを同時に押すと、状態が定まらないことを指摘する。
+#[test]
+fn forward_and_reverse_never_close_together() {
+    let p = build("05-forward-reverse");
+    let buttons = ["PB1", "PB2", "PB3", "F2"];
+    for bits in 0..16u8 {
+        let operated: Vec<&str> = (0..4).filter(|i| bits & (1 << i) != 0).map(|i| buttons[i]).collect();
+        let mut q = p.clone();
+        let mut case = q.sim_cases[0].clone();
+        case.operated = operated.iter().map(|r| r.to_string()).collect();
+        q.sim_cases = vec![case.clone()];
+        let opts = options_for_project_case(&q, Some(case.id), Default::default()).unwrap();
+        let result = simulate_project(&q, None, &opts).unwrap();
+        let racing = operated == ["PB2", "PB3"];
+        assert_eq!(result.findings.iter().any(|f| f.code == "sim.contacts_unstable"), racing, "{operated:?}");
+        if !racing {
+            let on = energized_with(&p, &operated);
+            assert!(!(on["K1"] && on["K2"]), "{operated:?}");
+        }
+    }
+}
+
+/// Circuit 5: the page places the overload lamp before the reverse lamp. With the two contactors fixed, renumbering the
+/// references puts the lamps in the order of the drawing and changes nothing else.
+/// 回路5は、過負荷の表示灯を先に置いた図面で、2台の電磁接触器の番号を確定して参照記号を振り直すと、表示灯が
+/// 図面の順になり、ほかの参照記号は変わらない。
+#[test]
+fn renumbering_puts_the_lamps_in_drawing_order() {
+    let p = build("05-forward-reverse");
+    let devices = |p: &Project| {
+        let mut list: Vec<(String, String)> = p
+            .sheets
+            .iter()
+            .flat_map(|s| s.entities.values())
+            .filter_map(|e| match e {
+                Entity::Symbol(s) if !s.reference.is_empty() => Some((s.id.to_string(), s.reference.clone())),
+                _ => None,
+            })
+            .collect();
+        list.sort();
+        list
+    };
+    let id_of = |p: &Project, reference: &str| {
+        p.devices.values().find(|d| d.tag.product == reference).unwrap().id
+    };
+    let mut engine = madake_core::Engine::new(p.clone());
+    let (second, third) = (id_of(&p, "L2"), id_of(&p, "L3"));
+    let tag = |id: madake_core::device::DeviceId, reference: &str| {
+        let mut tag = p.devices[&id].tag.clone();
+        tag.product = reference.into();
+        madake_core::Command::UpdateDevice { id, tag: Some(tag), parts: None, description: None, attrs: None, tag_fixed: None }
+    };
+    for command in [tag(second, "L4"), tag(third, "L2"), tag(second, "L3")] {
+        engine.execute(command).unwrap();
+    }
+    for reference in ["K1", "K2"] {
+        let id = id_of(&p, reference);
+        engine
+            .execute(madake_core::Command::UpdateDevice { id, tag: None, parts: None, description: None, attrs: None, tag_fixed: Some(true) })
+            .unwrap();
+    }
+    engine
+        .execute(madake_core::Command::RenumberDevices { scope: Default::default(), start: 1, overrides: Default::default() })
+        .unwrap();
+    assert_eq!(devices(engine.project()), devices(&p));
 }

@@ -6,5 +6,6 @@ push-button-lamp
 self-holding
 control-power
 motor-starter
+forward-reverse
 emergency-stop
 ```

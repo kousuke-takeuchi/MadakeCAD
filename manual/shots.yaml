@@ -1360,6 +1360,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/04-motor-starter.mdkproj を開いた状態で撮る"
+  - id: tutorials-forward-reverse-wired
+    role: none
+    url: /
+    page: tutorials/forward-reverse
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-forward-reverse-finished
+    role: none
+    url: /
+    page: tutorials/forward-reverse
+    steps: []
+    marks: []
+    manual: "manual/samples/05-forward-reverse.mdkproj を開いた状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /

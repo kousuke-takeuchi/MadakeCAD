@@ -18,6 +18,7 @@ mod c01_push_button_lamp;
 mod c02_self_holding;
 mod c03_control_power;
 mod c04_motor_starter;
+mod c05_forward_reverse;
 mod c08_emergency_stop;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -33,6 +34,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "02-self-holding-relay", build: c02_self_holding::project },
     Sample { name: "03-control-power-supply", build: c03_control_power::project },
     Sample { name: "04-motor-starter", build: c04_motor_starter::project },
+    Sample { name: "05-forward-reverse", build: c05_forward_reverse::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
 ];
 
