@@ -1095,6 +1095,36 @@ fn text_rect(at: Point, width: f64, height: f64, align: NoteAlign) -> crate::tid
     crate::tidy::Rect::from_corners(Point::new(x0, at.y - height), Point::new(x0 + width, at.y))
 }
 
+/// サーマルリレーの接点の数の指摘。b接点は95-96、a接点は97-98の1個ずつなので、2個目は同じ端子番号になる。
+fn overload_diagnostics(project: &Project) -> Vec<Diagnostic> {
+    // 参照記号 → [b接点, a接点] の (シート, 接点)
+    let mut found: BTreeMap<&str, [Vec<(SheetId, EntityId)>; 2]> = BTreeMap::new();
+    for sheet in project.real_sheets() {
+        for entity in sheet.entities.values() {
+            let Entity::Symbol(s) = entity else { continue };
+            let reference = s.reference.trim();
+            if reference.is_empty() || !crate::device_table::is_overload_contact(&s.symbol_id) {
+                continue;
+            }
+            found.entry(reference).or_default()[usize::from(s.symbol_id.ends_with("_no"))].push((sheet.id, s.id));
+        }
+    }
+    let mut out = Vec::new();
+    for (reference, contacts) in found {
+        let over: Vec<_> = ["b接点", "a接点"].into_iter().zip(contacts).filter(|(_, list)| list.len() > 1).collect();
+        let Some(sheet_id) = over.first().map(|(_, list)| list[0].0) else { continue };
+        let counts: Vec<String> = over.iter().map(|(label, list)| format!("{label} {}個 (実装 1個)", list.len())).collect();
+        out.push(Diagnostic {
+            severity: Severity::Error,
+            code: "erc.contact_overflow".into(),
+            message: format!("{reference}: 接点構成「1NO+1NC」の実装数を超えて使っています: {}", counts.join(", ")),
+            sheet_id,
+            entity_ids: over.iter().flat_map(|(_, list)| list.iter().map(|c| c.1)).collect(),
+        });
+    }
+    out
+}
+
 /// コイル⇔接点クロスリファレンスの例外レポート (ACADEのException report相当)。
 ///
 /// - 親の無い接点 = Error: 同じ参照記号のコイルがどこにも無い接点は、どの信号で動くか
@@ -1187,6 +1217,7 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             });
         }
     }
+    diags.extend(overload_diagnostics(project));
     diags.extend(function_diagnostics(project, &diags));
     diags
 }
@@ -1907,7 +1938,10 @@ mod tests {
     #[test]
     fn coil_location_keeps_off_the_wires_and_the_contacts_own_labels() {
         let text = "(/12.B3)";
-        for symbol_id in [CONTACT_NO_SYMBOL_ID, CONTACT_NC_SYMBOL_ID, CONTACT_CO_SYMBOL_ID] {
+        let timed = ["no", "nc", "co"].into_iter().flat_map(|k| [format!("timer_on_contact_{k}"), format!("timer_off_contact_{k}")]);
+        let plain = [CONTACT_NO_SYMBOL_ID, CONTACT_NC_SYMBOL_ID, CONTACT_CO_SYMBOL_ID].map(String::from);
+        for symbol_id in plain.into_iter().chain(timed) {
+            let symbol_id = symbol_id.as_str();
             let def = crate::symbol::resolve_symbol(symbol_id).unwrap();
             for (rotation, mirror) in [0, 90, 180, 270].into_iter().flat_map(|r| [(r, false), (r, true)]) {
                 for (value, label) in [("", ""), ("SAMPLE0001", ""), ("", "自己保持"), ("SAMPLE0001", "自己保持")] {
@@ -1935,7 +1969,7 @@ mod tests {
                     assert!(!wires.iter().any(|w| drawn.overlaps(w)), "配線: {case}");
                     assert!(!instance_label_rects(&contact, &def).iter().any(|r| drawn.overlaps(r)), "自分の文字: {case}");
                     assert_eq!(place(&[]), at, "配線しても動かない: {case}");
-                    if rotation % 180 == 90 && symbol_id != CONTACT_CO_SYMBOL_ID {
+                    if rotation % 180 == 90 && !symbol_id.ends_with("_co") {
                         assert!(at.x > 100.0 && (at.y - 100.0).abs() < 1e-9, "縦向きは右の中央: {case}");
                     }
                 }
@@ -1965,9 +1999,9 @@ mod tests {
     /// 機能ラベルのあるコイルでは、ラベルはいつもの位置に書かれ、接点マップはその下にぶら下がる。ラベルが無ければ、これまでどおり外形の2.5mm下になる。
     #[test]
     fn the_contact_map_hangs_below_the_function_label() {
-        let def = crate::symbol::resolve_symbol(COIL_SYMBOL_ID).unwrap();
-        for rotation in [0, 90, 180, 270] {
-            let Entity::Symbol(mut coil) = symbol(COIL_SYMBOL_ID, "K1", 100.0, 50.0) else { unreachable!() };
+        for (symbol_id, rotation) in [COIL_SYMBOL_ID, "timer_on_coil", "timer_off_coil"].into_iter().flat_map(|id| [0, 90, 180, 270].map(|r| (id, r))) {
+            let def = crate::symbol::resolve_symbol(symbol_id).unwrap();
+            let Entity::Symbol(mut coil) = symbol(symbol_id, "K1", 100.0, 50.0) else { unreachable!() };
             coil.rotation = rotation;
             let (_, max) = crate::svg::symbol_bounds(&coil, &def);
             assert_eq!(contact_map_origin(&coil, &def).y, max.y + CONTACT_MAP_GAP);

@@ -69,3 +69,19 @@ fn the_kind_of_protective_device_is_the_thermal_relay() {
     let field = view.fields.iter().find(|f| f.field == madake_base::electrical_data::Field::ProtectiveKind).unwrap();
     assert_eq!(field.text, "thermal");
 }
+
+/// A thermal relay has one break and one make contact, so a second one of the same kind is an error that names it; one of each is no finding.
+/// サーマルリレーの接点はb接点とa接点が1個ずつなので、同じ種類の2個目はエラーになります。1個ずつなら指摘はありません。
+#[test]
+fn a_second_contact_of_one_kind_is_an_error() {
+    let over = |symbols: &[&str]| -> Vec<(String, usize)> {
+        madake_base::verify::verify_project(placed(symbols).project())
+            .into_iter()
+            .filter(|d| d.code == "erc.contact_overflow")
+            .map(|d| (d.message, d.entity_ids.len()))
+            .collect()
+    };
+    assert_eq!(over(&THREE), []);
+    let message = "F1: 接点構成「1NO+1NC」の実装数を超えて使っています: b接点 2個 (実装 1個)".to_string();
+    assert_eq!(over(&[THREE[0], THREE[1], THREE[1], THREE[2]]), [(message, 2)]);
+}

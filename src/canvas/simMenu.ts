@@ -54,6 +54,21 @@ function isOperable(def: SymbolDef): boolean {
   return !(!role && def.category === "protection");
 }
 
+/** サーマルリレーのヒータ。操作すると、同じ参照記号の接点が動作した状態になる。 */
+const OVERLOAD_HEATER = "thermal_overload_3p";
+
+/** ヒータ`heater`のサーマルリレーに、操作で切り替わる接点が描いてあるか。 */
+function hasOverloadContact(heater: SymbolInstance, sheet: Sheet, project?: Project | null): boolean {
+  return (project?.sheets.length ? project.sheets : [sheet]).some((s) =>
+    Object.values(s.entities).some(
+      (e) =>
+        e.kind === "symbol" &&
+        e.symbol_id.startsWith("thermal_overload_contact_") &&
+        (heater.device ? e.device === heater.device : e.reference === heater.reference),
+    ),
+  );
+}
+
 /** 右クリックで出す項目。電線・部品以外や何も無い所では空。 */
 export function simMenuItems(
   hitId: string | null,
@@ -81,7 +96,8 @@ export function simMenuItems(
       const reference = shownReference(project, e);
       const operated = simCase?.operated?.includes(reference) ?? false;
       // すでに操作指定がある部品は、種類によらず解除できる
-      if (operated || isOperable(def)) items.push({ kind: operated ? "release" : "operate", reference });
+      const operable = isOperable(def) || (def.id === OVERLOAD_HEATER && hasOverloadContact(e, sheet, project));
+      if (operated || operable) items.push({ kind: operated ? "release" : "operate", reference });
       items.push({ kind: simCase?.open_switches.includes(reference) ? "close_switch" : "open_switch", reference });
     }
     return [...items, ...removes];
