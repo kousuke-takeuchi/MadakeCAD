@@ -10,9 +10,7 @@
 import { distinctView } from "./deviceTag";
 import type { Point, Project, SymbolInstance } from "../ipc";
 import { contactTerminals, functionText, hasRelayFunctions } from "./deviceTerminals";
-import { LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY } from "./textStyle";
 import { compareZones, zoneAt } from "./xref";
-import type { WireNoteLabel } from "./wireNotes";
 
 /** 接点構成を持たせるシンボル属性のキー。部品DBのcontact_config列を配置時に写す。 */
 export const CONTACT_CONFIG_ATTR = "contact_config";
@@ -39,14 +37,8 @@ export const CONTACT_MAP_PAD = 1.0;
 export const CONTACT_MAP_MIN_COL_W = 8.0;
 /** シンボル外形の下端から接点マップ上端までの間隔 (mm)。 */
 export const CONTACT_MAP_GAP = 2.5;
-/** シンボル外形の右端からコイル所在テキストまでの間隔 (mm)。 */
-export const COIL_LOCATION_GAP = 1.0;
-/** シンボル外形の上端・下端からコイル所在テキストまでの間隔 (mm、G22の上下への逃がし)。 */
-export const COIL_LOCATION_VGAP = 1.0;
 /** 文字幅の見積り係数 (文字高さに対する1文字の平均幅)。xref.tsと共通。 */
 const CHAR_WIDTH_RATIO = 0.6;
-/** 座標一致・食い込みの許容誤差 (mm)。Rust側 tidy::EPS = netlist::CONNECT_EPS と同じ。 */
-const RECT_EPS = 0.01;
 /** コイルを実機ブロックとして描かせるインスタンス属性のキー (G7)。値"true"で有効。 */
 export const DEVICE_BLOCK_ATTR = "device_block";
 /** コイルのピン間隔 (mm)。relay_coilシンボルのA1/A2ピンはこの半分(±7.5mm)にある。
@@ -578,124 +570,9 @@ export function contactMapLayout(
   };
 }
 
-/**
- * コイルの接点マップの基準点 (表の中心X, 表の上端Y)。
- * シンボル外形の下端からCONTACT_MAP_GAPだけ空けてぶら下げる。
- */
-export function contactMapOrigin(bounds: SymbolBounds, atX: number): Point {
-  return { x: atX, y: bounds.max.y + CONTACT_MAP_GAP };
-}
-
-/** 軸に平行な外接矩形の重なり判定 (Rust側 tidy::Rect::overlaps と同じ許容誤差)。 */
-function rectsOverlap(
-  a: { x0: number; y0: number; x1: number; y1: number },
-  b: { x0: number; y0: number; x1: number; y1: number },
-): boolean {
-  return (
-    a.x0 < b.x1 - RECT_EPS && b.x0 < a.x1 - RECT_EPS && a.y0 < b.y1 - RECT_EPS && b.y0 < a.y1 - RECT_EPS
-  );
-}
-
-/** ベースライン位置・幅・寄せ方から、CONTACT_MAP_FONTの高さで見積もる文字の外接矩形。 */
-function textRect(at: Point, width: number, height: number, align: "left" | "center") {
-  const x0 = align === "left" ? at.x : at.x - width / 2;
-  return { x0, y0: at.y - height, x1: x0 + width, y1: at.y };
-}
-
 /** 文字列をCONTACT_MAP_FONTで描いたときの見積り幅 (mm)。 */
 function textWidth(text: string): number {
-  return textWidthAt(text, CONTACT_MAP_FONT);
-}
-
-/** 文字列を文字高fontで描いたときの見積り幅 (mm)。 */
-function textWidthAt(text: string, font: number): number {
-  return font * CHAR_WIDTH_RATIO * [...text].length;
-}
-
-/**
- * インスタンス自身の参照記号・型番のラベルが紙面で占める矩形 (空の欄は含まない)。
- * 位置・文字高はシンボルを描くときと同じ (外形の上に中央揃えで併記する)。
- */
-function instanceLabelRects(
-  inst: Pick<SymbolInstance, "at" | "reference" | "value">,
-  bounds: SymbolBounds,
-  caption?: { x: number; top: number; end: boolean },
-) {
-  if (caption?.end) {
-    // 外形の左上の角に右揃え: 基準Xが右端 (Rust側 relay_xref::instance_label_rects と同じ)
-    return (
-      [
-        [inst.reference, REF_LABEL_DY],
-        [inst.value, VALUE_LABEL_DY],
-      ] as const
-    )
-      .filter(([text]) => !!text)
-      .map(([text, dy]) => {
-        const width = textWidthAt(text, LABEL_FONT);
-        const y = caption.top - dy;
-        return { x0: caption.x - width, y0: y - LABEL_FONT, x1: caption.x, y1: y };
-      });
-  }
-  return (
-    [
-      [inst.reference, REF_LABEL_DY],
-      [inst.value, VALUE_LABEL_DY],
-    ] as const
-  )
-    .filter(([text]) => !!text)
-    .map(([text, dy]) =>
-      textRect(
-        { x: inst.at.x, y: bounds.min.y - dy },
-        textWidthAt(text, LABEL_FONT),
-        LABEL_FONT,
-        "center",
-      ),
-    );
-}
-
-/**
- * 接点の脇に置くコイル所在テキストの基準点 (テキストは左揃え、G22)。
- *
- * 配線注記 (wireNotes.ts) と同じ「反対側へ逃がす」考え方で、まず右 (外形右端+
- * COIL_LOCATION_GAP、シンボル中央高さ) を試し、そこが配線注記と重なるなら上→下の順に
- * 外形の外を試す。切換接点は右2本のピンがシンボル中央高さを1グリッドピッチで挟むので、
- * 横引きの配線注記がちょうどこの右側の位置に来て重なることがある。
- *
- * textは実際に描くコイル所在の文字列 (重なり判定の幅の見積りに使う)。notesはそのシートの
- * 配線注記 (wireNoteLabels)、noteFontはそのシートで配線注記を描く文字高 (wireNoteFont、
- * 注記文字高 (G20) で伸縮する)。逃がし先はそのインスタンス自身の参照記号・型番のラベル
- * (外形の上に併記される) も避ける。全ての候補が重なっていれば、最後の逃がし先 (下) を返す。
- *
- * コイル所在そのものの文字高はCONTACT_MAP_FONT固定 (リレーのクロスリファレンスは注記文字高
- * で伸縮しない)。伸縮するのは相手の配線注記の側だけ。
- */
-export function coilLocationAt(
-  inst: Pick<SymbolInstance, "at" | "reference" | "value">,
-  bounds: SymbolBounds,
-  text: string,
-  notes: readonly WireNoteLabel[],
-  noteFont: number,
-  /** 参照記号・型番の置き場所 (dynamicSymbol.captionAnchor)。省略時は外形の上に中央揃え。 */
-  caption?: { x: number; top: number; end: boolean },
-): Point {
-  const font = CONTACT_MAP_FONT;
-  const width = textWidth(text);
-  const candidates: Point[] = [
-    { x: bounds.max.x + COIL_LOCATION_GAP, y: inst.at.y },
-    { x: bounds.min.x, y: bounds.min.y - COIL_LOCATION_VGAP },
-    { x: bounds.min.x, y: bounds.max.y + COIL_LOCATION_VGAP + font },
-  ];
-  const occupied = [
-    ...notes.map((note) =>
-      textRect(note.at, textWidthAt(note.text, noteFont), noteFont, note.align),
-    ),
-    ...instanceLabelRects(inst, bounds, caption),
-  ];
-  for (const at of candidates) {
-    const probe = textRect(at, width, font, "left");
-    if (!occupied.some((r) => rectsOverlap(probe, r))) return at;
-  }
-  return candidates[candidates.length - 1];
+  return CONTACT_MAP_FONT * CHAR_WIDTH_RATIO * [...text].length;
 }
 
 /** 配置インスタンスがリレー機能を持つか (キャンバス側の早期判定用)。 */

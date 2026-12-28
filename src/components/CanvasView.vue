@@ -160,6 +160,7 @@ function draw() {
     xrefs: annotations?.xrefs,
     relay: annotations?.relay,
     deviceXrefs: annotations?.deviceXrefs,
+    jumperMarks: annotations?.jumperMarks,
     mateLinks: annotations?.mateLinks,
     // 図枠テンプレート (M4 §9) と表題欄バインドの文脈。差し替えは全シートへ効く
     frame: store.frameTemplate,

@@ -20,7 +20,7 @@ use crate::device::{DeviceId, FunctionKind, FunctionOrigin};
 use crate::device_function::{self, Devices, Use};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, XrefStyle};
+use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, TextAnchor, XrefStyle};
 use crate::symbol::SymbolDef;
 use crate::timer::{delay_of, Delay};
 use crate::wire_note::{NoteAlign, WireNote};
@@ -50,6 +50,10 @@ pub const CONTACT_MAP_PAD: f64 = 1.0;
 pub const CONTACT_MAP_MIN_COL_W: f64 = 8.0;
 /// シンボル外形の下端から接点マップ上端までの間隔 (mm)。グリッドピッチと同じ。
 pub const CONTACT_MAP_GAP: f64 = 2.5;
+/// 機能ラベルのベースラインから接点マップ上端までの間隔 (mm)。
+pub const CONTACT_MAP_LABEL_GAP: f64 = 1.5;
+/// コイル所在の文字と配線の間に空ける最小の間隔 (mm)。
+const WIRE_CLEARANCE: f64 = 0.25;
 /// 文字幅の見積り係数 (文字高さに対する1文字の平均幅)。[`crate::xref`] と共通。
 const CHAR_WIDTH_RATIO: f64 = 0.6;
 /// シンボル外形の右端からコイル所在テキストまでの間隔 (mm)。
@@ -731,10 +735,12 @@ pub fn contact_map_layout(rows: &[ContactMapRow], center_x: f64, top_y: f64) -> 
 }
 
 /// コイルの接点マップの基準点 (表の中心X, 表の上端Y)。シンボル外形の下端から
-/// [`CONTACT_MAP_GAP`] だけ空けてぶら下げる。
+/// [`CONTACT_MAP_GAP`] だけ空けてぶら下げる。機能ラベルがあれば、その下にぶら下げる。
 pub fn contact_map_origin(inst: &SymbolInstance, def: &SymbolDef) -> Point {
     let (_, max) = crate::svg::symbol_bounds(inst, def);
-    Point::new(inst.at.x, max.y + CONTACT_MAP_GAP)
+    let top = max.y + CONTACT_MAP_GAP;
+    let label = crate::text_style::function_label_placement(inst, def);
+    Point::new(inst.at.x, label.map_or(top, |l| top.max(l.at.y + CONTACT_MAP_LABEL_GAP)))
 }
 
 /// 実機ブロック表示 (G7) の外形の配置 (**シンボルのローカル座標**mm、配置基準点が原点)。
@@ -949,16 +955,16 @@ pub fn device_block_texts(inst: &SymbolInstance, block: &DeviceBlock) -> Vec<Dev
 
 /// 接点の脇に置くコイル所在テキストの基準点 (テキストは左揃え、G22)。
 ///
-/// 配線注記 ([`crate::wire_note`]) と同じ「反対側へ逃がす」考え方で、まず右
-/// (外形右端+[`COIL_LOCATION_GAP`]、シンボル中央高さ) を試し、そこが配線注記と重なるなら
-/// 上→下の順に外形の外を試す。切換接点は右2本のピンがシンボル中央高さを1グリッドピッチで
-/// 挟むので、横引きの配線注記がちょうどこの右側の位置に来て重なることがある。
+/// 配線に重ならない最初の場所に置く。順に、右 (外形右端+[`COIL_LOCATION_GAP`]、シンボル中央の
+/// 高さ)、上、下、機能ラベルの下、左。横向きの接点は右のピンから配線が出るので上、縦向きの接点は
+/// 右が空いているので右になる。配線がまだ無くても、ピンから出る向きは配線があるものとして扱うので、
+/// 配線しても文字は動かない。
 ///
 /// `text`は実際に描くコイル所在の文字列 (重なり判定の幅の見積りに使う)。`notes`はそのシートの
-/// 配線注記 ([`crate::wire_note::wire_notes`])、`note_font`はそのシートで配線注記を描く文字高
-/// ([`crate::wire_note::wire_note_font`]、注記文字高 (G20) で伸縮する)。逃がし先はその
-/// インスタンス自身の参照記号・型番のラベル ([`instance_label_rects`]、外形の上に併記される)
-/// も避ける。全ての候補が重なっていれば、最後の逃がし先 (下) を返す。
+/// 配線注記 ([`crate::wire_note::wire_notes`])、`note_font`はその文字高
+/// ([`crate::wire_note::wire_note_font`]、注記文字高 (G20) で伸縮する)、`wires`はそのシートの配線
+/// ([`wire_rects`])。インスタンス自身の参照記号・型番・機能ラベル ([`instance_label_rects`]) も避ける。
+/// 全ての場所が塞がっていれば、配線にだけは重ならない場所、それも無ければ上に置く。
 ///
 /// コイル所在そのものの文字高は [`CONTACT_MAP_FONT`] 固定 (リレーのクロスリファレンスは
 /// 注記文字高で伸縮しない)。伸縮するのは相手の配線注記の側だけ。
@@ -968,58 +974,104 @@ pub fn coil_location_at(
     text: &str,
     notes: &[WireNote],
     note_font: f64,
+    wires: &[crate::tidy::Rect],
 ) -> Point {
     let (min, max) = crate::svg::symbol_bounds(inst, def);
     let font = CONTACT_MAP_FONT;
     let width = text_width(text);
+    let below = max.y + COIL_LOCATION_VGAP + font;
     let candidates = [
         Point::new(max.x + COIL_LOCATION_GAP, inst.at.y),
         Point::new(min.x, min.y - COIL_LOCATION_VGAP),
-        Point::new(min.x, max.y + COIL_LOCATION_VGAP + font),
+        Point::new(min.x, below),
+        Point::new(min.x, below + crate::text_style::FUNCTION_LABEL_DY),
+        Point::new(min.x - COIL_LOCATION_GAP - width, inst.at.y),
     ];
-    let mut occupied: Vec<crate::tidy::Rect> = notes
+    let mut labels: Vec<crate::tidy::Rect> = notes
         .iter()
-        .map(|note| {
-            text_rect(
-                note.at,
-                text_width_at(&note.text, note_font),
-                note_font,
-                note.align,
-            )
-        })
+        .map(|note| text_rect(note.at, text_width_at(&note.text, note_font), note_font, note.align))
         .collect();
-    occupied.extend(instance_label_rects(inst, def));
-    for at in candidates {
-        let probe = text_rect(at, width, font, NoteAlign::Left);
-        if !occupied.iter().any(|r| probe.overlaps(r)) {
-            return at;
-        }
-    }
-    candidates[candidates.len() - 1]
+    labels.extend(instance_label_rects(inst, def));
+    let leads = pin_lead_rects(inst, def, width + 2.0 * COIL_LOCATION_GAP);
+    let free = |at: &Point, others: &[crate::tidy::Rect]| {
+        let probe = text_rect(*at, width, font, NoteAlign::Left);
+        // 配線に接する位置も避ける
+        let near = crate::tidy::Rect::from_corners(
+            Point::new(probe.min.x - WIRE_CLEARANCE, probe.min.y - WIRE_CLEARANCE),
+            Point::new(probe.max.x + WIRE_CLEARANCE, probe.max.y + WIRE_CLEARANCE),
+        );
+        !leads.iter().chain(wires).any(|r| near.overlaps(r)) && !others.iter().any(|r| probe.overlaps(r))
+    };
+    candidates
+        .iter()
+        .find(|at| free(at, &labels))
+        .or_else(|| candidates.iter().find(|at| free(at, &[])))
+        .copied()
+        .unwrap_or(candidates[1])
 }
 
-/// インスタンス自身の参照記号・型番のラベルが紙面で占める矩形 (空の欄は含まない)。
-/// 位置・文字高はシンボルを描くときと同じ (外形の上に中央揃えで併記する)。
+/// シートの配線の区間ごとの矩形 (幅は0)。[`coil_location_at`] が配線を避けるために使う。
+pub fn wire_rects(sheet: &Sheet) -> Vec<crate::tidy::Rect> {
+    sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Wire(w) => Some(&w.points),
+            _ => None,
+        })
+        .flat_map(|points| points.windows(2).map(|p| crate::tidy::Rect::from_corners(p[0], p[1])))
+        .collect()
+}
+
+/// シンボルのピンから外へ向かう長さ`reach`の線の矩形 (幅は0)。
+fn pin_lead_rects(inst: &SymbolInstance, def: &SymbolDef, reach: f64) -> Vec<crate::tidy::Rect> {
+    def.pins
+        .iter()
+        .map(|pin| {
+            let dir = crate::cable_run::unit(pin.dir);
+            let end = Point::new(pin.at.x + dir.x * reach, pin.at.y + dir.y * reach);
+            crate::tidy::Rect::from_corners(
+                crate::geometry::transform_local(pin.at, inst),
+                crate::geometry::transform_local(end, inst),
+            )
+        })
+        .collect()
+}
+
+/// インスタンス自身の参照記号・型番・機能ラベルが紙面で占める矩形 (描かない欄は含まない)。
+/// 位置・文字高はシンボルを描くときと同じ。
 fn instance_label_rects(inst: &SymbolInstance, def: &SymbolDef) -> Vec<crate::tidy::Rect> {
     let caption = crate::svg::caption_anchor(inst, def);
-    let font = crate::svg::LABEL_FONT;
-    [
-        (inst.reference.as_str(), crate::svg::REF_LABEL_DY),
-        (inst.value.as_str(), crate::svg::VALUE_LABEL_DY),
+    let layout = crate::caption::layout_of(&inst.attrs).unwrap_or_default();
+    let reference = if inst.shows_reference() { inst.reference.as_str() } else { "" };
+    let mut out: Vec<crate::tidy::Rect> = [
+        (reference, crate::svg::REF_LABEL_DY, layout.reference),
+        (inst.value.as_str(), crate::svg::VALUE_LABEL_DY, layout.value),
     ]
     .into_iter()
-    .filter(|(text, _)| !text.is_empty())
-    .map(|(text, dy)| {
-        let at = Point::new(caption.x, caption.top - dy);
+    .filter(|(text, _, line)| !text.is_empty() && !line.is_some_and(|l| l.hide))
+    .map(|(text, dy, line)| {
+        let (at, font, anchor) = match line {
+            Some(l) => (Point::new(inst.at.x + l.x, inst.at.y + l.y), l.h.unwrap_or(crate::svg::LABEL_FONT), l.anchor),
+            None => {
+                let anchor = if caption.end { TextAnchor::End } else { TextAnchor::Middle };
+                (Point::new(caption.x, caption.top - dy), crate::svg::LABEL_FONT, anchor)
+            }
+        };
         let width = text_width_at(text, font);
-        if caption.end {
-            // 外形の左上の角に右揃え: 基準Xが右端
-            crate::tidy::Rect::from_corners(Point::new(at.x - width, at.y - font), at)
-        } else {
-            text_rect(at, width, font, NoteAlign::Center)
+        match anchor {
+            TextAnchor::Start => text_rect(at, width, font, NoteAlign::Left),
+            TextAnchor::Middle => text_rect(at, width, font, NoteAlign::Center),
+            TextAnchor::End => text_rect(Point::new(at.x - width, at.y), width, font, NoteAlign::Left),
         }
     })
-    .collect()
+    .collect();
+    if let Some(label) = crate::text_style::function_label_placement(inst, def) {
+        let text = crate::text_style::function_label(inst).unwrap_or_default();
+        let width = crate::geometry::text_width(text, label.height);
+        out.push(text_rect(label.at, width, label.height, NoteAlign::Center));
+    }
+    out
 }
 
 /// 文字列を[`CONTACT_MAP_FONT`]で描いたときの見積り幅 (mm)。
@@ -1818,8 +1870,8 @@ mod tests {
         assert!((layout.col_x(1) - (layout.x + layout.col_w[0])).abs() < 1e-9);
     }
 
-    /// The contact map hangs below the coil symbol's outline, and the coil location text sits to the right of the contact symbol.
-    /// 接点マップはコイルの外形の下にぶら下がり、コイル所在の文字は接点シンボルの右脇に置かれる。
+    /// The contact map hangs below the coil symbol's outline, and the coil location text of a horizontal contact sits just above the outline, because its wire leaves to the right.
+    /// 接点マップはコイルの外形の下にぶら下がり、横向きの接点のコイル所在は、配線が右へ出るので外形のすぐ上に置かれる。
     #[test]
     fn annotations_are_anchored_to_the_symbol_outline() {
         let coil = SymbolInstance {
@@ -1844,9 +1896,86 @@ mod tests {
             symbol_id: CONTACT_NO_SYMBOL_ID.into(),
             ..coil.clone()
         };
-        let at = coil_location_at(&contact, &contact_def, "(/1.C2)", &[], crate::wire_note::WIRE_NOTE_FONT);
-        assert!(at.x > 100.0 + 7.5, "外形(右端+7.5mm)より右: {at:?}");
-        assert!((at.y - 50.0).abs() < 1e-9, "シンボルの高さ中央");
+        let at = coil_location_at(&contact, &contact_def, "(/1.C2)", &[], crate::wire_note::WIRE_NOTE_FONT, &[]);
+        let (min, _) = crate::svg::symbol_bounds(&contact, &contact_def);
+        assert_eq!((at.x, at.y), (min.x, min.y - COIL_LOCATION_VGAP));
+        assert!(at.y < 50.0, "配線の高さ (y=50) より上: {at:?}");
+    }
+
+    /// The coil location never touches a wire on the contact's pins or the contact's own designator, value and function label, for every contact symbol, turned and mirrored.
+    /// コイル所在は、どの接点の図記号でも、回転やミラーをしても、ピンの配線にも、接点自身の参照記号・型番・機能ラベルにも重ならない。
+    #[test]
+    fn coil_location_keeps_off_the_wires_and_the_contacts_own_labels() {
+        let text = "(/12.B3)";
+        for symbol_id in [CONTACT_NO_SYMBOL_ID, CONTACT_NC_SYMBOL_ID, CONTACT_CO_SYMBOL_ID] {
+            let def = crate::symbol::resolve_symbol(symbol_id).unwrap();
+            for (rotation, mirror) in [0, 90, 180, 270].into_iter().flat_map(|r| [(r, false), (r, true)]) {
+                for (value, label) in [("", ""), ("SAMPLE0001", ""), ("", "自己保持"), ("SAMPLE0001", "自己保持")] {
+                    let Entity::Symbol(mut contact) = symbol(symbol_id, "K1", 100.0, 100.0) else { unreachable!() };
+                    (contact.rotation, contact.mirror, contact.value) = (rotation, mirror, value.into());
+                    contact.attrs.insert(crate::text_style::FUNCTION_LABEL_ATTR.into(), label.into());
+                    // ピンごとに、接点の中心から遠ざかる向きの配線
+                    let wires: Vec<crate::tidy::Rect> = crate::netlist::pin_positions(&contact, &def)
+                        .into_iter()
+                        .map(|(_, p)| {
+                            let vertical = rotation % 180 == 90;
+                            let end = if vertical {
+                                Point::new(p.x, p.y + 40.0 * (p.y - 100.0).signum())
+                            } else {
+                                Point::new(p.x + 40.0 * (p.x - 100.0).signum(), p.y)
+                            };
+                            crate::tidy::Rect::from_corners(p, end)
+                        })
+                        .collect();
+                    let place = |wires: &[crate::tidy::Rect]| coil_location_at(&contact, &def, text, &[], crate::wire_note::WIRE_NOTE_FONT, wires);
+                    let at = place(&wires);
+                    let case = format!("{symbol_id} {rotation} {mirror} {value} {label}: {at:?}");
+                    // 8文字 × 2mm × 0.6
+                    let drawn = crate::tidy::Rect::from_corners(Point::new(at.x, at.y - 2.0), Point::new(at.x + 9.6, at.y));
+                    assert!(!wires.iter().any(|w| drawn.overlaps(w)), "配線: {case}");
+                    assert!(!instance_label_rects(&contact, &def).iter().any(|r| drawn.overlaps(r)), "自分の文字: {case}");
+                    assert_eq!(place(&[]), at, "配線しても動かない: {case}");
+                    if rotation % 180 == 90 && symbol_id != CONTACT_CO_SYMBOL_ID {
+                        assert!(at.x > 100.0 && (at.y - 100.0).abs() < 1e-9, "縦向きは右の中央: {case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A wire that passes above the contact moves the coil location below it, and a wire that only passes far away does not.
+    /// 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。離れた配線では動かない。
+    #[test]
+    fn coil_location_keeps_off_other_wires_of_the_sheet() {
+        let def = crate::symbol::resolve_symbol(CONTACT_NO_SYMBOL_ID).unwrap();
+        let Entity::Symbol(contact) = symbol(CONTACT_NO_SYMBOL_ID, "K1", 100.0, 100.0) else { unreachable!() };
+        let (min, max) = crate::svg::symbol_bounds(&contact, &def);
+        let mut sheet = crate::model::Sheet::new("t", crate::model::PaperSize::A3, crate::model::Orientation::Landscape);
+        let mut place = |y: f64| {
+            sheet.entities.clear();
+            let wire = Entity::Wire(crate::cable::test_support::wire(&[(50.0, y), (150.0, y)]));
+            sheet.entities.insert(wire.id(), wire);
+            coil_location_at(&contact, &def, "(/1.C2)", &[], crate::wire_note::WIRE_NOTE_FONT, &wire_rects(&sheet)).y
+        };
+        assert_eq!(place(min.y - 2.0), max.y + COIL_LOCATION_VGAP + CONTACT_MAP_FONT);
+        assert_eq!(place(min.y - 20.0), min.y - COIL_LOCATION_VGAP);
+    }
+
+    /// A coil with a function label prints the label at its usual place and hangs the contact map below it; without a label the map stays at 2.5 mm under the outline.
+    /// 機能ラベルのあるコイルでは、ラベルはいつもの位置に書かれ、接点マップはその下にぶら下がる。ラベルが無ければ、これまでどおり外形の2.5mm下になる。
+    #[test]
+    fn the_contact_map_hangs_below_the_function_label() {
+        let def = crate::symbol::resolve_symbol(COIL_SYMBOL_ID).unwrap();
+        for rotation in [0, 90, 180, 270] {
+            let Entity::Symbol(mut coil) = symbol(COIL_SYMBOL_ID, "K1", 100.0, 50.0) else { unreachable!() };
+            coil.rotation = rotation;
+            let (_, max) = crate::svg::symbol_bounds(&coil, &def);
+            assert_eq!(contact_map_origin(&coil, &def).y, max.y + CONTACT_MAP_GAP);
+            coil.attrs.insert(crate::text_style::FUNCTION_LABEL_ATTR.into(), "運転".into());
+            let label = crate::text_style::function_label_placement(&coil, &def).unwrap();
+            assert_eq!(label.at.y, max.y + crate::text_style::FUNCTION_LABEL_DY, "ラベルの位置は変わらない");
+            assert!(contact_map_origin(&coil, &def).y >= label.at.y + 1.0, "表はラベルのベースラインより下");
+        }
     }
 
     /// A changeover contact's coil location moves off the wire note above it, reproducing the collision described in G22.
@@ -1896,10 +2025,10 @@ mod tests {
             "既定のコイル所在と同じ高さに来る注記: {notes:?}"
         );
 
-        let without_notes = coil_location_at(&contact, &def, "(/1.C2)", &[], crate::wire_note::WIRE_NOTE_FONT);
+        let without_notes = coil_location_at(&contact, &def, "(/1.C2)", &[], crate::wire_note::WIRE_NOTE_FONT, &[]);
         assert!((without_notes.y - 50.0).abs() < 1e-9, "配線注記が無ければ右・中央高さのまま");
 
-        let at = coil_location_at(&contact, &def, "(/1.C2)", &notes, crate::wire_note::WIRE_NOTE_FONT);
+        let at = coil_location_at(&contact, &def, "(/1.C2)", &notes, crate::wire_note::WIRE_NOTE_FONT, &[]);
         assert!(
             (at.y - 50.0).abs() > 1e-9,
             "右側は注記と重なるので、中央高さのままにはしない: {at:?}"
@@ -1932,7 +2061,7 @@ mod tests {
             WireNote { wire_id: Uuid::new_v4(), text: text.into(), at: right, align: NoteAlign::Left },
             WireNote { wire_id: Uuid::new_v4(), text: text.into(), at: above, align: NoteAlign::Left },
         ];
-        let at = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT);
+        let at = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT, &[]);
         let below = Point::new(min.x, max.y + COIL_LOCATION_VGAP + CONTACT_MAP_FONT);
         assert!((at.x - below.x).abs() < 1e-9 && (at.y - below.y).abs() < 1e-9, "{at:?}");
     }
@@ -1965,10 +2094,10 @@ mod tests {
         }];
         let blank = SymbolInstance { value: String::new(), ..contact.clone() };
         assert!(
-            coil_location_at(&blank, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT).y < contact.at.y,
+            coil_location_at(&blank, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT, &[]).y < contact.at.y,
             "型番が無ければ上へ逃げる"
         );
-        let at = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT);
+        let at = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT, &[]);
         assert!(at.y > max.y, "型番の文字が上にあるので、上ではなく下へ逃げる: {at:?}");
     }
 
@@ -1998,9 +2127,9 @@ mod tests {
             at: Point::new(max.x + COIL_LOCATION_GAP, contact.at.y + 2.6),
             align: NoteAlign::Left,
         }];
-        let small = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT);
+        let small = coil_location_at(&contact, &def, text, &notes, crate::wire_note::WIRE_NOTE_FONT, &[]);
         assert!((small.y - contact.at.y).abs() < 1e-9, "2.0mmなら重ならず右のまま: {small:?}");
-        let large = coil_location_at(&contact, &def, text, &notes, 3.5);
+        let large = coil_location_at(&contact, &def, text, &notes, 3.5, &[]);
         assert!((large.y - contact.at.y).abs() > 1e-9, "3.5mmで描かれる注記からは逃げる: {large:?}");
     }
 

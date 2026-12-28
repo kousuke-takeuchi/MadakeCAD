@@ -19,6 +19,7 @@ import {
   type DeviceBlock,
 } from "../canvas/relayXref";
 import { sheetDeviceXrefs, sheetXrefs } from "../canvas/xref";
+import { jumperMarks, type JumperMark } from "../canvas/jumperMarks";
 import { mateLinks, type MateLink } from "../canvas/mate";
 import {
   DEFAULT_FRAME_TEMPLATE,
@@ -51,6 +52,8 @@ export interface SheetAnnotations {
   };
   /** シンボルのid → デバイス単位シート間XRefテキスト (G13)。 */
   deviceXrefs: Map<string, string>;
+  /** 端子台の離れた端子・別のシンボルの端子のジャンパの図形。 */
+  jumperMarks: JumperMark[];
   /** このシート上で図面に破線を描くべき嵌合コネクタ対 (G14)。 */
   mateLinks: MateLink[];
   /** 参照記号 → 回路図の説明 (盤の銘板の1行目、M4 §8)。 */
@@ -167,6 +170,7 @@ export const useDocumentStore = defineStore("document", {
           deviceBlocks: sheetDeviceBlocks(project, sheet.id),
         },
         deviceXrefs: sheetDeviceXrefs(project, sheet.id),
+        jumperMarks: jumperMarks(project, sheet.id, this.resolveInstance),
         mateLinks: project ? mateLinks(project, this.symbolDefs).filter((l) => l.sheetId === sheet.id) : [],
         deviceDescriptions: sheet.kind === "panel" ? deviceDescriptions(project) : new Map(),
       };

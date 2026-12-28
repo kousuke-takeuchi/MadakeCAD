@@ -9,6 +9,8 @@ import SearchResultsPanel from "./SearchResultsPanel.vue";
 import MessagesPanel from "./MessagesPanel.vue";
 import SimulationPanel from "./SimulationPanel.vue";
 import VerificationPanel from "./VerificationPanel.vue";
+import PotentialPanel from "./PotentialPanel.vue";
+import { usePotentialsStore } from "../stores/potentials";
 import VariantsPanel from "./VariantsPanel.vue";
 import FileTabs from "./FileTabs.vue";
 import LeftPanel from "./LeftPanel.vue";
@@ -17,6 +19,9 @@ import RibbonBar from "./RibbonBar.vue";
 import StatusBar from "./StatusBar.vue";
 import RevisionsDialog from "./RevisionsDialog.vue";
 import WirePartsDialog from "./WirePartsDialog.vue";
+import TerminationRulesDialog from "./TerminationRulesDialog.vue";
+import TerminalCapacityDialog from "./TerminalCapacityDialog.vue";
+import ElectricalSettingsDialog from "./ElectricalSettingsDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import TagStyleDialog from "./TagStyleDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
@@ -151,6 +156,7 @@ const simulation = useSimulationStore();
 const verification = useVerificationStore();
 const variants = useVariantsStore();
 const messages = useMessagesStore();
+const potentials = usePotentialsStore();
 watch(
   () => [
     revealKey(simulation.panelOpen, simulation.runNo, simulation.running),
@@ -158,6 +164,7 @@ watch(
     revealKey(variants.panelOpen),
     revealKey(search.panelOpen),
     revealKey(messages.panelOpen),
+    revealKey(potentials.panelOpen),
   ],
   (after, before) => {
     const i = panelToReveal(before, after);
@@ -197,6 +204,7 @@ onBeforeUnmount(() => {
           <VariantsPanel :ref="panelRef(2)" />
           <SearchResultsPanel :ref="panelRef(3)" />
           <MessagesPanel :ref="panelRef(4)" />
+          <PotentialPanel :ref="panelRef(5)" />
         </div>
       </div>
       <PropertiesPanel />
@@ -206,6 +214,9 @@ onBeforeUnmount(() => {
     <SettingsDialog />
     <RevisionsDialog />
     <WirePartsDialog />
+    <TerminationRulesDialog />
+    <TerminalCapacityDialog />
+    <ElectricalSettingsDialog />
     <ProjectInfoDialog />
     <TagStyleDialog />
     <SheetPaperDialog />

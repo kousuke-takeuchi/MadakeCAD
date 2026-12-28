@@ -628,6 +628,11 @@ pub(crate) fn parse_share(text: &str) -> Result<f64, RatingError> {
     }
 }
 
+/// 許容電流の表の行 (線径 sq, 許容電流 A)。画面に表示する値もここから読む。
+pub fn ampacity_rows() -> &'static [(f64, f64)] {
+    AMPACITY
+}
+
 /// 電線の許容電流 (A)。表の間の太さは1つ細い太さの値。None は表の範囲外で、判定しない。
 pub fn ampacity(sq: f64) -> Option<f64> {
     let max = AMPACITY[AMPACITY.len() - 1].0;

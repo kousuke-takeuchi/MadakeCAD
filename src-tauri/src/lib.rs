@@ -582,6 +582,24 @@ fn set_part_model_3d(state: State<AppState>, part_no: String, model_3d: String) 
     db.set_model_3d(&part_no, &model_3d).map_err(|e| e.to_string())
 }
 
+/// 端子1つに接続できる本数と線径を部品DBに保存する (図面は変えない)。
+#[tauri::command]
+fn set_part_terminal_capacity(
+    state: State<AppState>,
+    part_no: String,
+    max_wires: Option<u32>,
+    max_sq: Option<f64>,
+) -> Result<(), String> {
+    let db = state.parts.lock().unwrap();
+    db.set_terminal_capacity(&part_no, max_wires, max_sq).map_err(|e| e.to_string())
+}
+
+/// 許容電流の表と、電気の設定の初期値。
+#[tauri::command]
+fn electrical_reference() -> madake_core::electrical::ElectricalReference {
+    madake_core::electrical::reference()
+}
+
 /// 部品の3Dモデルのファイルがこのコンピュータにあるか。デスクトップアプリだけが確認する
 /// (Link APIには、任意のパスを調べられる入口を作らない)。
 #[tauri::command]
@@ -701,6 +719,16 @@ async fn search_project(
 ) -> Result<Vec<madake_core::search::SearchHit>, String> {
     off_main(&state.doc, move |doc| {
         Ok(madake_core::search::search_project(&doc.snapshot().view(), &query, &kinds.unwrap_or_default()))
+    })
+    .await
+}
+
+/// 「電位の一覧」とプロパティの「電位」の内容。
+#[tauri::command]
+async fn potential_list(state: State<'_, AppState>) -> Result<madake_core::potential::PotentialList, String> {
+    off_main(&state.doc, |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, madake_core::potential::potential_list))
     })
     .await
 }
@@ -1290,6 +1318,8 @@ pub fn run() {
             search_parts,
             get_part,
             set_part_model_3d,
+            set_part_terminal_capacity,
+            electrical_reference,
             part_model_exists,
             simulate_op,
             import_kicad,
@@ -1303,6 +1333,7 @@ pub fn run() {
             search_project,
             get_device_tree,
             electrical_view,
+            potential_list,
             renumber_preview,
             list_terminal_blocks,
             get_terminal_chart,

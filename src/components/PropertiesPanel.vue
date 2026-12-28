@@ -18,16 +18,18 @@ import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import StripSymbolSection from "./StripSymbolSection.vue";
 import DeviceAspectRows from "./DeviceAspectRows.vue";
 import MultiDeviceAspects from "./MultiDeviceAspects.vue";
 import { invalidAspect, productOf } from "./deviceReference";
 import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
+import TerminalCapacityRow from "./TerminalCapacityRow.vue";
 import DeviceUsageRow from "./DeviceUsageRow.vue";
 import { referenceState, type ReferenceScope } from "./deviceReference";
 import WireNumberPanel from "./WireNumberPanel.vue";
 import { ipc } from "../ipc";
-import type { CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
+import type { Command, CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
 import { isDeviceBlock, relayRole } from "../canvas/relayXref";
@@ -48,6 +50,7 @@ import {
 } from "./propertyCommands";
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
+import PotentialSection from "./PotentialSection.vue";
 import ConnectionSection from "./ConnectionSection.vue";
 import { applyCableEdit, coresOverflow, spareCores } from "./cableCores";
 import {
@@ -75,6 +78,24 @@ const electricalIds = computed(() => {
   const sheet = store.activeSheet;
   const ids = [...store.selection];
   return sheet && ids.every((id) => sheet.entities[id]?.kind === "symbol") ? ids : [];
+});
+
+/** 電源か接地の印を選んでいるときの、印の種類とネット名。 */
+const mark = computed(() => {
+  const e = selected.value;
+  if (e?.kind !== "symbol") return null;
+  const def = store.resolveSymbol(e.symbol_id);
+  if (!def) return null;
+  const earth = def.id === "ground" || def.id === "earth_protective" || def.id === "frame_ground";
+  if (!earth && !def.net_from_value && !def.net?.trim()) return null;
+  return { kind: earth ? "potential.earthMark" : "potential.powerMark", name: (def.net_from_value ? e.value : (def.net ?? "")).trim() };
+});
+/** 「電位」を表示する要素 (ネットラベル、電源と接地の印、配線)。 */
+const potential = ref<InstanceType<typeof PotentialSection> | null>(null);
+const potentialTarget = computed(() => {
+  const e = selected.value;
+  if (e?.kind === "net_label" || e?.kind === "wire") return e;
+  return e?.kind === "symbol" && mark.value ? e : null;
 });
 
 /** 選んでいるのが1本線の区間を持つケーブルか (芯の表に端A・端Bの列を出す)。 */
@@ -375,13 +396,15 @@ const applySymbol = createSymbolApply({
 /** 参照記号がエラーのとき、またはシンボルに変更が無いときは適用できない (画面32)。 */
 const applyBlocked = computed(() => {
   const e = selected.value;
+  // 誤りがある間は、欄の Enter やタグの向きの変更でも適用しない
+  if (potential.value?.invalid) return true;
   if (e?.kind !== "symbol" || !store.project) return false;
   const device = e.device ? store.project.devices?.[e.device] : undefined;
   const moved = buf.function.trim() !== (device?.tag.function ?? "") || buf.location.trim() !== (device?.tag.location ?? "");
   const state = referenceState(store.project, e, buf.reference, buf.scope, { function: buf.function, location: buf.location });
   if (state.error && (moved || buf.reference.trim() !== productOf(store.project, e))) return true;
   if (invalidAspect(buf.function) || invalidAspect(buf.location)) return true;
-  if (electrical.value?.dirty) return false;
+  if (electrical.value?.dirty || potential.value?.dirty) return false;
   return (
     !moved &&
     buf.reference === productOf(store.project, e) &&
@@ -409,7 +432,8 @@ async function apply() {
   } else if (e.kind === "symbol") {
     // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
     const edited = { ...buf };
-    await applySymbol(sheet.id, e.id, edited, (await electrical.value?.commands()) ?? []);
+    const set = potential.value?.command();
+    await applySymbol(sheet.id, e.id, edited, [...((await electrical.value?.commands()) ?? []), ...(set ? [set] : [])]);
     return;
   } else if (e.kind === "text") {
     // 注記の装飾 (G4)。既定色は色指定なし (null) に戻して、旧い図面と同じ形で保存する
@@ -496,7 +520,11 @@ async function apply() {
   } else {
     return;
   }
-  await store.execute({ type: "update_entity", sheet_id: sheet.id, entity });
+  const update: Command = { type: "update_entity", sheet_id: sheet.id, entity };
+  // 電位の指定は、名前とタグの変更と1回の操作にまとめる
+  const set = e.kind === "net_label" ? potential.value?.command() : null;
+  if (set) await store.executeBatch([update, set]);
+  else await store.execute(update);
 }
 
 /** 選択中がブロック (ピン表で形が決まるシンボル) か。 */
@@ -543,7 +571,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <Pin :size="11" class="muted" />
     </div>
     <div class="type-row">
-      <span v-if="selected">{{ kindLabel[selected.kind] }} (1)</span>
+      <span v-if="selected">{{ mark ? t(mark.kind) : kindLabel[selected.kind] }} (1)</span>
       <span v-else-if="store.selection.size > 1">{{ t("properties.selectedCount", { count: store.selection.size }) }}</span>
       <span v-else class="muted">{{ t("properties.none") }}</span>
       <ChevronDown :size="11" class="muted" />
@@ -614,6 +642,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>
       </div>
+      <TerminalCapacityRow :entity="selected" />
       <PartModelRow :part-no="selected.value" />
       <div class="prow">
         <span class="plabel">{{ t("note.functionRow") }}</span>
@@ -667,6 +696,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           </button>
         </div>
       </template>
+      <StripSymbolSection v-if="selected.symbol_id.startsWith('terminal_block_')" :symbol="selected" />
     </template>
 
     <template v-else-if="selected?.kind === 'harness'">
@@ -1074,6 +1104,16 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       ref="electrical"
       :sheet-id="store.activeSheet.id"
       :entity-ids="electricalIds"
+    />
+
+    <PotentialSection
+      v-if="store.activeSheet && potentialTarget"
+      :key="potentialTarget.id"
+      ref="potential"
+      :sheet-id="store.activeSheet.id"
+      :entity="potentialTarget"
+      :mark-name="mark?.name"
+      @apply="apply"
     />
 
     <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">

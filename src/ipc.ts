@@ -730,6 +730,7 @@ export type Command =
   /** 機器の電気特性を変える。null は入力の取り消し。 */
   | { type: "set_device_electrical"; id: string; values: Record<string, RatingValue | null> }
   | { type: "set_electrical_settings"; settings: ElectricalSettings }
+  | { type: "set_potential"; sheet_id: string; id: string; potential: PotentialDef | null }
   | { type: "delete_entities"; sheet_id: string; ids: string[] }
   | { type: "move_entities"; sheet_id: string; ids: string[]; dx: number; dy: number }
   | { type: "set_wire_parts"; wire_parts: WirePart[] }
@@ -853,6 +854,7 @@ export type Command =
   | { type: "set_strip_jumpers"; id: string; jumpers: StripJumper[] }
   | { type: "set_strip_accessories"; id: string; accessories: StripAccessory[] }
   | { type: "set_strip_sides"; id: string; sides: StripSides }
+  | { type: "split_strip_symbol"; sheet_id: string; entity_id: string; poles: string; to_sheet_id: string; at: Point }
   | { type: "set_cable_cores"; cable: string; cores: CoreDef[] }
   | {
       type: "set_terminal_levels";
@@ -1076,6 +1078,67 @@ export interface ElectricalSettings {
   reduction_factor: number;
   voltage_drop_percent: number;
   default_source_voltage: number;
+}
+
+/** 電気の設定の画面が表示する値 (Rust側 electrical::ElectricalReference)。 */
+export interface ElectricalReference {
+  ampacity: { sq: number; amps: number }[];
+  defaults: ElectricalSettings;
+}
+
+export type PotentialKind = "dc" | "ac" | "pe" | "signal" | "unknown";
+export type Pole = "plus" | "minus" | "l" | "l1" | "l2" | "l3" | "n";
+
+/** ネットラベルや電源の印に入力する電位 (Rust側 potential::PotentialDef)。 */
+export interface PotentialDef {
+  kind: PotentialKind;
+  nominal_v?: number;
+  pole?: Pole;
+}
+
+export interface EntityRef {
+  sheet_id: string;
+  entity_id: string;
+}
+
+/** 食い違っているネットの、指定か電源の端子の1つ (Rust側 potential::PotentialFact)。 */
+export interface PotentialFact {
+  kind: PotentialKind;
+  pole: Pole | null;
+  nominal_v: number | null;
+  entered: boolean;
+  source: "net_label" | "mark" | "earth_mark" | "pin";
+  name: string;
+  pin: string;
+  sheet_id: string;
+  sheet_name: string;
+  zone: string;
+  entity_id: string;
+}
+
+/** ネット1つの電位 (Rust側 potential::PotentialRow)。 */
+export interface PotentialRow {
+  name: string;
+  sheets: string[];
+  kind: PotentialKind;
+  pole: Pole | null;
+  nominal_v: number | null;
+  system: "dc" | "ac1" | "ac3" | null;
+  supplies: string[];
+  origin: "entered" | "supply" | "followed" | "unknown";
+  labels: EntityRef[];
+  conflicted?: boolean;
+  sheet_ids: string[];
+  /** シートのid → このネットの配線のid。 */
+  wires: Record<string, string[]>;
+  targets: EntityRef[];
+  unnamed: boolean;
+  first_pin: string | null;
+  facts: PotentialFact[];
+}
+
+export interface PotentialList {
+  nets: PotentialRow[];
 }
 
 /** 型付きの定格の値 (Rust側 electrical::RatingValue)。 */
@@ -2048,6 +2111,10 @@ interface Ipc extends RecoveryIpc {
   getPart(partNo: string): Promise<Part | null>;
   /** 登録済みの型番の3Dモデルのパスだけを書き換える (空文字は解除)。 */
   setPartModel3d(partNo: string, path: string): Promise<void>;
+  /** 端子1つに接続できる本数と線径を部品DBに保存する (nullは登録を削除)。図面は変えない。 */
+  setPartTerminalCapacity(partNo: string, maxWires: number | null, maxSq: number | null): Promise<void>;
+  /** 許容電流の表と、電気の設定の初期値 (値はコアの1か所にだけ持つ)。 */
+  electricalReference(): Promise<ElectricalReference>;
   /** ファイルがこのコンピュータにあるか。ブラウザでは調べられないのでtrue (注意を出さない)。 */
   partModelExists(path: string): Promise<boolean>;
   /** DC動作点シミュレーション。openSwitchesの参照記号は開路扱い。 */
@@ -2069,6 +2136,8 @@ interface Ipc extends RecoveryIpc {
   getDeviceTree(): Promise<DeviceNode[]>;
   /** 選んだシンボルの電気特性。役割のない部品と、役割の違う部品を混ぜて選んだときは null。 */
   electricalView(sheetId: string, entityIds: string[], drafts: Record<string, string>): Promise<ElectricalView | null>;
+  /** プロジェクト全体の電位の一覧。 */
+  potentialList(): Promise<PotentialList>;
   /** 参照記号の振り直しの一覧 (図面は変えない)。 */
   renumberPreview(request: RenumberRequest): Promise<RenumberRow[]>;
   /**
@@ -2195,6 +2264,9 @@ const tauriIpc: Ipc = {
     invoke<Part[]>("search_parts", { query, category }),
   getPart: (partNo) => invoke<Part | null>("get_part", { partNo }),
   setPartModel3d: (partNo, path) => invoke<void>("set_part_model_3d", { partNo, model3d: path }),
+  setPartTerminalCapacity: (partNo, maxWires, maxSq) =>
+    invoke<void>("set_part_terminal_capacity", { partNo, maxWires, maxSq }),
+  electricalReference: () => invoke<ElectricalReference>("electrical_reference"),
   partModelExists: (path) => invoke<boolean>("part_model_exists", { path }),
   simulateOp: (sheetId: string | null, openSwitches: string[], options?: SimExtraOptions) =>
     invoke<SimOpResult>("simulate_op", {
@@ -2218,6 +2290,7 @@ const tauriIpc: Ipc = {
   getDeviceTree: () => invoke<DeviceNode[]>("get_device_tree"),
   electricalView: (sheetId, entityIds, drafts) =>
     invoke<ElectricalView | null>("electrical_view", { sheetId, entityIds, drafts }),
+  potentialList: () => invoke<PotentialList>("potential_list"),
   renumberPreview: (request: RenumberRequest) => invoke<RenumberRow[]>("renumber_preview", { request }),
   unplacedComponents: () => invoke<UnplacedComponent[]>("unplaced_components"),
   listTerminalBlocks: (sheetId: string | null) =>
@@ -2439,6 +2512,13 @@ const httpIpc: Ipc = {
     return http<Part[]>(`/parts${qs ? `?${qs}` : ""}`);
   },
   getPart: (partNo) => http<Part | null>(`/parts/${encodeURIComponent(partNo)}`),
+  setPartTerminalCapacity: async (partNo, maxWires, maxSq) => {
+    await http(`/parts/${encodeURIComponent(partNo)}/terminal-capacity`, {
+      method: "PUT",
+      body: JSON.stringify({ max_wires: maxWires, max_sq: maxSq }),
+    });
+  },
+  electricalReference: () => http<ElectricalReference>("/electrical/reference"),
   setPartModel3d: async (partNo, path) => {
     await http(`/parts/${encodeURIComponent(partNo)}/model-3d`, {
       method: "PUT",
@@ -2486,6 +2566,7 @@ const httpIpc: Ipc = {
         body: JSON.stringify({ sheet_id: sheetId, entity_ids: entityIds, drafts }),
       })
     ).view,
+  potentialList: () => http<PotentialList>("/potentials/list"),
   renumberPreview: async (request) =>
     (await http<{ rows: RenumberRow[] }>("/devices/renumber-preview", { method: "POST", body: JSON.stringify(request) })).rows,
   unplacedComponents: async () =>

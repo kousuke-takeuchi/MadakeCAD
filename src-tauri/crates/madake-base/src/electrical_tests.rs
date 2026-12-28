@@ -693,3 +693,18 @@ fn joining_a_device_does_not_overwrite_its_values() {
     let expected = BTreeMap::from([(Field::CoilV, number(24.0)), (Field::CoilA, number(0.04))]);
     assert_eq!(engine.project().devices[&second].electrical, expected);
 }
+
+/// The reference for the settings dialog holds the same ampacity table the verification uses, and the default settings.
+/// 電気の設定の画面が読む値は、検証が使う許容電流の表と、既定の設定と同じになる。
+#[test]
+fn the_reference_values_come_from_the_tables_in_use() {
+    let reference = crate::electrical::reference();
+    assert_eq!(reference.defaults, ElectricalSettings::default());
+    assert!(!reference.ampacity.is_empty());
+    for row in &reference.ampacity {
+        assert_eq!(crate::rating::ampacity(row.sq), Some(row.amps), "{}sq", row.sq);
+    }
+    assert!(reference.ampacity.windows(2).all(|w| w[0].sq < w[1].sq));
+    assert_eq!(crate::rating::ampacity(reference.ampacity[0].sq / 2.0), None);
+    assert_eq!(crate::rating::ampacity(reference.ampacity.last().unwrap().sq + 1.0), None);
+}

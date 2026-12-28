@@ -7,7 +7,7 @@ import {
   ListFilter, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
-  Table2, TableProperties, Tag, Trash2, Type,
+  Table2, TableProperties, Tag, Trash2, Type, Zap,
   type LucideIcon,
 } from "lucide-vue-next";
 import { computed, inject, ref } from "vue";
@@ -41,8 +41,12 @@ import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { usePlcIoStore } from "../stores/plcIo";
 import { useTerminalsStore } from "../stores/terminals";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { usePotentialsStore } from "../stores/potentials";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useWirePartTableStore } from "../stores/wireParts";
+import { useTerminationRulesStore } from "../stores/terminationRules";
+import { useElectricalSettingsStore } from "../stores/electricalSettings";
+import { errorText } from "../composables/errorText";
 import { useSimulationStore } from "../stores/simulation";
 import { useVerificationStore } from "../stores/verification";
 import type { EditorController } from "../tools/controller";
@@ -82,10 +86,13 @@ const verification = useVerificationStore();
 const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
 const wirePartTable = useWirePartTableStore();
+const terminationRules = useTerminationRulesStore();
+const electricalSettings = useElectricalSettingsStore();
 const projectInfo = useProjectInfoStore();
 const tagStyle = useTagStyleStore();
 const sheetPaper = useSheetPaperStore();
 const wireNumbers = useWireNumbersStore();
+const potentials = usePotentialsStore();
 const deviceReferences = useDeviceReferenceStore();
 const { t } = useI18n();
 
@@ -156,6 +163,15 @@ function openRevisions() {
 function openProjectInfo() {
   projectInfo.openDialog();
   ui.hint(t("projectInfo.openLog"));
+}
+
+/** 電気の設定のダイアログを開く (画面42)。 */
+async function openElectricalSettings() {
+  try {
+    await electricalSettings.openDialog();
+  } catch (e) {
+    ui.log(errorText(e, "read"), "error");
+  }
 }
 
 /** 用紙変更ダイアログを開く (G15)。 */
@@ -638,7 +654,10 @@ const projectGroups = computed<RibbonGroup[]>(() => [
       color: "var(--acad-blue)",
       action: () => openProjectInfo(),
     },
-    small: [[{ label: t("tagStyle.ribbonButton"), icon: Tag, action: () => tagStyle.openDialog() }]],
+    small: [[
+      { label: t("tagStyle.ribbonButton"), icon: Tag, action: () => tagStyle.openDialog() },
+      { label: t("electricalSettings.ribbonButton"), icon: Zap, action: () => openElectricalSettings(), isActive: () => electricalSettings.open },
+    ]],
   },
   {
     name: t("ribbon.projectGroup.sheet"),
@@ -931,7 +950,7 @@ const groups = computed<RibbonGroup[]>(() => [
       action: () => openWireNumbers(),
       isDisabled: schematicOnly,
     },
-    small: [[
+    small: smallColumns([
       {
         label: t("wireNumbers.stateDialog.ribbonButton"),
         icon: ListChecks,
@@ -956,7 +975,19 @@ const groups = computed<RibbonGroup[]>(() => [
         action: () => openWirePartTable(),
         isActive: () => wirePartTable.open,
       },
-    ]],
+      {
+        label: t("terminationRules.ribbonButton"),
+        icon: Cable,
+        action: () => terminationRules.openDialog(),
+        isActive: () => terminationRules.open,
+      },
+      {
+        label: t("potential.title"),
+        icon: Zap,
+        action: () => potentials.open(),
+        isActive: () => potentials.panelOpen,
+      },
+    ]),
   },
   {
     name: t("ribbon.schematicGroup.edit"),

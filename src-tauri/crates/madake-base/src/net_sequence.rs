@@ -205,10 +205,20 @@ pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId
 
 /// 端子台の段数を変えたシンボルの、端子のピン番号を`rename`で付け替える。
 pub(crate) fn rename_pins(project: &mut Project, entity: EntityId, rename: &BTreeMap<String, String>) -> (Vec<PatchOp>, Vec<Command>) {
+    let map = rename.iter().map(|(old, new)| (old.clone(), (entity, new.clone()))).collect();
+    move_pins(project, entity, &map)
+}
+
+/// `entity`のピンを指す指定を、対応表の先のシンボルとピン番号へ付け替える。
+pub(crate) fn move_pins(
+    project: &mut Project,
+    entity: EntityId,
+    map: &BTreeMap<String, (EntityId, String)>,
+) -> (Vec<PatchOp>, Vec<Command>) {
     let mut list = project.net_sequences.clone();
     for end in list.iter_mut().flat_map(|s| &mut s.ends) {
-        if let Some(pin) = rename.get(&end.pin).filter(|_| end.entity == entity) {
-            end.pin = pin.clone();
+        if let Some((owner, pin)) = map.get(&end.pin).filter(|_| end.entity == entity) {
+            (end.entity, end.pin) = (*owner, pin.clone());
         }
     }
     put(project, list)

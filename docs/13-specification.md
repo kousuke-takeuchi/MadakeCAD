@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6705 specification clauses** across 6 areas.
+**6915 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -701,6 +701,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The AC voltage of a load in the parts database is not used as a DC voltage to work out a current. <sub>`an_ac_part_voltage_gives_no_dc_current`</sub>
 - One unreadable item in the ratings copied from a part does not discard the others. <sub>`one_bad_part_rating_does_not_hide_the_others`</sub>
 - A coil that joins an existing device never overwrites a value of that device; it only adds the missing ones. <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
+- The reference for the settings dialog holds the same ampacity table the verification uses, and the default settings. <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
 ### Frame templates (plot frames)
 
@@ -1201,6 +1202,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part with only one of the two footprint dimensions filled in has no usable footprint size, because both width and height are needed to draw the outline. <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - The database path defaults to the OS app-data folder and can be overridden with MADAKE_PARTS_DB. <sub>`default_path_respects_env_override`</sub>
 - A schema-v7 parts database gains the terminal definition column, and a part keeps the definition it is saved with. <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- Saving the terminal capacity of a part changes only those two values, and empty values clear them. <sub>`the_terminal_capacity_is_saved_on_its_own`</sub>
+- A wire count of zero, a wire size that is not above zero and an unknown part number are refused and nothing changes. <sub>`an_impossible_terminal_capacity_is_refused`</sub>
 - A part keeps the number of wires and the wire size its terminals take, and an older database gets the columns empty. <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - Saving a part whose terminal definition cannot be read is refused. <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
@@ -1334,6 +1337,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Joining the two poles of one source, a DC and an AC supply, or two phases is an error. <sub>`joining_different_supply_potentials_is_an_error`</sub>
 - Batteries in series or in parallel with the same polarity, and a protective earth on the 0 V side, are not errors. <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
 - Voltages entered on both sides of a source must differ by its voltage. <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- When both sides of a source are given the same voltage, the error names the source voltage, the entered difference and both sides, and selects all three. <sub>`the_same_voltage_on_both_sides_of_a_source_names_what_conflicts`</sub>
 - A phase follows a breaker to the net behind it, and two supplies that could reach one net through switches are not an error. <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
 - A rectifier or a transformer in a drawing never raises a conflict by itself. <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
 - A potential whose fields do not fit its kind is refused. <sub>`a_potential_definition_is_checked`</sub>
@@ -1352,6 +1356,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step. <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - A single-phase source drawn between two phases takes the phase entered on its second terminal instead of N. <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - A net whose potentials disagree is marked as conflicted. <sub>`a_conflicted_net_is_marked`</sub>
+- Selecting a row of the potential list goes to the label that holds the entered potential, before other labels and wires. <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- A net with no label and no wire number is listed as unnamed with one of its pins, and selecting it goes to a wire. <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- A net whose potentials disagree lists every entered potential and supply terminal with its sheet and zone. <sub>`a_conflicted_row_lists_every_specification`</sub>
+- A drawing without any net gives an empty list. <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- Entering a potential changes the list, and undo and redo take it back and bring it again. <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
+- A protective earth mark that disagrees with another potential is listed as an earth mark with a name, also when it has no reference. <sub>`an_earth_mark_in_a_conflict_is_listed_with_a_name`</sub>
+- An unnamed net is told apart by the terminal number printed on the drawing, not by the pin number of the symbol. <sub>`an_unnamed_net_shows_the_printed_terminal_number`</sub>
+- A potential can be entered at the earth symbols of the library; it applies to the net the symbol is wired to, selecting the row goes to the symbol, and undo takes it back. <sub>`a_potential_can_be_entered_at_an_earth_symbol`</sub>
+- Clearing the potential removes the attribute from the symbol or label instead of leaving an empty one. <sub>`clearing_a_potential_removes_the_attribute`</sub>
+- The name, the tag and the potential of a label are changed as one step: a potential that is not valid leaves the name as it was, and one undo takes everything back. <sub>`the_name_and_the_potential_of_a_label_change_together`</sub>
+- Labels of the same name on several sheets are one row, the copy of a sheet for comparing layouts adds nothing to it, and different values of two of its labels are a mismatch that lists both. <sub>`labels_on_several_sheets_are_one_row_without_layout_copies`</sub>
 
 ### project_sim_tests
 
@@ -1543,7 +1558,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Using more poles than the part has is still an error, and the message names the changeover contact. <sub>`using_more_changeover_contacts_than_the_part_has_is_an_error`</sub>
 - A make contact cannot borrow a changeover pole that a changeover contact already uses. <sub>`a_make_contact_cannot_borrow_a_pole_already_in_use`</sub>
 - The contact map table is centred under the coil and grows downwards, one row per contact. <sub>`contact_map_table_is_centred_under_the_coil`</sub>
-- The contact map hangs below the coil symbol's outline, and the coil location text sits to the right of the contact symbol. <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- The contact map hangs below the coil symbol's outline, and the coil location text of a horizontal contact sits just above the outline, because its wire leaves to the right. <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- The coil location never touches a wire on the contact's pins or the contact's own designator, value and function label, for every contact symbol, turned and mirrored. <sub>`coil_location_keeps_off_the_wires_and_the_contacts_own_labels`</sub>
+- A wire that passes above the contact moves the coil location below it, and a wire that only passes far away does not. <sub>`coil_location_keeps_off_other_wires_of_the_sheet`</sub>
+- A coil with a function label prints the label at its usual place and hangs the contact map below it; without a label the map stays at 2.5 mm under the outline. <sub>`the_contact_map_hangs_below_the_function_label`</sub>
 - A changeover contact's coil location moves off the wire note above it, reproducing the collision described in G22. <sub>`coil_location_moves_off_a_colliding_wire_note`</sub>
 - When even the space above is occupied, the coil location falls back to below the outline. <sub>`coil_location_falls_back_below_when_above_is_also_occupied`</sub>
 - When the contact carries a part number of its own, the coil location does not escape onto that text: it goes on past it, to the other side of the outline. <sub>`coil_location_does_not_escape_onto_the_instances_own_value_label`</sub>
@@ -1939,6 +1957,52 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Bundled parts without a simulation role are still judged as a source, fuse, load or conductor. <sub>`bundled_symbols_have_an_effective_role`</sub>
 - A rating that cannot be read, or is negative, is not replaced by the value field or by a default. <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
+### strip_drawing_tests
+
+- Adjacent terminals need no extra drawing; the thick bar already shows the jumper. <sub>`adjacent_jumpers_add_nothing`</sub>
+- A jumper between distant terminals of one symbol is a line 1.25 mm outside the internal side with a dot at both ends. <sub>`distant_jumper_is_a_line_with_dots`</sub>
+- A wire jumper is thin, and the line is on the right when the internal side is the right. <sub>`wire_jumper_on_the_right`</sub>
+- Jumpers whose ranges overlap move 1.25 mm further out; separate ranges share one line. <sub>`overlapping_jumpers_move_outward`</sub>
+- Terminals on another symbol get a short line and the address of the other end on both sides. <sub>`partner_on_another_symbol_gets_an_address`</sub>
+- The other symbol on another sheet is addressed with its sheet number, and each sheet draws only its own end. <sub>`partner_on_another_sheet`</sub>
+- Jumpers that connect nothing are not drawn. <sub>`jumpers_that_connect_nothing_are_not_drawn`</sub>
+- Drawing marks never change the netlist. <sub>`drawing_does_not_change_connections`</sub>
+- A rotated symbol draws the line rotated with it. <sub>`rotated_symbol`</sub>
+- The printed sheet (SVG, and PDF made from it) shows the line, the dots and the address. <sub>`svg_draws_the_marks`</sub>
+- Several partners of one terminal are listed on one line, so they never cover the text of the next terminal. <sub>`several_partners_share_one_line`</sub>
+- A partner mark is never placed on the line of a jumper that only passes the terminal; at the end of such a line they share the dot. <sub>`partner_dot_stays_off_a_passing_jumper`</sub>
+- The address stands above the wire on either side, and runs along the wire when the terminals stand side by side. <sub>`addresses_follow_the_paper_direction`</sub>
+- A terminal with swapped sides gets its partner's address on its own internal side. <sub>`a_swapped_terminal_is_marked_on_its_internal_side`</sub>
+- The printed sheet turns the address when the terminals stand side by side. <sub>`svg_turns_the_address`</sub>
+
+### strip_split_tests
+
+- Splitting off the last four terminals leaves the others exactly in place and adds one symbol of the same strip. <sub>`splits_the_last_terminals_off`</sub>
+- One undo joins the symbols again, and redo splits them again. <sub>`one_undo_step`</sub>
+- Numbers, jumpers with their kind, accessories and swapped terminals are the same after the split, including jumpers that now cross the two symbols. <sub>`keeps_the_strip_content`</sub>
+- Wires of the terminals that stay keep their connections; wires of the moved terminals stay on the drawing and connect to no terminal. <sub>`leaves_the_wires_of_moved_terminals_unconnected`</sub>
+- Data recorded for a connection of a moved terminal follows it to the new symbol. <sub>`connection_data_follows_the_terminal`</sub>
+- Terminals from the middle can be split off when no wiring would have to move. <sub>`splits_terminals_from_the_middle`</sub>
+- Splitting is refused when a terminal that stays would move while wired, or move onto a wire. <sub>`refuses_to_move_wired_terminals`</sub>
+- Removing the first terminals keeps the others where they are. <sub>`splits_the_first_terminals_off`</sub>
+- A rotated symbol keeps the wired terminals where they are. <sub>`keeps_positions_of_a_rotated_symbol`</sub>
+- A multi-level strip is split by pole numbers, keeping every level. <sub>`splits_a_multi_level_strip_by_pole`</sub>
+- A symbol that was split before can be split again. <sub>`splits_again`</sub>
+- The new symbol can be placed on another sheet. <sub>`places_the_new_symbol_on_another_sheet`</sub>
+- Pin groups are divided with their terminals; a group that spans the split is written on both symbols. <sub>`divides_pin_groups`</sub>
+- Placing the new symbol where a moved terminal would touch another terminal's wire is refused. <sub>`refuses_a_position_on_another_terminals_wire`</sub>
+- Placing the new symbol back where a terminal was keeps that terminal's own wire. <sub>`a_terminal_may_return_to_its_own_wire`</sub>
+- Input that names no terminal, all terminals, unknown terminals or cannot be read is refused without any change. <sub>`refuses_wrong_input`</sub>
+- A symbol with one terminal cannot be split. <sub>`refuses_one_terminal`</sub>
+- A cable core that ends on a moved terminal ends on the same terminal of the new symbol. <sub>`cable_cores_follow_the_terminal`</sub>
+- In every rotation and mirroring, splitting a fully wired strip in two keeps each remaining terminal on its own wires, and the loose wires touch no terminal. <sub>`a_fully_wired_strip_splits_in_every_orientation`</sub>
+- When wired terminals would have to close a gap, the refusal names the terminals to split off first; doing so keeps every other wire connected. <sub>`a_wired_gap_can_be_split_in_two_steps`</sub>
+- The terminals named in the refusal reach the end of the symbol, on whichever side has to move. <sub>`the_refusal_names_the_terminals_up_to_the_end`</sub>
+- Placing a moved terminal on a wire that belongs to the circuit of another terminal is refused, on the same sheet and on another sheet. <sub>`refuses_a_position_on_another_terminals_circuit`</sub>
+- The specified connection order of a net keeps naming the same terminal when the symbol's pins are counted anew. <sub>`net_order_follows_the_terminals`</sub>
+- A short circuit in a study case stays on the same terminal, whether that terminal stays or moves. <sub>`study_case_faults_follow_the_terminals`</sub>
+- Numbers, jumpers, accessories, swapped terminals, pin groups, cable cores and connection data all move in one step that undo and redo repeat exactly, for one and several levels, on the same sheet and another one. <sub>`everything_moves_in_one_undo_step`</sub>
+
 ### stroke_font
 
 - Each kind of CSF/1 command moves or draws the pen as the format describes, and a space ends the definition. <sub>`csf1_commands_move_and_draw_the_pen`</sub>
@@ -2026,7 +2090,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net label with no counterpart on another sheet gets no cross-reference text. <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - Exporting a single sheet on its own (no project context) never draws cross-references. <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - The sheet holding the coil shows a contact map under it: one row per contact with its terminal pair and its address. <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
-- The sheet holding the contact shows the coil's address in parentheses beside it. <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- The sheet holding the contact shows the coil's address in parentheses above it, clear of the wire that leaves the contact to the right. <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- The function label of a coil is printed between the coil and its contact map, and the map does not overlap it. <sub>`svg_prints_the_coil_function_label_above_the_contact_map`</sub>
 - Exporting a single sheet on its own draws no contact map, because the counterpart sheets are unknown. <sub>`svg_of_a_lone_sheet_has_no_contact_map`</sub>
 - A symbol whose "hide_reference" attribute is "true" keeps its designator in the data but does not print it, so one half of a mated plug/socket pair does not draw the same designator twice. <sub>`svg_does_not_print_a_hidden_designator`</sub>
 - A coil whose "device_block" attribute is "true" is drawn as one outline with its designator, part number and contact image, instead of the small coil symbol and the separate hanging contact map. <sub>`svg_draws_a_device_block_for_a_flagged_coil`</sub>
@@ -2261,6 +2326,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every bundled template passes verification with zero errors and zero ERC warnings: they are fully wired starting points, not sketches with loose pins. <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
 - The motor starter draws both rails from the battery on and the motor circuit at 2 sq, because both carry the motor current, and every control wire at 0.75 sq. <sub>`the_motor_starter_rails_are_two_square_on_both_sides`</sub>
 - On the 0 V side of the motor starter the motor is wired to the battery at 2 sq throughout, and the contactor coil is a separate connection at 0.75 sq. <sub>`the_motor_starter_return_has_one_size_per_connection`</sub>
+- The emergency stop template draws the emergency stop with its own break-contact symbol, wired between the 24 V side and the reset button; operating it drops the relay. <sub>`the_emergency_stop_template_uses_the_emergency_stop_symbol`</sub>
 - The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first. <sub>`the_same_template_can_be_applied_twice`</sub>
 - A template lands on the sheet it was asked for, even when the project has several sheets. <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - An unknown template id is refused with an error naming the id, and the drawing is left untouched. <sub>`an_unknown_template_id_is_refused`</sub>
@@ -3327,6 +3393,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
+- DXF draws both the bar between neighbours and the line between distant terminals, outside the wiring layer. <sub>`dxf_draws_strip_jumpers`</sub>
+- Reading an exported sheet back gives the same wires and connections with and without strip jumpers. <sub>`strip_jumpers_do_not_become_wires_when_read_back`</sub>
 
 ### KiCad import / export
 
@@ -3370,6 +3438,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+- KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
 ### Manufacturing outputs as reports
 
@@ -3710,6 +3779,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The PLC I/O report is exported through the ordinary report endpoint as "plc-io", listing one row per assigned point. <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - The PLC tools tell the agent what the assignment table is for and that generating a page is one undo step. <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
 
+### potential_list_api
+
+- GET /api/v1/potentials/list gives every net with its sheets, wires and the target to select on the drawing. <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
+
 ### project_tools
 
 - A project saved with save_project opens again with open_project, replacing the drawing that was open. <sub>`a_saved_project_opens_again_and_replaces_the_open_drawing`</sub>
@@ -3741,6 +3814,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The reroute tool refuses a grid spacing of zero with an error and changes nothing. <sub>`the_tool_refuses_a_zero_grid_and_changes_nothing`</sub>
 - POST /api/v1/route/reroute answers 400 with a message naming the setting when a cost is negative. <sub>`the_endpoint_refuses_a_negative_cost`</sub>
 - A wire that is linked to a FreeCAD object is kept by the reroute, so the link keeps its wire. <sub>`a_wire_linked_to_freecad_is_kept`</sub>
+
+### rules_settings_api
+
+- Over REST the terminal capacity of a registered part is saved, impossible values are refused, and the reference values of the electrical settings are read. <sub>`terminal_capacity_and_electrical_reference_over_rest`</sub>
 
 ### search_api
 
@@ -4776,6 +4853,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
+### jumperMarks
+
+- adds nothing for adjacent terminals <sub>`jumperMarks`</sub>
+- draws a line with two dots for distant terminals <sub>`jumperMarks`</sub>
+- shifts overlapping ranges outward, thin for wire, on the internal side <sub>`jumperMarks`</sub>
+- labels both ends when the partner is on another symbol <sub>`jumperMarks`</sub>
+- addresses the partner on another sheet <sub>`jumperMarks`</sub>
+- draws nothing for jumpers that connect nothing <sub>`jumperMarks`</sub>
+- lists several partners of one terminal on one line <sub>`jumperMarks`</sub>
+- keeps the partner dot off a jumper line that only passes the terminal <sub>`jumperMarks`</sub>
+- writes the address along the wire when the terminals stand side by side <sub>`jumperMarks`</sub>
+- marks a swapped terminal on its own internal side <sub>`jumperMarks`</sub>
+
 ### leader
 
 - runs from a note's bottom edge to its target's top edge when the note sits above it <sub>`leaderLine`</sub>
@@ -4928,6 +5018,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns the exact place of an off-grid pin near the cursor <sub>`snapping the wire tool to off-grid pins`</sub>
 - returns nothing when no off-grid pin is near, for a pin on the grid, or without a sheet <sub>`snapping the wire tool to off-grid pins`</sub>
 - picks the nearer of two off-grid pins <sub>`snapping the wire tool to off-grid pins`</sub>
+
+### relayMarks
+
+- keeps the coil location off the wires of the contact in every orientation <sub>`relayMarks`</sub>
+- keeps the coil location at the right of a vertical contact <sub>`relayMarks`</sub>
+- moves the coil location below when another wire passes above the contact <sub>`relayMarks`</sub>
+- prefers a wire note over a wire when every place is taken <sub>`relayMarks`</sub>
+- hangs the contact map below the function label of the coil <sub>`relayMarks`</sub>
 
 ### relayXref
 
@@ -5138,6 +5236,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the probe shows no value where nothing was calculated and keeps a real 0 V <sub>`simulation overlay`</sub>
 - a net that was not calculated shows no voltage, and a 0 V net shows 0.00 V <sub>`simulation overlay`</sub>
 - shows a current below 0.01 A with three decimals <sub>`simulation overlay`</sub>
+
+### stripSplit
+
+- reads ranges and lists <sub>`parsePoles`</sub>
+- rejects unreadable, reversed, repeated and zero <sub>`parsePoles`</sub>
+- joins consecutive numbers into ranges <sub>`polesToString`</sub>
+- uses strip_poles when it matches the size, else counts from one <sub>`symbolPoles`</sub>
+- divides the drawn terminals into moved and kept <sub>`planSplit`</sub>
+- names the problem for empty, all, unknown and unreadable input <sub>`planSplit`</sub>
+- proposes the latter half, and nothing for one terminal <sub>`planSplit`</sub>
+
+### stripSplitWiring
+
+- counts the wires of the moved terminals in every orientation <sub>`wiring of a split terminal strip`</sub>
+- names the terminals that would move while wired and the ones to split off first <sub>`wiring of a split terminal strip`</sub>
+- allows a gap when neither the moving terminals nor their new places are wired <sub>`wiring of a split terminal strip`</sub>
+- treats a label, a junction or another symbol's pin on a terminal as wiring <sub>`wiring of a split terminal strip`</sub>
 
 ### strokeFont
 
@@ -5765,7 +5880,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - scrolls to a panel that has just opened <sub>`revealing a bottom panel`</sub>
 - scrolls to an open panel when its run finishes again <sub>`revealing a bottom panel`</sub>
 - does not scroll when a panel closes <sub>`revealing a bottom panel`</sub>
-- covers all five bottom panels <sub>`revealing a bottom panel`</sub>
+- covers all six bottom panels <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5830,6 +5945,51 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- writes volts with thousands separators and a real minus sign <sub>`potential text`</sub>
+- joins the kind, pole and voltage, leaving out what is missing <sub>`potential text`</sub>
+- shortens a long list of supplies <sub>`potential text`</sub>
+- rejects a negative AC voltage and text that is not a number <sub>`potential input`</sub>
+- takes a comma only as a thousands separator, so 24,5 is an error and not 245 <sub>`potential input`</sub>
+- turns the fields into the value to set, dropping what the kind does not take <sub>`potential input`</sub>
+- reads a stored value back, and treats an unreadable one as not specified <sub>`potential input`</sub>
+
+### potentialActions
+
+- removes the stored potential when the kind is set to not specified <sub>`entering a potential`</sub>
+- can remove a stored potential that cannot be read <sub>`entering a potential`</sub>
+- makes no command while the voltage is wrong <sub>`entering a potential`</sub>
+- does not call an element of a layout copy unset <sub>`entering a potential`</sub>
+- does not call a net unset before the potentials were loaded <sub>`entering a potential`</sub>
+- shows the name of the net for a mark that has no name of its own <sub>`entering a potential`</sub>
+- says how many other specifications it leaves out <sub>`entering a potential`</sub>
+- sends the name and the potential of a label as one step <sub>`applying the properties`</sub>
+- applies nothing, not even the tag, while the voltage is wrong <sub>`applying the properties`</sub>
+- offers the potential for an earth symbol, but not for other parts or several elements <sub>`applying the properties`</sub>
+- goes to the sheet of the target and selects it <sub>`clicking a row of the potential list`</sub>
+- selects the target on the sheet of the filter <sub>`clicking a row of the potential list`</sub>
+- closes the open mismatch on the second click <sub>`clicking a row of the potential list`</sub>
+- leaves layout copies out of the sheet filter <sub>`clicking a row of the potential list`</sub>
+
+### potentialScreens
+
+- shows an entered DC potential with its system and supply <sub>`potential section of the properties`</sub>
+- has no pole or voltage field for protective earth <sub>`potential section of the properties`</sub>
+- says that the nominal voltage of three phases is the line voltage <sub>`potential section of the properties`</sub>
+- shows the potential decided from the supply when none is entered <sub>`potential section of the properties`</sub>
+- says that the potential cannot be decided from the net name <sub>`potential section of the properties`</sub>
+- shows the error for a negative AC voltage <sub>`potential section of the properties`</sub>
+- lists the other specifications of a mismatched net <sub>`potential section of the properties`</sub>
+- adds the net name section for a power mark <sub>`potential section of the properties`</sub>
+- only shows the potential for a wire <sub>`potential section of the properties`</sub>
+- tells to place a label when the wire's net has none <sub>`potential section of the properties`</sub>
+- renders nothing while closed <sub>`potential list panel`</sub>
+- lists the nets with counts, columns and the pin of an unnamed net <sub>`potential list panel`</sub>
+- puts a mismatch first and opens it <sub>`potential list panel`</sub>
+- says how many rows the filter hides <sub>`potential list panel`</sub>
+- says there are no nets yet <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -5923,10 +6083,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not show any button without a working function <sub>`ribbon`</sub>
 - labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
 - has at least one button on every tab <sub>`ribbon`</sub>
+- never stacks more small buttons in a column than the ribbon can show <sub>`ribbon`</sub>
 - orders the schematic tab groups by the drawing workflow <sub>`ribbon`</sub>
 - shows the schematic tab buttons in group order <sub>`ribbon`</sub>
 - orders the project tab groups as project, sheet and start <sub>`ribbon`</sub>
-- places project information, the reference format and the sheet actions on the project tab <sub>`ribbon`</sub>
+- places project information, the reference format, the electrical settings and the sheet actions on the project tab <sub>`ribbon`</sub>
 - keeps the export buttons off the schematic tab <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -5935,6 +6096,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - moves the buttons that no longer fit into a further column <sub>`ribbon small-button columns`</sub>
 - makes no column at all for a group with no small buttons <sub>`ribbon small-button columns`</sub>
 - adds as many columns as the buttons need <sub>`ribbon small-button columns`</sub>
+
+### rulesSettingsScreens
+
+- says that there are no rules and disables Save <sub>`termination rules dialog`</sub>
+- marks the wrong fields and names the row and the reason <sub>`termination rules dialog`</sub>
+- warns about an unused row and still allows saving <sub>`termination rules dialog`</sub>
+- shows the values with the database badge when both agree <sub>`terminal capacity in the properties`</sub>
+- does not call a value the database value when the database holds another one <sub>`terminal capacity in the properties`</sub>
+- tells apart an unset capacity, an unknown part number and an empty one <sub>`terminal capacity in the properties`</sub>
+- reports a saved part whose drawing update failed <sub>`terminal capacity dialog`</sub>
+- says that nothing changed when the database save fails <sub>`terminal capacity dialog`</sub>
+- shows the ampacity rows of the core only when the table is opened <sub>`electrical settings dialog`</sub>
+- gives one reason for each wrong field and disables Apply <sub>`electrical settings dialog`</sub>
+- closes on Esc without applying <sub>`electrical settings dialog`</sub>
 
 ### saveState
 
@@ -5983,6 +6158,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
 - does not say calculated when no AC load could be calculated <sub>`simulationBand with AC`</sub>
+
+### stripScreens
+
+- proposes the latter half and shows both symbols after splitting <sub>`split symbol dialog`</sub>
+- tells before placing how many wires stay behind <sub>`split symbol dialog`</sub>
+- explains a split that would move wired terminals and disables Place <sub>`split symbol dialog`</sub>
+- says that one terminal cannot be split <sub>`split symbol dialog`</sub>
+- explains the pole numbers for a multi-level strip <sub>`split symbol dialog`</sub>
+- shows the terminal numbers of the new symbol when they were changed <sub>`split symbol dialog`</sub>
+- lists every symbol of the strip and starts with the opened one <sub>`split symbol dialog`</sub>
+- shows all terminals of an undivided strip <sub>`terminal strip section of the properties`</sub>
+- shows the other symbols of a divided strip and what deleting does <sub>`terminal strip section of the properties`</sub>
+- orders the toolbar as designed <sub>`jumper type and internal side in the terminal editor`</sub>
+- offers the types and names the terminals in between <sub>`jumper type and internal side in the terminal editor`</sub>
+- changes the type of an existing jumper and lists it with its type <sub>`jumper type and internal side in the terminal editor`</sub>
+- keeps Apply disabled until the side changes and names swapped terminals <sub>`jumper type and internal side in the terminal editor`</sub>
 
 ### symbolApply
 
@@ -6548,6 +6739,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - applies the changes of the wire number table <sub>`useDocumentStore wire number table`</sub>
 
+### electricalSettings
+
+- opens with the defaults from the core and nothing to apply <sub>`electrical settings dialog store`</sub>
+- sends one command and closes on apply <sub>`electrical settings dialog store`</sub>
+- rejects values out of range and empty fields <sub>`electrical settings dialog store`</sub>
+- accepts the values at the edge of the range <sub>`electrical settings dialog store`</sub>
+- restores the defaults in the draft only <sub>`electrical settings dialog store`</sub>
+- notices a change made elsewhere and replaces it on apply <sub>`electrical settings dialog store`</sub>
+- does not open when the reference values cannot be read <sub>`electrical settings dialog store`</sub>
+- stays open with the reason when applying fails <sub>`electrical settings dialog store`</sub>
+- cannot be cancelled while the settings are being applied <sub>`electrical settings dialog store`</sub>
+- makes earlier verification and simulation results out of date <sub>`electrical settings dialog store`</sub>
+
 ### frameTemplates
 
 - opens with the bundled and user frames listed and the project's current frame selected <sub>`frame template dialog store`</sub>
@@ -6686,6 +6890,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - imports without asking when nothing was edited <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - keeps the chosen module's table and edits when another module's answer arrives later <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - keeps nothing when the editor was closed before the table arrived <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- asks once while the drawing does not change <sub>`loading the potentials`</sub>
+- asks again after an edit or an undo <sub>`loading the potentials`</sub>
+- reads once more, not once per edit, when the drawing changes during a load <sub>`loading the potentials`</sub>
+- keeps what it had and does not retry in a loop when the load fails <sub>`loading the potentials`</sub>
+- does not take a failed first load for an empty drawing, reports it, and tries again when the list is reopened <sub>`loading the potentials`</sub>
+- sorts mismatches first, then known potentials, unset nets and unnamed nets <sub>`the potential list`</sub>
+- counts neither a mismatch nor an entered unknown kind as unset <sub>`the potential list`</sub>
+- filters by badge and by sheet, and a second press removes the badge filter <sub>`the potential list`</sub>
+- opens the first mismatch by default <sub>`the potential list`</sub>
+- opens the next mismatch when the open one is solved <sub>`the potential list`</sub>
+- keeps the row selected when an entered potential changes its target <sub>`the potential list`</sub>
+- opens the panel at the net and removes the filters <sub>`the potential list`</sub>
+- finds the net of a label or a wire, and nothing for other entities <sub>`the potential list`</sub>
 
 ### printedLengths
 
@@ -7003,6 +7223,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - centres the template's drawing in the preview canvas <sub>`template preview`</sub>
 - survives a template that draws nothing <sub>`template preview`</sub>
 
+### terminalCapacity
+
+- knows whether the part number is registered <sub>`terminal capacity of a part`</sub>
+- counts the placed parts across sheets without comparison copies <sub>`terminal capacity of a part`</sub>
+- counts a relay with its contacts as one part <sub>`terminal capacity of a part`</sub>
+- matches the part number exactly like the parts database <sub>`terminal capacity of a part`</sub>
+- leaves a contact without a part number alone when its device has two part numbers <sub>`terminal capacity of a part`</sub>
+- counts the partial views of a block as one part and terminals one by one <sub>`terminal capacity of a part`</sub>
+- writes the row from the values the placed part has <sub>`terminal capacity of a part`</sub>
+- saves to the database and then updates the drawing in one edit <sub>`terminal capacity of a part`</sub>
+- removes the values when the fields are emptied <sub>`terminal capacity of a part`</sub>
+- leaves the drawing alone when the box is not checked <sub>`terminal capacity of a part`</sub>
+- can save unchanged values when the drawing differs <sub>`terminal capacity of a part`</sub>
+- does not change the drawing when the database save fails <sub>`terminal capacity of a part`</sub>
+- says so when only the drawing update fails <sub>`terminal capacity of a part`</sub>
+- rejects impossible values <sub>`terminal capacity of a part`</sub>
+- keeps the part and the values of the save that is running <sub>`terminal capacity of a part`</sub>
+- updates the row instead of opening when the part is gone <sub>`terminal capacity of a part`</sub>
+
 ### terminals
 
 - normalizes a jumper list to ascending, low-first, duplicate-free pairs <sub>`jumper specification`</sub>
@@ -7101,6 +7340,24 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - swaps the sides through the strip command <sub>`a strip drawn by several symbols`</sub>
 - writes accessories on the strip with the key of the following terminal <sub>`a strip drawn by several symbols`</sub>
 - previews renumbering over every terminal of the strip <sub>`a strip drawn by several symbols`</sub>
+- creates a wire jumper with one command <sub>`jumper kinds and the internal side`</sub>
+- changes the kind of the jumpers of the selected terminals <sub>`jumper kinds and the internal side`</sub>
+- lists the jumpers of a row with their kinds <sub>`jumper kinds and the internal side`</sub>
+- changes the internal side and keeps the other side settings <sub>`jumper kinds and the internal side`</sub>
+
+### terminationRules
+
+- opens with a copy of the rules and cannot save without a change <sub>`termination rule dialog store`</sub>
+- replaces the whole table with one command <sub>`termination rule dialog store`</sub>
+- moves a row up and down within the table <sub>`termination rule dialog store`</sub>
+- saves an empty table after every row is deleted <sub>`termination rule dialog store`</sub>
+- reports wrong sizes and strip lengths and refuses to save <sub>`termination rule dialog store`</sub>
+- accepts equal bounds and a lower bound of zero <sub>`termination rule dialog store`</sub>
+- warns about a row that an earlier row covers <sub>`termination rule dialog store`</sub>
+- does not treat a narrower row as covering a wider one <sub>`termination rule dialog store`</sub>
+- notices a change made elsewhere and replaces it on save <sub>`termination rule dialog store`</sub>
+- stays open with the reason when saving fails <sub>`termination rule dialog store`</sub>
+- cannot be cancelled while the rules are being saved <sub>`termination rule dialog store`</sub>
 
 ### toasts
 
@@ -7513,6 +7770,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - refuses the shape tools on a panel layout sheet <sub>`drawing shapes`</sub>
 - picks a shape by its outline, not by the area inside it <sub>`selecting shapes`</sub>
 - moves every point of a shape with one move_entities command <sub>`selecting shapes`</sub>
+
+### stripSplitPlacement
+
+- sends one split command at the clicked position and returns to selection <sub>`placing the new symbol of a split terminal strip`</sub>
+- keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
+- sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
+- shows the reason over the drawing and keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 

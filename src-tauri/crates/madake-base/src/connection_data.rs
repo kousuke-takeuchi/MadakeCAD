@@ -458,8 +458,18 @@ pub(crate) fn duplicate(project: &mut Project, ids: &BTreeMap<EntityId, EntityId
 
 /// 端子台の段数を変えたシンボルの、端子を指す鍵のピン番号を`rename`で付け替える。
 pub(crate) fn rename_pins(project: &mut Project, entity: EntityId, rename: &BTreeMap<String, String>) -> (Vec<PatchOp>, Vec<Command>) {
-    let renamed = |r: &EndRef| match rename.get(&r.pin).filter(|_| r.entity == entity) {
-        Some(pin) => EndRef { pin: pin.clone(), ..r.clone() },
+    let map = rename.iter().map(|(old, new)| (old.clone(), (entity, new.clone()))).collect();
+    move_pins(project, entity, &map)
+}
+
+/// `entity`のピンを指すデータを、対応表の先のシンボルとピン番号へ付け替える。
+pub(crate) fn move_pins(
+    project: &mut Project,
+    entity: EntityId,
+    map: &BTreeMap<String, (EntityId, String)>,
+) -> (Vec<PatchOp>, Vec<Command>) {
+    let renamed = |r: &EndRef| match map.get(&r.pin).filter(|_| r.entity == entity) {
+        Some((entity, pin)) => EndRef { entity: *entity, pin: pin.clone(), ..r.clone() },
         None => r.clone(),
     };
     let moved: Vec<(ConnectionDataEntry, ConnectionKey)> = project

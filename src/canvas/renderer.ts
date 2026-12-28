@@ -97,12 +97,11 @@ import {
   VALUE_LABEL_DY,
   canvasTextAlign,
   functionLabelBelow,
-  functionLabelFallbackAt,
-  functionLabelSlot,
   functionLabelText,
   noteColor,
 } from "./textStyle";
 import { wireNumberFont, wireNumberLabels } from "./wireNumbers";
+import { JUMPER_DOT_R_MM, JUMPER_TEXT_HEIGHT_MM, type JumperMark } from "./jumperMarks";
 import { wireNoteFont, wireNoteLabels } from "./wireNotes";
 import { symbolWeightMm, vividWireColorScreen, WIRE_DASH, wireWeightMm, wireWeightOf } from "./wireStyle";
 import { captionLayoutOf, type CaptionLine } from "./caption";
@@ -113,9 +112,7 @@ import { XREF_FONT, deviceXrefAt, xrefTextAt } from "./xref";
 import { annotationScale } from "./annotationText";
 import {
   CONTACT_MAP_FONT,
-  coilLocationAt,
   contactMapLayout,
-  contactMapOrigin,
   deviceBlockBounds,
   deviceBlockLayout,
   deviceBlockLeadAxis,
@@ -124,6 +121,7 @@ import {
   type ContactMapRow,
   type DeviceBlock,
 } from "./relayXref";
+import { coilLocationAt, contactMapOrigin, functionLabelPlacement, wireRects } from "./relayMarks";
 import { GRID_PITCH, Viewport } from "./viewport";
 import { drawingText, setDrawingFont } from "./textSize";
 
@@ -197,6 +195,8 @@ export interface RenderOptions {
    * 省略時は描かない。表示クラスは「参照記号」に含める。
    */
   deviceXrefs?: ReadonlyMap<string, string>;
+  /** 端子台のジャンパの図形 (`jumperMarks()`の戻り)。 */
+  jumperMarks?: readonly JumperMark[];
   /**
    * このシート上で図面に破線を描くべき嵌合コネクタ対 (G14)。`mateLinks()` の戻りを
    * このシートで絞ったもの。省略時は描かない。表示クラスは「シンボル」に含める
@@ -792,16 +792,12 @@ export function drawSymbol(
   }
   // 機能ラベル (G4の第3テキスト欄): 参照記号・型番の反対側=外形の下 (svg.rsと同ルール)
   const functionLabel = functionLabelText(inst);
-  if (functionLabel) {
-    const slot = functionLabelSlot(def);
-    const at = slot
-      ? transformLocal(slot.at, inst)
-      : functionLabelFallbackAt(inst, captionBounds(inst, def));
-    const height = slot?.height ?? FUNCTION_LABEL_FONT;
-    setDrawingFont(ctx, height, vp.scale, "monospace");
+  const placed = functionLabelPlacement(inst, def);
+  if (functionLabel && placed) {
+    setDrawingFont(ctx, placed.height, vp.scale, "monospace");
     // 参照記号・型番を右揃えにした (ブロックの左上の角) あとでも、機能ラベルは中央揃え
     ctx.textAlign = "center";
-    const p = vp.toScreen(at);
+    const p = vp.toScreen(placed.at);
     drawingText(ctx, functionLabel, p.x, p.y);
   }
 }
@@ -818,7 +814,7 @@ export function drawContactMap(
   rows: ContactMapRow[],
 ) {
   if (!rows.length) return;
-  const origin = contactMapOrigin(symbolBounds(inst, def), inst.at.x);
+  const origin = contactMapOrigin(inst, def);
   const layout = contactMapLayout(rows, origin.x, origin.y);
   const topLeft = vp.toScreen({ x: layout.x, y: layout.y });
   const bottomRight = vp.toScreen({
@@ -1567,6 +1563,39 @@ export function canvasViewSize(ctx: CanvasRenderingContext2D): { w: number; h: n
   return { w: ctx.canvas.width / ratio, h: ctx.canvas.height / ratio };
 }
 
+/** 端子台のジャンパの図形 (SVG出力の render_jumper_marks と同じ)。 */
+function drawJumperMarks(ctx: CanvasRenderingContext2D, vp: Viewport, marks: readonly JumperMark[]): void {
+  ctx.strokeStyle = theme.line;
+  ctx.fillStyle = theme.line;
+  for (const mark of marks) {
+    if (mark.kind === "line") {
+      const a = vp.toScreen(mark.from);
+      const b = vp.toScreen(mark.to);
+      ctx.lineWidth = Math.max(1, mark.width * vp.scale);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    } else {
+      const p = vp.toScreen(mark.at);
+      if (mark.kind === "dot") {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, JUMPER_DOT_R_MM * vp.scale, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        setDrawingFont(ctx, JUMPER_TEXT_HEIGHT_MM, vp.scale, "monospace");
+        ctx.textAlign = mark.end ? "right" : "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (mark.vertical) ctx.rotate(-Math.PI / 2);
+        drawingText(ctx, mark.text, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+}
+
 export function renderSheet(
   ctx: CanvasRenderingContext2D,
   sheet: Sheet,
@@ -1593,6 +1622,7 @@ export function renderSheet(
   // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
   const wireNotes = wireNoteLabels(sheet);
   const noteFont = wireNoteFont(sheet);
+  const wires = opts.relay?.coilLocations?.size ? wireRects(sheet) : [];
 
   // 盤レイアウト (盤外形・ダクト・レール・フットプリント) は最背面
   if (!hidden.has("panel")) drawPanel(ctx, vp, sheet, opts.selection, opts.deviceDescriptions);
@@ -1658,7 +1688,7 @@ export function renderSheet(
     const location = opts.relay?.coilLocations?.get(e.id);
     if (location) {
       const at = vp.toScreen(
-        coilLocationAt(e, symbolBounds(e, def), location, wireNotes, noteFont, captionAnchor(e, def)),
+        coilLocationAt(e, def, location, wireNotes, noteFont, wires),
       );
       ctx.fillStyle = theme.xref;
       setDrawingFont(ctx, CONTACT_MAP_FONT, vp.scale, "monospace");
@@ -1791,6 +1821,8 @@ export function renderSheet(
     drawWireLegend(ctx, vp, sheet, e, opts.wireParts, opts.selection.has(e.id));
   }
 
+  // 端子台の離れた端子・別のシンボルの端子のジャンパ (表示クラス "symbols")
+  if (!hidden.has("symbols")) drawJumperMarks(ctx, vp, opts.jumperMarks ?? []);
   // 線番 (表示クラス "wire_numbers")。SVG出力と同じ位置・等幅フォントで描く
   if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups, opts.wireNumberEveryWire);
   // 配線注記 (表示クラス "wire_notes")。画面では消せるが、SVG/PDF出力には必ず出る

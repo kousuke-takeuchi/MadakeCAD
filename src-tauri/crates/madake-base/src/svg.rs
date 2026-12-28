@@ -1110,6 +1110,29 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
     }
 }
 
+/// 隣り合わない端子と別のシンボルの端子のジャンパ ([`crate::strip_drawing`])。
+fn render_jumper_marks(out: &mut String, marks: &[crate::strip_drawing::JumperMark]) {
+    use crate::strip_drawing::{JumperMark, JUMPER_DOT_R, JUMPER_TEXT_HEIGHT};
+    for mark in marks {
+        match mark {
+            JumperMark::Line { from, to, width } => line_el(out, from.x, from.y, to.x, to.y, *width, "#000"),
+            JumperMark::Dot { at } => {
+                let _ = writeln!(out, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#000\"/>", n(at.x), n(at.y), n(JUMPER_DOT_R));
+            }
+            JumperMark::Text { at, text, end, vertical } => {
+                let anchor = if *end { "end" } else { "start" };
+                if *vertical {
+                    let _ = writeln!(out, "<g transform=\"rotate(270 {} {})\">", n(at.x), n(at.y));
+                }
+                text_family_el(out, at.x, at.y, JUMPER_TEXT_HEIGHT, "#000", anchor, "monospace", text);
+                if *vertical {
+                    out.push_str("</g>\n");
+                }
+            }
+        }
+    }
+}
+
 /// 端子台のジャンパバー (G5): `attrs["jumpers"]` を、隣り合う端子の印の隙間を埋める
 /// 太い線(ショートバー)としてシンボルの上に描く。パース・妥当性検証は端子台チャートと同じ
 /// [`crate::terminal_chart::parse_jumpers`] を再利用するので、隣り合わない端子どうしの
@@ -1933,6 +1956,7 @@ pub fn sheet_to_svg_with_frame(
         frame,
         &BindContext::for_sheet(sheet),
         wire_parts,
+        &[],
     )
 }
 
@@ -1991,6 +2015,7 @@ pub fn project_sheet_to_svg(
         &frame,
         &BindContext::for_project(project, sheet),
         &project.wire_parts,
+        &crate::strip_drawing::jumper_marks(project, sheet_id),
     ))
 }
 
@@ -2008,6 +2033,7 @@ fn sheet_to_svg_with_xrefs(
     frame: &FrameTemplate,
     ctx: &BindContext,
     wire_parts: &[crate::model::WirePart],
+    jumper_marks: &[crate::strip_drawing::JumperMark],
 ) -> String {
     let (pw, ph) = sheet.paper_mm();
     let mut out = String::new();
@@ -2045,6 +2071,7 @@ fn sheet_to_svg_with_xrefs(
     // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
     let wire_notes = crate::wire_note::wire_notes(sheet);
     let wire_note_font = crate::wire_note::wire_note_font(sheet);
+    let wire_rects = if relay.coil_locations.is_empty() { Vec::new() } else { crate::relay_xref::wire_rects(sheet) };
     for entity in sheet.entities.values() {
         match entity {
             Entity::Wire(w) => {
@@ -2077,7 +2104,7 @@ fn sheet_to_svg_with_xrefs(
                         }
                     }
                     if let Some(location) = relay.coil_locations.get(&s.id) {
-                        let at = crate::relay_xref::coil_location_at(s, &def, location, &wire_notes, wire_note_font);
+                        let at = crate::relay_xref::coil_location_at(s, &def, location, &wire_notes, wire_note_font, &wire_rects);
                         text_family_el(
                             &mut out,
                             at.x,
@@ -2239,6 +2266,7 @@ fn sheet_to_svg_with_xrefs(
     render_wire_numbers(&mut out, sheet, symbols);
     render_wire_notes(&mut out, sheet);
     render_wire_legends(&mut out, sheet, wire_parts);
+    render_jumper_marks(&mut out, jumper_marks);
     if k != 1.0 {
         out.push_str("</g>\n");
     }
@@ -3040,6 +3068,7 @@ mod tests {
             &[],
             &frame,
             &BindContext::for_project(&project, &project.sheets[0]),
+            &[],
             &[],
         );
         assert!(svg.contains(">まだけ制御盤 1/2 Rev B<"), "{svg}");
@@ -3942,18 +3971,34 @@ mod tests {
         assert!(y > 120.0, "コイル(y=120)より下に置く: {y}");
     }
 
-    /// The sheet holding the contact shows the coil's address in parentheses beside it.
-    /// 接点のあるシートには、その脇にコイルの住所が丸括弧付きで描かれる。
+    /// The sheet holding the contact shows the coil's address in parentheses above it, clear of the wire that leaves the contact to the right.
+    /// 接点のあるシートには、そのすぐ上にコイルの住所が丸括弧付きで描かれ、接点の右へ出る配線には重ならない。
     #[test]
     fn svg_draws_the_coil_location_beside_the_contact() {
         let project = relay_project();
         let svg = project_sheet_to_svg(&project, project.sheets[1].id, &builtin_symbols()).unwrap();
         assert!(svg.contains(">(/1.C2)<"), "コイル所在: {svg}");
-        let (x, _, _) = texts(&svg)
+        let (x, y, _) = texts(&svg)
             .into_iter()
             .find(|(_, _, t)| t == "(/1.C2)")
             .expect("コイル所在テキスト");
-        assert!(x > 250.0, "接点(x=250)の右脇: {x}");
+        assert!((242.5..257.5).contains(&x) && (62.0..69.0).contains(&y), "接点(250, 70)のすぐ上: {x}, {y}");
+    }
+
+    /// The function label of a coil is printed between the coil and its contact map, and the map does not overlap it.
+    /// コイルの機能ラベルは、コイルと接点マップの間に印字され、接点マップと重ならない。
+    #[test]
+    fn svg_prints_the_coil_function_label_above_the_contact_map() {
+        let mut project = relay_project();
+        for e in project.sheets[0].entities.values_mut() {
+            if let Entity::Symbol(s) = e {
+                s.attrs.insert(crate::text_style::FUNCTION_LABEL_ATTR.into(), "運転".into());
+            }
+        }
+        let svg = project_sheet_to_svg(&project, project.sheets[0].id, &builtin_symbols()).unwrap();
+        let y = |text: &str| texts(&svg).into_iter().find(|(_, _, t)| t == text).unwrap_or_else(|| panic!("{text}")).1;
+        // 1行目の文字高は2mm。その上端が、ラベルのベースラインより下
+        assert!(y("運転") > 120.0 && y("13-14") - 2.0 > y("運転"), "{} {}", y("運転"), y("13-14"));
     }
 
     /// Exporting a single sheet on its own draws no contact map, because the counterpart sheets are unknown.

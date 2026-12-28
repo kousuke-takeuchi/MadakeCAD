@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6705仕様項目**。
+全6領域・**6915仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -701,6 +701,7 @@
 - 部品DBの負荷の交流の電圧は、直流の電圧として電流の計算に使いません。 <sub>`an_ac_part_voltage_gives_no_dc_current`</sub>
 - 部品から写した定格に読み取れない項目があっても、ほかの項目は使います。 <sub>`one_bad_part_rating_does_not_hide_the_others`</sub>
 - 既にある機器の参照記号に変えたコイルは、その機器の値を上書きせず、ない項目だけを足します。 <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
+- 電気の設定の画面が読む値は、検証が使う許容電流の表と、既定の設定と同じになる。 <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -1201,6 +1202,8 @@
 - 幅か高さの片方しか入っていない部品はフットプリント寸法を持たない扱いになる(外形を描くには両方必要なため)。 <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - DBパスの既定はOSのアプリデータフォルダで、MADAKE_PARTS_DBで上書きできる。 <sub>`default_path_respects_env_override`</sub>
 - 旧スキーマv7の部品DBは端子の定義の列が足され、登録した端子の定義は読み出せる。 <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- 端子の容量を保存すると、本数と線径だけが変わる。空の値は登録を削除する。 <sub>`the_terminal_capacity_is_saved_on_its_own`</sub>
+- 本数0、0以下の線径、登録がない型番は拒否し、何も変わらない。 <sub>`an_impossible_terminal_capacity_is_refused`</sub>
 - 部品は端子に接続できる本数と線径を保持し、以前の部品DBの部品は空欄になる。 <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - 読み取れない端子の定義を持つ部品は、登録を断る。 <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。 <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
@@ -1334,6 +1337,7 @@
 - 1つの電源の+と−、直流と交流の電源、または異なる相をつなぐとエラーになります。 <sub>`joining_different_supply_potentials_is_an_error`</sub>
 - 直列の電池、同じ向きの並列の電池、0V側の保護接地は、エラーにしません。 <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
 - 電源の両側に電圧を指定したときは、その差が電源の電圧と合わなければエラーになります。 <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- 電源の両側に同じ電圧を指定すると、エラーは電源の電圧、指定の差、両側の場所を示し、3つとも選択できます。 <sub>`the_same_voltage_on_both_sides_of_a_source_names_what_conflicts`</sub>
 - 相の電位は遮断器の先のネットに引き継ぎ、接点を通じて2つの電源が届くネットはエラーにせず不明にします。 <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
 - 整流器や変圧器を置いただけでは、電位の食い違いにしません。 <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
 - 種類に合わない項目を持つ電位の指定は受け付けません。 <sub>`a_potential_definition_is_checked`</sub>
@@ -1352,6 +1356,17 @@
 - 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。 <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - 2つの相の間に描いた単相電源は、2番の端子をNとせず、そこに指定した相を使います。 <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - 電位が食い違うネットには、不一致の印が付きます。 <sub>`a_conflicted_net_is_marked`</sub>
+- 電位の一覧の行を選ぶと、ほかのラベルや配線より先に、電位を指定したラベルを選びます。 <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- ラベルも線番もないネットは、名前のないネットとしてピンを1つ添えて一覧にし、選ぶと配線を選びます。 <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- 電位が食い違うネットは、指定と電源の端子のすべてを、シートとゾーンを添えて示します。 <sub>`a_conflicted_row_lists_every_specification`</sub>
+- ネットがない図面の電位の一覧は空です。 <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- 電位の指定は一覧に反映され、元に戻すと消え、やり直すと戻ります。 <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
+- 食い違いの相手が保護接地の印のときは、参照記号がなくても、名前を添えた接地の印として示します。 <sub>`an_earth_mark_in_a_conflict_is_listed_with_a_name`</sub>
+- 名前のないネットは、シンボルのピン番号ではなく、図面に印字する端子番号で見分けます。 <sub>`an_unnamed_net_shows_the_printed_terminal_number`</sub>
+- 同梱の接地のシンボルにも電位を指定できます。つながっているネットの電位になり、一覧の行はそのシンボルを選び、元に戻すと消えます。 <sub>`a_potential_can_be_entered_at_an_earth_symbol`</sub>
+- 指定を解除すると、属性そのものを削除します。 <sub>`clearing_a_potential_removes_the_attribute`</sub>
+- ラベルの名前と電位は1回の操作で変わります。電位が正しくないときは名前も変わらず、元に戻す操作1回ですべて戻ります。 <sub>`the_name_and_the_potential_of_a_label_change_together`</sub>
+- 複数のシートの同じ名前のラベルは1行になり、配置案の複製シートは数えません。2つのラベルの値が違えば、両方を挙げて不一致にします。 <sub>`labels_on_several_sheets_are_one_row_without_layout_copies`</sub>
 
 ### project_sim_tests
 
@@ -1543,7 +1558,10 @@
 - 部品の極数を超えて使えばやはりエラーになり、メッセージにc接点と示される。 <sub>`using_more_changeover_contacts_than_the_part_has_is_an_error`</sub>
 - c接点の図記号が使っている極は、a接点が借りることはできない。 <sub>`a_make_contact_cannot_borrow_a_pole_already_in_use`</sub>
 - 接点マップの表はコイルの真下に中央揃えで置かれ、接点1個につき1行ずつ下へ伸びる。 <sub>`contact_map_table_is_centred_under_the_coil`</sub>
-- 接点マップはコイルの外形の下にぶら下がり、コイル所在の文字は接点シンボルの右脇に置かれる。 <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- 接点マップはコイルの外形の下にぶら下がり、横向きの接点のコイル所在は、配線が右へ出るので外形のすぐ上に置かれる。 <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- コイル所在は、どの接点の図記号でも、回転やミラーをしても、ピンの配線にも、接点自身の参照記号・型番・機能ラベルにも重ならない。 <sub>`coil_location_keeps_off_the_wires_and_the_contacts_own_labels`</sub>
+- 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。離れた配線では動かない。 <sub>`coil_location_keeps_off_other_wires_of_the_sheet`</sub>
+- 機能ラベルのあるコイルでは、ラベルはいつもの位置に書かれ、接点マップはその下にぶら下がる。ラベルが無ければ、これまでどおり外形の2.5mm下になる。 <sub>`the_contact_map_hangs_below_the_function_label`</sub>
 - 切換接点のコイル所在は、上の配線に付く注記と重ならないよう逃げる (G22の衝突の再現)。 <sub>`coil_location_moves_off_a_colliding_wire_note`</sub>
 - 上も塞がっているときは、コイル所在は外形の下へ逃げる。 <sub>`coil_location_falls_back_below_when_above_is_also_occupied`</sub>
 - 接点自身に型番が書かれているときは、コイル所在はその文字の上へは逃げず、さらに先の外形の反対側へ回る (G22)。 <sub>`coil_location_does_not_escape_onto_the_instances_own_value_label`</sub>
@@ -1939,6 +1957,52 @@
 - シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
 - 読み取れない定格や負の定格は、値の欄や既定の値に置き換えません。 <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
+### strip_drawing_tests
+
+- 隣の端子のジャンパは太線で描くので、ほかの図形は足さない。 <sub>`adjacent_jumpers_add_nothing`</sub>
+- 同じシンボルの離れた端子のジャンパは、内部側の外形から1.25mm外の線と両端の黒丸になる。 <sub>`distant_jumper_is_a_line_with_dots`</sub>
+- 電線のジャンパは細い線になり、内部側が右なら右に描く。 <sub>`wire_jumper_on_the_right`</sub>
+- 範囲が重なるジャンパは1.25mmずつ外へずれる。重ならない範囲は同じ位置に描く。 <sub>`overlapping_jumpers_move_outward`</sub>
+- 別のシンボルの端子とのジャンパは、両方の端子に短い線と相手先の文字を付ける。 <sub>`partner_on_another_symbol_gets_an_address`</sub>
+- 別のシートの相手はシート番号で示し、各シートは自分の側だけを描く。 <sub>`partner_on_another_sheet`</sub>
+- 何もつながないジャンパは描かない。 <sub>`jumpers_that_connect_nothing_are_not_drawn`</sub>
+- ジャンパの図形を求めても、接続は変わらない。 <sub>`drawing_does_not_change_connections`</sub>
+- 回転したシンボルでは、線もシンボルと一緒に回る。 <sub>`rotated_symbol`</sub>
+- 書き出した図面 (SVGと、そこから作るPDF) に、線と黒丸と相手先の文字が出る。 <sub>`svg_draws_the_marks`</sub>
+- 1つの端子に相手が複数あるときは1行に続けて書き、隣の端子の文字に重ねない。 <sub>`several_partners_share_one_line`</sub>
+- 途中を通るだけのジャンパの線の上には、相手先の黒丸を置かない。線の端の端子では黒丸を共有する。 <sub>`partner_dot_stays_off_a_passing_jumper`</sub>
+- 相手先の文字は、左右どちらの側でも配線の上に書き、端子が横に並ぶ向きでは配線に沿って書く。 <sub>`addresses_follow_the_paper_direction`</sub>
+- 内外を入れ替えた端子の相手先は、その端子の内部側に書く。 <sub>`a_swapped_terminal_is_marked_on_its_internal_side`</sub>
+- 端子が横に並ぶ向きでは、書き出した図面の相手先の文字も配線に沿って回る。 <sub>`svg_turns_the_address`</sub>
+
+### strip_split_tests
+
+- 後ろの4端子を分けると、残る端子は同じ位置のままで、同じ端子台のシンボルが1つ増える。 <sub>`splits_the_last_terminals_off`</sub>
+- 元に戻す1回で1つのシンボルに戻り、やり直すと再び分かれる。 <sub>`one_undo_step`</sub>
+- 番号、種類を持つジャンパ、付属品、内外を入れ替えた端子は、2つのシンボルにまたがるジャンパを含めて分けた後も同じ。 <sub>`keeps_the_strip_content`</sub>
+- 残る端子の配線はつながったまま。移した端子の配線は図面に残り、どの端子にもつながらない。 <sub>`leaves_the_wires_of_moved_terminals_unconnected`</sub>
+- 移した端子の接続に記録したデータは、新しいシンボルの同じ端子に付く。 <sub>`connection_data_follows_the_terminal`</sub>
+- 配線の位置が変わらなければ、中ほどの端子も分けられる。 <sub>`splits_terminals_from_the_middle`</sub>
+- 残る端子が配線の付いたまま詰まる、または配線の上へ詰まる分け方は断る。 <sub>`refuses_to_move_wired_terminals`</sub>
+- 先頭の端子を分けても、残る端子の位置は変わらない。 <sub>`splits_the_first_terminals_off`</sub>
+- 回転したシンボルでも、残る端子の位置は変わらない。 <sub>`keeps_positions_of_a_rotated_symbol`</sub>
+- 多段の端子台は極の番号で分け、すべての段を保つ。 <sub>`splits_a_multi_level_strip_by_pole`</sub>
+- 分けたシンボルを、さらに分けられる。 <sub>`splits_again`</sub>
+- 新しいシンボルは別のシートに配置できる。 <sub>`places_the_new_symbol_on_another_sheet`</sub>
+- ピングループは端子と一緒に分かれる。分け目をまたぐグループは両方のシンボルに残る。 <sub>`divides_pin_groups`</sub>
+- 移す端子がほかの端子の配線に着く位置には、配置できない。 <sub>`refuses_a_position_on_another_terminals_wire`</sub>
+- 端子が元あった位置に配置すると、その端子の配線につながる。 <sub>`a_terminal_may_return_to_its_own_wire`</sub>
+- 端子なし、すべての端子、無い端子、読めない指定は、何も変えずに断る。 <sub>`refuses_wrong_input`</sub>
+- 端子が1つのシンボルは分けられない。 <sub>`refuses_one_terminal`</sub>
+- 移した端子に着くケーブルの芯は、新しいシンボルの同じ端子に着く。 <sub>`cable_cores_follow_the_terminal`</sub>
+- どの回転と反転でも、すべての端子に配線した端子台を2つに分けると、残る端子は自分の配線につながったままで、外れた配線はどの端子にも着かない。 <sub>`a_fully_wired_strip_splits_in_every_orientation`</sub>
+- 配線した端子が詰まる分け方は、先に分ける端子を知らせて断る。そのとおりに分けると、ほかの配線はつながったまま残る。 <sub>`a_wired_gap_can_be_split_in_two_steps`</sub>
+- 断るときに知らせる端子は、詰まる側の端までのまとまりになる。 <sub>`the_refusal_names_the_terminals_up_to_the_end`</sub>
+- 移す端子が、ほかの端子の回路の配線に着く位置には、同じシートでも別のシートでも配置できない。 <sub>`refuses_a_position_on_another_terminals_circuit`</sub>
+- 残る端子のピンの数え方が変わっても、指定した接続順は同じ端子を指す。 <sub>`net_order_follows_the_terminals`</sub>
+- 計算ケースの短絡の場所は、残る端子でも移す端子でも、同じ端子のままになる。 <sub>`study_case_faults_follow_the_terminals`</sub>
+- 1段でも多段でも、同じシートでも別のシートでも、番号、ジャンパ、付属品、内外スワップ、ピングループ、ケーブルの芯、接続のデータは一緒に移り、元に戻すとやり直しは1回で同じ状態になる。 <sub>`everything_moves_in_one_undo_step`</sub>
+
 ### stroke_font
 
 - CSF/1の各命令は形式のとおりにペンを動かすか線を引き、空白で定義が終わる。 <sub>`csf1_commands_move_and_draw_the_pen`</sub>
@@ -2026,7 +2090,8 @@
 - 他のシートに相手がいないネットラベルには、クロスリファレンスの文字が出ない。 <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - プロジェクトの文脈なしにシート単体を書き出したときは、クロスリファレンスを描かない。 <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - コイルのあるシートには、コイルの下に接点マップ(端子対と所在の行)が描かれる。 <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
-- 接点のあるシートには、その脇にコイルの住所が丸括弧付きで描かれる。 <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- 接点のあるシートには、そのすぐ上にコイルの住所が丸括弧付きで描かれ、接点の右へ出る配線には重ならない。 <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- コイルの機能ラベルは、コイルと接点マップの間に印字され、接点マップと重ならない。 <sub>`svg_prints_the_coil_function_label_above_the_contact_map`</sub>
 - シート単体の書き出しでは相手のシートが分からないので、接点マップは描かれない。 <sub>`svg_of_a_lone_sheet_has_no_contact_map`</sub>
 - `hide_reference`属性が`"true"`のシンボルは、参照記号をデータには持ったまま印字しないので、嵌合するプラグ/ソケットの片方が同じ記号を二重に描かない。 <sub>`svg_does_not_print_a_hidden_designator`</sub>
 - `device_block`属性が`"true"`のコイルは、小さなコイル図形と別表の接点マップの代わりに、参照記号・型番・接点イメージをまとめた1つの外形として描かれる (G7)。 <sub>`svg_draws_a_device_block_for_a_flagged_coil`</sub>
@@ -2261,6 +2326,7 @@
 - 同梱テンプレートはどれも検証でエラー0・ERC警告0になる(浮いたピンの無い、そのまま使える出発点)。 <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
 - モータ起動回路は、電池からの24Vと0Vの母線とモータの主回路を、どれもモータの電流が流れるので2sqで描き、制御の配線を0.75sqで描く。 <sub>`the_motor_starter_rails_are_two_square_on_both_sides`</sub>
 - モータ起動回路の0V側は、電池とモータの間が端から端まで2sqで、コンタクタのコイルは別の0.75sqの接続になる。 <sub>`the_motor_starter_return_has_one_size_per_connection`</sub>
+- 非常停止回路は、非常停止を専用のb接点の図記号で描き、24V側とリセットボタンの間につなぐ。操作するとリレーが復帰する。 <sub>`the_emergency_stop_template_uses_the_emergency_stop_symbol`</sub>
 - 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。 <sub>`the_same_template_can_be_applied_twice`</sub>
 - テンプレートは複数シートのプロジェクトでも、指定したシートにだけ入る。 <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - 知らないテンプレートidはidを添えたエラーで拒否され、図面は変わらない。 <sub>`an_unknown_template_id_is_refused`</sub>
@@ -3327,6 +3393,8 @@
 - 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - 尺度1:5の盤レイアウトシートは、盤は実寸のまま、図枠と図面範囲が5倍になる。 <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
+- DXFは隣の端子の太線と離れた端子の線の両方を、配線のレイヤの外に描く。 <sub>`dxf_draws_strip_jumpers`</sub>
+- 書き出したシートを読み込むと、端子台のジャンパがあってもなくても、配線と接続は同じになる。 <sub>`strip_jumpers_do_not_become_wires_when_read_back`</sub>
 
 ### KiCadインポート / エクスポート
 
@@ -3370,6 +3438,7 @@
 - 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+- KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
 ### 製造用の帳票の書き出し
 
@@ -3710,6 +3779,10 @@
 - PLC I/Oレポートは他の帳票と同じ書き出し口から`plc-io`として出力され、割付済みの点ごとに1行が並ぶ。 <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - PLCのMCPツールの説明には、割付表が何のためのものか・ページ生成がundo一発であることが書かれている。 <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
 
+### potential_list_api
+
+- GET /api/v1/potentials/list は、ネットごとのシート、配線、図面で選択する対象を返します。 <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
+
 ### project_tools
 
 - save_project で保存したプロジェクトは open_project で開き直せ、開いていた図面と置き換わる。 <sub>`a_saved_project_opens_again_and_replaces_the_open_drawing`</sub>
@@ -3741,6 +3814,10 @@
 - 引き直しのツールは格子の間隔0をエラーで断り、何も変えない。 <sub>`the_tool_refuses_a_zero_grid_and_changes_nothing`</sub>
 - POST /api/v1/route/reroute は、費用が負のとき、その設定の名前を挙げて400を返す。 <sub>`the_endpoint_refuses_a_negative_cost`</sub>
 - FreeCADのオブジェクトと対応付けた配線は引き直さずに残し、対応付けが配線を失わない。 <sub>`a_wire_linked_to_freecad_is_kept`</sub>
+
+### rules_settings_api
+
+- RESTで登録済みの部品の端子の容量を保存できます。誤った値は拒否し、電気の設定の表と初期値を読めます。 <sub>`terminal_capacity_and_electrical_reference_over_rest`</sub>
 
 ### search_api
 
@@ -4776,6 +4853,19 @@
 - 矩形ドラッグはadd_entityコマンド1回(kind=harness・自動採番した名前)になる <sub>`harnessAddCommand`</sub>
 - つぶれた矩形(クリックしただけ)ではハーネスを作らない <sub>`harnessAddCommand`</sub>
 
+### jumperMarks
+
+- 隣の端子のジャンパは太線で描くので、図形を足さない <sub>`jumperMarks`</sub>
+- 離れた端子は内部側の外形から1.25mm外の線と、両端の黒丸になる <sub>`jumperMarks`</sub>
+- 範囲が重なる線は外へずれ、電線は細く、内部側が右なら右に描く <sub>`jumperMarks`</sub>
+- 別のシンボルの端子には、短い線と相手先の文字を両方の端子に付ける <sub>`jumperMarks`</sub>
+- 別のシートの相手はシート番号で示し、各シートは自分の側だけを描く <sub>`jumperMarks`</sub>
+- 何もつながないジャンパは描かない <sub>`jumperMarks`</sub>
+- 1つの端子に相手が複数あるときは、1行に続けて書く <sub>`jumperMarks`</sub>
+- 途中を通るジャンパの線の上には、相手先の黒丸を置かない <sub>`jumperMarks`</sub>
+- 端子が横に並ぶ向きでは、相手先の文字を配線に沿って書く <sub>`jumperMarks`</sub>
+- 内外を入れ替えた端子の相手先は、その端子の内部側に書く <sub>`jumperMarks`</sub>
+
 ### leader
 
 - 対象の真上にある注記から引く引き出し線は、注記の下辺の中点から始まり、対象の上辺のいちばん近い点で終わる (Rust側 a_leader_above_its_target_runs_from_the_bottom_edge_to_the_top とparity) <sub>`leaderLine`</sub>
@@ -4929,6 +5019,14 @@
 - 1.25mm より遠いとき、グリッド上のピンの近くのとき、シートが無いときは何も返さない (グリッドへ吸着する) <sub>`snapping the wire tool to off-grid pins`</sub>
 - グリッド外のピンが2つ近くにあれば、近いほうを返す <sub>`snapping the wire tool to off-grid pins`</sub>
 
+### relayMarks
+
+- コイル所在の文字は、接点を回転・ミラーしても、ピンから出る配線に重ならない。 <sub>`relayMarks`</sub>
+- 縦向きの接点のコイル所在は、これまでどおり右の中央に置かれる。 <sub>`relayMarks`</sub>
+- 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。機能ラベルがあれば、さらにその下に置かれる。 <sub>`relayMarks`</sub>
+- どこも塞がっているときは、注記と重なっても配線に重ならない場所を選ぶ。 <sub>`relayMarks`</sub>
+- コイルの機能ラベルがあるときは接点マップがその下にぶら下がり、無いときは外形のすぐ下にぶら下がる。 <sub>`relayMarks`</sub>
+
 ### relayXref
 
 - 同じ参照記号を持つコイルと接点は、1つのリレーデバイスとしてまとめられる。 <sub>`relayXref`</sub>
@@ -4948,7 +5046,7 @@
 - 「2CO」のリレーに接点を1つだけ描いたときは、残り1極がc接点の未使用行として並ぶ <sub>`relayXref`</sub>
 - c接点の極はa接点・b接点としても描けるので、「2CO」のリレーはa接点2個の使い方も受け付ける <sub>`relayXref`</sub>
 - 接点マップの表はコイルの真下に中央揃えで置かれ、接点1個につき1行ずつ下へ伸びる。 <sub>`relayXref`</sub>
-- 接点マップはコイルの外形の下にぶら下がり、コイル所在の文字は接点シンボルの右脇に置かれる。 <sub>`relayXref`</sub>
+- 接点マップはコイルの外形の下にぶら下がり、左右のピンから配線が出る接点のコイル所在は外形のすぐ上に置かれる。 <sub>`relayXref`</sub>
 - 切換接点のコイル所在は、上の配線に付く注記と重ならないよう逃げる (G22の衝突の再現)。 <sub>`relayXref`</sub>
 - 上も塞がっているときは、コイル所在は外形の下へ逃げる。 <sub>`relayXref`</sub>
 - 接点自身に型番が書かれているときは、コイル所在はその文字の上へは逃げず、さらに先の外形の反対側へ回る (G22)。 <sub>`relayXref`</sub>
@@ -5138,6 +5236,23 @@
 - 計算していない電線と部品のピンは 0 ではなく「なし」にし、戻り側の 0 V はそのまま表示する <sub>`simulation overlay`</sub>
 - ネット電圧は、計算していないネットを「なし」、0 V のネットを「0.00 V」と表示する <sub>`simulation overlay`</sub>
 - 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する <sub>`simulation overlay`</sub>
+
+### stripSplit
+
+- 範囲とカンマ区切りを端子の番号にする <sub>`parsePoles`</sub>
+- 読めない指定、逆順、重複、0はnullにする <sub>`parsePoles`</sub>
+- 続く番号は範囲にまとめる <sub>`polesToString`</sub>
+- strip_polesがあればその番号、無ければ1から順 <sub>`symbolPoles`</sub>
+- 指定した端子を新しいシンボル、残りをいまのシンボルにする <sub>`planSplit`</sub>
+- 空、すべて、無い端子、読めない指定はそれぞれの理由になる <sub>`planSplit`</sub>
+- はじめの指定は後ろ半分で、端子が1つなら空 <sub>`planSplit`</sub>
+
+### stripSplitWiring
+
+- どの回転と反転でも、移す端子に着く配線の数を数え、端から分けるときは詰まる端子がない <sub>`wiring of a split terminal strip`</sub>
+- 配線した端子が詰まる分け方では、詰まる端子と、先に分ける端子を示す <sub>`wiring of a split terminal strip`</sub>
+- 詰まる端子にも詰める先にも配線がなければ、途中の端子を分けられる <sub>`wiring of a split terminal strip`</sub>
+- ネットラベル、接続点、ほかのシンボルのピンだけが着く端子も、配線した端子として扱う <sub>`wiring of a split terminal strip`</sub>
 
 ### strokeFont
 
@@ -5765,7 +5880,7 @@
 - ほかのパネルを開いたまま新しいパネルを開くと、新しいパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - 開いているパネルの検証や計算をもう一度実行すると、そのパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - パネルを閉じたときは、ほかのパネルの表示位置を動かさない <sub>`revealing a bottom panel`</sub>
-- 下部の5つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
+- 下部の6つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5830,6 +5945,51 @@
 - 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- 電圧は3桁区切りと「−」で表示する <sub>`potential text`</sub>
+- 電位は種類、極・相、公称電圧の順に表示し、ない項目は省く <sub>`potential text`</sub>
+- 供給元が多いときは、3つまで表示して残りを個数にする <sub>`potential text`</sub>
+- 交流の負の電圧と数値でない入力は誤りにし、直流の負の電圧と空欄は受け付ける <sub>`potential input`</sub>
+- カンマは3桁区切りだけを受け付け、小数点のつもりの「24,5」は245にせず誤りにする <sub>`potential input`</sub>
+- 「指定しない」は指定の解除になり、種類に合わない極・相と電圧は送らない <sub>`potential input`</sub>
+- 保存した指定は入力欄に戻り、読めない指定は「指定しない」にする <sub>`potential input`</sub>
+
+### potentialActions
+
+- 「指定しない」を適用すると、保存した指定を削除する <sub>`entering a potential`</sub>
+- 読めない指定が残っている要素は、そのまま適用すると指定を削除できる <sub>`entering a potential`</sub>
+- 誤った電圧がある間は、適用する操作を作らない <sub>`entering a potential`</sub>
+- 配置案の複製シートの要素には、決定した電位も「未設定」も表示しない <sub>`entering a potential`</sub>
+- 電位をまだ読み込めていないときは「未設定」と表示しない <sub>`entering a potential`</sub>
+- 接地の印のように自分の名前を持たない印には、つながっているネットの名前を表示する <sub>`entering a potential`</sub>
+- ほかの指定が4つ以上あるときは、3つを表示して残りの個数を添える <sub>`entering a potential`</sub>
+- ネットラベルの名前と電位は、1回の操作として送る <sub>`applying the properties`</sub>
+- 電圧に誤りがある間は、Enter やタグの向きの変更でも何も適用しない <sub>`applying the properties`</sub>
+- 接地のシンボルは「接地の印」と表示し、電位を入力できる。ほかの部品と、2つ以上の選択には電位の欄を表示しない <sub>`applying the properties`</sub>
+- 行をクリックすると、そのシートへ移動して対象を選択する <sub>`clicking a row of the potential list`</sub>
+- シートで絞り込んでいるときは、そのシートの対象を選択する <sub>`clicking a row of the potential list`</sub>
+- 開いている不一致の行は、選択してからもう一度クリックすると内訳を閉じる <sub>`clicking a row of the potential list`</sub>
+- シートの絞り込みには、配置案の複製シートを出さない <sub>`clicking a row of the potential list`</sub>
+
+### potentialScreens
+
+- 直流の指定は、種類、極・相、公称電圧、系統、供給元と「入力」を表示する <sub>`potential section of the properties`</sub>
+- 保護接地と信号には、極・相と公称電圧の欄を表示しない <sub>`potential section of the properties`</sub>
+- 三相交流には、公称電圧が線間電圧であることを表示する <sub>`potential section of the properties`</sub>
+- 指定がなく電源から決まるネットは、決定した電位と供給元を表示する <sub>`potential section of the properties`</sub>
+- 決定できないネットは「未設定」と、種類を選ぶ案内を表示する <sub>`potential section of the properties`</sub>
+- 交流の負の電圧は、誤りを表示する <sub>`potential section of the properties`</sub>
+- 不一致のネットは、ほかの指定と「電位の一覧で確認」を表示する <sub>`potential section of the properties`</sub>
+- 電源の印は、ネット名の区分も表示する <sub>`potential section of the properties`</sub>
+- 配線を選ぶと、ネット名と電位を表示するだけで、入力欄はない <sub>`potential section of the properties`</sub>
+- ラベルのないネットの配線は、ネットラベルの配置を案内する <sub>`potential section of the properties`</sub>
+- 閉じている間は何も表示しない <sub>`potential list panel`</sub>
+- ネットの数、未設定の数、列の見出し、名前のないネットのピンを表示する <sub>`potential list panel`</sub>
+- 不一致は先頭に表示し、最初の不一致は内訳と「図面で表示」を開いた状態にする <sub>`potential list panel`</sub>
+- 「未設定」で絞り込むと、表示していない件数を知らせる <sub>`potential list panel`</sub>
+- ネットがないときは、配線を作図すると表示することを知らせる <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -5923,10 +6083,11 @@
 - 機能のない操作(部品DB管理・表題欄の編集・型番から挿入・複数母線・トリムなど)はリボンに表示しない <sub>`ribbon`</sub>
 - 選択ツールに切り替える大ボタンの表示名は「選択」になる <sub>`ribbon`</sub>
 - どのタブを開いても、押せるボタンが少なくとも1つ表示される <sub>`ribbon`</sub>
+- どのタブでも、小ボタンの1列は4個までで、リボンの下端からはみ出すボタンはない <sub>`ribbon`</sub>
 - 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる <sub>`ribbon`</sub>
 - 「回路図」タブには、各グループの操作を決まった順に表示する <sub>`ribbon`</sub>
 - 「プロジェクト」タブは、プロジェクト、シート、作図の開始の順にグループを並べる <sub>`ribbon`</sub>
-- プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
+- プロジェクト情報、参照記号の形式、電気の設定、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
 - 部品表、電線リスト、SVG、PDFの書き出しは「回路図」タブに重複して表示しない <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -5935,6 +6096,20 @@
 - 1列に入る数を超えた小ボタンは、リボンからはみ出さないよう次の列へ送られる。 <sub>`ribbon small-button columns`</sub>
 - 小ボタンが1つも無いグループは列も作らない (空の列が幅だけ取らない)。 <sub>`ribbon small-button columns`</sub>
 - 2列に収まらない数の小ボタンは、必要なだけ列を増やして全部が押せる位置に並ぶ。 <sub>`ribbon small-button columns`</sub>
+
+### rulesSettingsScreens
+
+- ルールがないときは、行の追加を案内する文を表示し、「保存」は無効になる <sub>`termination rules dialog`</sub>
+- 誤りのある欄を示し、行の番号と理由を表示する <sub>`termination rules dialog`</sub>
+- 使用されない行の警告を表示しても、「保存」は有効のままになる <sub>`termination rules dialog`</sub>
+- 図面の部品の値が部品DBと同じときは、値と「部品DB」を表示する <sub>`terminal capacity in the properties`</sub>
+- 図面の部品の値が部品DBと違うときは、検証に使う図面の値だけを表示し、「部品DB」は表示しない <sub>`terminal capacity in the properties`</sub>
+- 容量がない部品は「未設定」、部品DBにない型番は「設定...」なし、型番が空の部品は入力の案内を表示する <sub>`terminal capacity in the properties`</sub>
+- 部品DBに保存できて図面に反映できないときは、保存できたことと反映できなかったことの両方を表示する <sub>`terminal capacity dialog`</sub>
+- 部品DBに保存できないときは、値が変わっていないことを表示する <sub>`terminal capacity dialog`</sub>
+- 許容電流の表は開くまで表示せず、開くとコアから読んだ行と、判定する線径の範囲だけを表示する <sub>`electrical settings dialog`</sub>
+- 誤りのある3つの欄ごとに理由を表示し、「適用」は無効になる <sub>`electrical settings dialog`</sub>
+- Esc は保存せずに画面を閉じる <sub>`electrical settings dialog`</sub>
 
 ### saveState
 
@@ -5983,6 +6158,22 @@
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
 - 計算できた交流の負荷がないときは、「計算済み」と表示しない <sub>`simulationBand with AC`</sub>
+
+### stripScreens
+
+- 後ろの半分を初期値にして、分けた後の2つのシンボルを表示し、「配置」を使える <sub>`split symbol dialog`</sub>
+- 移す端子に配線があれば、図面に残る配線の本数を配置の前に知らせる <sub>`split symbol dialog`</sub>
+- 配線した端子が詰まる分け方は、理由と先に分ける端子を表示して「配置」を無効にする <sub>`split symbol dialog`</sub>
+- 1極のシンボルは、分けられないことを表示して「配置」を無効にする <sub>`split symbol dialog`</sub>
+- 多段の端子台では、極の番号で分けることを表示する <sub>`split symbol dialog`</sub>
+- 端子番号を変更した端子台では、新しいシンボルの端子番号を表示する <sub>`split symbol dialog`</sub>
+- 開いた端子を描くシンボルを選び、分けたシンボルを一覧にする <sub>`split symbol dialog`</sub>
+- 分けていない端子台は「すべて」と表示し、ほかの端子の行を表示しない <sub>`terminal strip section of the properties`</sub>
+- 分けた端子台は、全体の極数、ほかのシンボルの端子と位置、削除したときの扱いを表示する <sub>`terminal strip section of the properties`</sub>
+- ツールバーは、ジャンパ、内部側、並べ替え、編集、シンボルを分ける、の順に並ぶ <sub>`jumper type and internal side in the terminal editor`</sub>
+- 離れた端子を選択すると、種類の選択と、作成する組、接続しない端子を表示する <sub>`jumper type and internal side in the terminal editor`</sub>
+- ジャンパのある端子を選択すると「変更」になり、表には端子と種類を表示する <sub>`jumper type and internal side in the terminal editor`</sub>
+- 内部側の向きは、変更するまで「適用」を無効にし、内外スワップのある端子を知らせる <sub>`jumper type and internal side in the terminal editor`</sub>
 
 ### symbolApply
 
@@ -6548,6 +6739,19 @@
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 線番の表の差分で、表の1件が追加・更新・削除される <sub>`useDocumentStore wire number table`</sub>
 
+### electricalSettings
+
+- 設定を持たないプロジェクトは、コアから読んだ初期値で開き、適用も初期値に戻すもできない <sub>`electrical settings dialog store`</sub>
+- 適用すると3つの値を設定するコマンドを1回だけ送って閉じる <sub>`electrical settings dialog store`</sub>
+- 範囲の外の値と空欄は誤りになり、適用できない <sub>`electrical settings dialog store`</sub>
+- 範囲の端の値 (低減係数1、限度100) は受け付ける <sub>`electrical settings dialog store`</sub>
+- 初期値に戻すと下書きだけを初期値にし、適用するまで保存しない <sub>`electrical settings dialog store`</sub>
+- 開いている間にほかの操作で設定が変わると知らせ、適用するとこの画面の値で置き換える <sub>`electrical settings dialog store`</sub>
+- 表の値を読めないときは、ダイアログを開かない <sub>`electrical settings dialog store`</sub>
+- 適用に失敗したら、画面を開いたまま理由を表示し、入力した値を残す <sub>`electrical settings dialog store`</sub>
+- 適用の処理中はキャンセルできず、適用できたら画面が閉じる <sub>`electrical settings dialog store`</sub>
+- 適用すると、前の検証結果とシミュレーションの結果は古い結果になる <sub>`electrical settings dialog store`</sub>
+
 ### frameTemplates
 
 - ダイアログを開くと同梱とユーザーの図枠が一覧され、いま図面が使っている図枠が選ばれた状態で出る <sub>`frame template dialog store`</sub>
@@ -6686,6 +6890,22 @@
 - 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- 図面が変わらないあいだは、何度呼んでも1回だけ読み込む <sub>`loading the potentials`</sub>
+- 編集や元に戻すで図面の版が変わると、読み込み直す <sub>`loading the potentials`</sub>
+- 読み込み中に何度編集しても、読み終えたあとに1回だけ読み直す <sub>`loading the potentials`</sub>
+- 読み込みに失敗したら前の内容を残し、繰り返し要求しない <sub>`loading the potentials`</sub>
+- 最初の読み込みに失敗したときは「ネットがない」とは扱わず、出力に理由を表示する。一覧を開き直すと読み直す <sub>`loading the potentials`</sub>
+- 不一致を先頭に、次に決定した電位、未設定、名前のないネットの順に並べる <sub>`the potential list`</sub>
+- 不一致のネットは未設定に数えず、種類を「不明」と入力したネットも未設定にしない <sub>`the potential list`</sub>
+- バッジの絞り込みは、もう一度押すと解除する。シートの絞り込みと合わせて使える <sub>`the potential list`</sub>
+- 最初の不一致の内訳は、開いた状態で表示する <sub>`the potential list`</sub>
+- 開いていた不一致が解消すると、残りの最初の不一致を開く <sub>`the potential list`</sub>
+- 選択した行は、電位を指定して行の選択先が変わっても選択したままになる <sub>`the potential list`</sub>
+- 「電位の一覧で確認」は、絞り込みを解いて一覧を開き、そのネットの行を開く <sub>`the potential list`</sub>
+- ラベル、印、配線から、それが載っているネットを引く <sub>`the potential list`</sub>
 
 ### printedLengths
 
@@ -7003,6 +7223,25 @@
 - プレビューは図面の描画範囲を求め、その中心がキャンバスの中心に来るよう合わせる <sub>`template preview`</sub>
 - 空のテンプレートでもプレビューは既定のビューポートを返す (描画で落ちない) <sub>`template preview`</sub>
 
+### terminalCapacity
+
+- 型番が部品DBにあるかを行に持ち、型番が空なら行はない <sub>`terminal capacity of a part`</sub>
+- 同じ型番の部品はすべてのシートから数え、比較用の複製シートは数えない <sub>`terminal capacity of a part`</sub>
+- リレーのコイルと接点は1個に数え、型番が空の接点にも値を書く <sub>`terminal capacity of a part`</sub>
+- 型番は部品DBと同じく大文字と小文字を区別し、違う型番の部品には値を書かない <sub>`terminal capacity of a part`</sub>
+- 1台の機器に型番が2種類あるときは、型番が空の接点にどちらの値も書かない <sub>`terminal capacity of a part`</sub>
+- 部分表示のブロックは1個に数え、端子ごとに描いた端子台は端子の数だけ数える <sub>`terminal capacity of a part`</sub>
+- 行の表記は図面の部品が持つ本数と線径で、どちらもなければ空になる <sub>`terminal capacity of a part`</sub>
+- 保存すると部品DBに書き、同じ型番の部品を1回の編集で書き換える <sub>`terminal capacity of a part`</sub>
+- 空欄にして保存すると、部品DBの登録と部品の値を削除する <sub>`terminal capacity of a part`</sub>
+- 反映を選ばないと、部品DBだけに保存して図面は変えない <sub>`terminal capacity of a part`</sub>
+- 部品DBの値が同じでも、図面の部品の値が違えば保存して反映できる <sub>`terminal capacity of a part`</sub>
+- 部品DBに保存できないときは図面を変えず、失敗を表示する <sub>`terminal capacity of a part`</sub>
+- 部品DBに保存できて図面に反映できないときは、そのことを表示し、もう一度保存できる <sub>`terminal capacity of a part`</sub>
+- 本数は1以上の整数、線径は0より大きい数値でなければ保存できない <sub>`terminal capacity of a part`</sub>
+- 部品DBへの保存中はキャンセルできず、反映する部品と値は保存を始めたときのまま変わらない <sub>`terminal capacity of a part`</sub>
+- ［設定...］を押したときに部品DBの登録がなくなっていたら、画面を開かず、行に登録がないと表示する <sub>`terminal capacity of a part`</sub>
+
 ### terminals
 
 - ジャンパ指定は「小さい端子番号が先・昇順・重複なし」に正規化される <sub>`jumper specification`</sub>
@@ -7101,6 +7340,24 @@
 - 内外の入れ替えは端子台の向きの指定として送る <sub>`a strip drawn by several symbols`</sub>
 - 付属品は直前の端子の鍵を付けて端子台に指定する <sub>`a strip drawn by several symbols`</sub>
 - 採番のプレビューは端子台の全端子を対象にする <sub>`a strip drawn by several symbols`</sub>
+- バー以外の種類は、端子台の内容に種類を付けて1回のコマンドで作る <sub>`jumper kinds and the internal side`</sub>
+- 作る組が無ければ、選んだ端子のジャンパの種類を変え、同じ種類なら何も送らない <sub>`jumper kinds and the internal side`</sub>
+- 表のジャンパは種類ごとに分かれ、接続していないジャンパは数えない <sub>`jumper kinds and the internal side`</sub>
+- 内部側の変更はほかの向きの指定を残して送り、同じ向きなら何も送らない <sub>`jumper kinds and the internal side`</sub>
+
+### terminationRules
+
+- ダイアログはプロジェクトのルールを下書きに複製して開き、変更がないあいだ保存できない <sub>`termination rule dialog store`</sub>
+- 保存すると表全体を置き換えるコマンドを1回だけ送って閉じる <sub>`termination rule dialog store`</sub>
+- 行を上下に移動でき、先頭より上と末尾より下には移動しない <sub>`termination rule dialog store`</sub>
+- すべての行を削除して保存すると、空の表を送る <sub>`termination rule dialog store`</sub>
+- 下限が上限を超える行、負の線径、0以下のストリップ長は誤りになり、保存できない <sub>`termination rule dialog store`</sub>
+- 下限と上限が同じ値の行と、下限が0の行は誤りにならない <sub>`termination rule dialog store`</sub>
+- 先の行が後の行の条件をすべて含むと、後の行は使用されないと知らせる。警告があっても保存できる <sub>`termination rule dialog store`</sub>
+- 線径の条件がある行は、線径の条件がない行を含まない。端子の種類が違う行も含まない <sub>`termination rule dialog store`</sub>
+- 開いている間にほかの操作でルールが変わると知らせ、保存するとこの表で置き換える <sub>`termination rule dialog store`</sub>
+- 保存に失敗したら、ダイアログを開いたまま理由を表示する <sub>`termination rule dialog store`</sub>
+- 保存中はキャンセルできず、保存できたら画面が閉じる <sub>`termination rule dialog store`</sub>
 
 ### toasts
 
@@ -7513,6 +7770,13 @@
 - 図形ツールは盤レイアウトシートでは使えない(回路図の作図要素なので) <sub>`drawing shapes`</sub>
 - 図形は輪郭で掴む(塗りの下の配線を選びたいので、面の中では掴まない) <sub>`selecting shapes`</sub>
 - 図形を移動すると全ての頂点が動く(move_entitiesコマンド1本) <sub>`selecting shapes`</sub>
+
+### stripSplitPlacement
+
+- クリックした位置に、分ける指定を1回のコマンドで送り、選択ツールに戻る <sub>`placing the new symbol of a split terminal strip`</sub>
+- シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
+- Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
+- 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 
