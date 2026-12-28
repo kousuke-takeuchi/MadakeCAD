@@ -2,8 +2,8 @@
   "id": "motor_starter",
   "name": "Motor starter",
   "name_ja": "モータ起動回路",
-  "description": "A self-holding motor starter: breaker, contactor main contact, thermal overload relay (the three poles of its heater in series), motor, start pushbutton, and the contactor coil with its own holding contact and the thermal relay contact 95-96.",
-  "description_ja": "自己保持式のモータ起動回路です。主回路は遮断器(QF1)、コンタクタ主接点、サーマルリレーのヒータ(F1、3極を直列)、モータです。制御回路は起動押しボタン、コンタクタコイル、自己保持接点、サーマルリレーのb接点(95-96)です。",
+  "description": "A self-holding motor starter. Main circuit: breaker (QF1), contactor main contact, heater of the thermal overload relay (F1, its three poles in series) and motor. Control circuit: thermal relay contact 95-96, start pushbutton, holding contact and contactor coil.",
+  "description_ja": "自己保持式のモータ起動回路です。主回路は遮断器(QF1)、コンタクタ主接点、サーマルリレーのヒータ(F1、3極を直列)、モータです。制御回路はサーマルリレーのb接点(95-96)、起動押しボタン、自己保持接点、コンタクタコイルです。",
   "commands": [
     {
       "type": "add_entity",
@@ -56,7 +56,9 @@
         "mirror": false,
         "reference": "KM1",
         "value": "主接点",
-        "attrs": {}
+        "attrs": {
+          "caption_layout": "{\"ref\": {\"x\": -5, \"y\": -0.5, \"anchor\": \"end\"}, \"value\": {\"x\": -5, \"y\": 3.0, \"anchor\": \"end\"}}"
+        }
       }
     },
     {
@@ -67,14 +69,16 @@
         "id": "00000000-0000-0000-0000-000000000004",
         "symbol_id": "thermal_overload_3p",
         "at": {
-          "x": 150,
+          "x": 155,
           "y": 125
         },
         "rotation": 0,
         "mirror": false,
         "reference": "F1",
         "value": "サーマル 2.5A",
-        "attrs": {}
+        "attrs": {
+          "caption_layout": "{\"ref\": {\"x\": 22.5, \"y\": 5, \"anchor\": \"start\"}, \"value\": {\"x\": 22.5, \"y\": 8.5, \"anchor\": \"start\"}}"
+        }
       }
     },
     {
@@ -93,7 +97,8 @@
         "reference": "M1",
         "value": "DC24V 2.0A",
         "attrs": {
-          "current_a": "2.0"
+          "current_a": "2.0",
+          "caption_layout": "{\"ref\": {\"x\": 7.5, \"y\": -0.5, \"anchor\": \"start\"}, \"value\": {\"x\": 7.5, \"y\": 3.0, \"anchor\": \"start\"}}"
         }
       }
     },
@@ -106,13 +111,15 @@
         "symbol_id": "pushbutton_no",
         "at": {
           "x": 220,
-          "y": 95
+          "y": 115
         },
         "rotation": 90,
         "mirror": false,
         "reference": "PB1",
         "value": "起動",
-        "attrs": {}
+        "attrs": {
+          "caption_layout": "{\"ref\": {\"x\": -5, \"y\": -0.5, \"anchor\": \"end\"}, \"value\": {\"x\": -5, \"y\": 3.0, \"anchor\": \"end\"}}"
+        }
       }
     },
     {
@@ -124,14 +131,15 @@
         "symbol_id": "relay_coil",
         "at": {
           "x": 220,
-          "y": 140
+          "y": 150
         },
         "rotation": 90,
         "mirror": false,
         "reference": "KM1",
         "value": "DC24V",
         "attrs": {
-          "current_a": "0.05"
+          "current_a": "0.05",
+          "caption_layout": "{\"ref\": {\"x\": -5, \"y\": -0.5, \"anchor\": \"end\"}, \"value\": {\"x\": -5, \"y\": 3.0, \"anchor\": \"end\"}}"
         }
       }
     },
@@ -144,13 +152,15 @@
         "symbol_id": "relay_contact_no",
         "at": {
           "x": 250,
-          "y": 95
+          "y": 115
         },
         "rotation": 90,
         "mirror": false,
         "reference": "KM1",
         "value": "自己保持",
-        "attrs": {}
+        "attrs": {
+          "caption_layout": "{\"ref\": {\"x\": -5, \"y\": -0.5, \"anchor\": \"end\"}, \"value\": {\"x\": -5, \"y\": 3.0, \"anchor\": \"end\"}}"
+        }
       }
     },
     {
@@ -162,13 +172,15 @@
         "symbol_id": "thermal_overload_contact_nc",
         "at": {
           "x": 220,
-          "y": 160
+          "y": 85
         },
         "rotation": 90,
         "mirror": false,
         "reference": "F1",
         "value": "",
-        "attrs": {}
+        "attrs": {
+          "caption_layout": "{\"ref\": {\"x\": -5, \"y\": -0.5, \"anchor\": \"end\"}}"
+        }
       }
     },
     {
@@ -272,7 +284,7 @@
             "y": 87.5
           }
         ],
-        "color": "black",
+        "color": "blue",
         "sq": 2.0,
         "length_m": null,
         "part_no": null,
@@ -292,14 +304,6 @@
           },
           {
             "x": 150,
-            "y": 107.5
-          },
-          {
-            "x": 145,
-            "y": 107.5
-          },
-          {
-            "x": 145,
             "y": 117.5
           }
         ],
@@ -318,11 +322,11 @@
         "id": "00000000-0000-0000-0000-000000000014",
         "points": [
           {
-            "x": 155,
+            "x": 160,
             "y": 132.5
           },
           {
-            "x": 155,
+            "x": 160,
             "y": 140
           },
           {
@@ -372,12 +376,20 @@
         "id": "00000000-0000-0000-0000-000000000016",
         "points": [
           {
-            "x": 220,
+            "x": 125,
             "y": 70
           },
           {
+            "x": 125,
+            "y": 75
+          },
+          {
             "x": 220,
-            "y": 87.5
+            "y": 75
+          },
+          {
+            "x": 220,
+            "y": 77.5
           }
         ],
         "color": "blue",
@@ -396,11 +408,11 @@
         "points": [
           {
             "x": 220,
-            "y": 102.5
+            "y": 122.5
           },
           {
             "x": 220,
-            "y": 132.5
+            "y": 142.5
           }
         ],
         "color": "blue",
@@ -419,11 +431,11 @@
         "points": [
           {
             "x": 220,
-            "y": 147.5
+            "y": 92.5
           },
           {
             "x": 220,
-            "y": 152.5
+            "y": 107.5
           }
         ],
         "color": "blue",
@@ -441,12 +453,16 @@
         "id": "00000000-0000-0000-0000-000000000019",
         "points": [
           {
-            "x": 250,
-            "y": 70
+            "x": 220,
+            "y": 95
           },
           {
             "x": 250,
-            "y": 87.5
+            "y": 95
+          },
+          {
+            "x": 250,
+            "y": 107.5
           }
         ],
         "color": "blue",
@@ -465,15 +481,15 @@
         "points": [
           {
             "x": 250,
-            "y": 102.5
+            "y": 122.5
           },
           {
             "x": 250,
-            "y": 115
+            "y": 127.5
           },
           {
             "x": 220,
-            "y": 115
+            "y": 127.5
           }
         ],
         "color": "blue",
@@ -491,11 +507,11 @@
         "id": "00000000-0000-0000-0000-000000000029",
         "points": [
           {
-            "x": 145,
+            "x": 150,
             "y": 132.5
           },
           {
-            "x": 145,
+            "x": 150,
             "y": 135
           },
           {
@@ -504,14 +520,14 @@
           },
           {
             "x": 137.5,
-            "y": 112.5
+            "y": 115
           },
           {
-            "x": 150,
-            "y": 112.5
+            "x": 155,
+            "y": 115
           },
           {
-            "x": 150,
+            "x": 155,
             "y": 117.5
           }
         ],
@@ -530,27 +546,27 @@
         "id": "00000000-0000-0000-0000-000000000030",
         "points": [
           {
-            "x": 150,
+            "x": 155,
             "y": 132.5
           },
           {
-            "x": 150,
+            "x": 155,
             "y": 135
           },
           {
-            "x": 162.5,
+            "x": 172.5,
             "y": 135
           },
           {
-            "x": 162.5,
-            "y": 112.5
+            "x": 172.5,
+            "y": 115
           },
           {
-            "x": 155,
-            "y": 112.5
+            "x": 160,
+            "y": 115
           },
           {
-            "x": 155,
+            "x": 160,
             "y": 117.5
           }
         ],
@@ -570,10 +586,14 @@
         "points": [
           {
             "x": 220,
-            "y": 167.5
+            "y": 157.5
           },
           {
-            "x": 220,
+            "x": 202.5,
+            "y": 157.5
+          },
+          {
+            "x": 202.5,
             "y": 172.5
           },
           {
@@ -611,7 +631,7 @@
         "kind": "junction",
         "id": "00000000-0000-0000-0000-000000000022",
         "at": {
-          "x": 220,
+          "x": 125,
           "y": 70
         }
       }
@@ -623,8 +643,8 @@
         "kind": "junction",
         "id": "00000000-0000-0000-0000-000000000023",
         "at": {
-          "x": 250,
-          "y": 70
+          "x": 220,
+          "y": 95
         }
       }
     },
@@ -660,7 +680,7 @@
         "id": "00000000-0000-0000-0000-000000000026",
         "at": {
           "x": 220,
-          "y": 115
+          "y": 127.5
         }
       }
     },

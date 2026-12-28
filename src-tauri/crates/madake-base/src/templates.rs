@@ -427,7 +427,7 @@ mod tests {
         let (mut engine, sheet_id) = engine();
         apply_by_id(&mut engine, "motor_starter", sheet_id);
         let sheet = engine.project().sheet(sheet_id).unwrap();
-        let control = [(220.0, 70.0), (220.0, 102.5), (220.0, 147.5), (220.0, 167.5), (250.0, 70.0), (250.0, 102.5)];
+        let control = [(125.0, 70.0), (220.0, 92.5), (220.0, 95.0), (220.0, 122.5), (220.0, 157.5), (250.0, 122.5)];
         let mut sizes = [0, 0];
         for entity in sheet.entities.values() {
             let Entity::Wire(wire) = entity else { continue };
@@ -453,7 +453,7 @@ mod tests {
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
         let names = |a: &str, b: &str| [a.to_string(), b.to_string()];
-        assert_eq!(found, [(names("BT1", "M1"), vec![2.0]), (names("F1", "M1"), vec![0.75])]);
+        assert_eq!(found, [(names("BT1", "M1"), vec![2.0]), (names("KM1", "M1"), vec![0.75])]);
     }
 
     /// The emergency stop template draws the emergency stop with its own break-contact symbol, wired between the 24 V side and the reset button; operating it drops the relay.
