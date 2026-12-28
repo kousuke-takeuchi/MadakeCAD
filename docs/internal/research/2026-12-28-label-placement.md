@@ -53,6 +53,9 @@ about the place of these texts, and the rule that MadakeCAD uses since then. Tex
 6. **No leaders.** They would add lines to the crowded part of the drawing.
 7. **Nothing is left out.** A text without any free place is drawn at its former place. A wire number or note that this
    text would cover moves instead, if its own wire has free room.
+   Before that, one text near a note without a free place may give way, if both then have a free place. The text that
+   gives way turns along its wire first and stays on its own side of the wire: two numbers in the same gap between two
+   wires could not be told apart.
 8. **Tables and names are never covered by a moved text:** title block, revision table, wire legend, names of cables and
    harnesses, destinations of net tags and terminal jumpers. Cable lines, harness outlines, drawn shapes, jumper bars and
    the frame line are avoided while there is another place. A wire number or note leaves its usual place because of them,
