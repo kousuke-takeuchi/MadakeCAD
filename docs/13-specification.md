@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7229 specification clauses** across 6 areas.
+**7232 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3345,6 +3345,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The list of the source drawing holds its devices in natural order with their pin counts. <sub>`the_summary_lists_devices_in_natural_order`</sub>
 - The list holds the net names, and the nets with a ground or power mark are a part of them. <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
 - A device drawn with two library symbols cannot be placed on a function sheet. <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- A terminal strip drawn as one symbol is listed with one pin per terminal and can be placed on a function sheet. <sub>`a_terminal_strip_is_listed_and_placeable`</sub>
+- Connector contacts drawn on wires are listed once per connector with their own reason, so the user learns why the connector cannot be chosen. <sub>`connector_contacts_are_listed_with_their_own_reason`</sub>
 - A device block without any pin is listed but cannot be placed, because the draft would have nothing to draw for it. <sub>`a_device_without_pins_is_not_placeable`</sub>
 - An empty drawing gives empty lists. <sub>`an_empty_drawing_gives_empty_lists`</sub>
 
@@ -7015,6 +7017,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - needs a source, a name and a device <sub>`draft dialog`</sub>
 - refuses a device that cannot be placed <sub>`draft dialog`</sub>
 - tells that a device is drawn with several symbols <sub>`draft dialog`</sub>
+- tells that a connector contact is part of a wire <sub>`draft dialog`</sub>
 - shows the new sheet even when the change arrives after the reply <sub>`draft dialog`</sub>
 - stops loading when the path is cleared <sub>`draft dialog`</sub>
 - lists what keeps the draft from being created <sub>`draft dialog`</sub>

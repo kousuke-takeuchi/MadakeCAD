@@ -109,6 +109,15 @@ describe("draft dialog", () => {
     expect([draft.refused, draft.refusedKey]).toEqual(["K3", "refusedSeveral"]);
   });
 
+  // ja: 配線の途中に描いたコネクタの接点は、接続だけが残ることを理由として表示する
+  it("tells that a connector contact is part of a wire", async () => {
+    const draft = await ready();
+    draft.source = { ...source, devices: [{ reference: "J7", pins: 2, placeable: false, reason: "contact" }] };
+    draft.choose("J7");
+    expect(draft.picked).toBeNull();
+    expect([draft.refused, draft.refusedKey]).toEqual(["J7", "refusedContact"]);
+  });
+
   // ja: 変更の通知が返事よりあとに届いても、作ったシートを表示する
   it("shows the new sheet even when the change arrives after the reply", async () => {
     const draft = await ready();

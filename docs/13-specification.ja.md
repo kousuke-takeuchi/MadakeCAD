@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7229仕様項目**。
+全6領域・**7232仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3345,6 +3345,8 @@
 - 元の図の一覧は、機器を自然順に並べ、ピンの数を持つ。 <sub>`the_summary_lists_devices_in_natural_order`</sub>
 - 一覧はネットの名前を持ち、印のあるネットはその一部である。 <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
 - 2個のライブラリのシンボルで描いた機器は、機能シートに置けない。 <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- 1つのシンボルで描いた端子台は、端子の数をピンの数として一覧に出て、機能シートに置ける。 <sub>`a_terminal_strip_is_listed_and_placeable`</sub>
+- 配線の途中に描いたコネクタの接点は、コネクタごとに1回、専用の理由を付けて一覧に出る。選択できない理由が利用者に分かる。 <sub>`connector_contacts_are_listed_with_their_own_reason`</sub>
 - ピンのない機器ブロックは一覧に出るが、描くものがないので置けない。 <sub>`a_device_without_pins_is_not_placeable`</sub>
 - 空の図面の一覧は空である。 <sub>`an_empty_drawing_gives_empty_lists`</sub>
 
@@ -7015,6 +7017,7 @@
 - 元の図を指定するまで作成できず、指定と名前と機器がそろうと作成できる <sub>`draft dialog`</sub>
 - ピンの情報がない機器は列に載せられず、理由を表示する <sub>`draft dialog`</sub>
 - リレーのように複数の図記号で描いた機器は、そのことを理由として表示する <sub>`draft dialog`</sub>
+- 配線の途中に描いたコネクタの接点は、接続だけが残ることを理由として表示する <sub>`draft dialog`</sub>
 - 変更の通知が返事よりあとに届いても、作ったシートを表示する <sub>`draft dialog`</sub>
 - 場所を消すと、読み込みの途中でも「読み込み中」のままにならない <sub>`draft dialog`</sub>
 - 同じ名前、元の図にないネット、開いている図面を元の図にすると作成できない <sub>`draft dialog`</sub>

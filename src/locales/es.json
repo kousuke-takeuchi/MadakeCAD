@@ -3344,6 +3344,7 @@
     "layoutHint": "Columnas de izquierda a derecha, aparatos de arriba abajo. 8 columnas como máximo. Cada aparato una sola vez.",
     "refused": "{reference} no está en la lista de materiales o no tiene datos de pines.",
     "refusedSeveral": "{reference} está dibujado con varios símbolos en el origen y no se puede colocar.",
+    "refusedContact": "{reference} es un contacto de conector dibujado sobre un cable y no se puede colocar. La conexión a través del contacto se conserva.",
     "draftReason": {
       "tooTall": "La columna {column} no cabe en el papel. Quite un dispositivo o muévalo a otra columna.",
       "tooWide": "Las columnas no caben en el ancho del papel. Quite una columna o elija un papel más grande.",

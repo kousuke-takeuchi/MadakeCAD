@@ -480,6 +480,8 @@ export interface DraftSourceDevice {
   reference: string;
   pins: number;
   placeable: boolean;
+  /** 載せられない理由 (載せられるなら無い)。 */
+  reason?: "no_pins" | "several_symbols" | "contact";
 }
 
 /** 機能シートの下書きで読んだ元の図。 */

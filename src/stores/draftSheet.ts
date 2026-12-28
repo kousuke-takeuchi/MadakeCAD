@@ -79,7 +79,7 @@ export const useDraftSheetStore = defineStore("draftSheet", {
     /** 載せられない機器をクリックしたときの参照記号。 */
     refused: "",
     /** 載せられない理由の文 (i18nの鍵)。 */
-    refusedKey: "refused" as "refused" | "refusedSeveral",
+    refusedKey: "refused" as "refused" | "refusedSeveral" | "refusedContact",
   }),
   getters: {
     /** 左の表 (どの列にも載せていない機器)。 */
@@ -138,7 +138,7 @@ export const useDraftSheetStore = defineStore("draftSheet", {
       const device = this.source?.devices.find((d) => d.reference === reference);
       if (!device) return;
       this.refused = device.placeable ? "" : reference;
-      this.refusedKey = device.pins > 0 ? "refusedSeveral" : "refused";
+      this.refusedKey = device.reason === "contact" ? "refusedContact" : device.pins > 0 ? "refusedSeveral" : "refused";
       this.picked = device.placeable ? reference : null;
     },
     remove() {

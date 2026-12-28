@@ -3190,7 +3190,7 @@ pub(crate) fn lay_out_excluding(
 
 #[path = "draft_summary.rs"]
 mod summary;
-pub use summary::{source_summary, DraftSource, DraftSourceDevice};
+pub use summary::{source_summary, DraftRefusal, DraftSource, DraftSourceDevice};
 #[path = "draft_channel.rs"]
 mod channel;
 

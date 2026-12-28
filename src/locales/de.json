@@ -3344,6 +3344,7 @@
     "layoutHint": "Spalten von links nach rechts, Geräte von oben nach unten. Höchstens 8 Spalten. Jedes Gerät nur einmal.",
     "refused": "{reference} steht nicht in der Stückliste oder hat keine Pindaten und kann nicht platziert werden.",
     "refusedSeveral": "{reference} ist in der Quelle mit mehreren Symbolen gezeichnet und kann nicht platziert werden.",
+    "refusedContact": "{reference} ist ein auf einer Leitung gezeichneter Steckerkontakt und kann nicht platziert werden. Die Verbindung über den Kontakt bleibt erhalten.",
     "draftReason": {
       "tooTall": "Spalte {column} passt nicht auf das Papier. Entfernen Sie ein Gerät oder verschieben Sie es in eine andere Spalte.",
       "tooWide": "Die Spalten passen nicht auf die Papierbreite. Entfernen Sie eine Spalte oder wählen Sie ein größeres Papier.",
