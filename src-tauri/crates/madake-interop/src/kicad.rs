@@ -574,7 +574,7 @@ pub fn import_kicad_sch(
 // エクスポート (.kicad_sch)
 // ---------------------------------------------------------------------------
 
-use madake_base::model::{Entity, Orientation, PaperSize, Sheet};
+use madake_base::model::{Entity, Orientation, PaperSize, Sheet, SymbolInstance, TextAnchor};
 use madake_base::symbol::SymbolDef;
 
 /// エクスポート時のライブラリ名接頭辞。`MadakeCAD:relay_coil` のようにsymbol_idをそのまま使う。
@@ -769,7 +769,7 @@ pub fn export_project_kicad_sch(
 ) -> Option<(String, madake_base::io::ExportReport)> {
     let sheet = madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
     let marks = madake_base::strip_drawing::jumper_marks_with_bars(project, sheet_id);
-    let drawn_items = madake_base::label_place::Drawn::of_project(project, sheet_id);
+    let drawn_items = madake_base::label_place::Drawn::of_project(project, sheet_id).to_paper(&sheet);
     Some(write_kicad_sch(&sheet, symbols, &project.devices, &marks, &drawn_items))
 }
 
@@ -818,6 +818,26 @@ fn with_terminals<'a>(
     }
     own.id = format!("{}{TERMINAL_SUFFIX}{suffix}", own.id);
     std::borrow::Cow::Owned(own)
+}
+
+/// シンボルの文字の角度。KiCadは文字をシンボルと一緒に回すので、90度・270度のシンボルでは90度にして横書きにする。
+fn property_angle(inst: &SymbolInstance) -> i32 {
+    if inst.rotation.rem_euclid(180) == 90 {
+        90
+    } else {
+        0
+    }
+}
+
+/// シンボルの文字の寄せ方。KiCadは寄せ方もシンボルと一緒に回し、裏返すので、図面で左右が入れ替わる向きでは逆にする。
+fn property_justify(inst: &SymbolInstance, anchor: TextAnchor) -> &'static str {
+    // KiCadは反時計回りに回してから裏返す。横書きの文字が右から左へ進むことになる向きだけ、左右が入れ替わる
+    let flipped = inst.mirror != matches!(inst.rotation.rem_euclid(360), 90 | 180);
+    match (anchor, flipped) {
+        (TextAnchor::Middle, _) => "",
+        (TextAnchor::Start, false) | (TextAnchor::End, true) => " (justify left)",
+        (TextAnchor::End, false) | (TextAnchor::Start, true) => " (justify right)",
+    }
 }
 
 /// 動かした線番のラベルを付ける配線の上の点、角度、寄せ方。文字の並びが図面での向きと範囲にそろうようにする。
@@ -1060,8 +1080,10 @@ fn write_kicad_sch(
     for (no, mut wire_ids) in madake_base::svg::wires_by_number(real, symbols) {
         wire_ids.retain(|id| !labelled.contains(id));
         let Some((a, b)) = madake_base::svg::longest_segment(sheet, &wire_ids) else { continue };
-        // ラベルは配線の上に無いとつながらない。動かした線番は、その脇の配線の上の点へ、文字の向きをそろえて付ける
-        let moved = places.numbers.iter().find(|t| t.moved && t.text == no && t.segment == (a, b));
+        // ラベルは配線の上に無いとつながらない。動かした線番と縦の線の線番 (いつもの場所は線の左) は、
+        // その脇の配線の上の点へ、文字の向きをそろえて付ける
+        let beside = |t: &madake_base::label_place::WireText| t.moved || t.place.anchor != TextAnchor::Middle;
+        let moved = places.numbers.iter().find(|t| beside(t) && t.text == no && t.segment == (a, b));
         let (mid, angle, justify) = moved.map_or((madake_base::svg::midpoint(&a, &b), 0, "left"), label_on_wire);
         out.push_str(&format!(
             "  (label {} (at {} {} {angle}) (effects (font (size 1.27 1.27)) (justify {justify} bottom)))\n",
@@ -1113,32 +1135,26 @@ fn write_kicad_sch(
         ));
         // 上辺にピンのあるブロックは外形の左上の角へ右揃え (justify right)
         let caption = madake_base::svg::caption_anchor(inst, &def);
-        let justify = if caption.end { " (justify right)" } else { "" };
+        let home_anchor = if caption.end { TextAnchor::End } else { TextAnchor::Middle };
         // KiCadの基準点は文字の高さの中央
         let property = |to: fn(&madake_base::label_place::MovedCaption) -> Option<madake_base::Point>, home: f64| {
             let moved = places.captions.get(&inst.id).and_then(|m| Some((m.anchor, to(m)?)));
             match moved {
-                Some((anchor, at)) => {
-                    let justify = match anchor {
-                        madake_base::model::TextAnchor::Start => " (justify left)",
-                        madake_base::model::TextAnchor::Middle => "",
-                        madake_base::model::TextAnchor::End => " (justify right)",
-                    };
-                    (at.x, at.y - madake_base::svg::LABEL_FONT / 2.0, justify)
-                }
-                None => (caption.x, caption.top - home, justify),
+                Some((anchor, at)) => (at.x, at.y - madake_base::svg::LABEL_FONT / 2.0, property_justify(inst, anchor)),
+                None => (caption.x, caption.top - home, property_justify(inst, home_anchor)),
             }
         };
+        let angle = property_angle(inst);
         let (reference, value) = (property(|m| m.reference, 5.0), property(|m| m.value, 2.5));
         out.push_str(&format!(
-            "    (property \"Reference\" {} (at {} {} 0) (effects (font (size 1.27 1.27)){}))\n",
+            "    (property \"Reference\" {} (at {} {} {angle}) (effects (font (size 1.27 1.27)){}))\n",
             esc(&inst.reference),
             num(reference.0),
             num(reference.1),
             reference.2
         ));
         out.push_str(&format!(
-            "    (property \"Value\" {} (at {} {} 0) (effects (font (size 1.27 1.27)){}))\n",
+            "    (property \"Value\" {} (at {} {} {angle}) (effects (font (size 1.27 1.27)){}))\n",
             esc(&inst.value),
             num(value.0),
             num(value.1),
@@ -1737,7 +1753,8 @@ mod tests {
         assert!(text.contains("(wire (pts (xy 2 2) (xy 8 2))"), "{text}");
         assert!(text.contains("(junction (at 8 2)"), "{text}");
         assert!(text.contains("(label \"24V\" (at 12 16 0)"), "{text}");
-        assert!(text.contains("(label \"101\" (at 5 2 0)"), "{text}");
+        // 線番は、ハーネスの囲みの線 (y=1) をよけて、配線の上を左へ寄る
+        assert!(text.contains("(label \"101\" (at 2.625 2 0)"), "{text}");
         assert!(text.contains("(polyline (pts (xy 1 1) (xy 9 1) (xy 9 7) (xy 1 7) (xy 1 1))"), "{text}");
         assert!(text.contains("(text \"W1\" (at 1 0 0)"), "{text}");
         assert!(text.contains("(lib_id \"MadakeCAD:relay_coil\") (at 20 10 90)"), "{text}");
@@ -2234,6 +2251,60 @@ mod tests {
         let (_, report) = import_kicad_sch(FIXTURE, "t").unwrap();
         assert!(report.skipped_items.is_empty(), "{:?}", report.skipped_items);
         assert!(!report.warnings.iter().any(|w| w.starts_with("読み込まなかった要素")));
+    }
+}
+
+#[cfg(test)]
+mod caption_direction_tests {
+    use super::export_kicad_sch;
+    use madake_base::block::test_block;
+    use madake_base::model::{Entity, Orientation, PaperSize, Sheet};
+
+    /// The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged.
+    /// 縦の配線の線番は、KiCadでも図面と同じく配線の左に書かれ、右隣の配線に掛からない。横の配線のラベルは変わらない。
+    #[test]
+    fn the_label_of_a_vertical_wire_is_written_to_its_left() {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        for (points, net) in [([(50.0, 40.0), (50.0, 80.0)], "101"), ([(100.0, 60.0), (140.0, 60.0)], "102")] {
+            let points = points.map(|(x, y)| madake_base::Point::new(x, y)).to_vec();
+            let e: Entity = serde_json::from_value(serde_json::json!({
+                "kind": "wire", "id": madake_base::EntityId::new_v4(), "points": points, "net": net,
+            }))
+            .unwrap();
+            sheet.entities.insert(e.id(), e);
+        }
+        let (sch, _) = export_kicad_sch(&sheet, &[]);
+        assert!(sch.contains("(label \"101\" (at 50 60 180) (effects (font (size 1.27 1.27)) (justify right bottom)))"), "{sch}");
+        assert!(sch.contains("(label \"102\" (at 120 60 0) (effects (font (size 1.27 1.27)) (justify left bottom)))"), "{sch}");
+    }
+
+    /// In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations).
+    /// KiCadの回路図でも、回した部品や裏返した部品の参照記号は横書きで、部品から離れる側へ伸びる。KiCadは文字をシンボルと一緒に回して裏返すので、書き出す角度と寄せ方でそれを打ち消す (8通りの向きをKiCad 10の作図で確認した値)。
+    #[test]
+    fn captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part() {
+        let expected = [
+            (0, false, 0, "right"),
+            (90, false, 90, "left"),
+            (180, false, 0, "left"),
+            (270, false, 90, "right"),
+            (0, true, 0, "left"),
+            (90, true, 90, "right"),
+            (180, true, 0, "right"),
+            (270, true, 90, "left"),
+        ];
+        for (rotation, mirror, angle, side) in expected {
+            let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+            // どの向きでも上辺にピンがあり、参照記号は左上の角へ右揃えになる
+            let pins = r#"{"top":[{"no":"1"}],"left":[{"no":"2"}],"right":[{"no":"3"}],"bottom":[{"no":"4"}]}"#;
+            let mut block = test_block("A1", "SAMPLE", 100.0, 100.0, pins);
+            let Entity::Symbol(inst) = &mut block else { unreachable!() };
+            (inst.rotation, inst.mirror) = (rotation, mirror);
+            sheet.entities.insert(block.id(), block);
+            let (sch, _) = export_kicad_sch(&sheet, &madake_base::symbol::sheet_symbol_defs(&sheet));
+            let line = sch.lines().find(|l| l.contains("(property \"Reference\" \"A1\"")).unwrap();
+            assert!(line.contains(&format!(" {angle}) (effects")), "{rotation} {mirror}: {line}");
+            assert!(line.contains(&format!("(justify {side})")), "{rotation} {mirror}: {line}");
+        }
     }
 }
 

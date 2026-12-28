@@ -25,7 +25,7 @@ const RUN_STROKE = 0.7;
 /** 区間の斜線の印の半分の長さ mm (Rust `RUN_SLASH_HALF_MM`)。 */
 const RUN_SLASH_HALF = 1.5;
 /** 分岐の配線の端に添える芯の呼び名の文字高 mm (Rust `CORE_LABEL_MM`)。 */
-const CORE_LABEL = 1.5;
+export const CORE_LABEL = 1.5;
 
 /** 多芯ケーブルのエンティティ (区間の無い "cable" と、区間のある "run_cable")。 */
 export type CableEntity = Extract<Entity, { kind: "cable" | "run_cable" }>;

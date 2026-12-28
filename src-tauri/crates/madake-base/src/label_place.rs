@@ -7,6 +7,7 @@
 //! - シンボルの文字: 配線が横切るときだけ、まとまりごと左、右の順に移し、どちらも塞がっていれば下へ移す
 //!   (縦の線では名称を左に書く JIS C 1082-1 4.7.2 の順)。
 //! - 線番と配線注記: 同じ線分の別の点、ほかの線分、反対側、配線に沿って90度回した向き (用紙の右から読む) の順。
+//! - ケーブル・ハーネスの囲み・図形・図枠の線は、よけられる場所があるときだけよける。
 //!
 //! 画面 (`src/canvas/labelPlacement.ts`)、SVG・PDF、DXF、KiCadが同じ規則を使う。
 //! 共通の見本は `tests/fixtures/label_place_cases.json`。
@@ -15,10 +16,10 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::geometry::{transform_local, Point};
-use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, TextAnchor};
+use crate::model::{Entity, EntityId, Project, ShapeKind, Sheet, SheetId, SymbolInstance, TextAnchor};
 use crate::svg::{LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY, WIRE_NO_FONT, WIRE_NO_GAP};
 use crate::symbol::{SymbolDef, SLOT_FUNCTION};
-use crate::tidy::{text_width, Rect};
+use crate::tidy::Rect;
 use crate::wire_note::{WIRE_NOTE_FONT, WIRE_NOTE_GAP};
 
 /// 重なり判定の許容誤差 (mm)。
@@ -121,18 +122,67 @@ pub struct Drawn {
     pub label_xrefs: BTreeMap<EntityId, String>,
     /// 注記の層の倍率を、シートの設定の代わりにこの値にする (DXFの線番は常に既定の大きさ)。
     pub annotation_scale: Option<f64>,
+    /// 文字を重ねない範囲: 表題欄、改訂欄、電線品番の凡例、端子台のジャンパの行き先の文字。
+    pub boxes: Vec<Rect>,
+    /// 図枠の線と、端子台のジャンパの線。
+    pub lines: Vec<(Point, Point)>,
 }
 
 impl Drawn {
     /// プロジェクトの中のシートに描かれるもの。
     pub fn of_project(project: &Project, sheet_id: SheetId) -> Drawn {
-        Drawn::new(
+        let drawn = Drawn::new(
             project.sheet(sheet_id),
             &crate::relay_xref::sheet_contact_maps(project, sheet_id),
             &crate::relay_xref::sheet_device_blocks(project, sheet_id),
             crate::xref::sheet_device_xrefs(project, sheet_id),
             crate::xref::sheet_xrefs(project, sheet_id),
-        )
+        );
+        let Some(sheet) = project.sheet(sheet_id) else { return drawn };
+        let frame = crate::frame_template::for_sheet(project, sheet);
+        drawn.on_page(sheet, &frame, &project.wire_parts, &crate::strip_drawing::jumper_marks(project, sheet_id))
+    }
+
+    /// 座標を用紙上の位置に直す ([`Sheet::to_paper`])。用紙の座標へ直したシートの文字を置くとき (KiCad) に使う。
+    pub fn to_paper(mut self, sheet: &Sheet) -> Drawn {
+        self.boxes.iter_mut().for_each(|r| *r = Rect::from_corners(sheet.to_paper(r.min), sheet.to_paper(r.max)));
+        self.lines.iter_mut().for_each(|(a, b)| (*a, *b) = (sheet.to_paper(*a), sheet.to_paper(*b)));
+        self
+    }
+
+    /// 図枠と、シートの上に置かれる表・端子台のジャンパを加える。
+    pub(crate) fn on_page(
+        mut self,
+        sheet: &Sheet,
+        frame: &crate::frame_template::FrameTemplate,
+        wire_parts: &[crate::model::WirePart],
+        marks: &[crate::strip_drawing::JumperMark],
+    ) -> Drawn {
+        use crate::strip_drawing::{JumperMark, JUMPER_TEXT_HEIGHT};
+        // 図枠は用紙の寸法なので、図の座標 (盤レイアウトの尺度) に直す
+        let k = sheet.scale_factor();
+        let (pw, ph) = sheet.paper_mm();
+        let corners = |x0: f64, y0: f64, x1: f64, y1: f64| Rect::from_corners(Point::new(x0 * k, y0 * k), Point::new(x1 * k, y1 * k));
+        let (x0, y0, x1, y1) = frame.frame_rect(pw, ph);
+        self.lines.extend(outline(&corners(x0, y0, x1, y1)));
+        let (tx, ty) = frame.title_block_origin(pw, ph);
+        let top = ty - crate::svg::revision_block_height(sheet, frame);
+        self.boxes.push(corners(tx, top, tx + frame.title_block.w, ty + frame.title_block.h));
+        self.boxes.extend(crate::wire_legend::legends(sheet).map(|l| {
+            let (min, max) = crate::wire_legend::legend_rect_with(sheet, wire_parts, l);
+            Rect::from_corners(min, max)
+        }));
+        for mark in marks {
+            match mark {
+                JumperMark::Line { from, to, .. } => self.lines.push((*from, *to)),
+                JumperMark::Text { at, text, end, vertical } => {
+                    let place = TextPlace { at: *at, anchor: if *end { TextAnchor::End } else { TextAnchor::Start }, turned: *vertical };
+                    self.boxes.push(ink_rect(&place, text, JUMPER_TEXT_HEIGHT));
+                }
+                JumperMark::Dot { .. } => {}
+            }
+        }
+        self
     }
 
     pub(crate) fn new(
@@ -164,7 +214,7 @@ impl Drawn {
                 .collect(),
             device_xrefs,
             label_xrefs,
-            annotation_scale: None,
+            ..Drawn::default()
         }
     }
 }
@@ -197,7 +247,8 @@ enum Shape {
 struct Index {
     cell: f64,
     cells: HashMap<(i32, i32), Vec<u32>>,
-    items: Vec<(Shape, bool)>,
+    /// (形, 移す先でだけ避けるか, 取り除いたか)
+    items: Vec<(Shape, bool, bool)>,
 }
 
 impl Index {
@@ -210,20 +261,25 @@ impl Index {
         (c(r.min.x), c(r.min.y), c(r.max.x), c(r.max.y))
     }
 
-    /// `soft`のものは、移す先を選ぶときだけ避ける (これまでの置き場所を塞がない)。
-    fn add(&mut self, shape: Shape, soft: bool) {
+    /// `soft`は、空いている場所が無ければ横切ってよいもの (ケーブル・囲み・図形・図枠の線)。番号を返す。
+    fn add(&mut self, shape: Shape, soft: bool) -> usize {
         let bounds = match shape {
             Shape::Line(a, b) => Rect::from_corners(a, b),
             Shape::Box(r) => r,
         };
         let id = self.items.len() as u32;
-        self.items.push((shape, soft));
+        self.items.push((shape, soft, false));
         let (x0, y0, x1, y1) = self.span(&bounds);
         for x in x0..=x1 {
             for y in y0..=y1 {
                 self.cells.entry((x, y)).or_default().push(id);
             }
         }
+        id as usize
+    }
+
+    fn set_removed(&mut self, id: usize, removed: bool) {
+        self.items[id].2 = removed;
     }
 
     fn hit(&self, r: &Rect, with_soft: bool) -> bool {
@@ -232,8 +288,9 @@ impl Index {
             (y0..=y1).any(|y| {
                 self.cells.get(&(x, y)).is_some_and(|ids| {
                     ids.iter().any(|id| {
-                        let (shape, soft) = &self.items[*id as usize];
-                        (with_soft || !soft)
+                        let (shape, soft, removed) = &self.items[*id as usize];
+                        !removed
+                            && (with_soft || !soft)
                             && match shape {
                                 Shape::Line(a, b) => line_in_rect(*a, *b, r),
                                 Shape::Box(b) => b.overlaps(r),
@@ -287,10 +344,32 @@ fn text_rect(place: &TextPlace, width: f64, up: f64, down: f64) -> Rect {
     }
 }
 
+/// 図面に描かれる文字の幅。プロジェクトの書体で書き出している間は、その書体の幅 (それ以外は見積もり)。
+fn text_width(text: &str, height: f64) -> f64 {
+    crate::svg::text_advance(text, height, 1.0)
+}
+
 fn ink_rect(place: &TextPlace, text: &str, font: f64) -> Rect {
     let r = text_rect(place, text_width(text, font), font * INK_RATIO, font * INK_DESCENT);
     let side = font * INK_SIDE;
     if place.turned { grown(&r, 0.0, side, 0.0, side) } else { grown(&r, side, 0.0, side, 0.0) }
+}
+
+/// 矩形の4辺。
+fn outline(r: &Rect) -> [(Point, Point); 4] {
+    let (a, b) = (Point::new(r.max.x, r.min.y), Point::new(r.min.x, r.max.y));
+    [(r.min, a), (a, r.max), (r.max, b), (b, r.min)]
+}
+
+/// 楕円に内接する16角形の辺。`degrees`は長軸の向き。
+fn ellipse(center: Point, rx: f64, ry: f64, degrees: f64) -> Vec<(Point, Point)> {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let at = |i: u32| {
+        let t = f64::from(i) * std::f64::consts::PI / 8.0;
+        let (x, y) = (rx * t.cos(), ry * t.sin());
+        Point::new(center.x + x * cos - y * sin, center.y + x * sin + y * cos)
+    };
+    (0..16).map(|i| (at(i), at(i + 1))).collect()
 }
 
 fn grown(r: &Rect, left: f64, top: f64, right: f64, bottom: f64) -> Rect {
@@ -534,7 +613,8 @@ fn slide(seg: (Point, Point), need: f64) -> impl Iterator<Item = Point> {
 }
 
 /// 線番・配線注記1件を移す場所。空いた場所が無ければ`None`。
-fn move_wire_text(t: &WireTextInput, s: Style, index: &Index, paper: &Rect) -> Option<(TextPlace, Point, (Point, Point))> {
+/// `avoid`は順に試す避け方 (真ならケーブルなども避ける)。
+fn move_wire_text(t: &WireTextInput, s: Style, index: &Index, paper: &Rect, avoid: &[bool]) -> Option<(TextPlace, Point, (Point, Point))> {
     let width = text_width(&t.text, s.font);
     let try_way = |way: Way, avoid_soft: bool| {
         t.segments.iter().enumerate().find_map(|(i, seg)| {
@@ -551,8 +631,7 @@ fn move_wire_text(t: &WireTextInput, s: Style, index: &Index, paper: &Rect) -> O
             })
         })
     };
-    // シンボルの文字と同じく、ケーブル・ハーネス境界は、よけられなければ横切ってよい
-    [true, false].into_iter().find_map(|avoid_soft| {
+    avoid.iter().find_map(|&avoid_soft| {
         [Way::Own, Way::Other, Way::TurnedOwn, Way::TurnedOther].into_iter().find_map(|way| try_way(way, avoid_soft))
     })
 }
@@ -628,7 +707,7 @@ pub fn label_places(sheet: &Sheet, symbols: &[SymbolDef], drawn: &Drawn) -> Labe
     let paper = Rect::from_corners(Point::new(0.0, 0.0), Point::new(w, h));
     for e in sheet.entities.values() {
         if let Entity::Wire(w) = e {
-            w.points.windows(2).for_each(|p| index.add(Shape::Line(p[0], p[1]), false));
+            w.points.windows(2).for_each(|p| { index.add(Shape::Line(p[0], p[1]), false); });
         }
     }
 
@@ -655,10 +734,13 @@ pub fn label_places(sheet: &Sheet, symbols: &[SymbolDef], drawn: &Drawn) -> Labe
             crossed.push((s, def, caption));
         } else {
             boxes.extend(caption.movable.iter().map(|(_, _, r)| *r));
+            boxes.extend(home_device_xref(s, &def, drawn));
         }
     }
-    add_other_items(&mut index, sheet, drawn, scale);
-    boxes.into_iter().for_each(|r| index.add(Shape::Box(r), false));
+    add_other_items(&mut index, sheet, symbols, drawn, scale);
+    drawn.boxes.iter().for_each(|r| { index.add(Shape::Box(*r), false); });
+    drawn.lines.iter().for_each(|(a, b)| { index.add(Shape::Line(*a, *b), true); });
+    boxes.into_iter().for_each(|r| { index.add(Shape::Box(r), false); });
 
     // 2. 横切られているまとまりを、上・左のシンボルから順に移す
     crossed.sort_by(|a, b| by_position(a.0.at, b.0.at));
@@ -670,10 +752,13 @@ pub fn label_places(sheet: &Sheet, symbols: &[SymbolDef], drawn: &Drawn) -> Labe
                 index.add(Shape::Box(moved.rect), false);
                 out.captions.insert(s.id, moved);
             }
-            None => kept.extend(caption.movable.iter().map(|(_, _, r)| *r)),
+            None => {
+                kept.extend(caption.movable.iter().map(|(_, _, r)| *r));
+                kept.extend(home_device_xref(s, def, drawn));
+            }
         }
     }
-    kept.into_iter().for_each(|r| index.add(Shape::Box(r), false));
+    kept.into_iter().for_each(|r| { index.add(Shape::Box(r), false); });
     for (s, def, (w, h)) in maps {
         let top = crate::relay_xref::contact_map_origin_in(s, &def, out.captions.get(&s.id));
         index.add(Shape::Box(Rect::from_corners(Point::new(top.x - w / 2.0, top.y), Point::new(top.x + w / 2.0, top.y + h))), false);
@@ -691,20 +776,35 @@ pub fn label_places(sheet: &Sheet, symbols: &[SymbolDef], drawn: &Drawn) -> Labe
     out
 }
 
-/// ネットラベル・注記・接続の丸と、移す先でだけ避ける線 (ケーブル・ハーネス境界) を索引へ入れる。
-fn add_other_items(index: &mut Index, sheet: &Sheet, drawn: &Drawn, scale: f64) {
+/// 動かしていない参照記号の脇のデバイス単位クロスリファレンスの矩形。
+fn home_device_xref(inst: &SymbolInstance, def: &SymbolDef, drawn: &Drawn) -> Option<Rect> {
+    use crate::xref::{CHAR_WIDTH_RATIO, XREF_FONT};
+    let text = drawn.device_xrefs.get(&inst.id)?;
+    let width = XREF_FONT * CHAR_WIDTH_RATIO * text.chars().count() as f64;
+    let place = straight(crate::xref::device_xref_at(inst, def), TextAnchor::Start);
+    Some(text_rect(&place, width, XREF_FONT * INK_RATIO, XREF_FONT * INK_DESCENT))
+}
+
+/// ネットラベル・注記・接続の丸・ケーブルとハーネスの名前と、空きが無ければ横切ってよい線 (ケーブル・ハーネス境界・図形・引き出し線)
+/// を索引へ入れる。
+fn add_other_items(index: &mut Index, sheet: &Sheet, symbols: &[SymbolDef], drawn: &Drawn, scale: f64) {
     use crate::xref::{CHAR_WIDTH_RATIO, XREF_FONT};
     let r = crate::svg::junction_dot_r(sheet);
     for e in sheet.entities.values() {
         match e {
-            Entity::Junction(j) => index.add(
-                Shape::Box(Rect::from_corners(Point::new(j.at.x - r, j.at.y - r), Point::new(j.at.x + r, j.at.y + r))),
-                false,
-            ),
-            Entity::Text(t) if !t.text.is_empty() => index.add(Shape::Box(crate::leader::text_bounds(t)), false),
+            Entity::Junction(j) => {
+                index.add(
+                    Shape::Box(Rect::from_corners(Point::new(j.at.x - r, j.at.y - r), Point::new(j.at.x + r, j.at.y + r))),
+                    false,
+                );
+            }
+            Entity::Text(t) if !t.text.is_empty() => {
+                index.add(Shape::Box(crate::leader::text_bounds(t)), false);
+            }
             Entity::NetLabel(l) if !l.name.is_empty() => {
                 let font = LABEL_FONT * scale;
-                let xref = drawn.label_xrefs.get(&l.id).map(String::as_str);
+                let own = || crate::net_tag::tag_dir(l).and_then(|_| crate::net_tag::tag_dest(l));
+                let xref = drawn.label_xrefs.get(&l.id).map(String::as_str).or_else(own);
                 let tag = crate::net_tag::net_tag_with(l, font, sheet.xref_style, xref);
                 let body = match &tag {
                     Some(t) => {
@@ -725,15 +825,54 @@ fn add_other_items(index: &mut Index, sheet: &Sheet, drawn: &Drawn, scale: f64) 
                     index.add(Shape::Box(text_rect(&place, width, font * INK_RATIO, font * INK_DESCENT)), false);
                 }
             }
-            Entity::Cable(c) => c.points.windows(2).for_each(|p| index.add(Shape::Line(p[0], p[1]), true)),
+            Entity::Cable(c) => add_cable(index, sheet, symbols, c),
             Entity::Harness(h) => {
-                h.points.windows(2).for_each(|p| index.add(Shape::Line(p[0], p[1]), true));
+                h.points.windows(2).for_each(|p| { index.add(Shape::Line(p[0], p[1]), true); });
                 if let (Some(a), Some(b)) = (h.points.last(), h.points.first()) {
                     index.add(Shape::Line(*a, *b), true);
                 }
+                if let Some((min, _)) = crate::harness::bounds(h).filter(|_| !h.name.trim().is_empty()) {
+                    let at = Point::new(min.x + crate::svg::HARNESS_LABEL_DX, min.y - crate::svg::HARNESS_LABEL_DY);
+                    index.add(Shape::Box(ink_rect(&straight(at, TextAnchor::Start), h.name.trim(), crate::svg::HARNESS_FONT)), false);
+                }
+            }
+            Entity::Shape(s) if crate::shape::validate(s).is_ok() => {
+                let sides = match s.shape {
+                    ShapeKind::Rect => crate::shape::rect_corners(s).map_or(Vec::new(), |(min, max)| outline(&Rect::from_corners(min, max)).to_vec()),
+                    ShapeKind::Circle => crate::shape::circle(s).map_or(Vec::new(), |(center, r)| ellipse(center, r, r, 0.0)),
+                    ShapeKind::Line | ShapeKind::Polyline => s.points.windows(2).map(|p| (p[0], p[1])).collect(),
+                };
+                sides.into_iter().for_each(|(a, b)| { index.add(Shape::Line(a, b), true); });
             }
             _ => {}
         }
+    }
+}
+
+/// ケーブルの線・シールドの楕円は横切ってよいもの、名前・芯数・芯の呼び名は重ねないもの。
+fn add_cable(index: &mut Index, sheet: &Sheet, symbols: &[SymbolDef], c: &crate::model::Cable) {
+    use crate::cable;
+    let mut lines: Vec<(Point, Point)> = c.points.windows(2).chain(c.run.windows(2)).map(|p| (p[0], p[1])).collect();
+    let mut texts: Vec<(Point, TextAnchor, f64, String)> = Vec::new();
+    if c.is_run() {
+        lines.extend(cable::run_slash(c));
+        lines.extend(cable::run_bars(sheet, symbols, c));
+        for (a, b, core) in cable::run_fans(sheet, c) {
+            lines.push((a, b));
+            texts.push((Point::new(b.x, b.y - 0.8), TextAnchor::Middle, cable::CORE_LABEL_MM, core));
+        }
+        texts.extend(cable::run_count_at(c).map(|at| (at, TextAnchor::Start, 2.0, c.core_count.to_string())));
+        texts.extend(cable::run_label_at(c).map(|at| (at, TextAnchor::Start, 2.5, cable::cable_label(c))));
+    } else if let [a, b, ..] = c.points.as_slice() {
+        let top = if a.y <= b.y { a } else { b };
+        texts.push((Point::new(top.x + 1.5, top.y - 1.5), TextAnchor::Start, 2.5, cable::cable_label(c)));
+    }
+    if let Some((center, rx, ry, angle)) = cable::shield_ellipse(c).filter(|_| !c.is_run() || c.shield.is_some()) {
+        lines.extend(ellipse(center, rx, ry, angle));
+    }
+    lines.into_iter().for_each(|(a, b)| { index.add(Shape::Line(a, b), true); });
+    for (at, anchor, font, text) in texts {
+        index.add(Shape::Box(ink_rect(&straight(at, anchor), &text, font)), false);
     }
 }
 
@@ -764,19 +903,47 @@ fn place_wire_texts(texts: &[(WireTextInput, Style)], numbers: usize, index: &mu
             .then(a.cmp(b))
     });
     let mut blocked = Vec::new();
-    for i in order {
-        if index.hit(&out[i].rect, false) {
+    let mut ids: Vec<Option<usize>> = vec![None; out.len()];
+    for &i in &order {
+        if index.hit(&out[i].rect, true) {
             blocked.push(i);
         } else {
-            index.add(Shape::Box(out[i].rect), false);
+            ids[i] = Some(index.add(Shape::Box(out[i].rect), false));
         }
     }
-    for i in blocked {
+    let moved_to = |out: &mut [WireText], i: usize, index: &Index, avoid: &[bool]| {
         let (t, s) = &texts[i];
-        if let Some((place, on, seg)) = move_wire_text(t, *s, index, paper) {
+        let found = move_wire_text(t, *s, index, paper, avoid);
+        if let Some((place, on, seg)) = found {
             let rect = ink_rect(&place, &t.text, s.font);
-            index.add(Shape::Box(rect), false);
             out[i] = WireText { place, on, on_segment: seg, moved: true, rect, ..out[i].clone() };
+        }
+        found.is_some()
+    };
+    let mut stuck = Vec::new();
+    for i in blocked {
+        // ケーブルなどだけに横切られる文字は、何も横切らない場所が無ければ動かさない
+        let home_is_open = !index.hit(&out[i].rect, false);
+        let avoid: &[bool] = if home_is_open { &[true] } else { &[true, false] };
+        if moved_to(&mut out, i, index, avoid) || home_is_open {
+            ids[i] = Some(index.add(Shape::Box(out[i].rect), false));
+        } else {
+            stuck.push(i);
+        }
+    }
+    // どこにも空きの無い文字は、いつもの場所に描く。そこに重なる文字のほうを、空いている場所へ移す
+    let mut taken = Index::new(index.cell);
+    for i in stuck {
+        taken.add(Shape::Box(out[i].rect), false);
+        index.add(Shape::Box(out[i].rect), false);
+    }
+    for i in order {
+        let Some(id) = ids[i].filter(|_| taken.hit(&out[i].rect, false)) else { continue };
+        index.set_removed(id, true);
+        if moved_to(&mut out, i, index, &[true, false]) {
+            index.add(Shape::Box(out[i].rect), false);
+        } else {
+            index.set_removed(id, false);
         }
     }
     out

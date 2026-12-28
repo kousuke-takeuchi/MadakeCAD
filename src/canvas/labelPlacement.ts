@@ -5,22 +5,29 @@
 // 最初に空いている場所へ移す。どの候補も塞がっていれば、これまでの置き場所のまま描く。
 //   - シンボルの文字: 配線が横切るときだけ、まとまりごと左、右、下の順
 //   - 線番・配線注記: 同じ線分の別の点、ほかの線分、反対側、配線に沿って90度回した向きの順
+//   - ケーブル・ハーネスの囲み・図形・図枠の線は、よけられる場所があるときだけよける
 
-import type { Entity, PinDir, Point, Sheet, SymbolDef, SymbolInstance, TextAnchor, TextEntity, WireNumberGroup } from "../ipc";
+import type { Cable, Entity, PinDir, Point, Sheet, SymbolDef, SymbolInstance, TextAnchor, TextEntity, WireNumberGroup, WirePart } from "../ipc";
 import { annotationScale } from "./annotationText";
+import { CORE_LABEL, cableLabel, isRunCable, runBars, runCountAt, runFans, runLabelAt, runSlash, shieldEllipse } from "./cable";
 import { captionLayoutOf } from "./caption";
 import { captionAnchor, captionBounds, captionIsInside, resolveInstanceDef, symbolBounds, transformLocal } from "./dynamicSymbol";
-import { TAG_BASELINE_DY, TAG_FONT, netTag } from "./netTag";
+import { frameRect, paperSizeMm, revisionLayout, titleBlockOrigin, type FrameTemplate } from "./frameTemplate";
+import { HARNESS_FONT, harnessLabelAt } from "./harness";
+import { JUMPER_TEXT_HEIGHT_MM, type JumperMark } from "./jumperMarks";
+import { TAG_BASELINE_DY, TAG_FONT, netTag, tagDest, tagDir } from "./netTag";
 import { contactMapLayout, deviceBlockBounds, type ContactMapRow, type DeviceBlock } from "./relayXref";
 import { contactMapOrigin, functionLabelPlacement, overlaps, rectBetween, type PaperRect } from "./relayMarks";
 import { paperInSheetMm } from "./sheetFit";
+import { shapeCircle, shapeRectCorners } from "./shapes";
 import { inSheetSize, scaleFactor } from "./sheets";
+import { textAdvanceMm as textWidthMm } from "./strokeFont";
 import { LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY, functionLabelSlot, functionLabelText, noteTurnDeg } from "./textStyle";
-import { textWidthMm } from "./textWidth";
+import { legendRect, wireLegends } from "./wireLegend";
 import { WIRE_NOTE_FONT, WIRE_NOTE_GAP, longestSegment, wireNoteText } from "./wireNotes";
 import { WIRE_NO_FONT, WIRE_NO_GAP, segmentsOfWires, wireNumberSets } from "./wireNumbers";
 import { hidesWireNotes, junctionDotRMm } from "./wireStyle";
-import { XREF_FONT, XREF_GAP, xrefTextAt } from "./xref";
+import { XREF_FONT, XREF_GAP, deviceXrefAt, xrefTextAt } from "./xref";
 
 /** 重なり判定の許容誤差 (mm)。 */
 const EPS = 0.01;
@@ -96,6 +103,11 @@ export interface DrawnItems {
   labelXrefs?: ReadonlyMap<string, string>;
   numberGroups?: readonly WireNumberGroup[];
   everyWireNumber?: boolean;
+  /** 図枠 (省くと、図枠・表題欄・改訂欄をよけない)。 */
+  frame?: FrameTemplate;
+  jumperMarks?: readonly JumperMark[];
+  /** 電線品番の凡例の行数を決める品番表。 */
+  wireParts?: WirePart[];
 }
 
 interface Style {
@@ -138,9 +150,9 @@ function lineInRect(a: Point, b: Point, r: PaperRect): boolean {
 /** 図面に描かれるものの索引。升目ごとに持ち、近くのものだけを調べる。 */
 class PlaceIndex {
   private readonly cells = new Map<number, number[]>();
-  private readonly items: { line: Segment | null; box: PaperRect; soft: boolean }[] = [];
+  private readonly items: { line: Segment | null; box: PaperRect; soft: boolean; removed: boolean }[] = [];
 
-  constructor(private readonly cell: number) {}
+  constructor(readonly cell: number) {}
 
   private each(r: PaperRect, visit: (key: number) => boolean): boolean {
     const c = (v: number) => Math.floor(v / this.cell);
@@ -153,15 +165,20 @@ class PlaceIndex {
     return false;
   }
 
-  /** softのものは、移す先を選ぶときだけ避ける。 */
-  add(box: PaperRect, soft = false, line: Segment | null = null): void {
-    const id = this.items.push({ line, box, soft }) - 1;
+  /** softは、空いている場所が無ければ横切ってよいもの (ケーブル・囲み・図形・図枠の線)。番号を返す。 */
+  add(box: PaperRect, soft = false, line: Segment | null = null): number {
+    const id = this.items.push({ line, box, soft, removed: false }) - 1;
     this.each(box, (key) => {
       const list = this.cells.get(key);
       if (list) list.push(id);
       else this.cells.set(key, [id]);
       return false;
     });
+    return id;
+  }
+
+  setRemoved(id: number, removed: boolean): void {
+    this.items[id].removed = removed;
   }
 
   addLine(a: Point, b: Point, soft = false): void {
@@ -171,8 +188,8 @@ class PlaceIndex {
   hit(r: PaperRect, withSoft: boolean): boolean {
     return this.each(r, (key) => {
       for (const id of this.cells.get(key) ?? []) {
-        const { line, box, soft } = this.items[id];
-        if (soft && !withSoft) continue;
+        const { line, box, soft, removed } = this.items[id];
+        if (removed || (soft && !withSoft)) continue;
         if (line ? lineInRect(line[0], line[1], r) : overlaps(box, r)) return true;
       }
       return false;
@@ -201,6 +218,27 @@ function grown(r: PaperRect, left: number, top: number, right: number, bottom: n
 
 function inside(r: PaperRect, paper: PaperRect): boolean {
   return r.x0 >= paper.x0 && r.y0 >= paper.y0 && r.x1 <= paper.x1 && r.y1 <= paper.y1;
+}
+
+/** 矩形の4辺。 */
+function outline(r: PaperRect): Segment[] {
+  const [a, b, c, d] = [
+    { x: r.x0, y: r.y0 },
+    { x: r.x1, y: r.y0 },
+    { x: r.x1, y: r.y1 },
+    { x: r.x0, y: r.y1 },
+  ];
+  return [[a, b], [b, c], [c, d], [d, a]];
+}
+
+/** 楕円に内接する16角形の辺。angleは長軸の向き [rad]。 */
+function ellipse(center: Point, rx: number, ry: number, angle: number): Segment[] {
+  const at = (i: number): Point => {
+    const t = (i * Math.PI) / 8;
+    const [x, y] = [rx * Math.cos(t), ry * Math.sin(t)];
+    return { x: center.x + x * Math.cos(angle) - y * Math.sin(angle), y: center.y + x * Math.sin(angle) + y * Math.cos(angle) };
+  };
+  return Array.from({ length: 16 }, (_, i): Segment => [at(i), at(i + 1)]);
 }
 
 const straight = (at: Point, anchor: TextAnchor): TextPlace => ({ at, anchor, turned: false });
@@ -415,8 +453,14 @@ function slide<T>(seg: Segment, need: number, visit: (p: Point) => T | null): T 
   return found;
 }
 
-/** 線番・配線注記1件を移す場所。空いた場所が無ければnull。 */
-function moveWireText(t: WireTextInput, s: Style, index: PlaceIndex, paper: PaperRect): TextPlace | null {
+/** 線番・配線注記1件を移す場所。空いた場所が無ければnull。avoidは順に試す避け方 (真ならケーブルなども避ける)。 */
+function moveWireText(
+  t: WireTextInput,
+  s: Style,
+  index: PlaceIndex,
+  paper: PaperRect,
+  avoid: readonly boolean[],
+): TextPlace | null {
   const width = textWidthMm(t.text, s.font);
   const { segments } = t;
   const tryWay = (way: Way, avoidSoft: boolean): TextPlace | null => {
@@ -435,8 +479,7 @@ function moveWireText(t: WireTextInput, s: Style, index: PlaceIndex, paper: Pape
     }
     return null;
   };
-  // シンボルの文字と同じく、ケーブル・ハーネス境界は、よけられなければ横切ってよい
-  for (const soft of [true, false]) {
+  for (const soft of avoid) {
     for (const way of ["own", "other", "turned-own", "turned-other"] as const) {
       const place = tryWay(way, soft);
       if (place) return place;
@@ -491,9 +534,10 @@ export function labelPlaces(sheet: Sheet, defs: Map<string, SymbolDef>, drawn: D
     const rows = drawn.contactMaps?.get(e.id);
     if (rows?.length) maps.push({ inst: e, def, rows });
     if (movable.some((r) => index.hit(r.rect, false))) crossed.push({ inst: e, def, rows: movable });
-    else boxes.push(...movable.map((r) => r.rect));
+    else boxes.push(...movable.map((r) => r.rect), ...homeDeviceXref(e, def, drawn));
   }
-  addOtherItems(index, sheet, entities, drawn, scale);
+  addOtherItems(index, sheet, entities, defs, drawn, scale);
+  addPageItems(index, sheet, drawn);
   for (const r of boxes) index.add(r);
 
   // 2. 横切られているまとまりを、上・左のシンボルから順に移す
@@ -504,7 +548,7 @@ export function labelPlaces(sheet: Sheet, defs: Map<string, SymbolDef>, drawn: D
     if (moved) {
       index.add(moved.rect);
       out.captions.set(inst.id, moved);
-    } else kept.push(...rows.map((r) => r.rect));
+    } else kept.push(...rows.map((r) => r.rect), ...homeDeviceXref(inst, def, drawn));
   }
   for (const r of kept) index.add(r);
   for (const { inst, def, rows } of maps) {
@@ -553,8 +597,82 @@ function noteBox(note: TextEntity): PaperRect {
   return rectBetween(turn(r.x0, r.y0), turn(r.x1, r.y1));
 }
 
-/** ネットラベル・注記・接続の丸と、移す先でだけ避ける線 (ケーブル・ハーネス境界) を索引へ入れる。 */
-function addOtherItems(index: PlaceIndex, sheet: Sheet, entities: readonly Entity[], drawn: DrawnItems, scale: number): void {
+/** 動かしていない参照記号の脇のデバイス単位クロスリファレンスの矩形 (無ければ空)。 */
+function homeDeviceXref(inst: SymbolInstance, def: SymbolDef, drawn: DrawnItems): PaperRect[] {
+  const text = drawn.deviceXrefs?.get(inst.id);
+  if (text === undefined) return [];
+  const at = deviceXrefAt(inst, symbolBounds(inst, def), captionBounds(inst, def).min.y, captionAnchor(inst, def));
+  const width = XREF_FONT * XREF_CHAR * [...text].length;
+  return [textRect(straight(at, "start"), width, XREF_FONT * INK_RATIO, XREF_FONT * INK_DESCENT)];
+}
+
+/** 図枠・表題欄・改訂欄・電線品番の凡例・端子台のジャンパを索引へ入れる。 */
+function addPageItems(index: PlaceIndex, sheet: Sheet, drawn: DrawnItems): void {
+  const { frame } = drawn;
+  if (frame) {
+    // 図枠は用紙の寸法なので、図の座標 (盤レイアウトの尺度) に直す
+    const k = scaleFactor(sheet);
+    const paper = paperSizeMm(sheet);
+    const corners = (x0: number, y0: number, x1: number, y1: number) => rectBetween({ x: x0 * k, y: y0 * k }, { x: x1 * k, y: y1 * k });
+    const f = frameRect(frame, paper.w, paper.h);
+    for (const [a, b] of outline(corners(f.x0, f.y0, f.x1, f.y1))) index.addLine(a, b, true);
+    const title = titleBlockOrigin(frame, paper.w, paper.h);
+    const top = title.y - (revisionLayout(sheet, frame)?.h ?? 0);
+    index.add(corners(title.x, top, title.x + frame.title_block.w, title.y + frame.title_block.h));
+  }
+  for (const legend of wireLegends(sheet)) {
+    const r = legendRect(sheet, drawn.wireParts, legend);
+    index.add({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h });
+  }
+  for (const mark of drawn.jumperMarks ?? []) {
+    if (mark.kind === "line") index.addLine(mark.from, mark.to, true);
+    else if (mark.kind === "text") {
+      const place: TextPlace = { at: mark.at, anchor: mark.end ? "end" : "start", turned: mark.vertical };
+      index.add(inkRect(place, mark.text, JUMPER_TEXT_HEIGHT_MM));
+    }
+  }
+}
+
+/** ケーブルの線・シールドの楕円は横切ってよいもの、名前・芯数・芯の呼び名は重ねないもの。 */
+function addCable(index: PlaceIndex, sheet: Sheet, defs: ReadonlyMap<string, SymbolDef>, c: Cable): void {
+  const lines: Segment[] = [];
+  const texts: [Point | null, TextAnchor, number, string][] = [];
+  for (const points of [c.points, c.run ?? []]) {
+    for (let i = 1; i < points.length; i += 1) lines.push([points[i - 1], points[i]]);
+  }
+  if (isRunCable(c)) {
+    const slash = runSlash(c);
+    if (slash) lines.push(slash);
+    lines.push(...runBars(sheet, c, defs));
+    for (const { from, to, core } of runFans(sheet, c)) {
+      lines.push([from, to]);
+      texts.push([{ x: to.x, y: to.y - 0.8 }, "middle", CORE_LABEL, core]);
+    }
+    texts.push([runCountAt(c), "start", 2, String(c.core_count)], [runLabelAt(c), "start", 2.5, cableLabel(c)]);
+  } else if (c.points.length >= 2) {
+    const [a, b] = c.points;
+    const top = a.y <= b.y ? a : b;
+    texts.push([{ x: top.x + 1.5, y: top.y - 1.5 }, "start", 2.5, cableLabel(c)]);
+  }
+  // 定義線のケーブルは、シールドの設定が無くても、印刷ではいつも楕円で囲む
+  const shield = c.shield || !isRunCable(c) ? shieldEllipse(c) : null;
+  if (shield) lines.push(...ellipse(shield.center, shield.rx, shield.ry, shield.angle));
+  for (const [a, b] of lines) index.addLine(a, b, true);
+  for (const [at, anchor, font, text] of texts) if (at) index.add(inkRect(straight(at, anchor), text, font));
+}
+
+/**
+ * ネットラベル・注記・接続の丸・ケーブルとハーネスの名前と、空きが無ければ横切ってよい線
+ * (ケーブル・ハーネス境界・図形) を索引へ入れる。
+ */
+function addOtherItems(
+  index: PlaceIndex,
+  sheet: Sheet,
+  entities: readonly Entity[],
+  defs: ReadonlyMap<string, SymbolDef>,
+  drawn: DrawnItems,
+  scale: number,
+): void {
   const r = junctionDotRMm(sheet);
   for (const e of entities) {
     if (e.kind === "junction") {
@@ -563,7 +681,7 @@ function addOtherItems(index: PlaceIndex, sheet: Sheet, entities: readonly Entit
       index.add(noteBox(inSheetSize(sheet, e)));
     } else if (e.kind === "net_label" && e.name) {
       const font = TAG_FONT * scale;
-      const xref = drawn.labelXrefs?.get(e.id);
+      const xref = drawn.labelXrefs?.get(e.id) ?? (tagDir(e) ? (tagDest(e) ?? undefined) : undefined);
       const tag = netTag(e, font, sheet.xref_style ?? "zone", xref ?? null);
       if (tag) {
         const ys = tag.points.map((p) => p.y);
@@ -576,9 +694,21 @@ function addOtherItems(index: PlaceIndex, sheet: Sheet, entities: readonly Entit
         const size = XREF_FONT * scale;
         index.add(textRect(place, size * XREF_CHAR * [...xref].length, size * INK_RATIO, size * INK_DESCENT));
       }
-    } else if (e.kind === "cable" || e.kind === "harness") {
-      for (let i = 1; i < e.points.length; i += 1) index.addLine(e.points[i - 1], e.points[i], true);
-      if (e.kind === "harness" && e.points.length) index.addLine(e.points[e.points.length - 1], e.points[0], true);
+    } else if (e.kind === "cable") {
+      addCable(index, sheet, defs, e);
+    } else if (e.kind === "harness") {
+      e.points.forEach((p, i) => index.addLine(p, e.points[(i + 1) % e.points.length], true));
+      const at = e.name.trim() ? harnessLabelAt(e.points) : null;
+      if (at) index.add(inkRect(straight(at, "start"), e.name.trim(), HARNESS_FONT));
+    } else if (e.kind === "shape" && e.points.length >= 2) {
+      const corners = e.shape === "rect" ? shapeRectCorners(e.points) : null;
+      const circle = e.shape === "circle" ? shapeCircle(e.points) : null;
+      const sides = corners
+        ? outline(boxOf(corners))
+        : circle
+          ? ellipse(circle.center, circle.r, circle.r, 0)
+          : e.points.slice(1).map((p, i): Segment => [e.points[i], p]);
+      for (const [a, b] of sides) index.addLine(a, b, true);
     }
   }
 }
@@ -605,17 +735,36 @@ function placeWireTexts(
         a - b,
     );
   const blocked: number[] = [];
+  const ids = new Map<number, number>();
   for (const i of order) {
-    if (index.hit(out[i].rect, false)) blocked.push(i);
-    else index.add(out[i].rect);
+    if (index.hit(out[i].rect, true)) blocked.push(i);
+    else ids.set(i, index.add(out[i].rect));
   }
-  for (const i of blocked) {
+  const moved = (i: number, avoid: readonly boolean[]): boolean => {
     const { input, style } = texts[i];
-    const place = moveWireText(input, style, index, paper);
-    if (!place) continue;
-    const rect = inkRect(place, input.text, style.font);
-    index.add(rect);
-    out[i] = { ...out[i], place, moved: true, rect };
+    const place = moveWireText(input, style, index, paper, avoid);
+    if (place) out[i] = { ...out[i], place, moved: true, rect: inkRect(place, input.text, style.font) };
+    return !!place;
+  };
+  const stuck: number[] = [];
+  for (const i of blocked) {
+    // ケーブルなどだけに横切られる文字は、何も横切らない場所が無ければ動かさない
+    const homeIsOpen = !index.hit(out[i].rect, false);
+    if (moved(i, homeIsOpen ? [true] : [true, false]) || homeIsOpen) ids.set(i, index.add(out[i].rect));
+    else stuck.push(i);
+  }
+  // どこにも空きの無い文字は、いつもの場所に描く。そこに重なる文字のほうを、空いている場所へ移す
+  const taken = new PlaceIndex(index.cell);
+  for (const i of stuck) {
+    taken.add(out[i].rect);
+    index.add(out[i].rect);
+  }
+  for (const i of order) {
+    const id = ids.get(i);
+    if (id === undefined || !taken.hit(out[i].rect, false)) continue;
+    index.setRemoved(id, true);
+    if (moved(i, [true, false])) index.add(out[i].rect);
+    else index.setRemoved(id, false);
   }
   return out;
 }

@@ -4,13 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-import type { Entity, Point, Project, Sheet, SymbolDef } from "../ipc";
+import type { Entity, Point, Project, Sheet, StrokeFontData, SymbolDef } from "../ipc";
 import shared from "../../src-tauri/crates/madake-base/tests/fixtures/label_place_cases.json";
+import { resolveInstanceDef } from "./dynamicSymbol";
+import { DEFAULT_FRAME_TEMPLATE } from "./frameTemplate";
+import { jumperMarks } from "./jumperMarks";
 import { labelPlaces, shiftedCaption, type DrawnItems, type LabelPlaces, type WireText } from "./labelPlacement";
 import { sheetContactMaps, sheetDeviceBlocks } from "./relayXref";
 import { renderSheet } from "./renderer";
 import { useDocumentStore } from "../stores/document";
 import { EditorController } from "../tools/controller";
+import { setActiveStrokeFont } from "./strokeFont";
 import { Viewport } from "./viewport";
 import { sheetDeviceXrefs, sheetXrefs } from "./xref";
 
@@ -29,6 +33,8 @@ function caseOf(name: string): { sheet: Sheet; drawn: DrawnItems; expected: unkn
       ...(Object.entries(c.device_xrefs) as [string, string][]),
     ]),
     labelXrefs: sheetXrefs(project, sheet.id),
+    frame: DEFAULT_FRAME_TEMPLATE,
+    jumperMarks: jumperMarks(project, sheet.id, (inst) => resolveInstanceDef(inst, defs)),
   };
   return { sheet, drawn, expected: c.expected };
 }
@@ -64,6 +70,22 @@ function summary(places: LabelPlaces) {
 }
 
 describe("labelPlaces", () => {
+  // ja: プロジェクトの書体で字が見積もりより広く描かれるときは、線番は描かれる幅で測られ、触れてしまう配線をよけて移る
+  it("measures a wire number with the font it is drawn with", () => {
+    const glyph = { wide: false, strokes: [[1, 0, 1, 25]] };
+    const font: StrokeFontData = { id: "t", baseline: 0, cap_top: 25, glyphs: { A: glyph, B: glyph } };
+    const wire = (id: string, x0: number, y0: number, x1: number, y1: number, net: string) =>
+      ({ kind: "wire", id, points: [{ x: x0, y: y0 }, { x: x1, y: y1 }], net }) as unknown as Entity;
+    const entities = { a: wire("a", 50, 100, 150, 100, "AB"), b: wire("b", 102, 80, 102, 99, "") };
+    const sheet = { ...caseOf("free drawing keeps every place").sheet, entities };
+    const moved = () => labelPlaces(sheet, defs).numbers.find((t) => t.text === "AB")!.moved;
+    expect(moved()).toBe(false);
+    setActiveStrokeFont(font, "half", null, 1, 2);
+    expect(moved()).toBe(true);
+    setActiveStrokeFont(null, "half");
+    expect(moved()).toBe(false);
+  });
+
   // ja: 全ての見本で、画面の文字はSVG・PDF・DXF・KiCadの出力と同じ場所に置かれる
   it("puts every text of every sample circuit at the same place as the SVG, PDF, DXF and KiCad output", () => {
     for (const c of shared.cases) {

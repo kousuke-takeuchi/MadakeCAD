@@ -1602,6 +1602,9 @@ export function renderSheet(
       labelXrefs: opts.xrefs,
       numberGroups: opts.wireNumberGroups,
       everyWireNumber: opts.wireNumberEveryWire,
+      frame: opts.frame ?? DEFAULT_FRAME_TEMPLATE,
+      jumperMarks: opts.jumperMarks,
+      wireParts: opts.wireParts,
     });
   const coilTexts = opts.relay?.coilLocations?.size ? coilLocationObstacles(places, wireNoteFont(sheet)) : [];
   const wires = opts.relay?.coilLocations?.size ? wireRects(sheet) : [];

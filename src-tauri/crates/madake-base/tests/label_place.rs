@@ -324,6 +324,81 @@ fn a_harness_outline_does_not_keep_the_text_on_the_wires() {
     assert!(!wire_crosses(c.sheet(), &moved.rect));
 }
 
+/// When the note of a short wire has no free place and stays over the number of a long wire beside it, the number moves along its own wire, so the two are not printed on top of each other.
+/// 短い配線の注記に空いた場所がなく、隣の長い配線の線番に重なったままになるときは、線番のほうが自分の配線に沿って移り、2つの文字は重なって印刷されない。
+#[test]
+fn a_number_moves_away_from_a_note_that_has_to_stay() {
+    let places = case("a number steps aside for a note that found no room").places();
+    let note = places.notes.iter().find(|t| t.text.starts_with("0.75sq")).unwrap();
+    assert!(!note.moved);
+    let number = places.numbers.iter().find(|t| t.text == "N0").unwrap();
+    assert!(number.moved && !number.rect.overlaps(&note.rect), "{number:?}");
+    assert_eq!((number.on.x, number.place.at.x), (70.0, 67.5));
+}
+
+/// A moved text does not land in the title block, the revision table or the wire legend, nor on the name of a harness or a cable or on the destination of a net tag.
+/// 移した文字は、表題欄・改訂欄・電線品番の凡例の中にも、ハーネスとケーブルの名前や、ネットの旗の行き先の文字の上にも置かれない。
+#[test]
+fn moved_texts_keep_off_tables_and_names_on_the_page() {
+    let c = case("title block, revisions, wire legend and names of cables and harnesses");
+    let places = c.places();
+    let taken = [
+        ("改訂欄と表題欄", Rect::from_corners(Point::new(290.0, 223.0), Point::new(410.0, 287.0))),
+        ("凡例", Rect::from_corners(Point::new(250.0, 60.0), Point::new(340.0, 85.0))),
+        ("ハーネス名", Rect::from_corners(Point::new(56.0, 78.2), Point::new(73.0, 80.0))),
+        ("ケーブル名", Rect::from_corners(Point::new(131.5, 51.8), Point::new(140.0, 53.4))),
+    ];
+    let texts: Vec<&WireText> = places.numbers.iter().chain(&places.notes).filter(|t| t.moved).collect();
+    assert!(texts.len() >= 10);
+    for t in texts {
+        for (name, r) in &taken {
+            assert!(!t.rect.overlaps(r), "{} が{name}に重なる: {:?}", t.text, t.rect);
+        }
+    }
+    // 空きのある文字は、これまでの場所が名前や表に塞がれていれば移る
+    for number in ["V0", "V1", "C1", "L4"] {
+        assert!(places.numbers.iter().any(|t| t.text == number && t.moved), "{number}");
+    }
+}
+
+/// Wire numbers and wire notes that a cable line, a drawn shape or the page frame runs through move to a free place.
+/// ケーブルの線・図形・図枠の線が通る線番と配線注記は、空いている場所へ移る。
+#[test]
+fn a_cable_line_or_a_shape_through_a_wire_text_moves_it() {
+    let places = case("a cable line, a shape and a frame line through a text at home").places();
+    let texts: Vec<&WireText> = places.numbers.iter().chain(&places.notes).collect();
+    let lines = [
+        (Point::new(130.0, 55.0), Point::new(130.0, 90.0)),
+        (Point::new(90.0, 130.0), Point::new(90.0, 160.0)),
+        (Point::new(10.0, 10.0), Point::new(410.0, 10.0)),
+    ];
+    for t in &texts {
+        assert!(lines.iter().all(|(a, b)| !crosses(*a, *b, &t.rect)), "{}: {:?}", t.text, t.rect);
+    }
+    assert!(["100", "105", "200", "E0"].iter().all(|no| texts.iter().any(|t| t.text == *no && t.moved)));
+}
+
+/// When the project's stroke font draws the letters wider than the usual estimate, the wire number is measured with the drawn width and moves off the wire that it would touch.
+/// プロジェクトの書体で字が見積もりより広く描かれるときは、線番は描かれる幅で測られ、触れてしまう配線をよけて移る。
+#[test]
+fn a_text_is_measured_with_the_font_it_is_drawn_with() {
+    let mut c = case("free drawing keeps every place");
+    let wire = |id: u128, points: [(f64, f64); 2], net: &str| {
+        let points: Vec<Value> = points.iter().map(|(x, y)| json!({ "x": x, "y": y })).collect();
+        serde_json::from_value::<Entity>(json!({ "kind": "wire", "id": EntityId::from_u128(id), "points": points, "net": net })).unwrap()
+    };
+    let sheet = &mut c.project.sheets[0];
+    sheet.entities.clear();
+    for e in [wire(1, [(50.0, 100.0), (150.0, 100.0)], "AB"), wire(2, [(102.0, 80.0), (102.0, 99.0)], "")] {
+        sheet.entities.insert(e.id(), e);
+    }
+    let moved = |c: &Case| c.places().numbers.iter().find(|t| t.text == "AB").unwrap().moved;
+    assert!(!moved(&c));
+    let font = serde_json::from_value(json!({ "id": "kst32b", "stretch": 2.0 })).unwrap();
+    let _font = madake_base::svg::text_font_scope(Some(&font));
+    assert!(moved(&c));
+}
+
 /// A sheet without wires keeps every text in place, and an empty sheet has nothing to place.
 /// 配線のないシートでは全ての文字がそのままで、空のシートでは置くものがない。
 #[test]

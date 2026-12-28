@@ -88,10 +88,10 @@ pub fn junction_dot_r(sheet: &Sheet) -> f64 {
 /// ピングループ括弧 (G8) の線幅 (mm)。シンボル本体の線と同じ太さ。
 const PIN_GROUP_BRACKET_STROKE: f64 = SYMBOL_STROKE;
 /// ハーネス名の文字高さ (mm)。
-const HARNESS_FONT: f64 = 2.5;
+pub(crate) const HARNESS_FONT: f64 = 2.5;
 /// ハーネス名の位置: 囲みの左上角から右へ / 上へ (mm)。
-const HARNESS_LABEL_DX: f64 = 1.0;
-const HARNESS_LABEL_DY: f64 = 1.0;
+pub(crate) const HARNESS_LABEL_DX: f64 = 1.0;
+pub(crate) const HARNESS_LABEL_DY: f64 = 1.0;
 /// 盤の名前を外形の上端からどれだけ上に置くか (mm)。
 const PANEL_LABEL_DY: f64 = 1.5;
 /// ダクトの斜線・DINレールの取付線の線幅 (mm)。外形の罫線より細い補助線。
@@ -600,6 +600,16 @@ fn frame_and_title_block(out: &mut String, sheet: &Sheet, t: &FrameTemplate, ctx
             }
             None => rect_el(out, logo.x, logo.y, logo.w, logo.h, "none", "#000", RULE_STROKE),
         }
+    }
+}
+
+/// 改訂欄の高さ (mm)。描かないときは0。
+pub(crate) fn revision_block_height(sheet: &Sheet, t: &FrameTemplate) -> f64 {
+    let rb = &t.revision_block;
+    let rows = visible_revisions_max(&sheet.revisions, rb.rows_fixed.unwrap_or(rb.rows_max)).len();
+    match rb.rows_fixed.unwrap_or(rows) {
+        0 => 0.0,
+        rows => (rows as f64 + 1.0) * t.revision_row_h(),
     }
 }
 
@@ -2063,7 +2073,8 @@ fn sheet_to_svg_with_xrefs(
     // 嵌合コネクタ対 (G14) の破線もハーネス境界と同じく背面に置く
     render_mate_links(&mut out, sheet, mate_links, &defs);
     // シンボルの文字・線番・配線注記の置き場所。配線などと重なるものだけが、これまでの置き場所から動く
-    let drawn_items = crate::label_place::Drawn::new(Some(sheet), &relay.contact_maps, &relay.device_blocks, device_xrefs.clone(), xrefs.clone());
+    let drawn_items = crate::label_place::Drawn::new(Some(sheet), &relay.contact_maps, &relay.device_blocks, device_xrefs.clone(), xrefs.clone())
+        .on_page(sheet, frame, wire_parts, jumper_marks);
     let places = crate::label_place::label_places(sheet, symbols, &drawn_items);
     // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記など
     let wire_note_font = crate::wire_note::wire_note_font(sheet);

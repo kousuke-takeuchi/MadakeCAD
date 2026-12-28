@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6984 specification clauses** across 6 areas.
+**6987 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3474,6 +3474,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged. <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
+- In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations). <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -4906,6 +4908,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### labelPlacement
 
+- measures a wire number with the font it is drawn with <sub>`labelPlaces`</sub>
 - puts every text of every sample circuit at the same place as the SVG, PDF, DXF and KiCad output <sub>`labelPlaces`</sub>
 - moves nothing on a sheet without wires <sub>`labelPlaces`</sub>
 - places the number once per wire when every wire shows its number <sub>`labelPlaces`</sub>
