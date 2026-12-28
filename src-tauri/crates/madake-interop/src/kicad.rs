@@ -757,7 +757,7 @@ pub fn export_kicad_sch(
     sheet: &Sheet,
     symbols: &[SymbolDef],
 ) -> (String, madake_base::io::ExportReport) {
-    write_kicad_sch(sheet, symbols, &Default::default(), &[])
+    write_kicad_sch(sheet, symbols, &Default::default(), &[], &Default::default())
 }
 
 /// プロジェクトの中の1シートを書き出す。接点とコイルのピン番号は、機器の機能の端子番号になる。
@@ -769,7 +769,8 @@ pub fn export_project_kicad_sch(
 ) -> Option<(String, madake_base::io::ExportReport)> {
     let sheet = madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
     let marks = madake_base::strip_drawing::jumper_marks_with_bars(project, sheet_id);
-    Some(write_kicad_sch(&sheet, symbols, &project.devices, &marks))
+    let drawn_items = madake_base::label_place::Drawn::of_project(project, sheet_id);
+    Some(write_kicad_sch(&sheet, symbols, &project.devices, &marks, &drawn_items))
 }
 
 /// 端子番号を持つシンボルの定義の目印。読み込みでは外して元のシンボルにする。
@@ -819,11 +820,32 @@ fn with_terminals<'a>(
     std::borrow::Cow::Owned(own)
 }
 
+/// 動かした線番のラベルを付ける配線の上の点、角度、寄せ方。文字の並びが図面での向きと範囲にそろうようにする。
+/// 縦に沿わせた文字は点から上へ、縦の線の左に置く文字は点から左へ書く。
+fn label_on_wire(t: &madake_base::label_place::WireText) -> (madake_base::Point, i32, &'static str) {
+    let (a, b) = t.on_segment;
+    let at = madake_base::Point::new;
+    if t.place.turned {
+        let half = (t.rect.max.y - t.rect.min.y) / 2.0;
+        return (at(t.on.x, (t.on.y + half).min(a.y.max(b.y))), 90, "left");
+    }
+    match t.place.anchor {
+        madake_base::model::TextAnchor::Start => (t.on, 0, "left"),
+        madake_base::model::TextAnchor::End => (t.on, 180, "right"),
+        madake_base::model::TextAnchor::Middle => {
+            let half = (t.rect.max.x - t.rect.min.x) / 2.0;
+            let level = (a.y - b.y).abs() < 1e-9;
+            (if level { at((t.on.x - half).max(a.x.min(b.x)), t.on.y) } else { t.on }, 0, "left")
+        }
+    }
+}
+
 fn write_kicad_sch(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     devices: &madake_base::device_function::Devices,
     jumper_marks: &[madake_base::strip_drawing::JumperMark],
+    drawn_items: &madake_base::label_place::Drawn,
 ) -> (String, madake_base::io::ExportReport) {
     use std::collections::BTreeMap;
 
@@ -831,6 +853,8 @@ fn write_kicad_sch(
     let real = sheet;
     let placed = on_paper(sheet);
     let sheet: &Sheet = &placed;
+    // 配線と重なるので動かした文字の置き場所 (図面と同じ規則)
+    let places = madake_base::label_place::label_places(sheet, symbols, drawn_items);
     let mut report = madake_base::io::ExportReport::default();
     let mut out = String::new();
     out.push_str(&format!(
@@ -1036,9 +1060,11 @@ fn write_kicad_sch(
     for (no, mut wire_ids) in madake_base::svg::wires_by_number(real, symbols) {
         wire_ids.retain(|id| !labelled.contains(id));
         let Some((a, b)) = madake_base::svg::longest_segment(sheet, &wire_ids) else { continue };
-        let mid = madake_base::svg::midpoint(&a, &b);
+        // ラベルは配線の上に無いとつながらない。動かした線番は、その脇の配線の上の点へ、文字の向きをそろえて付ける
+        let moved = places.numbers.iter().find(|t| t.moved && t.text == no && t.segment == (a, b));
+        let (mid, angle, justify) = moved.map_or((madake_base::svg::midpoint(&a, &b), 0, "left"), label_on_wire);
         out.push_str(&format!(
-            "  (label {} (at {} {} 0) (effects (font (size 1.27 1.27)) (justify left bottom)))\n",
+            "  (label {} (at {} {} {angle}) (effects (font (size 1.27 1.27)) (justify {justify} bottom)))\n",
             esc(no),
             num(mid.x),
             num(mid.y)
@@ -1088,19 +1114,35 @@ fn write_kicad_sch(
         // 上辺にピンのあるブロックは外形の左上の角へ右揃え (justify right)
         let caption = madake_base::svg::caption_anchor(inst, &def);
         let justify = if caption.end { " (justify right)" } else { "" };
+        // KiCadの基準点は文字の高さの中央
+        let property = |to: fn(&madake_base::label_place::MovedCaption) -> Option<madake_base::Point>, home: f64| {
+            let moved = places.captions.get(&inst.id).and_then(|m| Some((m.anchor, to(m)?)));
+            match moved {
+                Some((anchor, at)) => {
+                    let justify = match anchor {
+                        madake_base::model::TextAnchor::Start => " (justify left)",
+                        madake_base::model::TextAnchor::Middle => "",
+                        madake_base::model::TextAnchor::End => " (justify right)",
+                    };
+                    (at.x, at.y - madake_base::svg::LABEL_FONT / 2.0, justify)
+                }
+                None => (caption.x, caption.top - home, justify),
+            }
+        };
+        let (reference, value) = (property(|m| m.reference, 5.0), property(|m| m.value, 2.5));
         out.push_str(&format!(
             "    (property \"Reference\" {} (at {} {} 0) (effects (font (size 1.27 1.27)){}))\n",
             esc(&inst.reference),
-            num(caption.x),
-            num(caption.top - 5.0),
-            justify
+            num(reference.0),
+            num(reference.1),
+            reference.2
         ));
         out.push_str(&format!(
             "    (property \"Value\" {} (at {} {} 0) (effects (font (size 1.27 1.27)){}))\n",
             esc(&inst.value),
-            num(caption.x),
-            num(caption.top - 2.5),
-            justify
+            num(value.0),
+            num(value.1),
+            value.2
         ));
         let function = inst.function.iter().filter(|_| madake_base::device_function::has_terminals(&inst.symbol_id));
         let function = function.map(|f| (madake_base::device_function::EXPORTED_FUNCTION, f));
@@ -2136,6 +2178,24 @@ mod tests {
         });
         sheet.entities.insert(label.id(), label);
         assert_eq!(exported_labels(&sheet), vec![("5".to_string(), 70.0), ("P24".to_string(), 50.0)]);
+    }
+
+    /// In KiCad the reference and the part number of a breaker on vertical wires are written to its left, and every wire number stays attached to its own wire.
+    /// 縦の配線の途中にある遮断器の参照記号と型番は、KiCadでも左側に書かれ、線番は自分の配線の上に付いたままになる。
+    #[test]
+    fn kicad_moves_crossed_texts_like_the_drawing() {
+        let sheet = crate::label_fixture::motor_starter();
+        let (text, _) = export_kicad_sch(&sheet, &defs(&sheet));
+        assert!(text.contains("(property \"Reference\" \"CB1\" (at 93 "), "{text}");
+        let line = text.lines().find(|l| l.contains("(property \"Value\"") && l.contains("SAMPLE-CB3")).unwrap();
+        assert!(line.contains("(justify right)"), "{line}");
+        let label = text.lines().find(|l| l.contains("(label") && l.contains("S2")).unwrap();
+        assert!(label.contains("(at 100 ") && label.contains(" 90) "), "{label}");
+        let (project, _) = import_kicad_sch(&text, "往復").unwrap();
+        let nets = madake_base::netlist::extract_netlist(&project.sheets[0], &[]);
+        for no in ["S1", "S2", "S3", "U1", "U2", "U3"] {
+            assert!(nets.iter().any(|n| n.name == no), "{no}");
+        }
     }
 
     /// Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names.
