@@ -411,7 +411,9 @@ pub(crate) fn analyze(project: &Project, whole: bool) -> Analysis {
         let node = |no: &String| topology.pins.get(&(s.id, no.trim().to_string())).copied();
         if is_guard(&def) {
             guard_of.insert(s.id, analysis.guards.len());
-            let kind = text(&topology, s, "protective_kind", Field::ProtectiveKind);
+            // サーマルリレーのヒータは、種類を入力しなければサーマルリレー
+            let kind = text(&topology, s, "protective_kind", Field::ProtectiveKind)
+                .or_else(|| (s.symbol_id == crate::device_table::OVERLOAD_HEATER_ID).then(|| "thermal".to_string()));
             analysis.guards.push(Guard {
                 id: s.id,
                 reference: label(s).to_string(),

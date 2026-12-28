@@ -1058,7 +1058,7 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
         .real_sheets()
         .flat_map(|s| s.entities.values())
         .filter_map(|e| match e {
-            Entity::Symbol(s) if crate::device_table::is_breaker(&s.symbol_id) => Some(s.reference.trim()),
+            Entity::Symbol(s) if crate::device_table::has_aux_contacts(&s.symbol_id) => Some(s.reference.trim()),
             _ => None,
         })
         .collect();

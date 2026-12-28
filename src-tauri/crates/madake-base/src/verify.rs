@@ -848,7 +848,7 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
             format!("{THROUGH_KIND}:{}", s.symbol_id)
         } else if crate::terminal_chart::is_terminal_block(&s.symbol_id) {
             STRIP_KIND.to_string()
-        } else if crate::device_table::is_breaker(&s.symbol_id) {
+        } else if crate::device_table::has_aux_contacts(&s.symbol_id) {
             BREAKER_KIND.to_string()
         } else if crate::device_table::is_push_button(&s.symbol_id) {
             BUTTON_KIND.to_string()
