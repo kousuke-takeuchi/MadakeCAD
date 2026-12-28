@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7095仕様項目**。
+全6領域・**7102仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1285,6 +1285,10 @@
 - 「収まる場合のみ同居」で残りのラングに入らないモジュールは、丸ごと新しいページへ行く。 <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - 「同居し必要なら分割」では、最後のページの残りのラングを分割の単位ごとに埋め、残りは新しいページへ続ける。各片は分割片のシンボルで描かれ続き参照が付き、undo一発ですべて消える。 <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - 「同居し必要なら分割」では、1ページに入らない大きなモジュールは必要な枚数のページに分かれ、どの片も1ページに収まる。 <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- I/O図面の生成で追加したシートの表題欄には、プロジェクトの会社名と共通の図番が入る。元に戻す1回で、シートごと消える。 <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- シートごとに図番が違うプロジェクトでは、生成したシートの図番は空のままになり、ほかのシートの図番と重複しない。 <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- 生成したモジュールは、同じ参照記号で配置済みのモジュールの型番を引き継ぐ。部品表の型番が空にならない。 <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- 機器を母線の近くに置いても、段の見出しは線番に重ならない。1段目ではいつも、間隔が12.5mm以上のときはどの段でも重ならない。 <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - 分割の単位0や、ページにラングが1つも残らない先頭スキップは断られ、図面は変わらない。 <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - 同居できるのは同じラダー形式・同じラング間隔で生成したページだけで、違えば次のモジュールは新しいページから始まる。 <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - 2.5mmグリッドの正の倍数でないラング間隔は断られるので、生成したページは必ずグリッドに乗る。 <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2117,6 +2121,7 @@
 - ダクトは45度のハッチ(斜線)で埋めた矩形として描かれる。 <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - DINレールは取付線を中心にした横帯として描かれる。 <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - フットプリントは外形の矩形として描かれ、その中に参照記号と型番が入る。 <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- 部品は後ろのDINレールを隠す。外形を白で塗ってレールの後に描くので、レールの線が参照記号と型番に重ならない。 <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - 90度回したフットプリントは横倒しに描かれる(幅と高さが入れ替わる)。 <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - 採番したフットプリントにはバルーンが付く(アイテム番号を入れた白丸と、部品へ伸びる短い引出線)。 <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - まだ採番していないフットプリントには図面にバルーンが出ない。 <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -3412,6 +3417,7 @@
 - DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - 尺度1:5の盤レイアウトシートから書き出したDXFは実寸のままなので、読み込むと尺度のない回路図シートになり、図がA0より大きいことを警告する。 <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- DXFのDINレールは、載っている部品の外形で途切れる。レールの線が参照記号と型番に重ならない。 <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - 回転・ミラーしたシンボルのピンはモデルどおりの用紙座標に着地するので、書き出したDXFでもピンがそのピンへ引いた配線の端と一致し、読み戻すと同じ回転角・ミラーになる。 <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -5150,6 +5156,7 @@
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
 - 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
+- 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く <sub>`panel sheet with a scale`</sub>
 
 ### search
 

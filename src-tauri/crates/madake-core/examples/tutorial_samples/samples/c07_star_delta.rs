@@ -6,6 +6,8 @@ use madake_core::device::FunctionKind;
 
 /// 主回路の電線 (黒 5.5sq)。
 const POWER: Line = Line("black", 5.5);
+/// 保護接地 (緑 5.5sq。主回路と同じ太さ)。
+const POWER_PE: Line = Line("green", 5.5);
 
 pub fn project() -> Result<Project> {
     let mut b = Builder::new(7, "スターデルタ始動", "SMP-007", "三相電動機のスターデルタ始動回路", &["始動回路"])?;
@@ -53,7 +55,7 @@ pub fn project() -> Result<Project> {
     b.junctions(&[(130.0, 265.0)])?;
     let g1_pe = pin(&g1, "PE")?;
     let ground = pin(&earth, "1")?;
-    b.wire(PE, &[g1_pe, (g1_pe.0, 50.0), (ground.0, 50.0), ground])?;
+    b.wire(POWER_PE, &[g1_pe, (g1_pe.0, 50.0), (ground.0, 50.0), ground])?;
 
     // ---- 制御回路 ----
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (290.0, 50.0), 0, "制御電源")?;

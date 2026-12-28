@@ -1005,7 +1005,7 @@ fn star_delta_start() {
             "F1:97 F2:1 P24 赤 0.75",
             "F1:98 L1:1 25 赤 0.75",
             "F2:2 PS1:1 5 赤 0.75",
-            "G1:PE PE1:1 4 緑 2",
+            "G1:PE PE1:1 4 緑 5.5",
             "K1:13 PB2:1 10 赤 0.75",
             "K1:14 K4:A1 11 赤 0.75",
             "K1:A1 K4:17 11 赤 0.75",
@@ -1185,8 +1185,8 @@ fn plc_inputs_and_outputs() {
             "L1, L2 / SAMPLE-PL-24 / ランプ / 2",
             "PB1 / SAMPLE-PB-A / 押しボタン(a接点) / 1",
             "PB2 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
-            "PLC1 /  / PLC入力モジュール(16点) / 1",
-            "PLC2 /  / PLC出力モジュール(16点) / 1",
+            "PLC1 / MDK-PLC-DI16-MITSUBISHI / PLC入力モジュール(16点) / 1",
+            "PLC2 / MDK-PLC-DO16-MITSUBISHI / PLC出力モジュール(16点) / 1",
             "PS1 / SAMPLE-PS24 / 直流電源 / 1",
             "PX1, PX2 / SAMPLE-PX-PNP / 近接スイッチ(直流3線式 PNP) / 2",
             "SV1, SV2 / SAMPLE-SV-24 / 電磁弁(ソレノイドコイル) / 2",
@@ -1245,31 +1245,29 @@ fn conveyor_panel_connections() {
             "11 1:F1.2 1:M1.U 1:X1.1",
             "12 1:F1.4 1:M1.V 1:X1.2",
             "13 1:F1.6 1:M1.W 1:X1.3",
-            "14 2:CB2.3 2:G2.1",
-            "15 2:CB2.4 2:X2.1",
-            "16 2:CB2.1 2:G2.2",
-            "17 2:CB2.2 2:X2.2",
-            "18 2:F2.2 2:PS1.1",
-            "19 3:ES1.2 3:K2.1 3:PB1.1",
+            "14 2:CB2.4 2:X2.1",
+            "15 2:CB2.2 2:X2.2",
+            "16 2:F2.2 2:PS1.1",
+            "17 3:ES1.2 3:K2.1 3:PB1.1",
+            "18 3:K2.2 3:K2.A1 3:PB1.2",
+            "19 3:F1.95 3:K2.2",
+            "1L1 1:CB1.2 1:K1.1 2:CB2.3",
+            "1L3 1:CB1.6 1:K1.5 2:CB2.1",
             "2 1:CB1.3 1:G1.L2",
-            "20 3:K2.2 3:K2.A1 3:PB1.2",
-            "21 3:F1.95 3:K2.2",
-            "22 3:F1.96 3:PB2.1",
-            "23 3:K1.1 3:PB2.2 3:PB3.1",
-            "24 3:K1.2 3:K1.A1 3:PB3.2",
-            "25 3:K2.2 3:L1.1",
-            "26 3:K1.2 3:L2.1",
-            "27 3:F1.98 3:L3.1",
-            "28 4:K2.2 4:PLC1.1",
-            "29 4:K1.2 4:PLC1.3",
+            "20 3:F1.96 3:PB2.1",
+            "21 3:K1.1 3:PB2.2 3:PB3.1",
+            "22 3:K1.2 3:K1.A1 3:PB3.2",
+            "23 3:K2.2 3:L1.1",
+            "24 3:K1.2 3:L2.1",
+            "25 3:F1.98 3:L3.1",
+            "26 4:K2.2 4:PLC1.1",
+            "27 4:K1.2 4:PLC1.3",
+            "28 4:PLC1.5 4:PX1.4",
+            "29 5:PLC2.1 5:SV1.2",
             "3 1:CB1.5 1:G1.L3",
-            "30 4:PLC1.5 4:PX1.4",
-            "31 5:PLC2.1 5:SV1.2",
-            "32 5:L4.2 5:PLC2.3",
+            "30 5:L4.2 5:PLC2.3",
             "4 1:G1.PE 1:PE1.1 1:PE2.1 1:X1.4",
-            "5 1:CB1.2 1:K1.1",
             "6 1:CB1.4 1:K1.3",
-            "7 1:CB1.6 1:K1.5",
             "8 1:F1.1 1:K1.2",
             "9 1:F1.3 1:K1.4",
             "N24 2:PS1.2 3:K1.A2 3:K2.A2 3:L1.2 3:L2.2 3:L3.2 4:PX1.3",
@@ -1285,6 +1283,8 @@ fn conveyor_panel_connections() {
             "CB1:4 K1:3 6 黒 2",
             "CB1:5 G1:L3 3 黒 2",
             "CB1:6 K1:5 7 黒 2",
+            "CB2:1 K1:5 7 黒 2",
+            "CB2:3 K1:1 5 黒 2",
             "F1:1 K1:2 8 黒 2",
             "F1:2 X1:1 11 黒 2",
             "F1:3 K1:4 9 黒 2",
@@ -1297,45 +1297,43 @@ fn conveyor_panel_connections() {
             "M1:W X1:3 13 黒 2",
             "PE1:1 X1:4 4 緑 2",
             "PE2:1 X1:4 4 緑 2",
-            "CB2:1 G2:2 16 黒 2",
-            "CB2:2 X2:2 17 黒 2",
-            "CB2:3 G2:1 14 黒 2",
-            "CB2:4 X2:1 15 黒 2",
+            "CB2:2 X2:2 15 黒 2",
+            "CB2:4 X2:1 14 黒 2",
             "F1:97 F2:1 P24 赤 0.75",
-            "F2:2 PS1:1 18 赤 0.75",
+            "F2:2 PS1:1 16 赤 0.75",
             "L3:2 PS1:2 N24 青 0.75",
             "ES1:1 K1:33 P24 赤 0.75",
             "ES1:1 K2:23 P24 赤 0.75",
-            "ES1:2 PB1:1 19 赤 0.75",
-            "F1:95 K2:24 21 赤 0.75",
-            "F1:96 PB2:1 22 赤 0.75",
+            "ES1:2 PB1:1 17 赤 0.75",
+            "F1:95 K2:24 19 赤 0.75",
+            "F1:96 PB2:1 20 赤 0.75",
             "F1:97 K1:23 P24 赤 0.75",
-            "F1:98 L3:1 27 赤 0.75",
-            "K1:13 PB3:1 23 赤 0.75",
-            "K1:14 K1:A1 24 赤 0.75",
+            "F1:98 L3:1 25 赤 0.75",
+            "K1:13 PB3:1 21 赤 0.75",
+            "K1:14 K1:A1 22 赤 0.75",
             "K1:23 K2:33 P24 赤 0.75",
-            "K1:24 L2:1 26 赤 0.75",
-            "K1:A1 PB3:2 24 赤 0.75",
+            "K1:24 L2:1 24 赤 0.75",
+            "K1:A1 PB3:2 22 赤 0.75",
             "K1:A2 K2:A2 N24 青 0.75",
             "K1:A2 L1:2 N24 青 0.75",
-            "K2:13 PB1:1 19 赤 0.75",
-            "K2:14 K2:A1 20 赤 0.75",
+            "K2:13 PB1:1 17 赤 0.75",
+            "K2:14 K2:A1 18 赤 0.75",
             "K2:23 K2:33 P24 赤 0.75",
-            "K2:34 L1:1 25 赤 0.75",
-            "K2:A1 PB1:2 20 赤 0.75",
+            "K2:34 L1:1 23 赤 0.75",
+            "K2:A1 PB1:2 18 赤 0.75",
             "K2:A2 PX1:3 N24 青 0.75",
             "L1:2 L2:2 N24 青 0.75",
             "L2:2 L3:2 N24 青 0.75",
-            "PB2:2 PB3:1 23 赤 0.75",
+            "PB2:2 PB3:1 21 赤 0.75",
             "K1:33 K2:43 P24 赤 0.75",
-            "K1:34 PLC1:3 29 赤 0.75",
+            "K1:34 PLC1:3 27 赤 0.75",
             "K2:43 PX1:1 P24 赤 0.75",
-            "K2:44 PLC1:1 28 赤 0.75",
+            "K2:44 PLC1:1 26 赤 0.75",
             "L4:1 PX1:1 P24 赤 0.75",
-            "PLC1:5 PX1:4 30 赤 0.75",
+            "PLC1:5 PX1:4 28 赤 0.75",
             "L4:1 SV1:1 P24 赤 0.75",
-            "L4:2 PLC2:3 32 赤 0.75",
-            "PLC2:1 SV1:2 31 赤 0.75",
+            "L4:2 PLC2:3 30 赤 0.75",
+            "PLC2:1 SV1:2 29 赤 0.75",
         ]
     );
     assert_eq!(
@@ -1347,7 +1345,6 @@ fn conveyor_panel_connections() {
             "F1 / SAMPLE-THR / サーマルリレー ヒータ(3極) / 1",
             "F2 / SAMPLE-FU2A / ヒューズ / 1",
             "G1 / SAMPLE-AC200 / 三相交流電源 / 1",
-            "G2 / SAMPLE-AC / 交流電源 / 1",
             "K1 / SAMPLE-MC-24 / 電磁接触器 主接点(3極) / 1",
             "K2 / SAMPLE-RY-24 / リレーコイル / 1",
             "L1, L2, L3, L4 / SAMPLE-PL-24 / ランプ / 4",
@@ -1355,8 +1352,8 @@ fn conveyor_panel_connections() {
             "PB1, PB3 / SAMPLE-PB-A / 押しボタン(a接点) / 2",
             "PB2 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
             "PE1, PE2 /  / 保護接地 / 2",
-            "PLC1 /  / PLC入力モジュール(16点) / 1",
-            "PLC2 /  / PLC出力モジュール(16点) / 1",
+            "PLC1 / MDK-PLC-DI16-MITSUBISHI / PLC入力モジュール(16点) / 1",
+            "PLC2 / MDK-PLC-DO16-MITSUBISHI / PLC出力モジュール(16点) / 1",
             "PS1 / SAMPLE-PS24 / 直流電源 / 1",
             "PX1 / SAMPLE-PX-PNP / 近接スイッチ(直流3線式 PNP) / 1",
             "SV1 / SAMPLE-SV-24 / 電磁弁(ソレノイドコイル) / 1",
@@ -1366,6 +1363,38 @@ fn conveyor_panel_connections() {
         ]
     );
     assert_eq!(rail_volts(&p), dc24());
+}
+
+/// Circuit 10: the control supply is taken after the main breaker. The only way from the power source to the input of
+/// the DC power supply goes through a pole of CB1 and then a pole of CB2, so switching CB1 off removes the supply.
+/// 回路10の制御電源は、主回路の遮断器CB1の2次側から取り出す。電源から直流電源装置の入力までの経路は、CB1の極と
+/// CB2の極を必ず通るので、CB1を切ると制御電源の入力も切れる。
+#[test]
+fn conveyor_control_supply_is_taken_after_the_main_breaker() {
+    let p = build("10-conveyor-panel");
+    let all = nets(&p);
+    let net_of = |pin: &str| all.iter().find(|n| n.split_whitespace().any(|t| t == pin)).unwrap_or_else(|| panic!("{pin}"));
+    for (source, cb1_in, cb1_out, cb2_in, cb2_out, input) in [
+        ("1:G1.L1", "1:CB1.1", "1:CB1.2", "2:CB2.3", "2:CB2.4", "2:X2.1"),
+        ("1:G1.L3", "1:CB1.5", "1:CB1.6", "2:CB2.1", "2:CB2.2", "2:X2.2"),
+    ] {
+        assert_eq!(net_of(source), net_of(cb1_in));
+        assert_eq!(net_of(cb1_out), net_of(cb2_in));
+        assert_eq!(net_of(cb2_out), net_of(input));
+        assert_ne!(net_of(source), net_of(cb1_out));
+        assert_ne!(net_of(cb1_out), net_of(input));
+    }
+    // 交流の電源はG1だけ
+    let sources: Vec<&str> = p
+        .sheets
+        .iter()
+        .flat_map(|s| s.entities.values())
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if ["ac_source", "ac3_source"].contains(&s.symbol_id.as_str()) => Some(s.reference.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources, ["G1"]);
 }
 
 /// Circuit 10: start works only after reset, the conveyor holds itself, and stop, emergency stop and overload stop it.
@@ -1427,11 +1456,56 @@ fn conveyor_panel_layout_holds_every_panel_part() {
         .into_iter()
         .map(|c| c.reference)
         .collect();
-    assert_eq!(unplaced, ["G1", "G2", "M1", "PE1", "PE2", "PX1", "SV1"]);
+    assert_eq!(unplaced, ["G1", "M1", "PE1", "PE2", "PX1", "SV1"]);
     let panel: Vec<String> = madake_core::panel::panel_diagnostics(&p)
         .into_iter()
         .filter(|d| d.severity != madake_core::verify::Severity::Info)
         .map(|d| d.message)
         .collect();
     assert_eq!(panel, [""; 0]);
+}
+
+/// Circuit 10: on the layout sheet every part number fits inside its outline, and every balloon stays clear of the
+/// ducts, of the other parts and of the other balloons, inside the mounting plate.
+/// 回路10の盤レイアウトは、型番が部品の外形に収まる。バルーンは、ダクト、ほかの部品、ほかのバルーンに重ならず、
+/// 取付板の中にある。
+#[test]
+fn conveyor_panel_layout_texts_and_balloons_do_not_overlap() {
+    use madake_core::panel;
+    let p = build("10-conveyor-panel");
+    let sheet = p.sheets.iter().find(|s| s.is_panel()).unwrap();
+    let k = sheet.scale_factor();
+    let r = panel::BALLOON_R * k;
+    let parts: Vec<_> = panel::footprints(sheet).collect();
+    assert_eq!(parts.len(), 19);
+    let plates: Vec<_> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::PanelOutline(o) => panel::plate_rect(o),
+            _ => None,
+        })
+        .collect();
+    let centers: Vec<_> = parts.iter().map(|f| panel::balloon_scaled(f, k).unwrap().center).collect();
+    for (i, (part, c)) in parts.iter().zip(&centers).enumerate() {
+        let name = &part.reference;
+        // 型番の文字は用紙上で高さ2mm。英数字の幅は、広く見て高さの0.65倍とする
+        let text = part.part_no.chars().count() as f64 * 2.0 * 0.65 * k;
+        assert!(text <= panel::footprint_size(part).0, "{name}: {text}");
+        let clear = |min: madake_core::Point, max: madake_core::Point| {
+            c.x + r <= min.x || c.x - r >= max.x || c.y + r <= min.y || c.y - r >= max.y
+        };
+        for d in panel::ducts(sheet) {
+            assert!(clear(d.at, madake_core::Point::new(d.at.x + d.w, d.at.y + d.h)), "{name}: duct");
+        }
+        for (j, other) in parts.iter().enumerate().filter(|&(j, _)| j != i) {
+            let (min, max) = panel::footprint_rect(other);
+            assert!(clear(min, max), "{name}: {}", other.reference);
+            assert!(c.distance_to(&centers[j]) >= 2.0 * r, "{name}: {}", other.reference);
+        }
+        let inside = |(min, max): &(madake_core::Point, madake_core::Point)| {
+            c.x - r >= min.x && c.x + r <= max.x && c.y - r >= min.y && c.y + r <= max.y
+        };
+        assert!(plates.iter().any(inside), "{name}: outside the plate");
+    }
 }

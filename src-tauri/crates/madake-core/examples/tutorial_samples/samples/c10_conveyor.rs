@@ -2,16 +2,13 @@
 //!
 //! 1枚目は主回路、2枚目は制御電源、3枚目は制御回路、4、5枚目はPLCの入出力、6枚目は盤レイアウト。
 
-use super::c09_plc_io::{add_io_sheet, in_line, sensor, spare};
+use super::c09_plc_io::{add_io_sheet, common_note, in_line, sensor, spare};
 use super::*;
 use madake_core::device::FunctionKind;
 use madake_core::plc::{PlcAddressStyle, PlcIoKind, PlcModuleSpec};
 
 const INPUTS: &str = include_str!("../../../../../../manual/samples/10-conveyor-panel-PLC1.csv");
 const OUTPUTS: &str = include_str!("../../../../../../manual/samples/10-conveyor-panel-PLC2.csv");
-
-/// 制御電源の交流側 (黒 2sq)。
-const AC1: Line = Line("black", 2.0);
 
 pub fn project() -> Result<Project> {
     let mut b = Builder::new(10, "コンベヤ制御盤", "SMP-010", "コンベヤ制御盤", &["主回路", "制御電源", "制御回路"])?;
@@ -36,10 +33,12 @@ pub fn project() -> Result<Project> {
     let run_in = in_line(&mut b, 2, "relay_contact_no", "K1", "")?;
     sensor(&mut b, 4, "PX1")?;
     spare(&mut b, &[1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 2)?;
+    common_note(&mut b)?;
     b.on_sheet(4);
     in_line(&mut b, 0, "solenoid_valve", "SV1", "SAMPLE-SV-24")?;
     in_line(&mut b, 2, "lamp", "L4", "SAMPLE-PL-24")?;
     spare(&mut b, &[1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 2)?;
+    common_note(&mut b)?;
 
     b.relay_terminals(&control.run_coil, &[
         (&main, FunctionKind::MainPole, Builder::MAIN_TERMINALS),
@@ -54,13 +53,6 @@ pub fn project() -> Result<Project> {
         (&ready_in, FunctionKind::ContactNo, &["43", "44"]),
     ])?;
     panel_layout(&mut b)?;
-    b.engine.execute(Command::SetProjectMeta {
-        name: None,
-        no: None,
-        company: Some("サンプル電機".into()),
-        drawing_no: Some("SMP-010".into()),
-        title: None,
-    })?;
 
     b.case("リセットを押す", &["PB1"], Vec::new())?;
     b.case("運転準備中に起動を押す", &["K2", "PB3"], Vec::new())?;
@@ -71,7 +63,11 @@ pub fn project() -> Result<Project> {
     b.finish()
 }
 
-/// 主回路 (回路4と同じ)。
+/// 制御電源を取り出す、遮断器CB1の2次側のネット名 (L1相とL3相)。
+const CONTROL_L1: &str = "1L1";
+const CONTROL_L3: &str = "1L3";
+
+/// 主回路 (回路4と同じ) と、遮断器CB1の2次側から制御電源への分岐。保護接地の縦の配線は、分岐の右に通す。
 fn main_circuit(b: &mut Builder) -> Result<SymbolInstance> {
     let g1 = b.symbol("ac3_source", "G1", "SAMPLE-AC200", (85.0, 35.0), 270, "")?;
     let g1 = b.mirrored(g1)?;
@@ -104,29 +100,36 @@ fn main_circuit(b: &mut Builder) -> Result<SymbolInstance> {
     let earth = pin(&panel_pe, "1")?;
     b.wire(PE, &[pe_top, (pe_top.0, 160.0), (earth.0, 160.0), earth])?;
     let g1_pe = pin(&g1, "PE")?;
-    b.wire(PE, &[g1_pe, (g1_pe.0, 50.0), (105.0, 50.0), (105.0, 160.0)])?;
+    b.wire(PE, &[g1_pe, (g1_pe.0, 50.0), (125.0, 50.0), (125.0, 160.0)])?;
     let earth = pin(&motor_pe, "1")?;
     b.wire(PE, &[pe_bottom, (pe_bottom.0, 220.0), (earth.0, 220.0), earth])?;
     b.cable("W1", "SAMPLE-CV4C", 2.0, (70.0, 200.0), (95.0, 190.0))?;
 
-    b.junctions(&[(105.0, 160.0)])?;
+    // 制御電源への分岐。CB1を切ると、制御電源も切れる
+    b.wire(MAIN, &[(75.0, 85.0), (50.0, 85.0)])?;
+    b.net_label(CONTROL_L1, (50.0, 85.0))?;
+    b.wire(MAIN, &[(85.0, 85.0), (110.0, 85.0)])?;
+    b.net_label(CONTROL_L3, (110.0, 85.0))?;
+
+    b.junctions(&[(125.0, 160.0), (75.0, 85.0), (85.0, 85.0)])?;
     Ok(main)
 }
 
-/// 制御電源。直流電源装置は直流電源の記号で描き、交流の入力は端子台X2で示す (直流の計算は交流から直流への変換を扱わない)。
+/// 制御電源。主回路の遮断器CB1の2次側から、遮断器CB2を通して端子台X2へ接続する。
+/// 直流電源装置は直流電源の記号で描き、交流の入力は端子台X2で示す (直流の計算は交流から直流への変換を扱わない)。
 fn control_power(b: &mut Builder) -> Result<()> {
-    let g = b.symbol("ac_source", "G2", "SAMPLE-AC", (60.0, 90.0), 90, "操作電源")?;
-    b.electrical(&g, &[(Field::System, text("ac1")), (Field::NominalV, number(200.0)), (Field::FrequencyHz, number(50.0))])?;
     let cb = b.symbol("breaker_2p", "CB2", "SAMPLE-CB2P", (130.0, 85.0), 270, "")?;
     b.electrical(&cb, &[(Field::RatedA, number(3.0))])?;
     let x2 = b.symbol("terminal_block_2p", "X2", "SAMPLE-TB-2P", (210.0, 92.5), 0, "PS1の入力へ")?;
-    let (l, n, n_in) = (pin(&g, "1")?, pin(&g, "2")?, pin(&cb, "1")?);
-    b.wire(AC1, &[l, pin(&cb, "3")?])?;
-    b.wire(AC1, &[n, (85.0, n.1), (85.0, n_in.1), n_in])?;
+    let (l1_in, l3_in) = (pin(&cb, "3")?, pin(&cb, "1")?);
+    b.wire(MAIN, &[(60.0, l1_in.1), l1_in])?;
+    b.net_label(CONTROL_L1, (60.0, l1_in.1))?;
+    b.wire(MAIN, &[(60.0, 97.5), (85.0, 97.5), (85.0, l3_in.1), l3_in])?;
+    b.net_label(CONTROL_L3, (60.0, 97.5))?;
     let (in1, in2) = (pin_at(&x2, "1", 0)?, pin_at(&x2, "2", 0)?);
     let (out1, out2) = (pin(&cb, "4")?, pin(&cb, "2")?);
-    b.wire(AC1, &[out1, (170.0, out1.1), (170.0, in1.1), in1])?;
-    b.wire(AC1, &[out2, (155.0, out2.1), (155.0, in2.1), in2])?;
+    b.wire(MAIN, &[out1, (170.0, out1.1), (170.0, in1.1), in1])?;
+    b.wire(MAIN, &[out2, (155.0, out2.1), (155.0, in2.1), in2])?;
 
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (200.0, 160.0), 0, "直流電源装置")?;
     b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
@@ -210,31 +213,32 @@ fn control_circuit(b: &mut Builder) -> Result<Control> {
 }
 
 /// 盤の部品の外形 (mm)。部品表と同じ参照記号で回路図と対応する。
+/// 左と上は、バルーンがダクトと隣の部品に重ならない間隔 (17mm以上) を空け、幅は型番の文字が入る大きさにする。
 const PARTS: &[(&str, &str, f64, f64, f64, f64)] = &[
     // 参照記号、型番、左端x、取付線y、幅、高さ
-    ("CB1", "SAMPLE-CB3P", 120.0, 165.0, 75.0, 100.0),
-    ("CB2", "SAMPLE-CB2P", 210.0, 165.0, 36.0, 90.0),
-    ("PS1", "SAMPLE-PS24", 270.0, 165.0, 60.0, 100.0),
-    ("K1", "SAMPLE-MC-24", 120.0, 310.0, 45.0, 80.0),
-    ("F1", "SAMPLE-THR", 170.0, 310.0, 45.0, 60.0),
-    ("K2", "SAMPLE-RY-24", 230.0, 310.0, 30.0, 70.0),
-    ("F2", "SAMPLE-FU2A", 270.0, 310.0, 18.0, 75.0),
-    ("X2", "SAMPLE-TB-2P", 310.0, 310.0, 30.0, 40.0),
-    ("X1", "SAMPLE-TB-4P", 120.0, 440.0, 40.0, 40.0),
-    ("PLC1", "MDK-PLC-DI16-MITSUBISHI", 180.0, 440.0, 90.0, 90.0),
-    ("PLC2", "MDK-PLC-DO16-MITSUBISHI", 290.0, 440.0, 90.0, 90.0),
+    ("CB1", "SAMPLE-CB3P", 130.0, 165.0, 75.0, 90.0),
+    ("CB2", "SAMPLE-CB2P", 225.0, 165.0, 35.0, 80.0),
+    ("PS1", "SAMPLE-PS24", 280.0, 165.0, 60.0, 90.0),
+    ("X2", "SAMPLE-TB-2P", 360.0, 165.0, 35.0, 40.0),
+    ("K1", "SAMPLE-MC-24", 130.0, 310.0, 45.0, 80.0),
+    ("F1", "SAMPLE-THR", 195.0, 310.0, 45.0, 60.0),
+    ("K2", "SAMPLE-RY-24", 260.0, 310.0, 35.0, 70.0),
+    ("F2", "SAMPLE-FU2A", 315.0, 310.0, 35.0, 75.0),
+    ("X1", "SAMPLE-TB-4P", 130.0, 450.0, 40.0, 40.0),
+    ("PLC1", "MDK-PLC-DI16-MITSUBISHI", 190.0, 450.0, 90.0, 90.0),
+    ("PLC2", "MDK-PLC-DO16-MITSUBISHI", 300.0, 450.0, 90.0, 90.0),
 ];
 
-/// 扉に取り付ける部品。参照記号、型番、左端x、上端y。
+/// 扉に取り付ける部品 (幅と高さは35mm)。参照記号、型番、左端x、上端y。
 const DOOR: &[(&str, &str, f64, f64)] = &[
-    ("L1", "SAMPLE-PL-24", 505.0, 80.0),
-    ("L2", "SAMPLE-PL-24", 560.0, 80.0),
-    ("L3", "SAMPLE-PL-24", 505.0, 130.0),
-    ("L4", "SAMPLE-PL-24", 560.0, 130.0),
-    ("PB1", "SAMPLE-PB-A", 505.0, 190.0),
-    ("PB2", "SAMPLE-PB-B", 505.0, 240.0),
-    ("PB3", "SAMPLE-PB-A", 560.0, 240.0),
-    ("ES1", "SAMPLE-ES-B", 560.0, 190.0),
+    ("L1", "SAMPLE-PL-24", 507.5, 80.0),
+    ("L2", "SAMPLE-PL-24", 562.5, 80.0),
+    ("L3", "SAMPLE-PL-24", 507.5, 135.0),
+    ("L4", "SAMPLE-PL-24", 562.5, 135.0),
+    ("PB1", "SAMPLE-PB-A", 507.5, 190.0),
+    ("ES1", "SAMPLE-ES-B", 562.5, 190.0),
+    ("PB2", "SAMPLE-PB-B", 507.5, 245.0),
+    ("PB3", "SAMPLE-PB-A", 562.5, 245.0),
 ];
 
 /// 盤レイアウト (尺度1:2)。盤の中と扉を描き、アイテム番号と部品表を付ける。
@@ -242,7 +246,8 @@ fn panel_layout(b: &mut Builder) -> Result<()> {
     let mut sheet = Sheet::new_kind("盤レイアウト", PaperSize::A3, Orientation::Landscape, SheetKind::Panel);
     sheet.id = b.id();
     sheet.scale = 2;
-    sheet.title_block.title = "コンベヤ制御盤".into();
+    // 表題欄は1枚目と同じ
+    sheet.title_block = b.engine.project().sheets[0].title_block.clone();
     let sheet_id = sheet.id;
     let index = b.engine.project().sheets.len();
     b.engine.execute(Command::RestoreSheet { index, sheet: Box::new(sheet) })?;
@@ -255,8 +260,8 @@ fn panel_layout(b: &mut Builder) -> Result<()> {
     // 上下と段の間の横ダクト、左右の縦ダクト
     for (x, y, w, h) in [
         (80.0, 70.0, 360.0, 30.0),
-        (110.0, 230.0, 300.0, 30.0),
-        (110.0, 365.0, 300.0, 30.0),
+        (110.0, 220.0, 300.0, 30.0),
+        (110.0, 355.0, 300.0, 30.0),
         (80.0, 500.0, 360.0, 30.0),
         (80.0, 100.0, 30.0, 400.0),
         (410.0, 100.0, 30.0, 400.0),
@@ -264,14 +269,14 @@ fn panel_layout(b: &mut Builder) -> Result<()> {
         let id = b.id();
         b.add(Entity::Duct(Duct { id, at: pt(x, y), w, h }))?;
     }
-    for y in [165.0, 310.0, 440.0] {
+    for y in [165.0, 310.0, 450.0] {
         let id = b.id();
         b.add(Entity::DinRail(DinRail { id, y, x1: 110.0, x2: 410.0 }))?;
     }
     let placed = PARTS
         .iter()
         .map(|&(r, part, x, y, w, h)| (r, part, x, y - h / 2.0, w, h))
-        .chain(DOOR.iter().map(|&(r, part, x, y)| (r, part, x, y, 30.0, 30.0)));
+        .chain(DOOR.iter().map(|&(r, part, x, y)| (r, part, x, y, 35.0, 35.0)));
     for (reference, part_no, x, y, w, h) in placed {
         let id = b.id();
         b.add(Entity::Footprint(Footprint {

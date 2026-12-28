@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7095 specification clauses** across 6 areas.
+**7102 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1285,6 +1285,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With "share if it fits", a module too big for the rungs left goes onto a new page whole. <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - With "share and split", the rungs left on the last page are filled in whole split units and the rest of the module continues on a new page, each piece drawn as a split module with continuation references; one undo removes everything. <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - With "share and split", a module larger than a whole page is spread over as many pages as it needs, each piece no longer than a page. <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- Sheets added by the I/O drawing generator carry the company name and the common drawing number of the project in the title block, and one undo removes them. <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- When every sheet has its own drawing number, a generated sheet leaves the number empty instead of repeating one of them. <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- The generated module symbol takes over the part number of the module already placed under the same reference, so the parts list keeps it. <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- The heading of a row stays clear of the wire number even when the device is placed close to the bus: always on the first row, and on every row from a 12.5 mm spacing. <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - Splitting is refused for a split unit of zero, and a start skip that leaves no rung on a page is refused too; the drawing is not touched. <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - Only a page generated with the same ladder style and rung spacing can be shared; otherwise the next module starts a new page. <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - A rung spacing that is not a positive multiple of the 2.5 mm grid is refused, so generated pages stay on grid. <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2117,6 +2121,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A duct is drawn as a rectangle filled with 45-degree hatch lines. <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - A DIN rail is drawn as a horizontal band centred on its mounting line. <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - A footprint is drawn as its outline rectangle with the reference designator and the type number inside. <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- A device covers the DIN rail behind it: its outline is filled white and drawn after the rail, so no rail line runs through the reference and the part number. <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - A footprint turned 90 degrees is drawn lying down (its width and height swap). <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - A numbered footprint carries a balloon: a white circle holding the item number, joined to the part by a short leader line. <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - A footprint that has not been numbered yet has no balloon on the drawing. <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -3412,6 +3417,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - A DXF written from a panel layout sheet at 1:5 keeps real sizes, so importing it gives a schematic sheet without a scale whose drawing is larger than A0, with a warning. <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- In a DXF a DIN rail stops at the outline of every device on it, so no rail line runs through the reference and the part number. <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - A rotated or mirrored symbol's pins land on exactly the paper positions the model gives them, so the exported pin still meets the wire drawn to it, and reading the file back gives the same rotation and mirror. <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -5150,6 +5156,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - items no longer on the sheet are skipped <sub>`simulation overlay painting`</sub>
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
 - keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
+- draws a filled device over the DIN rail behind it <sub>`panel sheet with a scale`</sub>
 
 ### search
 

@@ -306,6 +306,12 @@ impl Builder {
         Ok(())
     }
 
+    /// 配線にネット名を付ける (画面の［ネットラベル］と同じ)。同じ名前の配線は、シートが違っても1つのネットになる。
+    pub fn net_label(&mut self, name: &str, at: (f64, f64)) -> Result<()> {
+        let id = self.id();
+        self.add(Entity::NetLabel(NetLabel { id, at: pt(at.0, at.1), name: name.into(), rotation: 0, attrs: BTreeMap::new() }))
+    }
+
     /// 図面の注記 (左揃え、高さ3.5mm)。
     pub fn note(&mut self, at: (f64, f64), words: &str) -> Result<()> {
         let id = self.id();

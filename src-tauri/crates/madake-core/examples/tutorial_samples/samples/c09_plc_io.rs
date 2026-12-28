@@ -56,6 +56,7 @@ pub fn project() -> Result<Project> {
         sensor(&mut b, row, reference)?;
     }
     spare(&mut b, &[1, 3, 5, 7, 9, 10, 12, 13, 14, 15], 6)?;
+    common_note(&mut b)?;
 
     // ---- 出力: 母線P24から負荷を通してPLCの出力へ (シンク出力) ----
     b.on_sheet(2);
@@ -68,20 +69,15 @@ pub fn project() -> Result<Project> {
         in_line(&mut b, row, symbol_id, reference, value)?;
     }
     spare(&mut b, &[1, 3, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15], 6)?;
-    // 生成したシートの表題欄には図番と会社名が無いので、プロジェクト情報を保存し直す
-    b.engine.execute(Command::SetProjectMeta {
-        name: None,
-        no: None,
-        company: Some("サンプル電機".into()),
-        drawing_no: Some("SMP-009".into()),
-        title: None,
-    })?;
+    common_note(&mut b)?;
     b.finish()
 }
 
 /// 画面の操作と同じ順 (モジュールを置く、CSVを読み込む、I/O図面を生成する) で作ったシートを取り込む。
 pub(super) fn add_io_sheet(b: &mut Builder, reference: &str, symbol_id: &str, value: &str, csv: &str, spec: &PlcModuleSpec) -> Result<()> {
-    let mut scratch = Builder::new(9, "scratch", "SMP-009", "scratch", &["scratch"])?;
+    // 表題欄の会社名と図番は、取り込み先の1枚目のシートと同じにする (生成したシートが引き継ぐ)
+    let drawing_no = b.engine.project().sheets[0].title_block.drawing_no.clone();
+    let mut scratch = Builder::new(9, "scratch", &drawing_no, "scratch", &["scratch"])?;
     scratch.symbol(symbol_id, reference, value, (200.0, 150.0), 0, "")?;
     import_assignments_csv(&mut scratch.engine, reference, csv, EditOrigin::User)?;
     let options = PlcSheetOptions { rung_spacing_mm: SPACING, ..Default::default() };
@@ -127,6 +123,11 @@ fn set_id(entity: &mut Entity, id: Uuid) {
         Entity::Text(e) => e.id = id,
         _ => unreachable!("the generated sheet has no other entity"),
     }
+}
+
+/// モジュールの記号に無いコモン端子の接続先を、記号の下に書く。
+pub(super) fn common_note(b: &mut Builder) -> Result<()> {
+    b.note((250.0, 130.0), "コモン端子はN24に接続する (端子は省略)")
 }
 
 fn height(row: usize) -> f64 {
@@ -194,15 +195,15 @@ fn delete_junction(b: &mut Builder, row: usize) -> Result<()> {
     Ok(())
 }
 
-/// 予備の段の見出しを削除する。
+/// 予備の段の見出しを削除する。見出しは、その段の配線と1つ上の段の間にある。
 fn delete_heading(b: &mut Builder, row: usize) -> Result<()> {
-    let y = height(row) - 2.0;
+    let (above, y) = (height(row) - SPACING, height(row));
     let sheet = b.engine.project().sheet(b.sheet).ok_or("no sheet")?;
     let ids: Vec<Uuid> = sheet
         .entities
         .values()
         .filter_map(|e| match e {
-            Entity::Text(t) if t.at.y == y => Some(t.id),
+            Entity::Text(t) if t.at.y > above && t.at.y < y => Some(t.id),
             _ => None,
         })
         .collect();
