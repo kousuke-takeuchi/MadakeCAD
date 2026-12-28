@@ -200,7 +200,7 @@ fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: 
     }
     let mut netlist = sheet_netlist(sheet, symbols, true);
     cross.link(sheet, symbols, &mut netlist);
-    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet, &mut Drops::default())
+    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet, &mut Drops::unused())
 }
 
 /// 検証する範囲。
@@ -426,10 +426,10 @@ fn partly_solved(
 ) -> Vec<Finding> {
     let affected = connected_to(sheet, symbols, nets, sim, skipped);
     let touches = |f: &Finding| f.diagnostic.entity_ids.first().is_some_and(|id| affected.contains(id));
-    let mut solved_drops = Drops::of(drops.detail);
+    let mut solved_drops = drops.like();
     let mut found = electrical(sheet, symbols, nets, Some(sim), scope, &mut solved_drops);
     found.retain(|f| ![LOAD_NOT_ENERGIZED, VOLTAGE_DROP_NO_SUPPLY].contains(&f.diagnostic.code.as_str()) || !touches(f));
-    let mut approximate_drops = Drops::of(drops.detail);
+    let mut approximate_drops = drops.like();
     let mut approximate = electrical(sheet, symbols, nets, None, scope, &mut approximate_drops);
     for f in approximate.iter_mut().filter(|f| f.diagnostic.code == VOLTAGE_DROP_UNEVALUATED) {
         f.diagnostic.entity_ids.retain(|id| affected.contains(id));
@@ -638,7 +638,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
                 && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
         }));
     }
-    let mut electrical = project_electrical(&schematic, exe, &mut Drops::default());
+    let mut electrical = project_electrical(&schematic, exe, &mut Drops::unused());
     diags.extend(electrical.diagnostics);
     diags.extend(crate::potential::project_potentials(project).conflicts);
     let netlist = crate::xref::extract_netlist_project(project);
@@ -1737,8 +1737,8 @@ pub(crate) struct DcLoad {
     /// 電源の電圧と、負荷の両端の電圧。電源までたどれない負荷は None。
     pub supply_volts: Option<f64>,
     pub volts: Option<f64>,
-    /// 給電する回路に、長さが未入力で電流の流れる電線がある。
-    pub unmeasured: bool,
+    /// 電圧降下を決める電線に、長さか太さのないものがある理由。
+    pub gap: Option<DropReason>,
 }
 
 impl DcLoad {
@@ -1749,6 +1749,7 @@ impl DcLoad {
 
 /// プロジェクトの直流の負荷の計算値。検証と同じく、回路図シートを1枚にまとめ、接点を閉じた状態で計算する。
 pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> Result<BTreeMap<EntityId, DcLoad>, String> {
+    let project = &*crate::device_view::distinct_view(project);
     let project = &*crate::connection_data::with_connection_lengths(project);
     let resolved: Vec<std::borrow::Cow<Sheet>> = project
         .real_sheets()
@@ -1782,21 +1783,7 @@ pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -
             let Some(sim) = &solve.result else { continue };
             let component = sim.deck.conductor_groups();
             let same = |a: &str, b: &str| a == b || component.get(a).is_some_and(|c| component.get(b) == Some(c));
-            let unmeasured: BTreeSet<usize> = sim
-                .deck
-                .wire_elements
-                .iter()
-                .chain(&sim.deck.cable_elements)
-                .filter(|el| {
-                    let length = match sheet.entities.get(&el.entity_id) {
-                        Some(Entity::Wire(w)) => w.length_m,
-                        Some(Entity::Cable(c)) => c.length_m,
-                        _ => return false,
-                    };
-                    length.is_none_or(|l| l <= 0.0) && sim.amps(el) > 1e-6
-                })
-                .filter_map(|el| component.get(el.node_a.as_str()).copied())
-                .collect();
+            let mut routes = crate::voltage_drop::Routes::new(&sheet, &sim.deck);
             for t in &sim.deck.load_terminals {
                 let amps = sim
                     .deck
@@ -1809,16 +1796,18 @@ pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -
                 if let Some((supply, plus, minus, volts)) = load_supply(sim, t, &same) {
                     read.supply_volts = Some(volts);
                     read.volts = Some(sim.volt(plus) - sim.volt(minus));
-                    read.unmeasured = [&supply.plus, &supply.minus]
-                        .iter()
-                        .any(|n| component.get(n.as_str()).is_some_and(|c| unmeasured.contains(c)));
+                    let trip = routes.round_trip((&supply.plus, &supply.minus), (plus, minus));
+                    read.gap = routes.gap(&trip).filter(|_| amps > 1e-6);
                 }
                 let kept = out.entry(t.entity_id).or_insert_with(|| read.clone());
                 // 電流の流れる状態を残し、その中で降下の一番大きいものを残す
                 let rank = |r: &DcLoad| (r.amps > 1e-6, r.drop_percent().unwrap_or(f64::MIN));
+                // 1つの状態でも判定できなければ、ほかの状態の値だけで「適合」としない
+                let gap = kept.gap.or(read.gap);
                 if rank(&read).partial_cmp(&rank(kept)) == Some(std::cmp::Ordering::Greater) {
                     *kept = read;
                 }
+                kept.gap = gap;
             }
         }
     }
@@ -1835,7 +1824,7 @@ fn solved_voltage_drops(
 ) -> Vec<Finding> {
     let defs = crate::symbol::DefIndex::new(symbols);
     let opts = DeckOptions::default();
-    let mut routes = crate::voltage_drop::Routes::new(&sim.deck);
+    let mut routes = (!drops.unused).then(|| crate::voltage_drop::Routes::new(sheet, &sim.deck));
     let names = drops.detail.map(|_| crate::voltage_drop::pin_names(sheet, &sim.deck)).unwrap_or_default();
 
     // 電線・ピン・導通でつながる節点のまとまり (負荷と電源はまたがない)
@@ -1896,26 +1885,10 @@ fn solved_voltage_drops(
         // + 側と − 側が同じまとまりのとき (電源の短絡など) は、同じ電線を2回載せない
         let far = drops_at(&supply.minus).filter(|_| !same(&supply.plus, &supply.minus));
         let finding = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, drops_at(&supply.plus).chain(far));
-        if volts > 0.0 {
+        if let Some(routes) = routes.as_mut().filter(|_| volts > 0.0) {
             // 表に出す値。指摘と同じ値に、経路の電線の長さと太さの不足と、区間の内訳を足す
-            let out = routes.path(&supply.plus, plus);
-            let back = routes.path(minus, &supply.minus);
-            let mut missing = None;
-            for el in out.iter().chain(&back).flat_map(|p| p.1.iter()) {
-                let (length, sq) = match sheet.entities.get(&el.entity_id) {
-                    Some(Entity::Wire(w)) => (w.length_m, w.sq),
-                    Some(Entity::Cable(c)) => match &el.kind {
-                        crate::spice::ElementKind::CableCore(core) => (c.length_m, c.core_sq(core)),
-                        _ => (c.length_m, c.sq),
-                    },
-                    _ => continue,
-                };
-                if length.is_none_or(|l| l <= 0.0) {
-                    missing = Some(DropReason::NoLength);
-                } else if sq <= 0.0 {
-                    missing = missing.or(Some(DropReason::NoSize));
-                }
-            }
+            let trip = routes.round_trip((&supply.plus, &supply.minus), (plus, minus));
+            let missing = routes.gap(&trip);
             let over = finding.is_some();
             let mut record = match missing {
                 // 分かっている電線だけで超えていれば、超過
@@ -1923,7 +1896,7 @@ fn solved_voltage_drops(
                 _ => LoadDrop::judged(s.id, label, volts, drop, over),
             };
             if drops.detail == Some(s.id) {
-                for (nodes, elements) in out.iter().chain(&back) {
+                for (nodes, elements) in &trip {
                     let pieces: Vec<crate::voltage_drop::Piece> = elements
                         .iter()
                         .enumerate()
@@ -2552,11 +2525,15 @@ fn electrical(
         let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
         let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
         let finding = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, wires);
-        let unmeasured = path.iter().flat_map(|&ni| nets[ni].wire_ids.iter().filter_map(wire_of)).any(|w| w.length_m.is_none_or(|l| l <= 0.0));
-        drops.add(if finding.is_none() && unmeasured {
-            LoadDrop::unjudged(s.id, label, Some(volts), DropReason::NoLength)
+        let wires_on = || path.iter().flat_map(|&ni| nets[ni].wire_ids.iter().filter_map(wire_of));
+        let gap = if wires_on().any(|w| w.length_m.is_none_or(|l| l <= 0.0)) {
+            Some(DropReason::NoLength)
         } else {
-            LoadDrop::judged(s.id, label, volts, drop, finding.is_some())
+            wires_on().any(|w| w.sq <= 0.0).then_some(DropReason::NoSize)
+        };
+        drops.add(match gap {
+            Some(reason) if finding.is_none() => LoadDrop::unjudged(s.id, label, Some(volts), reason),
+            _ => LoadDrop { approximate: true, ..LoadDrop::judged(s.id, label, volts, drop, finding.is_some()) },
         });
         if let Some(mut finding) = finding {
             finding.diagnostic.message.push_str(" (近似計算)");
@@ -5939,7 +5916,7 @@ mod tests {
         for exe in exes {
             let start = std::time::Instant::now();
             let sheets: Vec<SheetNets> = project.sheets.iter().map(SheetNets::new).collect();
-            let electrical = project_electrical(&sheets, exe.as_deref(), &mut Drops::default());
+            let electrical = project_electrical(&sheets, exe.as_deref(), &mut Drops::unused());
             let part = start.elapsed();
             let r = project_report_with(&project, exe.as_deref());
             println!("回路計算 {:?}: 電気検証 {part:?}、検証全体 {:?}", electrical.solve, start.elapsed() - part);
@@ -5953,7 +5930,7 @@ mod tests {
         println!("ネットの結合 ({} ネット): {:?}", nets.len(), start.elapsed());
         let (sheet, defs, _) = crate::project_sim::merged_sheet(sheets.iter().map(|s| (s.sheet, s.defs.as_slice())));
         let start = std::time::Instant::now();
-        electrical(&sheet, &defs, &nets, None, Scope::Project, &mut Drops::default());
+        electrical(&sheet, &defs, &nets, None, Scope::Project, &mut Drops::unused());
         println!("近似計算の判定: {:?}", start.elapsed());
         let start = std::time::Instant::now();
         crate::spice::build_deck_with(&sheet, &defs, &DeckOptions::default()).unwrap();

@@ -202,7 +202,9 @@ pub(crate) fn simulate_with_defs(
     // 画面は、計算できる電源がないときも、計算していない部品と理由を示す
     let without_source = || {
         let ac = alternate(&[]);
-        let mut result = no_source_result();
+        // 交流の計算ができていれば、その値は残す
+        let mut result = if ac.active && in_view(&ac) { ac_calc::simulation_of(&ac) } else { no_source_result() };
+        note_unreadable(&mut result, unreadable, sheet_name);
         list_parts(&mut result, &merged, &defs, None, unreadable, &ac);
         shown_on(result, view, &owner)
     };
@@ -227,10 +229,7 @@ pub(crate) fn simulate_with_defs(
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
         return if opts.list_without_source { Ok(without_source()) } else { Err(unreadable_error()) };
     }
-    for (id, message) in unreadable {
-        let sheet = sheet_name(id).unwrap_or_default();
-        result.warnings.push(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"));
-    }
+    note_unreadable(&mut result, unreadable, sheet_name);
     note_unfed(&mut result, &sheets, &own, &deck, &reach);
     if sheets.len() > 1 {
         result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
@@ -327,10 +326,22 @@ fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &
     let LeftOut { alternating, unreadable, ids } = &out;
     let extras = sim::Project { left_out: ids.clone(), ..Default::default() };
     let solved = sim::solve(exe, sheet, defs, opts, &extras);
-    if opts.list_without_source && matches!(&solved, Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }))) {
+    // 画面は、計算できる電源がないときも、計算していない部品と理由を示す
+    let without_source = || {
         let mut result = no_source_result();
+        result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
+        note_unreadable(&mut result, unreadable, |_| Some(sheet.name.as_str()));
         list_parts(&mut result, sheet, defs, None, unreadable, &ac_calc::AcReport::default());
-        return Ok(result);
+        // 1枚だけのシートでは、交流の計算はしない
+        if !alternating.is_empty() {
+            for part in result.not_calculated.iter_mut().filter(|p| p.reason == SkipReason::NotFed) {
+                part.reason = SkipReason::Alternating;
+            }
+        }
+        result
+    };
+    if opts.list_without_source && matches!(&solved, Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }))) {
+        return Ok(without_source());
     }
     let solved = solved.map_err(|e| match e {
         SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }) if !ids.is_empty() => out.error(),
@@ -340,12 +351,20 @@ fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &
     result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
     let reach = Reach::new(sheet, defs, &deck, &deck_opts, unreadable);
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
-        return Err(out.error());
+        return if opts.list_without_source { Ok(without_source()) } else { Err(out.error()) };
     }
     result.warnings.extend(unreadable.iter().map(|(_, m)| format!("{m}。この電源につながる回路は計算していません")));
     note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &reach);
     list_parts(&mut result, sheet, defs, Some(&reach), unreadable, &ac_calc::AcReport::default());
     Ok(result)
+}
+
+/// 値を読み取れない電源を、シートの名前とともに注意に示す。
+fn note_unreadable<'a>(result: &mut SimOpResult, unreadable: &[(EntityId, String)], sheet_name: impl Fn(&EntityId) -> Option<&'a str>) {
+    for (id, message) in unreadable {
+        let sheet = sheet_name(id).unwrap_or_default();
+        result.warnings.push(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"));
+    }
 }
 
 /// 計算できる電源がないときの、値を持たない結果。
@@ -380,7 +399,7 @@ fn list_parts(
         _ => None,
     };
     let devices: BTreeMap<EntityId, Option<Unjudged>> = result.devices.iter().map(|d| (d.entity_id, d.unjudged)).collect();
-    // 直流で電流を計算できた部品は、交流で判定できなくても一覧に入れない
+    // 電流を計算できた部品は、交流で判定できなくても一覧に入れない
     let calculated: BTreeSet<EntityId> =
         result.devices.iter().filter(|d| d.amps.is_some_and(|a| a.abs() > 1e-6)).map(|d| d.entity_id).collect();
     let by_ac: BTreeMap<EntityId, bool> = ac.sinks.iter().map(|s| (s.entity_id, s.amps.is_some())).collect();
@@ -401,18 +420,19 @@ fn list_parts(
             supply,
             message,
         };
-        if !calculated.contains(&s.id) {
-            if let Some(&known) = by_ac.get(&s.id) {
-                if !known {
-                    let (reason, supply, message) =
-                        ac.skipped.get(&s.id).cloned().unwrap_or((SkipReason::Other, None, String::new()));
-                    list.push(entry(reason, supply, Some(message).filter(|m| !m.is_empty())));
-                }
-                continue;
+        if calculated.contains(&s.id) {
+            continue;
+        }
+        if let Some(&known) = by_ac.get(&s.id) {
+            if !known {
+                let (reason, supply, message) =
+                    ac.skipped.get(&s.id).cloned().unwrap_or((SkipReason::Other, None, String::new()));
+                list.push(entry(reason, supply, Some(message).filter(|m| !m.is_empty())));
             }
-            if ac.handled.contains(&s.id) {
-                continue;
-            }
+            continue;
+        }
+        if ac.handled.contains(&s.id) {
+            continue;
         }
         let reason = match reach {
             Some(reach) if reach.unknown.contains(&s.id) => SkipReason::UnreadableSupply,

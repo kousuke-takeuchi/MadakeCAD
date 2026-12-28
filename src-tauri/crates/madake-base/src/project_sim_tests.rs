@@ -918,3 +918,109 @@ fn unstable_contacts_name_the_passes_and_the_device() {
     let fixed = SimOptions { open_switches: vec!["K1".into()], ..Default::default() };
     assert!(solve(&p, None, &fixed).unwrap().unwrap().unstable.is_none());
 }
+
+/// With a readable alternating supply and an unreadable direct one, the screen gets the alternating values, the unreadable supply by name, and the parts behind it.
+/// 計算できる交流の電源と読み取れない直流の電源があると、画面は交流の値、読み取れない電源、その先の部品を受け取ります。
+#[test]
+fn the_screen_keeps_the_alternating_values_beside_an_unreadable_supply() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "V")]);
+    lamp(&mut p, 0, "H1", "U", "V");
+    battery(&mut p, 0, "BT1", "abc", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    let screen = SimOptions { list_without_source: true, ..Default::default() };
+    let Some(r) = solve(&p, None, &screen) else { return };
+    let r = r.unwrap();
+    assert!(r.ac.is_some(), "{r:?}");
+    let lit = r.devices.iter().find(|d| d.reference == "H1").and_then(|d| d.amps);
+    assert_eq!(lit, Some(1.0), "{:?}", r.devices);
+    let left: Vec<_> = r.not_calculated.iter().map(|n| (n.reference.as_str(), n.reason)).collect();
+    assert_eq!(left, [("L1", SkipReason::UnreadableSupply)]);
+    assert!(r.warnings.iter().any(|w| w.contains("BT1")), "{:?}", r.warnings);
+}
+
+/// Every unreadable supply is named in the notes when nothing can be calculated.
+/// 何も計算できないときは、読み取れない電源をすべて注意に示します。
+#[test]
+fn every_unreadable_supply_is_named_when_nothing_is_calculated() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "abc", "P", "N");
+    battery(&mut p, 0, "BT2", "xyz", "Q", "R");
+    lamp(&mut p, 0, "L1", "P", "N");
+    let screen = SimOptions { list_without_source: true, ..Default::default() };
+    let Some(r) = solve(&p, None, &screen) else { return };
+    let r = r.unwrap();
+    for name in ["BT1", "BT2"] {
+        assert!(r.warnings.iter().any(|w| w.contains(name)), "{name}: {:?}", r.warnings);
+    }
+}
+
+/// An alternating supply whose voltage cannot be read is not a success: nothing has a value and the loads name the supply.
+/// 電圧を読み取れない交流の電源だけの図面は計算済みにならず、値はなく、負荷の理由にその電源を示します。
+#[test]
+fn an_unreadable_alternating_supply_is_not_a_success() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC??", &[], &[("1", "U"), ("2", "V")]);
+    lamp(&mut p, 0, "H1", "U", "V");
+    let screen = SimOptions { list_without_source: true, ..Default::default() };
+    let Some(r) = solve(&p, None, &screen) else { return };
+    let r = r.unwrap();
+    assert!(matches!(r.status, crate::verify::SolveStatus::NotRun { .. }), "{:?}", r.status);
+    assert!(r.devices.iter().all(|d| d.amps.is_none()), "{:?}", r.devices);
+    let part = &r.not_calculated[0];
+    assert_eq!((part.reference.as_str(), part.reason, part.supply.as_deref()), ("H1", SkipReason::UnreadableSupply, Some("G1")));
+}
+
+/// A tidy variant with only an alternating supply, or only an unreadable one, is listed as not calculated with that reason.
+/// 交流の電源だけ、または読み取れない電源だけの整えバリアントは、その理由とともに「計算していない」結果になります。
+#[test]
+fn a_variant_without_a_usable_supply_is_listed_with_its_reason() {
+    use crate::not_calculated::SkipReason;
+    for (symbol, value, reason) in [("ac_source", "AC100V", SkipReason::Alternating), ("battery", "abc", SkipReason::UnreadableSupply)] {
+        let mut p = project(2);
+        p.sheets[1].variant_of = Some(p.sheets[0].id);
+        part(&mut p, 1, symbol, "G1", value, &[], &[("1", "U"), ("2", "V")]);
+        lamp(&mut p, 1, "H1", "U", "V");
+        let screen = SimOptions { list_without_source: true, ..Default::default() };
+        let Some(r) = solve(&p, Some(1), &screen) else { return };
+        let r = r.unwrap();
+        assert!(matches!(r.status, crate::verify::SolveStatus::NotRun { .. }), "{:?}", r.status);
+        assert_eq!(r.not_calculated.iter().map(|n| n.reason).collect::<Vec<_>>(), [reason], "{symbol}");
+        assert!(r.warnings.iter().any(|w| w.contains("G1")), "{:?}", r.warnings);
+    }
+}
+
+/// Unstable contacts and parts that are not calculated are both reported, and every part named in a note is also in the list.
+/// 安定しない接点と計算していない部品は両方を知らせ、注意に名前のある部品はすべて一覧にもあります。
+#[test]
+fn the_notes_never_name_a_part_that_the_list_leaves_out() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "relay_contact_nc", "K1", "", &[], &[("1", "P"), ("2", "C")]);
+    coil(&mut p, 0, &[], "C", "N");
+    for i in 0..25 {
+        lamp(&mut p, 0, &format!("L{i}"), "X", "Y");
+    }
+    let Some(r) = ok(&p, None) else { return };
+    assert!(r.unstable.is_some());
+    let listed: std::collections::BTreeSet<EntityId> = r.not_calculated.iter().map(|n| n.entity_id).collect();
+    let noted: Vec<EntityId> = r.findings.iter().filter(|f| f.code == "sim.not_judged").flat_map(|f| f.entity_ids.clone()).collect();
+    assert_eq!(noted.len(), 25, "{:?}", r.findings);
+    assert!(noted.iter().all(|id| listed.contains(id)), "{:?}", r.findings);
+}
+
+/// On a drawing with only alternating supplies, a calculated load is not listed, and one without a current is listed with that reason.
+/// 交流の電源だけの図面では、計算した負荷は一覧に出さず、電流の値がない負荷はその理由とともに出します。
+#[test]
+fn a_calculated_alternating_load_is_not_listed_as_left_out() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    part(&mut p, 0, "ac_source", "G1", "AC100V", &[], &[("1", "U"), ("2", "V")]);
+    lamp(&mut p, 0, "H1", "U", "V");
+    part(&mut p, 0, "lamp", "H2", "", &[], &[("1", "U"), ("2", "V")]);
+    let Some(r) = ok(&p, None) else { return };
+    let left: Vec<_> = r.not_calculated.iter().map(|n| (n.reference.as_str(), n.reason)).collect();
+    assert_eq!(left, [("H2", SkipReason::NoCurrent)]);
+}

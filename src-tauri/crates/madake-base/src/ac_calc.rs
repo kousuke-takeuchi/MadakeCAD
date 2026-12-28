@@ -1096,11 +1096,12 @@ impl Calc<'_> {
         });
     }
 
-    /// 判定できない部品。電流が合計に入らないので、つながる電源は部分的な計算になる。
+    /// 計算していない部品と理由を、一覧のために残す。
     fn skip(&mut self, id: EntityId, why: SkipReason, supply: Option<String>, reason: &str) {
         self.report.skipped.insert(id, (why, supply, reason.to_string()));
     }
 
+    /// 判定できない部品。電流が合計に入らないので、つながる電源は部分的な計算になる。
     fn fail(&mut self, id: EntityId, supplies: &BTreeSet<usize>, why: SkipReason, reason: &str) {
         let supply = (why == SkipReason::UnreadableSupply)
             .then(|| supplies.iter().next().map(|&i| self.supplies[i].reference.clone()))
