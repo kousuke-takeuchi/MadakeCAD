@@ -714,6 +714,7 @@
     "searchPlaceholder": "搜索宏",
     "loading": "正在加载宏...",
     "empty": "尚无宏。请选择一段电路并使用“另存为宏”创建。",
+    "noMatch": "没有匹配的宏。",
     "none": "未选择宏",
     "variantSwitchHint": "(放置时按 Tab 切换)",
     "valueSetRow": "参数组",

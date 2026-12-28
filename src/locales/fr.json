@@ -714,6 +714,7 @@
     "searchPlaceholder": "Rechercher des macros",
     "loading": "Chargement des macros...",
     "empty": "Aucune macro pour l'instant. Sélectionnez un circuit et utilisez Enregistrer en macro.",
+    "noMatch": "Aucune macro ne correspond.",
     "none": "Aucune macro sélectionnée",
     "variantSwitchHint": "(Tab change de variante pendant le placement)",
     "valueSetRow": "Jeu de valeurs",

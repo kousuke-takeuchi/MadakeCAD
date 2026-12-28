@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7276 specification clauses** across 6 areas.
+**7281 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6480,6 +6480,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places the multi-level terminal block id when the level count is raised <sub>`dynamicSymbolId`</sub>
 - never adds a level suffix to a connector, whatever the level count says <sub>`dynamicSymbolId`</sub>
 - has the levels stepper label and hint in both the English and the Japanese catalogue <sub>`段数ステッパーの表示文字列`</sub>
+
+### symbolPickerTabs
+
+- clears the search when the tab changes, so the saved macros are listed <sub>`tabs of the part picker`</sub>
+- keeps the search when the selected tab is clicked again <sub>`tabs of the part picker`</sub>
+- always opens on the parts tab, also after a macro was inserted <sub>`tabs of the part picker`</sub>
+- says that nothing matches when macros exist but the search hides them <sub>`tabs of the part picker`</sub>
+- keeps the labels of the number of poles, levels and the place button on one line <sub>`tabs of the part picker`</sub>
 
 ### textEdit
 

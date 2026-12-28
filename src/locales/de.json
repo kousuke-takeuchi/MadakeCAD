@@ -714,6 +714,7 @@
     "searchPlaceholder": "Makros durchsuchen",
     "loading": "Makros werden geladen...",
     "empty": "Noch keine Makros. Wählen Sie eine Schaltung aus und verwenden Sie „Als Makro speichern“.",
+    "noMatch": "Keine passenden Makros.",
     "none": "Kein Makro ausgewählt",
     "variantSwitchHint": "(Tab wechselt beim Platzieren)",
     "valueSetRow": "Wertesatz",
