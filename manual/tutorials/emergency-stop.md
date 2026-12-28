@@ -129,10 +129,9 @@
 | 15 | L1の右の端子（257.5、160） | なし | 順12の配線の途中（300、160） |
 | 16 | L2の右の端子（257.5、200） | なし | 順12の配線の端（300、200） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-emergency-stop-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-emergency-stop-wired.png
+:alt: 非常停止とリセットの回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -251,10 +250,9 @@ PB1を操作していても、K1は動作せず、L2に電流が流れます。
 
 {download}`見本ファイル 08-emergency-stop-reset.mdkproj </samples/08-emergency-stop-reset.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-emergency-stop-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-emergency-stop-finished.png
+:alt: 非常停止とリセットの回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

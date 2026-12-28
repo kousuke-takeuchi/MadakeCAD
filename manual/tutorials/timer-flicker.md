@@ -128,10 +128,9 @@
 | 25 | K3コイルの右の端子（307.5、220） | なし | 順18の配線の途中（360、220） |
 | 26 | L4の右の端子（307.5、242.5） | なし | 順18の配線の端（360、242.5） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-timer-flicker-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-timer-flicker-wired.png
+:alt: タイマとフリッカの回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -225,10 +224,9 @@
 
 {download}`見本ファイル 06-timer-flicker.mdkproj </samples/06-timer-flicker.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-timer-flicker-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-timer-flicker-finished.png
+:alt: タイマとフリッカの回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

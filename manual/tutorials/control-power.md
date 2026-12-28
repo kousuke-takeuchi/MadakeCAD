@@ -194,10 +194,9 @@ AC200VからDC24Vを作る回路と、直流の分配を2枚のシートに作�
 | 17 | 電源の印N24の端子（300、70） | 300、100 | L1の右の端子（237.5、100） |
 | 18 | 順17の配線の途中（300、100） | 300、145 | X1の端子2の左側（337.5、145） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-control-power-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-control-power-wired.png
+:alt: 制御電源の回路の1枚目のシート。配線を終えた状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -289,10 +288,9 @@ C1の下の端子に接続点が表示されます。
 
 {download}`見本ファイル 03-control-power-supply.mdkproj </samples/03-control-power-supply.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-control-power-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-control-power-finished.png
+:alt: 制御電源の回路の2枚目のシート（直流分配）。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

@@ -120,10 +120,9 @@
 | 12 | K1コイルの右の端子（257.5、90） | なし | 順10の配線の途中（300、90） |
 | 13 | L1の右の端子（257.5、160） | なし | 順10の配線の端（300、160） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-self-holding-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-self-holding-wired.png
+:alt: 自己保持回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -218,10 +217,9 @@ PB1とPB2を同時に操作すると、K1は動作せず、L1は消灯します�
 
 {download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-self-holding-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-self-holding-finished.png
+:alt: 自己保持回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

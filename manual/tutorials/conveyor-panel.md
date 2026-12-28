@@ -257,10 +257,9 @@
 | 24 | L2の右の端子（367.5、220） | なし | 順20の配線の途中（390、220） |
 | 25 | L3の右の端子（367.5、245） | なし | 順20の配線の端（390、245） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-conveyor-control`: 制御回路のシート。
-:::
+```{image} /_images/tutorials-conveyor-control.png
+:alt: コンベヤ制御盤の制御回路のシート。
+```
 
 ## 5. PLCの図面を生成する
 
@@ -467,10 +466,9 @@ G1、M1、PE1、PE2、PX1、SV1は盤の外の機器のため、一覧に残し�
 部品に番号が付き、凡例表に参照記号と型番が表示されます。
 :::
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-conveyor-layout`: 盤レイアウトのシート。
-:::
+```{image} /_images/tutorials-conveyor-layout.png
+:alt: コンベヤ制御盤の盤レイアウトのシート。盤と扉に部品を配置し、部品の一覧を表示している。
+```
 
 ## 8. 帳票とPDFを書き出す
 

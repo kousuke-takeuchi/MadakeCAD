@@ -194,10 +194,9 @@
 | 48 | K2コイルの右の端子（385、205） | なし | 順43の配線の途中（400、205） |
 | 49 | L1の右の端子（385、235） | なし | 順43の配線の端（400、235） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-star-delta-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-star-delta-wired.png
+:alt: スターデルタ始動回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -280,10 +279,9 @@
 
 {download}`見本ファイル 07-star-delta.mdkproj </samples/07-star-delta.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-star-delta-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-star-delta-finished.png
+:alt: スターデルタ始動回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

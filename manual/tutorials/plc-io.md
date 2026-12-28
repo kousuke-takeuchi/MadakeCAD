@@ -219,10 +219,9 @@ PLC1を選択した状態で、次の手順を操作します。続けて、PLC2
 4. `Esc` キーで終了します。
 :::
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-plc-io-inputs`: 入力の機器を接続したシート。
-:::
+```{image} /_images/tutorials-plc-io-inputs.png
+:alt: 押しボタンや近接スイッチをPLCの入力に接続したシート。
+```
 
 ## 7. 線番を付けて検証する
 
@@ -254,10 +253,9 @@ PLC1を選択した状態で、次の手順を操作します。続けて、PLC2
 
 {download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-plc-io-outputs`: 出力の機器を接続したシート。
-:::
+```{image} /_images/tutorials-plc-io-outputs.png
+:alt: 電磁弁と表示灯をPLCの出力に接続したシート。
+```
 
 :::{div} steps
 1. ［ホーム］タブの［開く...］をクリックします。

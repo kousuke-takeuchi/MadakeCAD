@@ -1,5 +1,6 @@
 """Tests for the pure functions of manual_shots.py (no browser needed)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -153,3 +154,63 @@ def test_run_all_keeps_going_after_a_failure(capsys):
     assert ms.run_all(shots, take) == 1
     assert taken == ["b"]
     assert "a: mark 1 not found" in capsys.readouterr().err
+
+
+def drawing():
+    wire = {"kind": "wire", "id": "w", "number": "n1"}
+    return {"wire_numbers": {"n1": {"text": "1"}}, "sheets": [{"name": "制御回路", "entities": {"w": wire}}]}
+
+
+def test_wire_numbers_are_removed_from_a_copy():
+    source = drawing()
+    copy = ms.without_wire_numbers(source)
+    assert copy["wire_numbers"] == {} and copy["sheets"][0]["entities"]["w"] == {"kind": "wire", "id": "w"}
+    assert source == drawing()
+
+
+def test_project_keys_are_checked():
+    settings = ms.load_settings(None, Path("."))
+    base = {"id": "a", "url": "/", "project": "a.mdkproj"}
+    shot = ms.build_shot({**base, "wire_numbers": False, "clip": ".x"}, settings)
+    assert (shot.project, shot.wire_numbers, shot.clip) == ("a.mdkproj", False, ".x")
+    for bad in ({**base, "clip": 1}, {**base, "wire_numbers": "no"}, {"id": "a", "url": "/", "wire_numbers": False}):
+        with pytest.raises(ms.ShotFormatError):
+            ms.build_shot(bad, settings)
+
+
+def test_check_reports_a_missing_project(tmp_path, capsys):
+    (tmp_path / "p.md").write_text("", encoding="utf-8")
+    path = tmp_path / "shots.yaml"
+    path.write_text("shots:\n  - {id: a, url: /, page: p, project: gone.mdkproj}\n", encoding="utf-8")
+    assert ms.main(["--shots", str(path), "--check"]) == 1
+    assert "project 'gone.mdkproj' does not exist" in capsys.readouterr().err
+
+
+def test_open_project_sends_a_copy_and_reports_refusals(tmp_path, monkeypatch):
+    (tmp_path / "a.mdkproj").write_text(json.dumps(drawing()), encoding="utf-8")
+    settings = ms.load_settings(None, tmp_path)
+    shot = ms.build_shot({"id": "a", "url": "/", "project": "a.mdkproj", "wire_numbers": False}, settings)
+    sent = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def urlopen(request, timeout):
+        path = Path(json.loads(request.data)["path"])
+        sent.append((request.full_url, path.parent != tmp_path, json.loads(path.read_text(encoding="utf-8"))))
+        return Reply()
+
+    monkeypatch.setattr(ms.urllib.request, "urlopen", urlopen)
+    assert ms.open_project(settings, shot) == "制御回路"
+    assert sent == [("http://127.0.0.1:9310/api/v1/load", True, ms.without_wire_numbers(drawing()))]
+
+    def refused(request, timeout):
+        raise ms.urllib.error.URLError("refused")
+
+    monkeypatch.setattr(ms.urllib.request, "urlopen", refused)
+    with pytest.raises(ms.ProjectNotOpened, match="a: a.mdkproj"):
+        ms.open_project(settings, shot)

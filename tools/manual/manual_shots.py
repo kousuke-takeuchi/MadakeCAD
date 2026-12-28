@@ -32,6 +32,9 @@ shots.yaml::
         url: /orders
         viewport: {width: 1280, height: 800} # optional
         page: how-to/orders/list             # manual page (docname) that shows the image; --check verifies it
+        project: samples/a.mdkproj           # optional: drawing the app opens first; path from the shots file
+        wire_numbers: false                  # optional: open a copy of the project without wire numbers
+        clip: ".canvas-wrap"                 # optional: CSS selector; the image shows only this element
         manual: "why"                        # optional: skipped unless named by --only or run with --interactive
         steps:                               # optional; each has exactly one action
           - {click: {role: button, name: "新規"}}   # may add modifiers: [Shift]
@@ -60,6 +63,7 @@ so times on screen do not change between the shots of one run.
 
 Usage:
   python3 manual_shots.py [--shots manual/shots.yaml] [--base URL] [--only ID ...] [--clock ISO] [--interactive]
+  python3 manual_shots.py --channel chrome   # use the installed Google Chrome instead of Playwright's Chromium
   python3 manual_shots.py --check    # validate the shot list and its pages, without a browser
   python3 manual_shots.py --list     # print id, page and the manual reason of every shot
 
@@ -73,6 +77,9 @@ import argparse
 import json
 import os
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -84,6 +91,7 @@ import yaml
 MARKS_JS = Path(__file__).resolve().parent / "marks.js"
 DEFAULT_VIEWPORT = {"width": 1280, "height": 800}
 DEFAULT_LOCALE = "ja-JP"
+DEFAULT_API_URL = "http://127.0.0.1:9310/api/v1"
 BADGE_SIZE = 26
 FRAME_OUTSET = 6  # outline 3 px + outline offset 3 px
 FIND_TIMEOUT_MS = 5000
@@ -112,6 +120,10 @@ class MarkNotFound(Exception):
             reason: Why the mark failed.
         """
         super().__init__(f"{shot_id}: mark {n} {reason}")
+
+
+class ProjectNotOpened(Exception):
+    """The app did not open the shot's project."""
 
 
 class LoginFailed(Exception):
@@ -157,6 +169,9 @@ class Shot:
     marks: list[Mark] = field(default_factory=list)
     page: str | None = None
     manual: str | None = None
+    project: str | None = None
+    wire_numbers: bool = True
+    clip: str | None = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +182,7 @@ class Settings:
     images_dir: Path = Path("_images")
     viewport: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_VIEWPORT))
     locale: str = DEFAULT_LOCALE
+    api_url: str = DEFAULT_API_URL
     accounts_file: Path | None = None
     login: dict[str, Any] | None = None
     roles: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -366,6 +382,7 @@ def load_settings(raw: Any, base_dir: Path) -> Settings:
         images_dir=base_dir / raw.get("images_dir", "_images"),
         viewport=validate_viewport(raw.get("viewport"), DEFAULT_VIEWPORT, "settings"),
         locale=str(raw.get("locale", DEFAULT_LOCALE)),
+        api_url=str(raw.get("api_url", DEFAULT_API_URL)).rstrip("/"),
         accounts_file=Path(accounts).expanduser() if accounts else None,
         login=login,
         roles=roles,
@@ -392,7 +409,7 @@ def build_shot(raw: Any, settings: Settings) -> Shot:
     if not isinstance(raw, dict) or not raw.get("id"):
         raise ShotFormatError("every shot needs an id")
     shot_id = str(raw["id"])
-    allowed = {"id", "role", "url", "viewport", "steps", "marks", "page", "manual"}
+    allowed = {"id", "role", "url", "viewport", "steps", "marks", "page", "manual", "project", "wire_numbers", "clip"}
     unknown = sorted(set(raw) - allowed)
     if unknown:
         raise ShotFormatError(f"{shot_id}: unknown key {unknown[0]!r}")
@@ -402,6 +419,12 @@ def build_shot(raw: Any, settings: Settings) -> Shot:
     url = raw.get("url")
     if not isinstance(url, str) or not url:
         raise ShotFormatError(f"{shot_id}: url is missing")
+    for key in ("project", "clip"):
+        if raw.get(key) is not None and (not isinstance(raw[key], str) or not raw[key]):
+            raise ShotFormatError(f"{shot_id}: {key} must be a text")
+    wire_numbers = raw.get("wire_numbers", True)
+    if not isinstance(wire_numbers, bool) or (not wire_numbers and not raw.get("project")):
+        raise ShotFormatError(f"{shot_id}: wire_numbers must be true or false, with a project")
     role_viewport = settings.roles.get(role, {}).get("viewport")
     default = validate_viewport(role_viewport, settings.viewport, shot_id)
     return Shot(
@@ -413,6 +436,9 @@ def build_shot(raw: Any, settings: Settings) -> Shot:
         marks=validate_marks(raw.get("marks"), shot_id),
         page=None if raw.get("page") is None else str(raw["page"]),
         manual=None if raw.get("manual") is None else str(raw["manual"]),
+        project=raw.get("project"),
+        wire_numbers=wire_numbers,
+        clip=raw.get("clip"),
     )
 
 
@@ -559,7 +585,7 @@ def run_all(shots: list[Shot], take: Callable[[Shot], None]) -> int:
 
 
 def check_pages(settings: Settings, shots: list[Shot]) -> list[str]:
-    """Check that each shot's page and upload files exist.
+    """Check that each shot's page, project and upload files exist.
 
     Args:
         settings: The settings (the shot list's directory, which is the manual's source directory).
@@ -574,6 +600,8 @@ def check_pages(settings: Settings, shots: list[Shot]) -> list[str]:
             problems.append(f"{shot.id}: page is missing")
         elif not (settings.base_dir / f"{shot.page}.md").is_file():
             problems.append(f"{shot.id}: page {shot.page!r} does not exist")
+        if shot.project and not (settings.base_dir / shot.project).is_file():
+            problems.append(f"{shot.id}: project {shot.project!r} does not exist")
         for step in shot.steps:
             if step.action == "upload" and not (settings.base_dir / step.value).is_file():
                 problems.append(f"{shot.id}: upload file {step.value!r} does not exist")
@@ -748,6 +776,60 @@ def _overlay(page: Any, shot: Shot) -> None:
     page.evaluate(MARKS_JS.read_text(encoding="utf-8"), {"marks": drawn})
 
 
+def without_wire_numbers(project: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a drawing as it is before the wires are numbered.
+
+    Args:
+        project: The parsed project file.
+
+    Returns:
+        The copy, with an empty wire number table and no wire that refers to it.
+    """
+    copy = json.loads(json.dumps(project))
+    copy["wire_numbers"] = {}
+    for sheet in copy["sheets"]:
+        for entity in sheet["entities"].values():
+            entity.pop("number", None)
+    return copy
+
+
+def open_project(settings: Settings, shot: Shot) -> str:
+    """Open the shot's project in the app through its Link API.
+
+    The app loads a copy in a temporary folder, so the file in the repository is never written.
+
+    Args:
+        settings: The settings (API address, base directory).
+        shot: The shot; it has a project.
+
+    Returns:
+        The name of the first sheet, which the app shows after opening.
+
+    Raises:
+        ProjectNotOpened: If the file cannot be read, or the app refuses it or does not answer.
+    """
+    source = settings.base_dir / str(shot.project)
+    try:
+        project = json.loads(source.read_text(encoding="utf-8"))
+        if not shot.wire_numbers:
+            project = without_wire_numbers(project)
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / source.name
+            copy.write_text(json.dumps(project, ensure_ascii=False), encoding="utf-8")
+            request = urllib.request.Request(
+                f"{settings.api_url}/load",
+                data=json.dumps({"path": str(copy)}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT_MS / 1000):
+                pass
+    except urllib.error.HTTPError as error:
+        raise ProjectNotOpened(f"{shot.id}: {shot.project}: {error.read().decode(errors='replace')[:300]}") from None
+    except (OSError, ValueError) as error:
+        raise ProjectNotOpened(f"{shot.id}: {shot.project}: {error}") from None
+    return str(project["sheets"][0]["name"])
+
+
 def take_shot(
     browser: Any, settings: Settings, base: str, contexts: dict, shot: Shot, clock: datetime, interactive: bool = False
 ) -> None:
@@ -762,6 +844,9 @@ def take_shot(
         clock: The fixed time of every context.
         interactive: Wait for Enter before marking a shot that has a ``manual`` reason.
     """
+    ready = settings.ready
+    if shot.project:
+        ready = [{"css": "button.tab", "within": ".file-tabs", "has_text": open_project(settings, shot)}]
     own = not settings.needs_login(shot.role)
     if own:
         context = _new_context(browser, settings, shot.viewport, clock)
@@ -774,7 +859,7 @@ def take_shot(
         page = context.new_page()
         page.set_viewport_size(shot.viewport)
         page.goto(base + shot.url if shot.url.startswith("/") else shot.url)
-        for locator in settings.ready:
+        for locator in ready:
             find(page, locator).wait_for(state="visible", timeout=LOGIN_TIMEOUT_MS)
         for step in shot.steps:
             if step.action == "goto":
@@ -803,7 +888,11 @@ def take_shot(
             input(f"{shot.id}: {shot.manual} (operate the browser, then press Enter) ")
         _overlay(page, shot)
         settings.images_dir.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(settings.images_dir / f"{shot.id}.png"))
+        image = str(settings.images_dir / f"{shot.id}.png")
+        if shot.clip:
+            page.locator(shot.clip).screenshot(path=image)
+        else:
+            page.screenshot(path=image)
     finally:
         _close_quietly(page)
         if own:
@@ -825,6 +914,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", nargs="+", metavar="ID", help="take only these shot ids")
     parser.add_argument("--clock", metavar="ISO", help="the time every page sees, with a UTC offset (default: now, UTC)")
     parser.add_argument("--interactive", action="store_true", help="show the browser and wait on manual shots")
+    parser.add_argument("--channel", default="chromium", help="the browser: chromium (default) or chrome")
     parser.add_argument("--check", action="store_true", help="validate the shot list and its pages, then exit")
     parser.add_argument("--list", action="store_true", help="list the shots, then exit")
     args = parser.parse_args(argv)
@@ -868,7 +958,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with sync_playwright() as playwright:
         # The full Chromium build renders date and time inputs in the context locale; the headless shell does not.
-        browser = playwright.chromium.launch(channel="chromium", headless=not args.interactive)
+        browser = playwright.chromium.launch(channel=args.channel, headless=not args.interactive)
         contexts: dict = {}
         try:
             return run_all(

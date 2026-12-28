@@ -259,10 +259,9 @@
 | 51 | L3の右の端子（367.5、220） | なし | 順46の配線の途中（390、220） |
 | 52 | L2の右の端子（367.5、240） | なし | 順46の配線の端（390、240） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-forward-reverse-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-forward-reverse-wired.png
+:alt: 三相電動機の正逆転回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -378,10 +377,9 @@ PB2とPB3を同時に操作すると、どちらの接触器が先に動作す�
 
 {download}`見本ファイル 05-forward-reverse.mdkproj </samples/05-forward-reverse.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-forward-reverse-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-forward-reverse-finished.png
+:alt: 三相電動機の正逆転回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

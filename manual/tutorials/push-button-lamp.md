@@ -117,10 +117,9 @@ ANDとORの回路を作図します。ANDの表示灯は2つのボタンを両�
 | 12 | L1の右の端子（257.5、90） | なし | 順10の配線の途中（300、90） |
 | 13 | L2の右の端子（257.5、130） | なし | 順10の配線の端（300、130） |
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-push-button-wired`: 配線を終えた図面。
-:::
+```{image} /_images/tutorials-push-button-wired.png
+:alt: 押しボタンとランプの回路の図面。配線を終え、線番を付ける前の状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。
@@ -212,10 +211,9 @@ PB3かPB4のどちらかを操作すると、L2に電流が流れます。操作
 
 {download}`見本ファイル 01-push-button-lamp.mdkproj </samples/01-push-button-lamp.mdkproj>` をダウンロードすると、完成した図面を確認できます。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`tutorials-push-button-finished`: 完成した図面。
-:::
+```{image} /_images/tutorials-push-button-finished.png
+:alt: 押しボタンとランプの回路の図面。線番を付けて完成した状態。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

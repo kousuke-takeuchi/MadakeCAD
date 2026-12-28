@@ -12,6 +12,8 @@ export default defineConfig(async () => ({
   // takes 5 s on a busy machine is not a failure.
   test: {
     testTimeout: 20000,
+    // The first two are the defaults. `.venv`: the Playwright package in manual/.venv ships spec files.
+    exclude: ["**/node_modules/**", "**/.git/**", "**/.venv/**"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

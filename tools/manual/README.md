@@ -60,10 +60,10 @@ manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 
 ## 画面写真
 
-まだ撮っていません。撮る画面の一覧は `manual/shots.yaml` です。撮るツールは `tools/manual/manual_shots.py`（Playwright）です。
-位置の指定は Vue のコンポーネントから導いたもので、実機では未確認です。
+チュートリアルの20枚（`tutorials-` で始まる項目）を撮りました。残りはまだ撮っていません。撮る画面の一覧は `manual/shots.yaml` です。撮るツールは `tools/manual/manual_shots.py`（Playwright）です。
+残りの項目の位置の指定は Vue のコンポーネントから導いたもので、実機では未確認です。
 
-ブラウザを使わずに、一覧の書式、id の重複、`page` の説明のページがあることを確認できます（テストでも確認します）。
+ブラウザを使わずに、一覧の書式、id の重複、`page` の説明のページと `project` の図面があることを確認できます（テストでも確認します）。
 
 ```bash
 manual/.venv/bin/python tools/manual/manual_shots.py --check
@@ -76,6 +76,7 @@ manual/.venv/bin/python tools/manual/manual_shots.py --list
 
 ```bash
 # 1. Playwright と Chromium（最初の1回だけ。説明書のビルドには不要なので requirements には入れていない）
+#    インストール済みの Google Chrome を使う場合は、2行目は不要。手順5に --channel chrome を付ける
 manual/.venv/bin/pip install playwright
 manual/.venv/bin/playwright install chromium
 
@@ -104,6 +105,19 @@ manual/.venv/bin/python tools/manual/manual_shots.py
   scripts/seed-demo.sh --app-data
   npm run tauri dev
   ```
+
+### チュートリアルの20枚
+
+`project` で指定した見本ファイルを、項目ごとに自動で開いて撮ります。手順2と4は不要です。
+
+```bash
+manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --only $(manual/.venv/bin/python tools/manual/manual_shots.py --list | awk '/^tutorials-/{print $1}')
+```
+
+- **アプリで開いている図面が、見本ファイルに置き換わります。** 作業中の図面は先に保存します。ほかの項目を続けて撮る場合は、手順4でデモを開き直します。
+- 開くのは一時フォルダの写しです。`manual/samples/` のファイルは変わりません。
+- 配線直後の画像（`-wired`）は、写しから線番を除いて開きます（`wire_numbers: false`）。
+- 見本ファイルを変えた場合は、撮り直します。
 
 ### 通常の実行では撮らない項目
 
@@ -142,5 +156,6 @@ claude-dev-kit の manual-kit 0.2.0（スキル `user-manual` の `scaffold/`）
   - 手順 `press`、`upload`、`prompt` と、`click` の `modifiers`。
   - 設定 `app_settings`（設定の応答の差し替え。`PUT` は送らない）、`local_storage`、`ready`。
   - `marks` は省略できる（番号の無い画面写真）。
-  - オプション `--check`、`--list`、`--interactive`。
+  - 図面を開いて撮るキー `project`、`wire_numbers` と、画像にする範囲 `clip`。設定 `api_url`（図面を開く Link API の場所）。
+  - オプション `--check`、`--list`、`--interactive`、`--channel`（使うブラウザ）。
 - `tests/test_manual_shots.py` の変更: 同梱の見本を読むテストを、`manual/shots.yaml` を読むテストに置き換え、追加した機能のテストを足した。
