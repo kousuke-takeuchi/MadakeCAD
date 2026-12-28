@@ -253,6 +253,32 @@ pub(crate) fn all_orphans<'a>(project: &'a Project, table: &ConnectionTable) -> 
     project.connection_data.iter().filter(|e| !used.contains(&e.key)).collect()
 }
 
+/// 内容 (長さ、端末処理、備考、線番) を記録した接続1件。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordedConnection {
+    pub from: String,
+    pub to: String,
+    /// 道にある配線 (シート, 配線)。
+    pub wires: Vec<(SheetId, EntityId)>,
+}
+
+/// 記録した内容が当たっている接続。配線の作り直しで接続の組み合わせが変わり、記録が
+/// どの接続にも当たらなくなるかを、作り直す前と後のこの表を比べて調べる。
+pub fn recorded(project: &Project) -> BTreeMap<ConnectionKey, RecordedConnection> {
+    if project.connection_data.is_empty() {
+        return BTreeMap::new();
+    }
+    let table = connection_table(project);
+    let entries = assign(project, &table);
+    let connections = table.connections.iter().zip(entries);
+    connections
+        .filter_map(|(c, entry)| {
+            let [from, to] = c.ends.map(|e| table.ends[e].text.clone());
+            Some((entry?.0.key.clone(), RecordedConnection { from, to, wires: c.data.wires.clone() }))
+        })
+        .collect()
+}
+
 /// [`Command::SetConnectionData`]。`restoring`なら接続があるかを調べない。
 pub(crate) fn set(
     project: &mut Project,

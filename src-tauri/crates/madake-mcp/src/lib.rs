@@ -8,6 +8,7 @@
 pub mod agent;
 mod auto_draw;
 pub mod derived;
+mod kept_records;
 mod operations;
 pub mod link_api;
 mod session;
@@ -249,28 +250,39 @@ impl SharedDoc {
         // 最初に計画した図面。途中で置き換わったら、別の図面へは適用しない
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, project, sheet, protected) = {
+            let (planned_on, project, sheet, mut protected) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
-                let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
+                let protected = kept_records::pointed_from_outside(&project);
                 (planned_on, project, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
-            let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
+            let records = kept_records::Records::of(&project);
+            // 接続に記録した内容が当たらなくなるかたまりは残し、計画を作り直す (残すかたまりは毎回増えるので終わる)
+            let (plan, after_sheet) = loop {
+                let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
+                let mut after_sheet = sheet.clone();
+                for id in &plan.remove {
+                    after_sheet.entities.remove(id);
+                }
+                for e in &plan.add {
+                    after_sheet.entities.insert(e.id(), e.clone());
+                }
+                let lost = records.lost(&project, &after_sheet);
+                let wires = lost.iter().flat_map(|r| &r.wires).map(|(_, wire)| *wire);
+                let more: Vec<Uuid> = wires.filter(|id| plan.remove.contains(id)).collect();
+                if more.is_empty() {
+                    break (plan, after_sheet);
+                }
+                protected.extend(more);
+            };
             let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let nothing = plan.remove.is_empty() && plan.add.is_empty();
-            let mut after_sheet = sheet.clone();
-            for id in &plan.remove {
-                after_sheet.entities.remove(id);
-            }
-            for e in &plan.add {
-                after_sheet.entities.insert(e.id(), e.clone());
-            }
             let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
             // 写しを持ったまま適用すると、図面全体の複製が要る
             drop(project);
@@ -392,7 +404,16 @@ impl SharedDoc {
             let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let after_sheet = plan.after.clone().unwrap_or_else(|| sheet.clone());
+            let records = kept_records::Records::of(&project);
+            let lost: Vec<String> = records.lost(&project, &after_sheet).iter().map(|r| format!("{} - {}", r.from, r.to)).collect();
+            if !lost.is_empty() {
+                return Err(format!(
+                    "長さや端末処理を記録した接続の両端の組み合わせが変わるため、並べ直せません: {}",
+                    lost.join(", ")
+                ));
+            }
             let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            let faults = kept_records::carry_faults(&project, &sheet, &after_sheet)?;
             // 写しを持ったまま適用すると、図面全体の複製が要る
             drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
@@ -429,6 +450,7 @@ impl SharedDoc {
             for entity in &plan.add {
                 commands.push(Command::AddEntity { sheet_id, entity: entity.clone() });
             }
+            commands.extend(faults);
             if commands.is_empty() {
                 return Ok(reply);
             }

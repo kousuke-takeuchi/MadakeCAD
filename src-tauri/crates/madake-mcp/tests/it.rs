@@ -5,6 +5,7 @@
 
 mod arrange_api;
 mod auto_draw_api;
+mod auto_draw_samples;
 mod connections_api;
 mod derived_api;
 mod derived_cost;

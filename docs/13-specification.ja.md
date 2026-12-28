@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7163仕様項目**。
+全6領域・**7174仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3381,6 +3381,10 @@
 - 経路が見つからない配線は、経路が無い配線として数え、元のまま残す。 <sub>`a_wire_without_a_route_is_counted`</sub>
 - 守る指定などで対象にしなかった配線は、経路が無い配線とは分けて数える。 <sub>`a_protected_wire_is_counted_as_kept`</sub>
 - すでに整っている配線を引き直すと、変更した配線は0本になる。 <sub>`a_second_reroute_changes_no_wire`</sub>
+- 同じ良さの経路が2通りある対称な交差でも、引き直しを繰り返して配線とそのidは変わらない。 <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
+- 引き直した交差を上下に裏返した図も同じ良さなので、すでにその形の図面は変更しない。 <sub>`an_equally_good_drawing_is_left_alone`</sub>
+- 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- かたまりの1本だけに付いたネットの名前は新しい配線に残し、違うネットの名前が付いたかたまりは引き直さない。 <sub>`a_net_name_on_one_wire_survives`</sub>
 - 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - 注記の引き出し線が指している配線は残し、引き出し線が行き先を失わない。 <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3678,6 +3682,16 @@
 - 無いファイルや壊れたファイルは、400で断る。 <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
 - 作ったシートだけの照合は、元の図にほかの機器があっても一致し、何も変えない。 <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
 - 配線を指定した引き直しは、対象の本数と変えた本数を返す。 <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+
+### auto_draw_samples
+
+- 同梱の見本、デモ、テンプレートのどのシートを引き直しても、ネット、ラベル、線番は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- 同梱のどのシートも、2回目の引き直しでは配線が1本も変わらず、編集も発生しない。 <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
+- 接続に記録した長さと備考は、引き直したあとも、どれも接続に当たったままになる。 <sub>`records_of_connections_survive_a_reroute`</sub>
+- 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- 部品の並べ直しで記録した長さが接続に当たらなくなる場合は、接続を挙げて断る。それ以外では、記録は全て残る。 <sub>`arranging_never_loses_records_of_connections`</sub>
+- シミュレーションのケースで断線にした配線は残し、ケースが指す配線を失わない。 <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
+- 部品を並べ直すと、シミュレーションのケースの地絡と断線は、同じネットまたは同じ端子の新しい配線に移り、1回の「元に戻す」で元の配線に戻る。 <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>
 
 ### connections_api
 

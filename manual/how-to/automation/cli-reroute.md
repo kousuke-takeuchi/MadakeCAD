@@ -55,13 +55,15 @@ madake reroute --net P24 --net N24
 | 表示される理由 | 意味 |
 |---|---|
 | `no such net` | 指定した名前のネットがありません。 |
-| `wires differ in colour, cross-section, part number, wire number, dash or weight` | 配線の色、線径、品番、線番、線の種類が混在しています。 |
+| `wires differ in colour, cross-section, part number, wire number, net name, dash or weight` | 配線の色、線径、品番、線番、ネット名、線の種類が混在しています。 |
 | `wires carry lengths from different sources (length_source)` | 電線長の出どころが混在しています。 |
 | `a wire has a free end that touches nothing` | どこにもつながらない配線の端があります。 |
 | `a cable run uses these wires (cable)` | ケーブルが使う配線です。 |
 | `wires are shared by several nets (port contacts)` | 複数のネットが配線を共有しています。 |
-| `another entity points at a wire or junction here (cable core, note leader, dimension or FreeCAD link)` | ケーブルの芯、引き出し線、寸法、FreeCADの対応付けが参照しています。 |
+| `another entity points at a wire or junction here (cable core, note leader, dimension, FreeCAD link, simulation fault or recorded connection data)` | ケーブルの芯、引き出し線、寸法、FreeCADの対応付け、シミュレーションのケースの故障が参照しています。または、引き直すと、接続に記録した長さや端末処理が使用されなくなります。 |
 | `no route found; the old wires are kept` | 経路が見つかりません。 |
+| `the new route would cross more wires; the old wires are kept` | 引き直すと、配線の交差が増えます。 |
+| `the current route is already as good` | 今の経路と同じか、それより良い経路がありません。 |
 
 すべての変更は1回の編集です。元に戻す操作1回で、実行前の図面に戻ります。
 

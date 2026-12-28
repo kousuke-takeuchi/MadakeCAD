@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7163 specification clauses** across 6 areas.
+**7174 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3381,6 +3381,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire that cannot be routed is counted as a wire with no route and is kept. <sub>`a_wire_without_a_route_is_counted`</sub>
 - Wires that the planner leaves alone, such as a protected one, are listed apart from wires with no route. <sub>`a_protected_wire_is_counted_as_kept`</sub>
 - Rerouting a sheet that is already tidy reports no changed wire. <sub>`a_second_reroute_changes_no_wire`</sub>
+- On a symmetric crossing, where two results are equally good, every further reroute keeps the wires with their ids. <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
+- The mirror image of a rerouted crossing is just as good, so a drawing that already has it is left alone. <sub>`an_equally_good_drawing_is_left_alone`</sub>
+- A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is. <sub>`a_net_name_on_one_wire_survives`</sub>
 - With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - A wire that a note's leader points at is kept, so the leader keeps its target. <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3678,6 +3682,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A missing or broken source file is refused with status 400. <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
 - Checking the drafted sheet alone succeeds although the source has more devices, and changes nothing. <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
 - Rerouting with a list of wires reports how many wires were in scope and how many changed. <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+
+### auto_draw_samples
+
+- Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
+- Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
+- Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- Arranging refuses, naming the connections, when recorded lengths would no longer belong to a connection; otherwise all of them survive. <sub>`arranging_never_loses_records_of_connections`</sub>
+- A wire that a simulation case treats as broken stays, so the case still points at a wire. <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
+- Arranging the parts gives a simulated short or break to the redrawn wire of the same net or the same pin, in the same undo step. <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>
 
 ### connections_api
 
