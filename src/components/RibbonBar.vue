@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // リボン (Pencilデザイン準拠)。タブとグループ構成はAutoCAD Electricalの慣習に合わせる。
 import {
-  Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
+  Activity, AlignJustify, Cable, ChevronDown, Circle, CircleDot, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
   History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks,
   ListFilter, Minus,
@@ -10,7 +10,7 @@ import {
   Table2, TableProperties, Tag, Trash2, Type, Zap,
   type LucideIcon,
 } from "lucide-vue-next";
-import { computed, inject, ref } from "vue";
+import { computed, inject, markRaw, ref, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   panelToolsAllowed,
@@ -54,6 +54,8 @@ import { useUiStore, type RibbonTab } from "../stores/ui";
 import { smallColumns } from "./ribbonLayout";
 import PanelAlignPopover from "./PanelAlignPopover.vue";
 import AddSheetMenu from "./AddSheetMenu.vue";
+import WireTypePicker from "./WireTypePicker.vue";
+import type { PlaceToolId } from "../tools/controller";
 import type { SheetKind } from "../ipc";
 
 const controller = inject<EditorController>("controller")!;
@@ -235,6 +237,17 @@ function startShape(tool: ShapeToolId) {
   }
   controller.setTool(tool);
   ui.hint(t(`shapes.startLog.${SHAPE_TOOLS[tool]}`));
+}
+
+/** 接続点、ネットラベル、文字のボタン。盤レイアウトシートでは、押すと理由をログに出す (ツール側のガード)。 */
+function placeToolItem(tool: PlaceToolId, label: string, icon: LucideIcon): RibbonItem {
+  return {
+    label,
+    icon,
+    action: () => controller.setTool(tool),
+    isActive: () => controller.tool === tool,
+    isDisabled: () => !onSchematicSheet.value,
+  };
 }
 
 /** ケーブル定義線のツールに切り替える (リボン「配線」グループ)。配線を横切るドラッグで置く。 */
@@ -744,6 +757,8 @@ interface RibbonItem {
   key?: string;
   /** ツールチップ (使い方、フルパスなどの補足)。 */
   title?: string;
+  /** ボタンの代わりに置く部品 (現在の電線種別)。 */
+  component?: Component;
 }
 interface RibbonGroup {
   name: string;
@@ -923,6 +938,8 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: [[
+      { label: "wire-type", icon: Route, action: () => {}, component: markRaw(WireTypePicker) },
+      placeToolItem("junction", t("placeTools.ribbon.junction"), CircleDot),
       {
         label: t("cable.ribbonButton"),
         icon: Cable,
@@ -931,6 +948,7 @@ const groups = computed<RibbonGroup[]>(() => [
         isDisabled: schematicOnly,
         title: t("cable.ribbonHint"),
       },
+    ], [
       {
         label: t("harness.ribbonButton"),
         icon: SquareDashed,
@@ -951,6 +969,16 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: smallColumns([
+      placeToolItem("net_label", t("placeTools.ribbon.net_label"), Tag),
+      placeToolItem("text", t("placeTools.ribbon.text"), Type),
+      {
+        label: t("wireLegend.ribbonButton"),
+        icon: Table2,
+        action: () => startWireLegend(),
+        isActive: () => controller.tool === "wire_legend",
+        isDisabled: schematicOnly,
+        title: t("wireLegend.ribbonHint"),
+      },
       {
         label: t("wireNumbers.stateDialog.ribbonButton"),
         icon: ListChecks,
@@ -960,14 +988,6 @@ const groups = computed<RibbonGroup[]>(() => [
         label: t("wireNumbers.formatDialog.title"),
         icon: ListFilter,
         action: () => wireNumbers.openFormat(),
-      },
-      {
-        label: t("wireLegend.ribbonButton"),
-        icon: Table2,
-        action: () => startWireLegend(),
-        isActive: () => controller.tool === "wire_legend",
-        isDisabled: schematicOnly,
-        title: t("wireLegend.ribbonHint"),
       },
       {
         label: t("wireParts.ribbonButton"),
@@ -1101,17 +1121,19 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
                 </span>
               </div>
               <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
-                <button
-                  v-for="s in col"
-                  :key="s.key ?? s.label"
-                  class="ribbon-small"
-                  :class="{ active: s.isActive?.(), disabled: s.isDisabled?.() }"
-                  :title="s.title"
-                  @click="s.action()"
-                >
-                  <component :is="s.icon" :size="13" class="small-icon" />
-                  {{ s.label }}
-                </button>
+                <template v-for="s in col" :key="s.key ?? s.label">
+                  <component :is="s.component" v-if="s.component" />
+                  <button
+                    v-else
+                    class="ribbon-small"
+                    :class="{ active: s.isActive?.(), disabled: s.isDisabled?.() }"
+                    :title="s.title"
+                    @click="s.action()"
+                  >
+                    <component :is="s.icon" :size="13" class="small-icon" />
+                    {{ s.label }}
+                  </button>
+                </template>
               </div>
             </div>
             <div class="ribbon-group-label">{{ g.name }}</div>

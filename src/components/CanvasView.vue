@@ -17,6 +17,7 @@ import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import ChatPanel from "./chat/ChatPanel.vue";
 import SearchBar from "./SearchBar.vue";
 import SurferPopup from "./SurferPopup.vue";
+import CanvasTextEntry from "./CanvasTextEntry.vue";
 import WireContextMenu from "./WireContextMenu.vue";
 import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
 import { useWireNumbersStore } from "../stores/wireNumbers";
@@ -440,6 +441,7 @@ watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDr
     </div>
     <WireContextMenu v-if="wireMenu" v-bind="wireMenu" @pick="onWireMenuPick" @close="wireMenu = null" />
     <SimContextMenu v-if="simMenu" :x="simMenu.x" :y="simMenu.y" :items="simMenu.items" @pick="onSimMenuPick" @close="simMenu = null" />
+    <CanvasTextEntry />
     <SearchBar />
     <SurferPopup />
     <ChatPanel v-if="!dockChatOpen" />
