@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7114 specification clauses** across 6 areas.
+**7117 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -7783,6 +7783,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not handle R when nothing is selected <sub>`moving, rotating and mirroring`</sub>
 - mirrors the placement preview with X while placing a part <sub>`moving, rotating and mirroring`</sub>
 - places a mirrored part after X was pressed <sub>`moving, rotating and mirroring`</sub>
+- places every part with its own reference when clicks arrive before the previous edit finishes <sub>`moving, rotating and mirroring`</sub>
+- adds the junction when a branch is drawn before the previous wire is stored <sub>`moving, rotating and mirroring`</sub>
+- reports a refused placement and still handles the next click <sub>`moving, rotating and mirroring`</sub>
 - moves the selection by one grid step with an arrow key <sub>`moving, rotating and mirroring`</sub>
 - does not handle arrow keys without a selection <sub>`moving, rotating and mirroring`</sub>
 - keeps the wire on the pin when an arrow key is pressed twice in quick succession <sub>`moving connected things again and again`</sub>

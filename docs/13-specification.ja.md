@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7114仕様項目**。
+全6領域・**7117仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -7783,6 +7783,9 @@
 - 何も選んでいないときのRキーは使われない <sub>`moving, rotating and mirroring`</sub>
 - 部品の配置中にXを押すと、カーソルの仮表示が左右反転する <sub>`moving, rotating and mirroring`</sub>
 - 反転した状態で配置した部品は、反転して置かれる <sub>`moving, rotating and mirroring`</sub>
+- 前の部品の追加が終わる前に続けてクリックしても、番号の異なる部品が順に置かれる <sub>`moving, rotating and mirroring`</sub>
+- 前の配線の追加が終わる前に分岐を描いても、分岐の位置に接続点が付く <sub>`moving, rotating and mirroring`</sub>
+- 部品の追加が断られたら理由を表示し、続きのクリックは受け付ける <sub>`moving, rotating and mirroring`</sub>
 - 矢印キーは選択中のものをグリッド1つ分 (2.5mm) 動かす <sub>`moving, rotating and mirroring`</sub>
 - 何も選んでいないときの矢印キーは使われない <sub>`moving, rotating and mirroring`</sub>
 - 矢印キーを続けて2回押しても、2回目は1回目が反映された図面から計算されるので、配線の端はピンに付いたままになる <sub>`moving connected things again and again`</sub>

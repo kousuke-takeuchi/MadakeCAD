@@ -145,7 +145,7 @@ pub enum Commands {
         #[arg(long, value_name = "ID")]
         sheet: Option<String>,
     },
-    /// 回路図 (SVG/PDF/図面一式PDF) と帳票5種の書き出し
+    /// 回路図 (SVG/PDF/図面一式PDF) と帳票の書き出し
     Export {
         /// 種別
         #[arg(value_enum)]

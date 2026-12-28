@@ -1556,6 +1556,7 @@
     "boldLabel": "Bold",
     "boldHint": "Makes a heading note bold.",
     "functionRow": "Function label",
+    "valuePlaceholder": "e.g. RLY-24V",
     "functionPlaceholder": "e.g. Emergency stop button",
     "functionHint": "What this device does, printed under the symbol (the third text field after the designator and the type number).",
     "heightRow": "Height",

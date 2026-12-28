@@ -47,8 +47,10 @@ pub enum ExportKind {
     /// 盤内配線図 (帳票。盤に置いた部品ごとの端子の線番・行き先・線色/sq)。
     #[value(name = "panel-wiring")]
     PanelWiring,
+    /// 負荷・電圧降下一覧 (帳票。負荷ごとの電流と電圧降下)。
     #[value(name = "load-table")]
     LoadTable,
+    /// 保護機器一覧 (帳票。保護機器ごとの定格と判定)。
     #[value(name = "protection-table")]
     ProtectionTable,
     /// ハーネス表 (帳票。ハーネスごとの接続の両端・長さ・端末処理)。
