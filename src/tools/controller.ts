@@ -1,6 +1,7 @@
 // 対話ツールの状態機械。ドラッグ中はローカルプレビュー、確定時にCommandを発行する。
 
 import { useSheetPaperStore } from "../stores/sheetPaper";
+import { shiftedCaption, type MovedCaption } from "../canvas/labelPlacement";
 import { offGridPinNear } from "../canvas/pinSnap";
 import { harnessAddCommand, harnessRectPoints, harnessWireCount } from "../canvas/harness";
 import { cableAddCommand, cableHit, cablePoints, isCable, isRunCable } from "../canvas/cable";
@@ -1680,6 +1681,9 @@ export class EditorController {
     this.requestRedraw();
   }
 
+  /** 配線をよけて動かした、表示中のシートのシンボルの文字 (CanvasViewが描くたびに渡す)。 */
+  movedCaptions?: ReadonlyMap<string, MovedCaption>;
+
   /** ツールのプレビューを描く (renderSheetの後に呼ぶ)。 */
   renderPreview(ctx: CanvasRenderingContext2D) {
     const vp = this.vp;
@@ -1760,7 +1764,10 @@ export class EditorController {
             const moved = { ...e, at: { x: e.at.x + this.moveDelta.x, y: e.at.y + this.moveDelta.y } };
             if (def) {
               ctx.globalAlpha = 0.5;
-              drawSymbol(ctx, vp, moved, def, false, theme.selection);
+              // 文字は、つかんだときの並びのまま部品と一緒に動かす (置き直すのは離した後の1回だけ)
+              const caption = this.movedCaptions?.get(id);
+              const shifted = caption && shiftedCaption(caption, this.moveDelta);
+              drawSymbol(ctx, vp, moved, def, false, theme.selection, true, undefined, shifted);
               ctx.globalAlpha = 1;
             }
           } else if ("at" in e && e.kind !== "dimension") {

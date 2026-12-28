@@ -16,6 +16,7 @@ import {
   functionLabelText,
 } from "./textStyle";
 import { textWidthMm } from "./textWidth";
+import type { LabelPlaces } from "./labelPlacement";
 import type { WireNoteLabel } from "./wireNotes";
 
 /** シンボル外形の左右の端からコイル所在テキストまでの間隔 (mm)。 */
@@ -58,17 +59,22 @@ export function functionLabelPlacement(inst: SymbolInstance, def: SymbolDef): { 
  * コイルの接点マップの基準点 (表の中心X, 表の上端Y)。シンボル外形の下端から
  * CONTACT_MAP_GAPだけ空けてぶら下げる。機能ラベルがあれば、その下にぶら下げる。
  */
-export function contactMapOrigin(inst: SymbolInstance, def: SymbolDef): Point {
+export function contactMapOrigin(
+  inst: SymbolInstance,
+  def: SymbolDef,
+  /** 動かした文字 (labelPlacement)。機能ラベルを横へ移したコイルでは、表を外形のすぐ下に付ける。 */
+  moved?: { function: Point | null } | null,
+): Point {
   const top = symbolBounds(inst, def).max.y + CONTACT_MAP_GAP;
-  const label = functionLabelPlacement(inst, def);
+  const label = moved?.function ? null : functionLabelPlacement(inst, def);
   return { x: inst.at.x, y: label ? Math.max(top, label.at.y + CONTACT_MAP_LABEL_GAP) : top };
 }
 
-function rectBetween(a: Point, b: Point): PaperRect {
+export function rectBetween(a: Point, b: Point): PaperRect {
   return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
 }
 
-function overlaps(a: PaperRect, b: PaperRect): boolean {
+export function overlaps(a: PaperRect, b: PaperRect): boolean {
   return a.x0 < b.x1 - RECT_EPS && b.x0 < a.x1 - RECT_EPS && a.y0 < b.y1 - RECT_EPS && b.y0 < a.y1 - RECT_EPS;
 }
 
@@ -149,6 +155,46 @@ export function coilLocationAt(
   noteFont: number,
   wires: readonly PaperRect[],
 ): Point {
+  const labels = [
+    ...notes.map((n) => textRect(n.at, widthAt(n.text, noteFont), noteFont, n.align)),
+    ...labelRects(inst, def),
+  ];
+  return coilLocationClearOf(inst, def, text, labels, wires);
+}
+
+/** 置き場所を決めた後の文字 (labelPlacement) を避けるときの版。textsはcoilLocationObstacles。 */
+export function coilLocationAmong(
+  inst: SymbolInstance,
+  def: SymbolDef,
+  text: string,
+  texts: readonly PaperRect[],
+  /** このシンボルの文字を動かしたか (動かした先はtextsに入っている)。 */
+  moved: boolean,
+  wires: readonly PaperRect[],
+): Point {
+  return coilLocationClearOf(inst, def, text, moved ? texts : [...texts, ...labelRects(inst, def)], wires);
+}
+
+/** 避ける文字の矩形: 全ての配線注記と、動かした線番・シンボルの文字 (Rust側 coil_location_obstacles と同じ)。 */
+export function coilLocationObstacles(places: LabelPlaces, noteFont: number): PaperRect[] {
+  return [
+    ...places.notes.map((n) =>
+      n.moved
+        ? n.rect
+        : textRect(n.place.at, widthAt(n.text, noteFont), noteFont, n.place.anchor === "middle" ? "center" : "left"),
+    ),
+    ...places.numbers.filter((n) => n.moved).map((n) => n.rect),
+    ...[...places.captions.values()].map((c) => c.rect),
+  ];
+}
+
+function coilLocationClearOf(
+  inst: SymbolInstance,
+  def: SymbolDef,
+  text: string,
+  labels: readonly PaperRect[],
+  wires: readonly PaperRect[],
+): Point {
   const bounds = symbolBounds(inst, def);
   const font = CONTACT_MAP_FONT;
   const width = widthAt(text, font);
@@ -159,10 +205,6 @@ export function coilLocationAt(
     { x: bounds.min.x, y: below },
     { x: bounds.min.x, y: below + FUNCTION_LABEL_DY },
     { x: bounds.min.x - COIL_LOCATION_GAP - width, y: inst.at.y },
-  ];
-  const labels = [
-    ...notes.map((n) => textRect(n.at, widthAt(n.text, noteFont), noteFont, n.align)),
-    ...labelRects(inst, def),
   ];
   const leads = pinLeadRects(inst, def, width + 2 * COIL_LOCATION_GAP);
   const clearOfWires = (at: Point) => {

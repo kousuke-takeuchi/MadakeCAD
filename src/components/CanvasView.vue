@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { labelPlaces } from "../canvas/labelPlacement";
 import { renderSheet } from "../canvas/renderer";
 import { backingSize } from "../canvas/viewport";
 import type { WheelInput } from "../canvas/wheel";
@@ -134,6 +135,22 @@ let raf = 0;
 const overlay = new AgentOverlay();
 let overlayRaf = 0;
 
+// 文字の置き場所。図面が変わったときだけ計算し直す (描くたびには計算しない)。
+// ドラッグ中は図面が変わらないので、文字は離したときに1回だけ動く。
+const places = computed(() => {
+  const sheet = store.activeSheet;
+  if (!sheet) return undefined;
+  const annotations = store.sheetAnnotations;
+  return labelPlaces(printedLengths.sheet ?? sheet, store.symbolDefs, {
+    contactMaps: annotations?.relay.contactMaps,
+    deviceBlocks: annotations?.relay.deviceBlocks,
+    deviceXrefs: annotations?.deviceXrefs,
+    labelXrefs: annotations?.xrefs,
+    numberGroups: wireNumbers.groups,
+    everyWireNumber: store.project?.wire_numbering?.show === "every_wire",
+  });
+});
+
 function draw() {
   raf = 0;
   const canvas = canvasRef.value;
@@ -146,9 +163,11 @@ function draw() {
   const now = Date.now();
   const regions = overlay.activeRegions(now);
   const annotations = store.sheetAnnotations;
+  controller.movedCaptions = places.value?.captions;
   renderSheet(ctx, printedLengths.sheet ?? sheet, store.symbols, controller.vp, {
     wireNumberGroups: wireNumbers.groups,
     wireNumberEveryWire: store.project?.wire_numbering?.show === "every_wire",
+    labelPlaces: places.value,
     selection: store.selection,
     hidden: ui.hiddenViewClasses,
     cursor: controller.cursorScreen,

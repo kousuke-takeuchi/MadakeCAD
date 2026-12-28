@@ -100,10 +100,11 @@ import {
   functionLabelText,
   noteColor,
 } from "./textStyle";
-import { wireNumberFont, wireNumberLabels } from "./wireNumbers";
+import { labelPlaces, type LabelPlaces, type MovedCaption, type WireText } from "./labelPlacement";
+import { wireNumberFont } from "./wireNumbers";
 import { JUMPER_DOT_R_MM, JUMPER_TEXT_HEIGHT_MM, type JumperMark } from "./jumperMarks";
-import { wireNoteFont, wireNoteLabels } from "./wireNotes";
-import { symbolWeightMm, vividWireColorScreen, WIRE_DASH, wireWeightMm, wireWeightOf } from "./wireStyle";
+import { wireNoteFont } from "./wireNotes";
+import { JUNCTION_DOT_R_MM, junctionDotRMm, symbolWeightMm, vividWireColorScreen, WIRE_DASH, wireWeightOf } from "./wireStyle";
 import { captionLayoutOf, type CaptionLine } from "./caption";
 import { arrowHead } from "./shapes";
 import { textSpacingOf, textStretchOf, withTextSpacing, withTextStretch } from "./strokeFont";
@@ -121,23 +122,13 @@ import {
   type ContactMapRow,
   type DeviceBlock,
 } from "./relayXref";
-import { coilLocationAt, contactMapOrigin, functionLabelPlacement, wireRects } from "./relayMarks";
+import { coilLocationAmong, coilLocationObstacles, contactMapOrigin, functionLabelPlacement, wireRects } from "./relayMarks";
 import { GRID_PITCH, Viewport } from "./viewport";
 import { drawingText, setDrawingFont } from "./textSize";
 
 /** シンボル本体・ピングループ括弧の線幅 (mm)。svg.rsのSYMBOL_STROKEと一致。 */
 export const SYMBOL_STROKE_MM = 0.3;
-/**
- * 丸印の半径 (mm)。svg.rsのJUNCTION_DOT_Rと一致。配線の分岐点 (ジャンクション) と、
- * 引き出し線 (G20) の対象端に同じ大きさで描く。
- */
-export const JUNCTION_DOT_R_MM = 0.6;
-/** 太い配線のシートで分岐点の丸が線に埋もれないための倍率 (半径 ÷ 配線の太さ)。svg.rs の JUNCTION_DOT_PER_WEIGHT と一致。 */
-export const JUNCTION_DOT_PER_WEIGHT = 0.9;
-/** シートの配線の分岐点の丸の半径 (mm)。svg.rs の junction_dot_r と同じ。 */
-export function junctionDotRMm(sheet: Sheet | null | undefined): number {
-  return Math.max(JUNCTION_DOT_R_MM, JUNCTION_DOT_PER_WEIGHT * wireWeightMm(sheet));
-}
+export { JUNCTION_DOT_R_MM, junctionDotRMm };
 /** 盤の名前を外形の上端からどれだけ上に置くか (mm)。svg.rsのPANEL_LABEL_DYと一致。 */
 const PANEL_LABEL_DY = 1.5;
 /** フットプリントの型番の文字高さ (mm) と、参照記号からの送り (mm)。svg.rsと一致。 */
@@ -171,6 +162,8 @@ export interface RenderOptions {
   wireNumberGroups?: readonly WireNumberGroup[];
   /** 線番を配線ごとに描く (線番の書式の「すべての配線」)。 */
   wireNumberEveryWire?: boolean;
+  /** 文字の置き場所。図面が変わったときだけ計算して渡す。省略時は描くたびに計算する。 */
+  labelPlaces?: LabelPlaces;
   /** エージェント編集オーバーレイ。省略時は描かない。 */
   agent?: AgentPaint;
   /**
@@ -638,6 +631,8 @@ export function drawSymbol(
   showLabels = true,
   /** 外形の線の太さ (mm)。シートの設定 (wireStyle.symbolWeightMm)。省略時は既定の0.3mm。 */
   weightMm: number = SYMBOL_STROKE_MM,
+  /** 配線に横切られるので動かした文字 (labelPlacement)。無い行はこれまでの置き場所に描く。 */
+  movedCaption?: MovedCaption | null,
 ) {
   ctx.strokeStyle = colorOverride ?? (selected ? theme.selection : theme.line);
   ctx.fillStyle = ctx.strokeStyle;
@@ -769,7 +764,7 @@ export function drawSymbol(
   setDrawingFont(ctx, LABEL_FONT, vp.scale, "monospace");
   // 部品ごとの置き場所 (属性 caption_layout) があれば、その行はそこへ書く。無い行はこれまでの場所 (svg.rs と同じ)
   const layout = captionLayoutOf(inst.attrs);
-  const line = (custom: CaptionLine | null | undefined, defaultY: number, text: string) => {
+  const line = (custom: CaptionLine | null | undefined, moved: Point | null | undefined, defaultY: number, text: string) => {
     if (custom?.hide) return;
     if (custom) {
       setDrawingFont(ctx, custom.h ?? LABEL_FONT, vp.scale, "monospace");
@@ -779,16 +774,16 @@ export function drawSymbol(
       setDrawingFont(ctx, LABEL_FONT, vp.scale, "monospace");
       return;
     }
-    ctx.textAlign = caption.end ? "right" : "center";
-    const p = vp.toScreen({ x: caption.x, y: defaultY });
+    ctx.textAlign = moved ? canvasTextAlign(movedCaption?.anchor) : caption.end ? "right" : "center";
+    const p = vp.toScreen(moved ?? { x: caption.x, y: defaultY });
     drawingText(ctx, text, p.x, p.y);
   };
   // hide_reference="true" は印字しない (嵌合の組の片方。svg.rsのshows_referenceと同ルール)
   if (inst.reference && inst.attrs?.hide_reference !== "true") {
-    line(layout?.ref, caption.top - REF_LABEL_DY, inst.reference);
+    line(layout?.ref, movedCaption?.reference, caption.top - REF_LABEL_DY, inst.reference);
   }
   if (inst.value) {
-    line(layout?.value, caption.top - VALUE_LABEL_DY, inst.value);
+    line(layout?.value, movedCaption?.value, caption.top - VALUE_LABEL_DY, inst.value);
   }
   // 機能ラベル (G4の第3テキスト欄): 参照記号・型番の反対側=外形の下 (svg.rsと同ルール)
   const functionLabel = functionLabelText(inst);
@@ -796,8 +791,8 @@ export function drawSymbol(
   if (functionLabel && placed) {
     setDrawingFont(ctx, placed.height, vp.scale, "monospace");
     // 参照記号・型番を右揃えにした (ブロックの左上の角) あとでも、機能ラベルは中央揃え
-    ctx.textAlign = "center";
-    const p = vp.toScreen(placed.at);
+    ctx.textAlign = movedCaption?.function ? canvasTextAlign(movedCaption.anchor) : "center";
+    const p = vp.toScreen(movedCaption?.function ?? placed.at);
     drawingText(ctx, functionLabel, p.x, p.y);
   }
 }
@@ -812,9 +807,10 @@ export function drawContactMap(
   inst: SymbolInstance,
   def: SymbolDef,
   rows: ContactMapRow[],
+  moved?: MovedCaption | null,
 ) {
   if (!rows.length) return;
-  const origin = contactMapOrigin(inst, def);
+  const origin = contactMapOrigin(inst, def, moved);
   const layout = contactMapLayout(rows, origin.x, origin.y);
   const topLeft = vp.toScreen({ x: layout.x, y: layout.y });
   const bottomRight = vp.toScreen({
@@ -1047,44 +1043,21 @@ export function drawAgentOverlay(
   drawAgentChip(ctx, cx, cy, 0.92, primary?.color ?? theme.agent);
 }
 
-/**
- * 線番 (IEC 62491) を描く。位置は wireNumberLabels が決める
- * (ネットごとに最長線分の中点、横線は上・縦線は左へ2.5mm)。Rust側svg.rsと同一ルール。
- */
-function drawWireNumbers(
-  ctx: CanvasRenderingContext2D,
-  vp: Viewport,
-  sheet: Sheet,
-  groups: readonly WireNumberGroup[] = [],
-  everyWire = false,
-) {
-  // シートが線番を描かない設定なら何も描かない (svg.rs と同じ)
-  if (sheet.hide_wire_numbers) return;
-  const labels = wireNumberLabels(sheet, groups, everyWire);
-  if (labels.length === 0) return;
-  ctx.fillStyle = theme.wireNumber;
-  setDrawingFont(ctx, wireNumberFont(sheet), vp.scale, "monospace");
-  for (const label of labels) {
-    const s = vp.toScreen(label.at);
-    ctx.textAlign = label.align === "center" ? "center" : "right";
-    drawingText(ctx, label.number, s.x, s.y);
-  }
-  ctx.textAlign = "left";
-}
-
-/**
- * 配線注記 (G2) を描く。位置は wireNoteLabels が決める (ワイヤごとに最長線分の中点、
- * 線番の反対側=横線は下・縦線は右へ2.5mm)。Rust側 wire_note.rs / svg.rs と同一ルール。
- */
-function drawWireNotes(ctx: CanvasRenderingContext2D, vp: Viewport, sheet: Sheet) {
-  const labels = wireNoteLabels(sheet);
-  if (labels.length === 0) return;
-  ctx.fillStyle = theme.wireNote;
-  setDrawingFont(ctx, wireNoteFont(sheet), vp.scale, "monospace");
-  for (const label of labels) {
-    const s = vp.toScreen(label.at);
-    ctx.textAlign = label.align === "center" ? "center" : "left";
-    drawingText(ctx, label.text, s.x, s.y);
+/** 線番 (IEC 62491) か配線注記 (G2) を、labelPlacement が決めた場所へ描く (svg.rs の render_wire_texts と同じ)。 */
+function drawWireTexts(ctx: CanvasRenderingContext2D, vp: Viewport, texts: readonly WireText[], font: number, color: string) {
+  if (texts.length === 0) return;
+  ctx.fillStyle = color;
+  setDrawingFont(ctx, font, vp.scale, "monospace");
+  for (const { text, place } of texts) {
+    const s = vp.toScreen(place.at);
+    ctx.textAlign = canvasTextAlign(place.anchor);
+    if (place.turned) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(-Math.PI / 2);
+      drawingText(ctx, text, 0, 0);
+      ctx.restore();
+    } else drawingText(ctx, text, s.x, s.y);
   }
   ctx.textAlign = "left";
 }
@@ -1619,9 +1592,18 @@ export function renderSheet(
   const entities = Object.values(sheet.entities)
     .filter((e) => !hidden.has(entityViewClass(e)))
     .map((e) => inSheetSize(sheet, e));
-  // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
-  const wireNotes = wireNoteLabels(sheet);
-  const noteFont = wireNoteFont(sheet);
+  // シンボルの文字・線番・配線注記の置き場所。コイル所在 (G22) はそれを避ける
+  const places =
+    opts.labelPlaces ??
+    labelPlaces(sheet, defs, {
+      contactMaps: opts.relay?.contactMaps,
+      deviceBlocks: opts.relay?.deviceBlocks,
+      deviceXrefs: opts.deviceXrefs,
+      labelXrefs: opts.xrefs,
+      numberGroups: opts.wireNumberGroups,
+      everyWireNumber: opts.wireNumberEveryWire,
+    });
+  const coilTexts = opts.relay?.coilLocations?.size ? coilLocationObstacles(places, wireNoteFont(sheet)) : [];
   const wires = opts.relay?.coilLocations?.size ? wireRects(sheet) : [];
 
   // 盤レイアウト (盤外形・ダクト・レール・フットプリント) は最背面
@@ -1672,23 +1654,24 @@ export function renderSheet(
     const def = resolveInstanceDef(e, defs);
     if (!def) continue;
     const block = opts.relay?.deviceBlocks?.get(e.id);
+    const moved = places.captions.get(e.id);
     if (block) {
       // 実機ブロック表示 (G7): コイル自身の小さな図形の代わりにこれを描く。接点の
       // 「機器イメージ」は分散配置の接点マップと同じ表示クラス「参照記号」に属する
       drawDeviceBlock(ctx, vp, e, def, block, opts.selection.has(e.id), !hidden.has("refs"));
     } else {
-      drawSymbol(ctx, vp, e, def, opts.selection.has(e.id), undefined, !hidden.has("refs"), symbolWeightMm(sheet));
+      drawSymbol(ctx, vp, e, def, opts.selection.has(e.id), undefined, !hidden.has("refs"), symbolWeightMm(sheet), moved);
     }
     // コイル⇔接点クロスリファレンス・デバイス単位XRef (表示クラスは「参照記号」に含める)
     if (hidden.has("refs")) continue;
     if (!block) {
       const rows = opts.relay?.contactMaps?.get(e.id);
-      if (rows?.length) drawContactMap(ctx, vp, e, def, rows);
+      if (rows?.length) drawContactMap(ctx, vp, e, def, rows, moved);
     }
     const location = opts.relay?.coilLocations?.get(e.id);
     if (location) {
       const at = vp.toScreen(
-        coilLocationAt(e, def, location, wireNotes, noteFont, wires),
+        coilLocationAmong(e, def, location, coilTexts, !!moved, wires),
       );
       ctx.fillStyle = theme.xref;
       setDrawingFont(ctx, CONTACT_MAP_FONT, vp.scale, "monospace");
@@ -1697,7 +1680,9 @@ export function renderSheet(
     }
     const deviceXref = opts.deviceXrefs?.get(e.id);
     if (deviceXref) {
-      const at = vp.toScreen(deviceXrefAt(e, symbolBounds(e, def), symbolTopY(e, def), captionAnchor(e, def)));
+      const at = vp.toScreen(
+        moved?.deviceXref ?? deviceXrefAt(e, symbolBounds(e, def), symbolTopY(e, def), captionAnchor(e, def)),
+      );
       ctx.fillStyle = theme.xref;
       setDrawingFont(ctx, XREF_FONT, vp.scale, "monospace");
       ctx.textAlign = "left";
@@ -1824,9 +1809,9 @@ export function renderSheet(
   // 端子台の離れた端子・別のシンボルの端子のジャンパ (表示クラス "symbols")
   if (!hidden.has("symbols")) drawJumperMarks(ctx, vp, opts.jumperMarks ?? []);
   // 線番 (表示クラス "wire_numbers")。SVG出力と同じ位置・等幅フォントで描く
-  if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups, opts.wireNumberEveryWire);
+  if (!hidden.has("wire_numbers")) drawWireTexts(ctx, vp, places.numbers, wireNumberFont(sheet), theme.wireNumber);
   // 配線注記 (表示クラス "wire_notes")。画面では消せるが、SVG/PDF出力には必ず出る
-  if (!hidden.has("wire_notes")) drawWireNotes(ctx, vp, sheet);
+  if (!hidden.has("wire_notes")) drawWireTexts(ctx, vp, places.notes, wireNoteFont(sheet), theme.wireNote);
 
   // 超過の札は図面の上
   if (opts.sim) drawSimLabels(ctx, vp, sheet, defs, opts.sim);

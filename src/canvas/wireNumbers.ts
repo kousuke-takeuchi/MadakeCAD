@@ -6,8 +6,9 @@
 // 1回描く単位) は画面側では調べず、バックエンドの答え (WireNumberGroup) を使う。
 // 答えの無い配線は、同じ文字列のものを束ねる。
 
-import type { Point, Sheet, WireNumberGroup } from "../ipc";
+import type { Entity, Point, Sheet, WireNumberGroup } from "../ipc";
 import { annotationScale } from "./annotationText";
+import { longestSegment } from "./wireNotes";
 
 /** 線番テキストの文字高さ (mm)。svg.rsのWIRE_NO_FONTと一致させること (既定値)。 */
 export const WIRE_NO_FONT = 2.5;
@@ -25,13 +26,6 @@ export interface WireNumberLabel {
   /** 用紙座標 (mm) のテキスト基準点。 */
   at: Point;
   align: "center" | "right";
-}
-
-/** 線分の長さの2乗 (平方根を取らずに比較するため)。 */
-function lengthSq(a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  return dx * dx + dy * dy;
 }
 
 /** 配線の線番 (前後の空白は落とす。無ければ空)。 */
@@ -61,25 +55,29 @@ export function needsWireNumberGroups(sheet: Sheet, mayBorrow = false): boolean 
   return repeated || (blank && (numbered || mayBorrow));
 }
 
+/** 図面に1回描く線番と、その番号を書いた配線の折れ線。 */
+export interface WireNumberSet {
+  number: string;
+  wires: Point[][];
+}
+
 /**
- * シートの線番テキストを、線番の昇順 (辞書順) で返す。
+ * 図面に描く線番のまとまりを、線番の昇順 (辞書順) で返す。
  * 線番の無いワイヤ・空白だけの線番は、まとまりが番号を持つ場合を除き含まない。
  */
-export function wireNumberLabels(
-  sheet: Sheet,
+export function wireNumberSets(
+  entities: readonly Entity[],
   groups: readonly WireNumberGroup[] = [],
   everyWire = false,
-): WireNumberLabel[] {
-  // まとまりごと (まとまりに無い配線は文字ごと) の、一番長い線分
-  const longest = new Map<string, { number: string; a: Point; b: Point; len: number }>();
+): WireNumberSet[] {
+  const sets = new Map<string, WireNumberSet>();
   const groupOf = new Map<string, number>();
   groups.forEach((group, i) => {
     if (!group.segment) return void group.wire_ids.forEach((id) => groupOf.set(id, i));
     // 接続ごとの番号は、バックエンドが決めた線分に描く
-    const [a, b] = group.segment;
-    longest.set(`s${i}`, { number: group.number, a, b, len: lengthSq(a, b) });
+    sets.set(`s${i}`, { number: group.number, wires: [group.segment] });
   });
-  for (const entity of Object.values(sheet.entities)) {
+  for (const entity of entities) {
     if (entity.kind !== "wire") continue;
     const at = groupOf.get(entity.id);
     // 番号の無い配線がまとまりの配線に入るのは、別のシートの番号を借りるとき
@@ -88,23 +86,34 @@ export function wireNumberLabels(
     // 「すべての配線」の書式では、配線ごとに1か所描く
     const group = at !== undefined && groups[at].number === number ? `g${at}` : `t${number}`;
     const key = everyWire ? entity.id : group;
-    for (let i = 0; i + 1 < entity.points.length; i++) {
-      const a = entity.points[i];
-      const b = entity.points[i + 1];
-      const len = lengthSq(a, b);
-      const best = longest.get(key);
-      if (!best || len > best.len) longest.set(key, { number, a, b, len });
-    }
+    const set = sets.get(key);
+    if (set) set.wires.push(entity.points);
+    else sets.set(key, { number, wires: [entity.points] });
   }
+  return [...sets.values()].sort((x, y) => (x.number < y.number ? -1 : x.number > y.number ? 1 : 0));
+}
+
+/** 折れ線の束を線分に分ける。 */
+export function segmentsOfWires(wires: readonly (readonly Point[])[]): [Point, Point][] {
+  return wires.flatMap((points) => points.slice(1).map((b, i): [Point, Point] => [points[i], b]));
+}
+
+/** 線番ごとの、いつもの置き場所 (塞がっているときに移す先は labelPlacement が決める)。 */
+export function wireNumberLabels(
+  sheet: Sheet,
+  groups: readonly WireNumberGroup[] = [],
+  everyWire = false,
+): WireNumberLabel[] {
   // 注記文字高を下げたシートでは、配線からの逃がしも同じ比率で詰める
   const gap = WIRE_NO_GAP * annotationScale(sheet);
-  return [...longest.values()]
-    .sort((x, y) => (x.number < y.number ? -1 : x.number > y.number ? 1 : 0))
-    .map(({ number, a, b }) => {
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      // 横に長い線分は上へ、縦に長い線分は左へ逃がす (配線と重ねない)
-      return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
-        ? { number, at: { x: mid.x, y: mid.y - gap }, align: "center" as const }
-        : { number, at: { x: mid.x - gap, y: mid.y }, align: "right" as const };
-    });
+  return wireNumberSets(Object.values(sheet.entities), groups, everyWire).flatMap(({ number, wires }): WireNumberLabel[] => {
+    const seg = longestSegment(segmentsOfWires(wires));
+    if (!seg) return [];
+    const [a, b] = seg;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    // 横に長い線分は上へ、縦に長い線分は左へ逃がす (配線と重ねない)
+    return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+      ? [{ number, at: { x: mid.x, y: mid.y - gap }, align: "center" }]
+      : [{ number, at: { x: mid.x - gap, y: mid.y }, align: "right" }];
+  });
 }

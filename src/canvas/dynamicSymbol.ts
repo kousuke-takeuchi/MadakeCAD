@@ -596,6 +596,11 @@ function insideCaptionAnchor(inst: SymbolInstance, def: SymbolDef): CaptionAncho
   return { x: c.x, top, end: false };
 }
 
+/** 参照記号・型番を外形の中に書く設定 (block_caption = "inside") のブロックか (Rust側 svg::caption_is_inside)。 */
+export function captionIsInside(inst: SymbolInstance, def: SymbolDef): boolean {
+  return insideCaptionAnchor(inst, def) !== null;
+}
+
 function centredCaptionX(inst: SymbolInstance, def: SymbolDef): number {
   if (def.id !== BLOCK_SYMBOL_ID) return inst.at.x;
   let corners: [Point, Point];
