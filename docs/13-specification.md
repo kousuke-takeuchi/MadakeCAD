@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7102 specification clauses** across 6 areas.
+**7103 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5023,6 +5023,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves the footprint where the cursor is when no rail is near <sub>`footprint placement and rail snapping`</sub>
 - adds one footprint carrying the reference and part number <sub>`footprint placement and rail snapping`</sub>
 - corrects a drag so the moved footprint lands on the rail <sub>`footprint placement and rail snapping`</sub>
+- does not snap a part beside the ends of a rail <sub>`footprint placement and rail snapping`</sub>
 - tells which rail a footprint sits on <sub>`footprint placement and rail snapping`</sub>
 - turns a property edit into one update_entity command <sub>`panel entity properties`</sub>
 - sends no command when nothing changed <sub>`panel entity properties`</sub>

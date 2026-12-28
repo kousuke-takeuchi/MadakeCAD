@@ -246,11 +246,23 @@ impl Builder {
     /// 電磁接触器の主接点の端子番号 (1〜6)。
     pub const MAIN_TERMINALS: &[&str] = &["1", "2", "3", "4", "5", "6"];
 
+    /// 配線を引く。まっすぐな区間の途中の点は、画面で作図した配線と同じように取り除く。
     pub fn wire(&mut self, line: Line, points: &[(f64, f64)]) -> Result<Uuid> {
         let id = self.id();
+        let mut corners: Vec<Point> = Vec::new();
+        for p in points.iter().map(|&(x, y)| pt(x, y)) {
+            if let [.., a, b] = corners[..] {
+                if (a.x == b.x && b.x == p.x) || (a.y == b.y && b.y == p.y) {
+                    corners.pop();
+                }
+            }
+            if corners.last() != Some(&p) {
+                corners.push(p);
+            }
+        }
         self.add(Entity::Wire(Wire {
             id,
-            points: points.iter().map(|&(x, y)| pt(x, y)).collect(),
+            points: corners,
             net_fixed: false,
             number: None,
             net_name: None,

@@ -227,6 +227,8 @@ pub(super) fn spare(b: &mut Builder, rows: &[usize], last: usize) -> Result<()> 
     });
     let bus = bus.ok_or("no bus")?;
     b.engine.execute(Command::DeleteEntities { sheet_id: b.sheet, ids: vec![bus.id] })?;
+    // 最後の段では母線の端と段の端がつながるので、接続点は要らない
+    delete_junction(b, last)?;
     b.wire(DC_P, &[(BUS, bus.points[0].y), (BUS, height(last))])?;
     Ok(())
 }
