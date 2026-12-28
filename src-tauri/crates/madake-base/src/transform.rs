@@ -466,6 +466,97 @@ struct Follower<'a> {
     points: &'a [Point],
 }
 
+/// `p` が点列の端ではない場所 (途中の曲がり角を含む) にあるか ([`same`] の許容差で見る)。
+fn on_middle_path(p: Point, points: &[Point]) -> bool {
+    !same(points[0], p) && !same(points[points.len() - 1], p) && on_path(p, points)
+}
+
+/// ピンを除いてつながっている配線の集まりのうち、動くピンだけに2か所以上で触れるもの (`wires` の番号)。
+/// 動かないピンに触れるものと、何にもつながらない端を持つものは含まない。ピンに1か所だけ触れるもの
+/// (ラベルへの引き出し線など) は、部品との距離を変えられるように引き伸ばす。`marks` は接続点とネットラベル。
+fn islands(wires: &[Follower], marks: &[(EntityId, Point)], old_pins: &[Point], staying_pins: &[Point]) -> Vec<Vec<usize>> {
+    let at_pin = |p: Point| old_pins.iter().any(|&o| same(o, p));
+    let ends = |i: usize| [wires[i].points[0], wires[i].points[wires[i].points.len() - 1]];
+    // どの配線から調べ始めたか (0 = まだ)
+    let mut seen = vec![0usize; wires.len()];
+    let mut found = Vec::new();
+    'start: for n in 0..wires.len() {
+        if seen[n] != 0 || !ends(n).into_iter().any(at_pin) {
+            continue;
+        }
+        seen[n] = n + 1;
+        let mut members = vec![n];
+        let mut touched: Vec<Point> = Vec::new();
+        let mut i = 0;
+        while i < members.len() {
+            let m = members[i];
+            let path = wires[m].points;
+            if staying_pins.iter().any(|&p| on_path(p, path)) {
+                continue 'start;
+            }
+            for &o in old_pins.iter().filter(|&&o| on_path(o, path)) {
+                if !touched.iter().any(|&q| same(q, o)) {
+                    touched.push(o);
+                }
+            }
+            let on: Vec<Point> = marks.iter().map(|k| k.1).filter(|&p| on_path(p, path) && !at_pin(p)).collect();
+            let tips: Vec<Point> = ends(m).into_iter().filter(|&p| !at_pin(p)).collect();
+            // ピンにも接続点にもラベルにもつながっていない端 (ほかの配線に触れていれば外す)
+            let mut loose: Vec<Point> = tips.iter().copied().filter(|&p| !on.iter().any(|&q| same(p, q))).collect();
+            for (k, other) in wires.iter().enumerate() {
+                if k == m {
+                    continue;
+                }
+                loose.retain(|&p| !on_path(p, other.points));
+                if seen[k] == n + 1 {
+                    continue;
+                }
+                let meets = tips.iter().chain(&on).any(|&p| on_path(p, other.points))
+                    || ends(k).into_iter().any(|p| on_path(p, path) && !at_pin(p));
+                if !meets {
+                    continue;
+                }
+                // 先に調べて、運べないと分かった集まりの続き
+                if seen[k] != 0 {
+                    continue 'start;
+                }
+                seen[k] = n + 1;
+                members.push(k);
+            }
+            if !loose.is_empty() {
+                continue 'start;
+            }
+            i += 1;
+        }
+        if touched.len() >= 2 {
+            found.push(members);
+        }
+    }
+    found
+}
+
+/// 集まりを丸ごと動かすと、ピンの無い分かれ目や端が、動かないピン・接続点・ラベル・ほかの配線の上に載るか。
+fn lands_on_others(
+    members: &[usize],
+    t: &Transform,
+    wires: &[Follower],
+    marks: &[(EntityId, Point)],
+    old_pins: &[Point],
+    staying_pins: &[Point],
+) -> bool {
+    let on_members = |p: Point| members.iter().any(|&i| on_path(p, wires[i].points));
+    let (own, others): (Vec<Point>, Vec<Point>) = marks.iter().map(|m| m.1).partition(|&p| on_members(p));
+    own.iter()
+        .copied()
+        .chain(members.iter().flat_map(|&i| [wires[i].points[0], wires[i].points[wires[i].points.len() - 1]]))
+        .filter(|&p| !old_pins.iter().any(|&o| same(o, p)))
+        .map(|p| transform_point(p, t))
+        .any(|p| {
+            staying_pins.iter().chain(&others).any(|&q| same(p, q))
+                || wires.iter().enumerate().any(|(i, w)| !members.contains(&i) && on_path(p, w.points))
+        })
+}
+
 /// 変形の計画を立てる (画面側の `planTransform` と同じ手順)。図面は書き換えない。
 ///
 /// 無いidは [`CoreError::EntityNotFound`]、正しく変換できない種類は
@@ -564,58 +655,79 @@ pub fn plan_transform<'a>(
         return Ok(plan);
     }
 
-    let wires: Vec<Follower> = sheet
+    let every_wire: Vec<Follower> = sheet
         .entities
         .iter()
         .filter_map(|(&id, e)| match e {
-            Entity::Wire(w) if !selected.contains(&id) && w.points.len() >= 2 => {
-                Some(Follower { id, points: &w.points })
-            }
+            Entity::Wire(w) if w.points.len() >= 2 => Some(Follower { id, points: &w.points }),
             _ => None,
         })
         .collect();
+    let wires: Vec<Follower> =
+        every_wire.iter().filter(|w| !selected.contains(&w.id)).map(|w| Follower { ..*w }).collect();
     let is_dot = |w: &Follower| w.points.iter().all(|&p| same(p, w.points[0]));
+    // 接続点とネットラベル
+    let marks_of: Vec<(EntityId, Point)> = sheet
+        .entities
+        .iter()
+        .filter_map(|(&id, e)| match e {
+            Entity::Junction(j) => Some((id, j.at)),
+            Entity::NetLabel(l) => Some((id, l.at)),
+            _ => None,
+        })
+        .collect();
 
     // 1) 両端とも動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
-    //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
+    //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す。
+    //    途中に動かないピンが載っている配線も、運ぶとそのピンから離れるので引き伸ばす)。
+    //    選んだ配線は、選ばなくても運ぶ配線なら、そこから枝分かれする配線を連れていく
     let mut carried: HashSet<EntityId> = HashSet::new();
     let mut carried_order = Vec::new();
-    let riding = |carried: &HashSet<EntityId>, p: Point| {
+    let mut taken: HashSet<EntityId> = HashSet::new();
+    let riding = |taken: &HashSet<EntityId>, p: Point| {
         old_pins.iter().any(|&pin| same(pin, p))
-            || wires.iter().any(|w| carried.contains(&w.id) && on_path(p, w.points))
+            || every_wire.iter().any(|w| taken.contains(&w.id) && on_path(p, w.points))
+    };
+    let mut carry = |taken: &mut HashSet<EntityId>, id: EntityId| {
+        if taken.insert(id) && !selected.contains(&id) {
+            carried.insert(id);
+            carried_order.push(id);
+        }
     };
     let mut grew = true;
     while grew {
         grew = false;
-        for w in &wires {
-            if carried.contains(&w.id) {
+        for w in &every_wire {
+            if taken.contains(&w.id) {
                 continue;
             }
-            if !riding(&carried, w.points[0]) || !riding(&carried, w.points[w.points.len() - 1]) {
+            if !riding(&taken, w.points[0]) || !riding(&taken, w.points[w.points.len() - 1]) {
+                continue;
+            }
+            if !selected.contains(&w.id) && staying_pins.iter().any(|&q| on_middle_path(q, w.points)) {
                 continue;
             }
             if is_dot(w) && staying_pins.iter().any(|&q| same(q, w.points[0])) {
                 continue;
             }
-            carried.insert(w.id);
-            carried_order.push(w.id);
+            carry(&mut taken, w.id);
             grew = true;
+        }
+    }
+    // 動く部品のピンだけを結ぶ配線の集まり (スターの中性点など) は、ピンの無い分かれ目も含めて丸ごと運ぶ
+    for members in islands(&every_wire, &marks_of, &old_pins, &staying_pins) {
+        if !lands_on_others(&members, &t, &every_wire, &marks_of, &old_pins, &staying_pins) {
+            for &i in &members {
+                carry(&mut taken, every_wire[i].id);
+            }
         }
     }
     for &id in &carried_order {
         apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
     }
     // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
-    for (&id, e) in &sheet.entities {
-        let at = match e {
-            Entity::Junction(j) => j.at,
-            Entity::NetLabel(l) => l.at,
-            _ => continue,
-        };
-        if selected.contains(&id) {
-            continue;
-        }
-        if wires.iter().any(|w| carried.contains(&w.id) && on_path(at, w.points)) {
+    for &(id, at) in &marks_of {
+        if !selected.contains(&id) && every_wire.iter().any(|w| taken.contains(&w.id) && on_path(at, w.points)) {
             carried.insert(id);
             apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
         }
@@ -623,22 +735,13 @@ pub fn plan_transform<'a>(
 
     // 2) 動かない側のもの (接続点・ネットラベル・ほかの配線の端・動かない部品のピン)
     let mut fixed_marks = staying_pins.clone();
-    for (id, e) in &sheet.entities {
-        if selected.contains(id) || carried.contains(id) {
-            continue;
-        }
-        match e {
-            Entity::Junction(j) => fixed_marks.push(j.at),
-            Entity::NetLabel(l) => fixed_marks.push(l.at),
-            _ => {}
-        }
-    }
+    fixed_marks.extend(marks_of.iter().filter(|(id, _)| !selected.contains(id) && !carried.contains(id)).map(|m| m.1));
     // 動かない配線の端 (持ち主の配線、位置)
     let resting_ends: Vec<(EntityId, Point)> = wires
         .iter()
         .filter(|w| !carried.contains(&w.id))
         .flat_map(|w| [(w.id, w.points[0]), (w.id, w.points[w.points.len() - 1])])
-        .filter(|&(_, p)| !riding(&carried, p))
+        .filter(|&(_, p)| !riding(&taken, p))
         .collect();
     let joints = Joints::new(sheet, &t, &plan, &selected, &carried, &pins_before, &pin_links)?;
     // 追従する配線が触れてはいけない印: 編集後のピン、動かないもの、一緒に運んだもの
@@ -654,30 +757,70 @@ pub fn plan_transform<'a>(
             .collect::<Vec<_>>(),
     );
 
-    // 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)
-    let mut extended_from: Vec<Point> = Vec::new();
     // 形を変える配線と、逆向きに計算したか
     let mut lanes: Vec<Lane> = Vec::new();
     let mut lane_wires: Vec<(EntityId, bool)> = Vec::new();
-    for w in &wires {
-        if carried.contains(&w.id) {
+    // 一緒に運ぶ配線が、動いた先で別のネットのピンや接続点の上を通るなら、両端はそのままで形だけを変える
+    let strangers = Marks::new(
+        &plan
+            .pins_after
+            .iter()
+            .zip(&joints.pins)
+            .map(|(&at, &net)| (at, net))
+            .chain(joints.still.iter().copied())
+            .chain(resting_ends.iter().map(|&(id, at)| (at, joints.wire(id))))
+            .map(|(at, net)| Mark { at, net: Some(net) })
+            .collect::<Vec<_>>(),
+    );
+    for w in wires.iter().filter(|w| carried.contains(&w.id)) {
+        let path: Vec<Point> = w.points.iter().map(|&p| transform_point(p, &t)).collect();
+        let ends = [path[0], path[path.len() - 1]];
+        if strangers.touched(&path, Some(joints.wire(w.id)), &ends) == 0 {
             continue;
         }
-        let first = riding(&carried, w.points[0]);
-        let last = riding(&carried, w.points[w.points.len() - 1]);
-        if !first && !last {
-            continue;
-        }
-        // 追従する端が末尾になる向きで計算し、元の向きに戻す
-        let reversed = first && !last;
-        let mut ordered = w.points.to_vec();
-        if reversed {
-            ordered.reverse();
-        }
-        let end = ordered[ordered.len() - 1];
+        // 途中でつながっているもの (動く先で必ず通る場所)
+        let riders: Vec<Point> = marks_of
+            .iter()
+            .map(|m| m.1)
+            .chain(moving_pins.iter().map(|m| m.0))
+            .chain(every_wire.iter().filter(|o| o.id != w.id).flat_map(|o| [o.points[0], o.points[o.points.len() - 1]]))
+            .filter(|&p| on_middle_path(p, w.points))
+            .map(|p| transform_point(p, &t))
+            .collect();
+        let out_of = |end: Point, next: Point| {
+            outwards.iter().find(|o| same(o.0, end)).filter(|o| !o.1.is_some_and(|old| wire_lanes::from_inside(next, end, old)))
+        };
+        let last = w.points.len() - 1;
+        let owner = out_of(w.points[last], w.points[last - 1]);
+        lanes.push(Lane {
+            net: joints.wire(w.id),
+            must: riders.iter().map(|&p| vec![p]).collect(),
+            free: ends.iter().chain(&riders).copied().collect(),
+            before: w.points.to_vec(),
+            outward: owner.and_then(|o| o.2),
+            far_outward: out_of(w.points[0], w.points[1]).and_then(|o| o.2),
+            body: owner.and_then(|o| o.3),
+            over_before: wire_lanes::over(w.points, &bodies.0),
+            options: vec![path],
+        });
+        lane_wires.push((w.id, false));
+    }
+    if !lanes.is_empty() {
+        let bent: HashSet<EntityId> = lane_wires.iter().map(|l| l.0).collect();
+        plan.rigid_ids.retain(|id| !bent.contains(id));
+        plan.updates.retain(|e| !bent.contains(&e.id()));
+        plan.changed_wires.retain(|(id, _)| !bent.contains(id));
+    }
+
+    // 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)
+    let mut extended_from: Vec<Point> = Vec::new();
+    // 配線 `w` の末尾の端を動かすときの、形の候補と条件 (動かさなければ `None`)。
+    // `path` は末尾が動く端になる向きの点列で、`pulled` なら反対側の端はすでに引いてある
+    let mut lane_of = |w: &Follower, path: Vec<Point>, pulled: bool| -> Option<Lane> {
+        let end = path[path.len() - 1];
         let to = transform_point(end, &t);
         if same(to, end) {
-            continue;
+            return None;
         }
         let others = || wires.iter().filter(|o| o.id != w.id && !carried.contains(&o.id));
         // 元の配線に乗っていたもの
@@ -685,41 +828,43 @@ pub fn plan_transform<'a>(
             .iter()
             .copied()
             .chain(resting_ends.iter().filter(|(owner, _)| *owner != w.id).map(|&(_, p)| p))
-            .filter(|&q| on_path(q, &ordered))
+            .filter(|&q| on_path(q, &path))
             .collect();
         // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
         let shared = !is_dot(w) && (on_it.iter().any(|&q| same(q, end)) || others().any(|o| on_path(end, o.points)));
-        // ピンが、ここでつながっている配線 (形の変わらないもの) の上を滑っただけなら、線を足さなくてもつながっている
-        let rests = |o: &Follower| {
-            [o.points[0], o.points[o.points.len() - 1]].iter().all(|&p| same(p, end) || !riding(&carried, p))
-        };
-        if shared && wires.iter().any(|o| !carried.contains(&o.id) && rests(o) && on_path(end, o.points) && on_path(to, o.points)) {
-            extended_from.push(end);
-            continue;
-        }
-        if shared && extended_from.iter().any(|&q| same(q, end)) {
-            continue;
-        }
         if shared {
-            extended_from.push(end);
+            // ピンが、ここでつながっている配線 (形の変わらないもの) の上を滑っただけなら、線を足さなくてもつながっている
+            let rests = |o: &Follower| {
+                [o.points[0], o.points[o.points.len() - 1]].iter().all(|&p| same(p, end) || !riding(&taken, p))
+            };
+            let slid = wires
+                .iter()
+                .any(|o| !carried.contains(&o.id) && rests(o) && on_path(end, o.points) && on_path(to, o.points));
+            let done = extended_from.iter().any(|&q| same(q, end));
+            if slid || !done {
+                extended_from.push(end);
+            }
+            if slid || done {
+                return None;
+            }
         }
         // 追従後の経路も必ず通す場所 (つながりを切らない)。途中に載っていた動くピンは、その元の位置か
         // 動いた後の位置を通せばよい (元の位置を通るなら `attach_middle_pins` がそこからピンまでつなぐ)
         let mut must: Vec<Vec<Point>> = on_it.iter().filter(|&&q| !same(q, end)).map(|&q| vec![q]).collect();
-        must.extend(moving_pins.iter().filter(|m| on_middle(m.0, &ordered)).map(|m| vec![m.0, m.1]));
+        must.extend(moving_pins.iter().filter(|m| on_middle_path(m.0, &path)).map(|m| vec![m.0, m.1]));
         if shared {
             must.push(vec![end]);
         }
         // 新しく触れてはいけないもの: 元の配線に乗っていなかった印 (`marks` のうち `free` でないもの)
-        let mut free = vec![to, ordered[0]];
+        let mut free = vec![to, path[0]];
         free.extend(&on_it);
         let centre = after_pins.iter().find(|&&(at, _)| same(at, to)).map(|&(_, c)| c);
-        let mut candidates = vec![if shared { extend(&ordered, to) } else { rubber_band(&ordered, to) }];
+        let mut candidates = vec![if shared { extend(&path, to) } else { rubber_band(&path, to) }];
         if !shared {
-            candidates.extend(detours(&ordered[..ordered.len() - 1], to, centre));
+            candidates.extend(detours(&path[..path.len() - 1], to, centre));
         }
-        candidates.push(extend(&ordered, to));
-        candidates.extend(detours(&ordered, to, centre));
+        candidates.push(extend(&path, to));
+        candidates.extend(detours(&path, to, centre));
         let keeps = |c: &[Point]| must.iter().all(|group| group.iter().any(|&p| on_path(p, c)));
         let (clear, blocked): (Vec<_>, Vec<_>) = candidates
             .into_iter()
@@ -728,25 +873,62 @@ pub fn plan_transform<'a>(
             .partition(|c| marks.touched(c, None, &free) == 0);
         let mut options: Vec<Vec<Point>> = clear.into_iter().chain(blocked).collect();
         if options.is_empty() {
-            options.push(extend(&ordered, to));
+            options.push(extend(&path, to));
         }
         // 元から部品の内側へ入っていた配線は、そのままにする
+        let inward = |&(at, old, _, _): &PinSide, next: Point| old.is_some_and(|o| wire_lanes::from_inside(next, at, o));
         let owner = outwards.iter().find(|o| same(o.0, end));
-        let out = |side: Option<&PinSide>, next: Point| {
-            side.and_then(|&(at, old, new, _)| if old.is_some_and(|o| wire_lanes::from_inside(next, at, o)) { None } else { new })
+        let far = if pulled {
+            outwards.iter().zip(&moving_pins).find(|(_, m)| same(m.1, path[0])).map(|(o, _)| o)
+        } else {
+            staying_outwards.iter().find(|o| same(o.0, path[0]))
         };
-        let far = staying_outwards.iter().find(|o| same(o.0, ordered[0]));
-        lanes.push(Lane {
+        Some(Lane {
             net: joints.wire(w.id),
             options,
             must,
             free,
-            outward: out(owner, ordered[ordered.len() - 2]),
-            far_outward: out(far, ordered[1]),
+            outward: owner.filter(|o| !inward(o, path[path.len() - 2])).and_then(|o| o.2),
+            far_outward: far.filter(|o| pulled || !inward(o, path[1])).and_then(|o| o.2),
             body: owner.and_then(|o| o.3),
-            over_before: wire_lanes::over(&ordered, &bodies.0),
-            before: ordered,
-        });
+            over_before: wire_lanes::over(w.points, &bodies.0),
+            before: path,
+        })
+    };
+    for w in wires.iter().filter(|w| !carried.contains(&w.id)) {
+        let last = riding(&taken, w.points[w.points.len() - 1]);
+        // 長さの無い配線は片方の端だけを引く
+        let first = riding(&taken, w.points[0]) && !(is_dot(w) && last);
+        let tail = if last { lane_of(w, w.points.to_vec(), false) } else { None };
+        // 追従する端が末尾になる向きで計算し、元の向きに戻す
+        let head = if first {
+            let mut path = tail.as_ref().map_or_else(|| w.points.to_vec(), |l| l.options[0].clone());
+            path.reverse();
+            lane_of(w, path, last)
+        } else {
+            None
+        };
+        let reversed = head.is_some();
+        let lane = match (head, tail) {
+            (Some(mut head), Some(tail)) => {
+                head.must.extend(tail.must);
+                head.free.extend(tail.free);
+                head.before = w.points.to_vec();
+                let kept: Vec<Vec<Point>> = head
+                    .options
+                    .iter()
+                    .filter(|c| head.must.iter().all(|group| group.iter().any(|&p| on_path(p, c))))
+                    .cloned()
+                    .collect();
+                if !kept.is_empty() {
+                    head.options = kept;
+                }
+                head
+            }
+            (Some(lane), None) | (None, Some(lane)) => lane,
+            (None, None) => continue,
+        };
+        lanes.push(lane);
         lane_wires.push((w.id, reversed));
     }
     let following: HashSet<EntityId> = lane_wires.iter().map(|&(id, _)| id).collect();
@@ -775,6 +957,8 @@ struct Joints {
     wires: Vec<(EntityId, usize, Vec<Point>)>,
     /// 選んだもの・一緒に運んだものの、編集後の接続点・ラベル・配線の端と、つながりの番号。
     moved: Vec<(Point, usize)>,
+    /// 動かない接続点・ラベルと、つながりの番号。
+    still: Vec<(Point, usize)>,
     /// すべてのピンのつながりの番号 (`TransformPlan::pins_after` と同じ並び)。
     pins: Vec<usize>,
 }
@@ -822,6 +1006,7 @@ impl Joints {
             .filter(|((id, _), _)| moves(id))
             .map(|(&(_, at), &net)| (transform_point(at, t), net))
             .collect();
+        let still = dots.iter().zip(&point_nets).filter(|((id, _), _)| !moves(id)).map(|(&(_, at), &net)| (at, net)).collect();
         let changed: HashMap<EntityId, &Vec<Point>> = plan.changed_wires.iter().map(|(id, p)| (*id, p)).collect();
         let wires: Vec<(EntityId, usize, Vec<Point>)> = all
             .iter()
@@ -831,7 +1016,7 @@ impl Joints {
         for (_, net, p) in wires.iter().filter(|(id, _, _)| moves(id)) {
             moved.extend([(p[0], *net), (p[p.len() - 1], *net)]);
         }
-        Ok(Self { wires, moved, pins: point_nets[dots.len()..].to_vec() })
+        Ok(Self { wires, moved, still, pins: point_nets[dots.len()..].to_vec() })
     }
 
     fn wire(&self, id: EntityId) -> usize {

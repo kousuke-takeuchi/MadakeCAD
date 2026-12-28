@@ -7,7 +7,7 @@
 import { throughPinKey, transformLocal } from "../canvas/dynamicSymbol";
 import { shapeBounds } from "../canvas/shapes";
 import type { Command, Entity, PinDef, Point, Sheet, SymbolDef, SymbolInstance, Wire } from "../ipc";
-import { assign, bodyOf, forks, fromInside, groups, Marks, over, untangle, ways, type Body, type Lane, type Wall } from "./wireLanes";
+import { assign, Bodies, bodyOf, forks, fromInside, groups, Marks, untangle, ways, type Body, type Lane, type Mark, type Wall } from "./wireLanes";
 
 export type Transform =
   | { kind: "translate"; dx: number; dy: number }
@@ -428,7 +428,7 @@ export function planTransform(
   selected.forEach((id) => applyRigid(id, transformOf(id)!));
 
   /** 動く部品の元のピンと、その部品の変換。 */
-  const oldPins: { at: Point; by: Transform }[] = [];
+  const oldPins: OldPin[] = [];
   const stayingPins: Point[] = [];
   const pinsAfter: Point[] = [];
   /** 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)。 */
@@ -473,35 +473,52 @@ export function planTransform(
   const plan: TransformPlan = { rigidIds, updates, changedWires, pinsAfter, links: [], ties: [], stale: [] };
   if (!opts.follow) return plan;
 
-  const wires = ordered.filter((e): e is WireEntity => e.kind === "wire" && !selected.has(e.id) && e.points.length >= 2);
+  const everyWire = ordered.filter((e): e is WireEntity => e.kind === "wire" && e.points.length >= 2);
+  const wires = everyWire.filter((w) => !selected.has(w.id));
   const isDot = (w: WireEntity) => w.points.every((p) => same(p, w.points[0]));
+  const marksOf = ordered.filter((e) => e.kind === "junction" || e.kind === "net_label");
 
   // 1) 両端とも同じ変換で動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
-  //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
+  //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す。
+  //    途中に動かないピンが載っている配線も、運ぶとそのピンから離れるので引き伸ばす)。
+  //    選んだ配線は、選ばなくても運ぶ配線なら、そこから枝分かれする配線を連れていく
   const carried = new Map<string, Transform>();
-  const carriedWires: { points: Point[]; by: Transform }[] = [];
+  const carriedWires: { id: string; points: Point[]; by: Transform }[] = [];
+  const taken = new Set<string>();
+  const carry = (w: WireEntity, by: Transform) => {
+    if (taken.has(w.id)) return;
+    taken.add(w.id);
+    carriedWires.push({ id: w.id, points: w.points, by });
+    if (!selected.has(w.id)) carried.set(w.id, by);
+  };
   /** 位置`p`にある端を動かす変換 (動かなければundefined)。 */
   const ridingBy = (p: Point): Transform | undefined =>
     (oldPins.find((o) => same(o.at, p)) ?? carriedWires.find((w) => onPath(p, w.points)))?.by;
   const riding = (p: Point) => !!ridingBy(p);
   /** 同じ位置にある、`by`とは別に動く部品の変換 (長さの無い配線がつなぐ相手)。 */
   const otherAt = (p: Point, by: Transform) => oldPins.find((o) => o.by !== by && same(o.at, p))?.by;
+  const carriesAlong = (w: WireEntity, by: Transform) => (selected.has(w.id) ? transformOf(w.id) === by : !stayingPins.some((q) => onMiddle(q, w.points)));
   for (let grew = true; grew; ) {
     grew = false;
-    for (const w of wires) {
-      if (carried.has(w.id)) continue;
+    for (const w of everyWire) {
+      if (taken.has(w.id)) continue;
       const by = ridingBy(w.points[0]);
-      if (!by || ridingBy(w.points[w.points.length - 1]) !== by) continue;
+      if (!by || ridingBy(w.points[w.points.length - 1]) !== by || !carriesAlong(w, by)) continue;
       if (isDot(w) && (stayingPins.some((q) => same(q, w.points[0])) || otherAt(w.points[0], by))) continue;
-      carried.set(w.id, by);
-      carriedWires.push({ points: w.points, by });
+      carry(w, by);
       grew = true;
     }
   }
+  // 動く部品のピンだけを結ぶ配線の集まり (スターの中性点など) は、ピンの無い分かれ目も含めて丸ごと運ぶ
+  for (const { members, by } of islands(everyWire, marksOf.map((e) => e.at), oldPins, stayingPins)) {
+    if (members.some((w) => selected.has(w.id) && transformOf(w.id) !== by)) continue;
+    if (landsOnOthers(members, by, everyWire, marksOf, stayingPins, (p) => oldPins.some((o) => same(o.at, p)))) continue;
+    for (const w of members) carry(w, by);
+  }
   carried.forEach((by, id) => applyRigid(id, by));
   // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
-  for (const e of ordered) {
-    if (selected.has(e.id) || (e.kind !== "junction" && e.kind !== "net_label")) continue;
+  for (const e of marksOf) {
+    if (selected.has(e.id)) continue;
     const under = carriedWires.find((w) => onPath(e.at, w.points));
     if (under) {
       carried.set(e.id, under.by);
@@ -512,10 +529,7 @@ export function planTransform(
   // 2) 動かない側のもの (接続点・ネットラベル・ほかの配線の端・動かない部品のピン)
   const resting = wires.filter((w) => !carried.has(w.id));
   const fixedMarks: Point[] = [...stayingPins];
-  for (const e of ordered) {
-    if (selected.has(e.id) || carried.has(e.id)) continue;
-    if (e.kind === "junction" || e.kind === "net_label") fixedMarks.push(e.at);
-  }
+  for (const e of marksOf) if (!selected.has(e.id) && !carried.has(e.id)) fixedMarks.push(e.at);
   /** 動かない配線の端と、その持ち主。 */
   const restingEnds = resting
     .flatMap((w) => [w.points[0], w.points[w.points.length - 1]].map((at) => ({ owner: w.id, at })))
@@ -528,6 +542,52 @@ export function planTransform(
     ...pinsAfter.map((at, i) => ({ at, net: joints.pins[i] })),
     ...joints.moved,
   ]);
+
+  const before = new Bodies(bodiesBefore);
+  const lanes: Lane[] = [];
+  const laneWires: { wire: WireEntity; reversed: boolean }[] = [];
+  // 一緒に運ぶ配線が、動いた先で別のネットのピンや接続点の上を通るなら、両端はそのままで形だけを変える
+  const strangers = new Marks([
+    ...pinsAfter.map((at, i) => ({ at, net: joints.pins[i] })),
+    ...joints.still,
+    ...restingEnds.map((end) => ({ at: end.at, net: joints.netOf(end.owner) })),
+  ]);
+  for (const w of wires) {
+    const by = carried.get(w.id);
+    if (!by) continue;
+    const path = w.points.map((p) => transformPoint(p, by));
+    const ends = [path[0], path[path.length - 1]];
+    if (strangers.touched(path, joints.netOf(w.id), ends) === 0) continue;
+    // 途中でつながっているもの (動く先で必ず通る場所)
+    const riders = [
+      ...marksOf.map((e) => e.at),
+      ...movingPins.map((m) => m.from),
+      ...everyWire.filter((o) => o.id !== w.id).flatMap((o) => [o.points[0], o.points[o.points.length - 1]]),
+    ].filter((p) => onMiddle(p, w.points)).map((p) => transformPoint(p, by));
+    const outOf = (end: Point, next: Point) => {
+      const side = sides.find((s) => s.moved && same(s.at, end));
+      return side && !(side.old && fromInside(next, end, side.old)) ? side : undefined;
+    };
+    const owner = outOf(w.points[w.points.length - 1], w.points[w.points.length - 2]);
+    lanes.push({
+      net: joints.netOf(w.id),
+      options: [path],
+      must: riders.map((p) => [p]),
+      free: [...ends, ...riders],
+      before: w.points,
+      outward: owner?.out ?? null,
+      farOutward: outOf(w.points[0], w.points[1])?.out ?? null,
+      body: owner?.body ?? null,
+      overBefore: before.over(w.points),
+    });
+    laneWires.push({ wire: w, reversed: false });
+  }
+  if (lanes.length) {
+    const bent = new Set(laneWires.map((l) => l.wire.id));
+    plan.rigidIds = rigidIds.filter((id) => !bent.has(id));
+    plan.updates = updates.filter((e) => !bent.has(e.id));
+    plan.changedWires = changedWires.filter((w) => !bent.has(w.id));
+  }
 
   /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
   const extendedFrom: Point[] = [];
@@ -587,11 +647,9 @@ export function planTransform(
       outward: owner && !inward(owner, path[path.length - 2]) ? owner.out : null,
       farOutward: far && (pulled || !inward(far, path[1])) ? far.out : null,
       body: owner?.body ?? null,
-      overBefore: over(w.points, bodiesBefore),
+      overBefore: before.over(w.points),
     };
   };
-  const lanes: Lane[] = [];
-  const laneWires: { wire: WireEntity; reversed: boolean }[] = [];
   for (const e of resting) {
     const last = ridingBy(e.points[e.points.length - 1]);
     // 長さの無い配線は片方の端だけを引く。両側の部品が別々に動くときは、もう一方の端も引く
@@ -618,9 +676,8 @@ export function planTransform(
     plan.ties.push(...forks(shape).map((p) => ({ ...p })));
     walls.push({ net: lanes[i].net, points: shape });
     const points = (reversed ? [...shape].reverse() : shape).map((p) => ({ ...p }));
-    const next: Entity = { ...wire, points };
-    updates.push(next);
-    changed(next);
+    plan.updates.push({ ...wire, points });
+    plan.changedWires.push({ id: wire.id, points });
   });
   attachMiddlePins(resting, movingPins, fixedMarks, joints, walls, marks, bodiesAfter, plan);
   plan.stale = spentDots(ordered, (id) => selected.has(id) || carried.has(id), plan);
@@ -628,6 +685,106 @@ export function planTransform(
 }
 
 type WireEntity = Extract<Entity, { kind: "wire" }>;
+
+/** 動く部品の元のピンと、その部品の変換。 */
+interface OldPin {
+  at: Point;
+  by: Transform;
+}
+
+/**
+ * ピンを除いてつながっている配線の集まりのうち、同じ変換で動くピンだけに2か所以上で触れるもの。
+ * 動かないピンに触れるものと、何にもつながらない端を持つものは含まない。ピンに1か所だけ触れるもの
+ * (ラベルへの引き出し線など) は、部品との距離を変えられるように引き伸ばす。`marks`は接続点とネットラベルの位置。
+ */
+function islands(wires: WireEntity[], marks: Point[], oldPins: OldPin[], stayingPins: Point[]): { members: WireEntity[]; by: Transform }[] {
+  const found: { members: WireEntity[]; by: Transform }[] = [];
+  const atPin = (p: Point) => oldPins.some((o) => same(o.at, p));
+  const boxes = wires.map((w) => boxOf(w.points));
+  /** 調べた配線と、どの配線から調べ始めたか (1始まり)。 */
+  const seen = new Int32Array(wires.length);
+  const ends = (w: WireEntity) => [w.points[0], w.points[w.points.length - 1]];
+  wires.forEach((first, n) => {
+    if (seen[n] || !ends(first).some(atPin)) return;
+    seen[n] = n + 1;
+    const members = [n];
+    const touched: OldPin[] = [];
+    for (let i = 0; i < members.length; i++) {
+      const w = wires[members[i]];
+      const box = boxes[members[i]];
+      if (stayingPins.some((p) => inBox(p, box) && onPath(p, w.points))) return;
+      for (const o of oldPins) {
+        if (!inBox(o.at, box) || !onPath(o.at, w.points)) continue;
+        if (touched.length && touched[0].by !== o.by) return;
+        if (!touched.some((q) => same(q.at, o.at))) touched.push(o);
+      }
+      const on = marks.filter((p) => inBox(p, box) && onPath(p, w.points) && !atPin(p));
+      // ピンにも接続点にもラベルにもつながっていない端 (ほかの配線に触れていれば外す)
+      const loose = ends(w).filter((p) => !atPin(p) && !on.some((q) => same(p, q)));
+      const tips = ends(w).filter((p) => !atPin(p));
+      for (let k = 0; k < wires.length; k++) {
+        const b = boxes[k];
+        if (k === members[i] || box.x > b.x1 || b.x > box.x1 || box.y > b.y1 || b.y > box.y1) continue;
+        const { points } = wires[k];
+        const met = tips.filter((p) => onPath(p, points));
+        for (const p of met) if (loose.includes(p)) loose.splice(loose.indexOf(p), 1);
+        if (seen[k] === n + 1) continue;
+        if (!met.length && !on.some((p) => onPath(p, points)) && !ends(wires[k]).some((p) => onPath(p, w.points) && !atPin(p))) continue;
+        // 先に調べて、運べないと分かった集まりの続き
+        if (seen[k]) return;
+        seen[k] = n + 1;
+        members.push(k);
+      }
+      if (loose.length) return;
+    }
+    if (touched.length >= 2) found.push({ members: members.map((k) => wires[k]), by: touched[0].by });
+  });
+  return found;
+}
+
+/** 点列を囲む矩形 (接続とみなす距離だけ広げる)。 */
+interface Reach {
+  x: number;
+  y: number;
+  x1: number;
+  y1: number;
+}
+
+function boxOf(points: Point[]): Reach {
+  const box = { x: Infinity, y: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const p of points) {
+    box.x = Math.min(box.x, p.x - CONNECT_EPS);
+    box.y = Math.min(box.y, p.y - CONNECT_EPS);
+    box.x1 = Math.max(box.x1, p.x + CONNECT_EPS);
+    box.y1 = Math.max(box.y1, p.y + CONNECT_EPS);
+  }
+  return box;
+}
+
+const inBox = (p: Point, b: Reach) => p.x >= b.x && p.x <= b.x1 && p.y >= b.y && p.y <= b.y1;
+
+/** 集まりを丸ごと動かすと、ピンの無い分かれ目や端が、動かないピン・接続点・ラベル・ほかの配線の上に載るか。 */
+function landsOnOthers(
+  members: WireEntity[],
+  by: Transform,
+  wires: WireEntity[],
+  marks: Extract<Entity, { kind: "junction" | "net_label" }>[],
+  stayingPins: Point[],
+  atPin: (p: Point) => boolean,
+): boolean {
+  const ids = new Set(members.map((w) => w.id));
+  const onMembers = (p: Point) => members.some((w) => onPath(p, w.points));
+  const own = marks.filter((e) => onMembers(e.at));
+  const spots = [...own.map((e) => e.at), ...members.flatMap((w) => [w.points[0], w.points[w.points.length - 1]])]
+    .filter((p) => !atPin(p))
+    .map((p) => transformPoint(p, by));
+  return spots.some(
+    (p) =>
+      stayingPins.some((q) => same(p, q)) ||
+      marks.some((e) => !own.includes(e) && same(p, e.at)) ||
+      wires.some((w) => !ids.has(w.id) && onPath(p, w.points)),
+  );
+}
 
 /** 動かすピン: 元の位置、動いた後の位置、動いた後の部品の位置。 */
 interface MovingPin {
@@ -670,6 +827,8 @@ interface Joints {
   walls: (Wall & { id: string })[];
   /** 選んだもの・一緒に運んだものの、編集後の接続点・ラベル・配線の端と、つながりの番号。 */
   moved: { at: Point; net: number }[];
+  /** 動かない接続点・ラベルと、つながりの番号。 */
+  still: Mark[];
   /** すべてのピンのつながりの番号 (`TransformPlan.pinsAfter`と同じ並び)。 */
   pins: number[];
 }
@@ -692,8 +851,10 @@ function jointsOf(
   );
   const moves = (id: string) => selected.has(id) || carried.has(id);
   const moved: Joints["moved"] = [];
+  const still: Mark[] = [];
   dots.forEach((d, i) => {
     if (moves(d.id)) moved.push({ at: transformPoint(d.at, transformOf(d.id)!), net: nets.points[i] });
+    else still.push({ at: d.at, net: nets.points[i] });
   });
   const changed = new Map(changedWires.map((w) => [w.id, w.points]));
   const walls = all.map((w, i) => ({ id: w.id, net: nets.wires[i], points: changed.get(w.id) ?? w.points }));
@@ -701,7 +862,7 @@ function jointsOf(
     if (moves(w.id)) moved.push({ at: w.points[0], net: w.net }, { at: w.points[w.points.length - 1], net: w.net });
   }
   const netById = new Map(walls.map((w) => [w.id, w.net]));
-  return { netOf: (id) => netById.get(id) ?? -1, walls, moved, pins: nets.points.slice(dots.length) };
+  return { netOf: (id) => netById.get(id) ?? -1, walls, moved, still, pins: nets.points.slice(dots.length) };
 }
 
 /**

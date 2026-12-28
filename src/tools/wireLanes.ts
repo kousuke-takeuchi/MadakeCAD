@@ -106,41 +106,51 @@ const crossedBy = (body: Body, a: Point, b: Point) =>
   Math.max(a.y, b.y) > body.min.y + EPS &&
   Math.min(a.y, b.y) < body.max.y - EPS;
 
-/** 部品の上を通る区間の数。 */
-export function over(points: Point[], bodies: Body[]): number {
-  let count = 0;
-  for (let i = 1; i < points.length; i++) {
-    for (const body of bodies) if (crossedBy(body, points[i - 1], points[i])) count++;
+/** 部品の範囲をます目に分けて、近くにあるものだけを調べられるようにしたもの。 */
+export class Bodies {
+  private static readonly CELL = 25;
+  private readonly cells = new Map<number, number[]>();
+  /** 範囲ごとの、最後に調べた区間の番号 (同じ範囲を2回数えないため)。 */
+  private readonly seen: Uint32Array;
+  private turn = 0;
+
+  constructor(private readonly bodies: Body[]) {
+    this.seen = new Uint32Array(bodies.length);
+    bodies.forEach((b, i) => {
+      this.eachCell(b.min.x, b.min.y, b.max.x, b.max.y, (key) => {
+        const cell = this.cells.get(key);
+        if (cell) cell.push(i);
+        else this.cells.set(key, [i]);
+      });
+    });
   }
-  return count;
-}
 
-/** 部品の範囲を左端の順に並べて、近くにあるものだけを調べられるようにしたもの。 */
-class Bodies {
-  private readonly sorted: Body[];
-  private readonly widest: number;
-
-  constructor(bodies: Body[]) {
-    this.sorted = [...bodies].sort((a, b) => a.min.x - b.min.x);
-    this.widest = bodies.reduce((w, b) => Math.max(w, b.max.x - b.min.x), 0);
+  private eachCell(x0: number, y0: number, x1: number, y1: number, visit: (key: number) => void): void {
+    const cell = (v: number) => Math.floor(v / Bodies.CELL);
+    for (let x = cell(x0); x <= cell(x1); x++) for (let y = cell(y0); y <= cell(y1); y++) visit(cellKey(x, y));
   }
 
-  /** 部品の上を通る区間の数 (`over`と同じ数)。 */
+  /** 部品の上を通る区間の数。 */
   over(points: Point[]): number {
     let count = 0;
-    const list = this.sorted;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1];
       const b = points[i];
-      const right = Math.max(a.x, b.x);
-      const from = Math.min(a.x, b.x) - this.widest;
-      for (let k = lowerBound(list.length, (n) => list[n].min.x, from); k < list.length && list[k].min.x < right; k++) {
-        if (crossedBy(list[k], a, b)) count++;
-      }
+      const turn = ++this.turn;
+      this.eachCell(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), (key) => {
+        for (const n of this.cells.get(key) ?? []) {
+          if (this.seen[n] === turn) continue;
+          this.seen[n] = turn;
+          if (crossedBy(this.bodies[n], a, b)) count++;
+        }
+      });
     }
     return count;
   }
 }
+
+/** ますの番号を1つの数にまとめたもの (用紙の大きさでは重ならない)。 */
+const cellKey = (x: number, y: number) => x * 67108864 + y;
 
 /** 端`end`へ`p`から来る区間が、部品の内側 (`outward`の反対側) から入るか。 */
 export const fromInside = (p: Point, end: Point, outward: Point) =>
@@ -232,16 +242,16 @@ export function groups(wires: Point[][], points: Point[], links: [number, number
   };
   for (const [a, b] of links) join(wires.length + a, wires.length + b);
   // 位置が同じもの: 許容差の2倍のます目で、まわりの9ますを見る
-  const cells = new Map<string, { i: number; p: Point }[]>();
+  const cells = new Map<number, { i: number; p: Point }[]>();
   const place = (i: number, p: Point) => {
     const cx = Math.round(p.x / (2 * EPS));
     const cy = Math.round(p.y / (2 * EPS));
     for (let x = cx - 1; x <= cx + 1; x++) {
       for (let y = cy - 1; y <= cy + 1; y++) {
-        for (const o of cells.get(`${x},${y}`) ?? []) if (same(p, o.p)) join(i, o.i);
+        for (const o of cells.get(cellKey(x, y)) ?? []) if (same(p, o.p)) join(i, o.i);
       }
     }
-    const key = `${cx},${cy}`;
+    const key = cellKey(cx, cy);
     const cell = cells.get(key);
     if (cell) cell.push({ i, p });
     else cells.set(key, [{ i, p }]);
@@ -324,40 +334,53 @@ export function untangle(points: Point[], must: Point[][]): Point[] {
   }
 }
 
-/** 印を x の順と y の順に並べたもの。 */
+/** 同じ直線に載る印。`along`の順。 */
+interface MarkRow {
+  c: number;
+  marks: { along: number; mark: Mark }[];
+}
+
+function markRows(marks: Mark[], place: (p: Point) => [c: number, along: number]): MarkRow[] {
+  const rows: MarkRow[] = [];
+  const sorted = marks.map((mark) => ({ mark, at: place(mark.at) })).sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
+  for (const { mark, at } of sorted) {
+    const row = rows[rows.length - 1];
+    if (row && row.c === at[0]) row.marks.push({ along: at[1], mark });
+    else rows.push({ c: at[0], marks: [{ along: at[1], mark }] });
+  }
+  return rows;
+}
+
+/** 印を、縦に並ぶものと横に並ぶものごとに引けるようにしたもの。 */
 export class Marks {
-  private readonly byX: Mark[];
-  private readonly byY: Mark[];
+  private readonly columns: MarkRow[];
+  private readonly rows: MarkRow[];
 
   constructor(readonly all: Mark[]) {
-    this.byX = [...all].sort((a, b) => a.at.x - b.at.x);
-    this.byY = [...all].sort((a, b) => a.at.y - b.at.y);
+    this.columns = markRows(all, (p) => [p.x, p.y]);
+    this.rows = markRows(all, (p) => [p.y, p.x]);
   }
 
   /** 形が触れてはいけない印に触れる数。 */
   touched(points: Point[], net: number | null, free: Point[]): number {
     const bad = (m: Mark) => (m.net === null || m.net !== net) && !free.some((f) => same(f, m.at));
     let count = 0;
+    const scan = (list: MarkRow[], c: number, from: number, to: number) => {
+      const lo = Math.min(from, to) - EPS;
+      const hi = Math.max(from, to) + EPS;
+      for (let r = lowerBound(list.length, (n) => list[n].c, c - EPS); r < list.length && list[r].c <= c + EPS; r++) {
+        const { marks } = list[r];
+        for (let k = lowerBound(marks.length, (n) => marks[n].along, lo); k < marks.length && marks[k].along <= hi; k++) {
+          if (bad(marks[k].mark)) count++;
+        }
+      }
+    };
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1];
       const b = points[i];
-      if (Math.abs(a.y - b.y) <= EPS) {
-        const lo = Math.min(a.x, b.x) - EPS;
-        const hi = Math.max(a.x, b.x) + EPS;
-        const list = this.byY;
-        for (let k = lowerBound(list.length, (n) => list[n].at.y, a.y - EPS); k < list.length && list[k].at.y <= a.y + EPS; k++) {
-          if (list[k].at.x >= lo && list[k].at.x <= hi && bad(list[k])) count++;
-        }
-      } else if (Math.abs(a.x - b.x) <= EPS) {
-        const lo = Math.min(a.y, b.y) - EPS;
-        const hi = Math.max(a.y, b.y) + EPS;
-        const list = this.byX;
-        for (let k = lowerBound(list.length, (n) => list[n].at.x, a.x - EPS); k < list.length && list[k].at.x <= a.x + EPS; k++) {
-          if (list[k].at.y >= lo && list[k].at.y <= hi && bad(list[k])) count++;
-        }
-      } else {
-        for (const m of this.byX) if (nearLine(m.at, a, b) && bad(m)) count++;
-      }
+      if (Math.abs(a.y - b.y) <= EPS) scan(this.rows, a.y, a.x, b.x);
+      else if (Math.abs(a.x - b.x) <= EPS) scan(this.columns, a.x, a.y, b.y);
+      else for (const m of this.all) if (nearLine(m.at, a, b) && bad(m)) count++;
     }
     return count;
   }
