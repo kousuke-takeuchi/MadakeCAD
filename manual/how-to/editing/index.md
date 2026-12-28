@@ -6,6 +6,7 @@
 :maxdepth: 1
 
 select-move-delete
+arrange
 copy-paste
 undo-redo
 zoom-pan
