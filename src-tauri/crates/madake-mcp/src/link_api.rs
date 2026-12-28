@@ -1596,6 +1596,28 @@ async fn put_part_model_3d(
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+#[derive(Deserialize)]
+struct TerminalCapacityBody {
+    #[serde(default)]
+    max_wires: Option<u32>,
+    #[serde(default)]
+    max_sq: Option<f64>,
+}
+
+async fn put_part_terminal_capacity(
+    State(parts): State<SharedParts>,
+    axum::extract::Path(part_no): axum::extract::Path<String>,
+    Json(body): Json<TerminalCapacityBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let db = parts.lock().unwrap();
+    db.set_terminal_capacity(&part_no, body.max_wires, body.max_sq).map_err(bad_request)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn get_electrical_reference() -> Json<madake_core::electrical::ElectricalReference> {
+    Json(madake_core::electrical::reference())
+}
+
 async fn delete_part(
     State(parts): State<SharedParts>,
     axum::extract::Path(part_no): axum::extract::Path<String>,
@@ -1685,6 +1707,10 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
             axum::routing::put(put_part_model_3d),
         )
         .route(
+            "/api/v1/parts/{part_no}/terminal-capacity",
+            axum::routing::put(put_part_terminal_capacity),
+        )
+        .route(
             "/api/v1/wire-parts",
             get(get_wire_parts).post(post_wire_part),
         )
@@ -1719,6 +1745,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/search", get(get_search))
         .route("/api/v1/devices", get(get_devices))
         .route("/api/v1/electrical/view", post(post_electrical_view))
+        .route("/api/v1/electrical/reference", get(get_electrical_reference))
         .route("/api/v1/devices/renumber-preview", post(post_renumber_preview))
         .route("/api/v1/terminals", get(get_terminals))
         .route("/api/v1/terminals/chart", get(get_terminal_chart))

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6751 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -699,6 +699,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The AC voltage of a load in the parts database is not used as a DC voltage to work out a current. <sub>`an_ac_part_voltage_gives_no_dc_current`</sub>
 - One unreadable item in the ratings copied from a part does not discard the others. <sub>`one_bad_part_rating_does_not_hide_the_others`</sub>
 - A coil that joins an existing device never overwrites a value of that device; it only adds the missing ones. <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
+- The reference for the settings dialog holds the same ampacity table the verification uses, and the default settings. <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
 ### Frame templates (plot frames)
 
@@ -1199,6 +1200,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part with only one of the two footprint dimensions filled in has no usable footprint size, because both width and height are needed to draw the outline. <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - The database path defaults to the OS app-data folder and can be overridden with MADAKE_PARTS_DB. <sub>`default_path_respects_env_override`</sub>
 - A schema-v7 parts database gains the terminal definition column, and a part keeps the definition it is saved with. <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- Saving the terminal capacity of a part changes only those two values, and empty values clear them. <sub>`the_terminal_capacity_is_saved_on_its_own`</sub>
+- A wire count of zero, a wire size that is not above zero and an unknown part number are refused and nothing changes. <sub>`an_impossible_terminal_capacity_is_refused`</sub>
 - A part keeps the number of wires and the wire size its terminals take, and an older database gets the columns empty. <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - Saving a part whose terminal definition cannot be read is refused. <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - An old schema-v6 database migrates to v7 on open, keeping its rows, gaining the terminal kind column, filling the bundled terminal block's kind and adding the terminal accessory samples. <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
@@ -3740,6 +3743,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/route/reroute answers 400 with a message naming the setting when a cost is negative. <sub>`the_endpoint_refuses_a_negative_cost`</sub>
 - A wire that is linked to a FreeCAD object is kept by the reroute, so the link keeps its wire. <sub>`a_wire_linked_to_freecad_is_kept`</sub>
 
+### rules_settings_api
+
+- Over REST the terminal capacity of a registered part is saved, impossible values are refused, and the reference values of the electrical settings are read. <sub>`terminal_capacity_and_electrical_reference_over_rest`</sub>
+
 ### search_api
 
 - GET /search finds every kind of target across the project and returns each hit with the sheet and zone to jump to. <sub>`searching_over_the_link_api_returns_located_hits`</sub>
@@ -5916,10 +5923,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not show any button without a working function <sub>`ribbon`</sub>
 - labels the button that switches to the select tool as Select <sub>`ribbon`</sub>
 - has at least one button on every tab <sub>`ribbon`</sub>
+- never stacks more small buttons in a column than the ribbon can show <sub>`ribbon`</sub>
 - orders the schematic tab groups by the drawing workflow <sub>`ribbon`</sub>
 - shows the schematic tab buttons in group order <sub>`ribbon`</sub>
 - orders the project tab groups as project, sheet and start <sub>`ribbon`</sub>
-- places project information, the reference format and the sheet actions on the project tab <sub>`ribbon`</sub>
+- places project information, the reference format, the electrical settings and the sheet actions on the project tab <sub>`ribbon`</sub>
 - keeps the export buttons off the schematic tab <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -5928,6 +5936,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - moves the buttons that no longer fit into a further column <sub>`ribbon small-button columns`</sub>
 - makes no column at all for a group with no small buttons <sub>`ribbon small-button columns`</sub>
 - adds as many columns as the buttons need <sub>`ribbon small-button columns`</sub>
+
+### rulesSettingsScreens
+
+- says that there are no rules and disables Save <sub>`termination rules dialog`</sub>
+- marks the wrong fields and names the row and the reason <sub>`termination rules dialog`</sub>
+- warns about an unused row and still allows saving <sub>`termination rules dialog`</sub>
+- shows the values with the database badge when both agree <sub>`terminal capacity in the properties`</sub>
+- does not call a value the database value when the database holds another one <sub>`terminal capacity in the properties`</sub>
+- tells apart an unset capacity, an unknown part number and an empty one <sub>`terminal capacity in the properties`</sub>
+- reports a saved part whose drawing update failed <sub>`terminal capacity dialog`</sub>
+- says that nothing changed when the database save fails <sub>`terminal capacity dialog`</sub>
+- shows the ampacity rows of the core only when the table is opened <sub>`electrical settings dialog`</sub>
+- gives one reason for each wrong field and disables Apply <sub>`electrical settings dialog`</sub>
+- closes on Esc without applying <sub>`electrical settings dialog`</sub>
 
 ### saveState
 
@@ -6541,6 +6563,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - applies the changes of the wire number table <sub>`useDocumentStore wire number table`</sub>
 
+### electricalSettings
+
+- opens with the defaults from the core and nothing to apply <sub>`electrical settings dialog store`</sub>
+- sends one command and closes on apply <sub>`electrical settings dialog store`</sub>
+- rejects values out of range and empty fields <sub>`electrical settings dialog store`</sub>
+- accepts the values at the edge of the range <sub>`electrical settings dialog store`</sub>
+- restores the defaults in the draft only <sub>`electrical settings dialog store`</sub>
+- notices a change made elsewhere and replaces it on apply <sub>`electrical settings dialog store`</sub>
+- does not open when the reference values cannot be read <sub>`electrical settings dialog store`</sub>
+- stays open with the reason when applying fails <sub>`electrical settings dialog store`</sub>
+- cannot be cancelled while the settings are being applied <sub>`electrical settings dialog store`</sub>
+- makes earlier verification and simulation results out of date <sub>`electrical settings dialog store`</sub>
+
 ### frameTemplates
 
 - opens with the bundled and user frames listed and the project's current frame selected <sub>`frame template dialog store`</sub>
@@ -6996,6 +7031,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - centres the template's drawing in the preview canvas <sub>`template preview`</sub>
 - survives a template that draws nothing <sub>`template preview`</sub>
 
+### terminalCapacity
+
+- knows whether the part number is registered <sub>`terminal capacity of a part`</sub>
+- counts the placed parts across sheets without comparison copies <sub>`terminal capacity of a part`</sub>
+- counts a relay with its contacts as one part <sub>`terminal capacity of a part`</sub>
+- matches the part number exactly like the parts database <sub>`terminal capacity of a part`</sub>
+- leaves a contact without a part number alone when its device has two part numbers <sub>`terminal capacity of a part`</sub>
+- counts the partial views of a block as one part and terminals one by one <sub>`terminal capacity of a part`</sub>
+- writes the row from the values the placed part has <sub>`terminal capacity of a part`</sub>
+- saves to the database and then updates the drawing in one edit <sub>`terminal capacity of a part`</sub>
+- removes the values when the fields are emptied <sub>`terminal capacity of a part`</sub>
+- leaves the drawing alone when the box is not checked <sub>`terminal capacity of a part`</sub>
+- can save unchanged values when the drawing differs <sub>`terminal capacity of a part`</sub>
+- does not change the drawing when the database save fails <sub>`terminal capacity of a part`</sub>
+- says so when only the drawing update fails <sub>`terminal capacity of a part`</sub>
+- rejects impossible values <sub>`terminal capacity of a part`</sub>
+- keeps the part and the values of the save that is running <sub>`terminal capacity of a part`</sub>
+- updates the row instead of opening when the part is gone <sub>`terminal capacity of a part`</sub>
+
 ### terminals
 
 - normalizes a jumper list to ascending, low-first, duplicate-free pairs <sub>`jumper specification`</sub>
@@ -7094,6 +7148,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - swaps the sides through the strip command <sub>`a strip drawn by several symbols`</sub>
 - writes accessories on the strip with the key of the following terminal <sub>`a strip drawn by several symbols`</sub>
 - previews renumbering over every terminal of the strip <sub>`a strip drawn by several symbols`</sub>
+
+### terminationRules
+
+- opens with a copy of the rules and cannot save without a change <sub>`termination rule dialog store`</sub>
+- replaces the whole table with one command <sub>`termination rule dialog store`</sub>
+- moves a row up and down within the table <sub>`termination rule dialog store`</sub>
+- saves an empty table after every row is deleted <sub>`termination rule dialog store`</sub>
+- reports wrong sizes and strip lengths and refuses to save <sub>`termination rule dialog store`</sub>
+- accepts equal bounds and a lower bound of zero <sub>`termination rule dialog store`</sub>
+- warns about a row that an earlier row covers <sub>`termination rule dialog store`</sub>
+- does not treat a narrower row as covering a wider one <sub>`termination rule dialog store`</sub>
+- notices a change made elsewhere and replaces it on save <sub>`termination rule dialog store`</sub>
+- stays open with the reason when saving fails <sub>`termination rule dialog store`</sub>
+- cannot be cancelled while the rules are being saved <sub>`termination rule dialog store`</sub>
 
 ### toasts
 

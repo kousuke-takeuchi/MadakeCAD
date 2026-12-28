@@ -16,6 +16,7 @@ mod origin;
 mod plc_api;
 mod project_tools;
 mod reroute_api;
+mod rules_settings_api;
 mod search_api;
 mod session_state;
 mod split_devices_api;

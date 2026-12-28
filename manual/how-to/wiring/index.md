@@ -9,6 +9,7 @@ draw-wire
 wire-attributes
 connection-data
 connection-order
+termination-rules
 wire-numbers
 cable
 harness

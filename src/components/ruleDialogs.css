@@ -1,0 +1,15 @@
+/* 端末処理のルール、端子の容量、電気の設定のダイアログ (画面38と42)。wireNumberDialog.css に足して使う。 */
+.dhead { flex: none; }
+.frow { align-items: center; }
+.frow > .muted, .opt { white-space: nowrap; }
+.muted { color: var(--ui-muted); }
+.grow { flex: 1; }
+.num { flex: none; width: 88px; height: 24px; padding: 0 8px; text-align: right; }
+.mono { font-family: var(--mono-font); }
+.input { border: 1px solid var(--ribbon-line); border-radius: 4px; background: var(--input-bg); color: var(--ui-text); font-size: 11px; outline: none; }
+.input:focus { border-color: var(--acad-blue); }
+.input.bad { border-color: var(--err-fg); }
+.input.ro { flex: 1; min-width: 0; height: 24px; padding: 0 8px; color: var(--ui-muted); text-overflow: ellipsis; }
+.msgbox { display: flex; gap: 8px; align-items: flex-start; }
+.msgbox svg { flex: none; }
+.linkbtn { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: none; background: transparent; color: var(--acad-blue); font-size: 11px; font-weight: 600; cursor: pointer; }

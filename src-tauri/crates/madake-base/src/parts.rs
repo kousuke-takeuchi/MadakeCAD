@@ -35,6 +35,8 @@ pub enum PartsError {
     InvalidFunctions(String),
     #[error("部品 {part_no} の定格 {field}「{text}」を読み取れません: {reason}")]
     InvalidRating { part_no: String, field: String, text: String, reason: crate::electrical::InputError },
+    #[error("端子に接続できる本数は1以上の整数、最大の線径は0より大きい数値を指定してください")]
+    InvalidCapacity,
 }
 
 /// 部品マスタの1行。
@@ -759,6 +761,21 @@ impl PartsDb {
         Ok(())
     }
 
+    /// 端子1つに接続できる本数と最大の線径だけを書き換える (Noneは登録を削除)。
+    pub fn set_terminal_capacity(&self, part_no: &str, max_wires: Option<u32>, max_sq: Option<f64>) -> Result<(), PartsError> {
+        if max_wires == Some(0) || max_sq.is_some_and(|v| !(v.is_finite() && v > 0.0)) {
+            return Err(PartsError::InvalidCapacity);
+        }
+        let updated = self.conn.execute(
+            "UPDATE parts SET terminal_max_wires=?2, terminal_max_sq=?3 WHERE part_no=?1",
+            rusqlite::params![part_no, max_wires, max_sq],
+        )?;
+        if updated == 0 {
+            return Err(PartsError::NotRegistered(part_no.into()));
+        }
+        Ok(())
+    }
+
     /// 部品表 (BOM拡張、M4 §5) の引き当て表。`part_nos`のうち部品DBに登録のある型番だけを
     /// 入れる (無い型番は表に入らず、部品表ではカタログ由来の欄が空欄になる)。
     /// 型番の一覧は [`crate::reports::bom_part_numbers`] で取る。
@@ -1422,6 +1439,34 @@ mod tests {
         let functions = r#"[{"kind":"contact_no","terminals":["13","14"]}]"#;
         db.upsert_part(&Part { functions: functions.into(), ..old }).unwrap();
         assert_eq!(db.get_part("OLD-7").unwrap().unwrap().functions, functions);
+    }
+
+    /// Saving the terminal capacity of a part changes only those two values, and empty values clear them.
+    /// 端子の容量を保存すると、本数と線径だけが変わる。空の値は登録を削除する。
+    #[test]
+    fn the_terminal_capacity_is_saved_on_its_own() {
+        let db = PartsDb::open(&tmp_db("capacity-set")).unwrap();
+        let part = Part { part_no: "SAMPLE-TB25".into(), name: "端子台".into(), terminal_kind: "feed_through".into(), ..Default::default() };
+        db.upsert_part(&part).unwrap();
+        let before = db.get_part("SAMPLE-TB25").unwrap().unwrap();
+        db.set_terminal_capacity("SAMPLE-TB25", Some(2), Some(2.5)).unwrap();
+        let saved = db.get_part("SAMPLE-TB25").unwrap().unwrap();
+        assert_eq!(saved, Part { terminal_max_wires: Some(2), terminal_max_sq: Some(2.5), ..before.clone() });
+        db.set_terminal_capacity("SAMPLE-TB25", None, None).unwrap();
+        assert_eq!(db.get_part("SAMPLE-TB25").unwrap().unwrap(), before);
+    }
+
+    /// A wire count of zero, a wire size that is not above zero and an unknown part number are refused and nothing changes.
+    /// 本数0、0以下の線径、登録がない型番は拒否し、何も変わらない。
+    #[test]
+    fn an_impossible_terminal_capacity_is_refused() {
+        let db = PartsDb::open(&tmp_db("capacity-bad")).unwrap();
+        db.upsert_part(&Part { part_no: "SAMPLE-TB25".into(), terminal_max_wires: Some(2), ..Default::default() }).unwrap();
+        for (wires, sq) in [(Some(0), None), (None, Some(0.0)), (None, Some(-1.0)), (None, Some(f64::NAN)), (None, Some(f64::INFINITY))] {
+            assert!(matches!(db.set_terminal_capacity("SAMPLE-TB25", wires, sq), Err(PartsError::InvalidCapacity)), "{wires:?} {sq:?}");
+        }
+        assert_eq!(db.get_part("SAMPLE-TB25").unwrap().unwrap().terminal_max_wires, Some(2));
+        assert!(matches!(db.set_terminal_capacity("SAMPLE-TB99", Some(1), None), Err(PartsError::NotRegistered(_))));
     }
 
     /// A part keeps the number of wires and the wire size its terminals take, and an older database gets the columns empty.

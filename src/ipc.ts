@@ -1078,6 +1078,12 @@ export interface ElectricalSettings {
   default_source_voltage: number;
 }
 
+/** 電気の設定の画面が表示する値 (Rust側 electrical::ElectricalReference)。 */
+export interface ElectricalReference {
+  ampacity: { sq: number; amps: number }[];
+  defaults: ElectricalSettings;
+}
+
 /** 型付きの定格の値 (Rust側 electrical::RatingValue)。 */
 export type RatingValue = number | string;
 
@@ -2048,6 +2054,10 @@ interface Ipc extends RecoveryIpc {
   getPart(partNo: string): Promise<Part | null>;
   /** 登録済みの型番の3Dモデルのパスだけを書き換える (空文字は解除)。 */
   setPartModel3d(partNo: string, path: string): Promise<void>;
+  /** 端子1つに接続できる本数と線径を部品DBに保存する (nullは登録を削除)。図面は変えない。 */
+  setPartTerminalCapacity(partNo: string, maxWires: number | null, maxSq: number | null): Promise<void>;
+  /** 許容電流の表と、電気の設定の初期値 (値はコアの1か所にだけ持つ)。 */
+  electricalReference(): Promise<ElectricalReference>;
   /** ファイルがこのコンピュータにあるか。ブラウザでは調べられないのでtrue (注意を出さない)。 */
   partModelExists(path: string): Promise<boolean>;
   /** DC動作点シミュレーション。openSwitchesの参照記号は開路扱い。 */
@@ -2195,6 +2205,9 @@ const tauriIpc: Ipc = {
     invoke<Part[]>("search_parts", { query, category }),
   getPart: (partNo) => invoke<Part | null>("get_part", { partNo }),
   setPartModel3d: (partNo, path) => invoke<void>("set_part_model_3d", { partNo, model3d: path }),
+  setPartTerminalCapacity: (partNo, maxWires, maxSq) =>
+    invoke<void>("set_part_terminal_capacity", { partNo, maxWires, maxSq }),
+  electricalReference: () => invoke<ElectricalReference>("electrical_reference"),
   partModelExists: (path) => invoke<boolean>("part_model_exists", { path }),
   simulateOp: (sheetId: string | null, openSwitches: string[], options?: SimExtraOptions) =>
     invoke<SimOpResult>("simulate_op", {
@@ -2439,6 +2452,13 @@ const httpIpc: Ipc = {
     return http<Part[]>(`/parts${qs ? `?${qs}` : ""}`);
   },
   getPart: (partNo) => http<Part | null>(`/parts/${encodeURIComponent(partNo)}`),
+  setPartTerminalCapacity: async (partNo, maxWires, maxSq) => {
+    await http(`/parts/${encodeURIComponent(partNo)}/terminal-capacity`, {
+      method: "PUT",
+      body: JSON.stringify({ max_wires: maxWires, max_sq: maxSq }),
+    });
+  },
+  electricalReference: () => http<ElectricalReference>("/electrical/reference"),
   setPartModel3d: async (partNo, path) => {
     await http(`/parts/${encodeURIComponent(partNo)}/model-3d`, {
       method: "PUT",
