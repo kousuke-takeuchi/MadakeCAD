@@ -6,6 +6,7 @@ import { renderToString } from "vue/server-renderer";
 import { i18n } from "../i18n";
 import { useUiStore, type RibbonTab } from "../stores/ui";
 import RibbonBar from "./RibbonBar.vue";
+import { RIBBON_SMALL_ROWS } from "./ribbonLayout";
 
 const TABS: RibbonTab[] = ["home", "project", "schematic", "panel", "report", "io", "view", "admin"];
 
@@ -76,6 +77,16 @@ describe("ribbon", () => {
   // ja: どのタブを開いても、押せるボタンが少なくとも1つ表示される
   it("has at least one button on every tab", async () => {
     for (const tab of TABS) expect((await buttonLabels(tab)).length, tab).toBeGreaterThan(0);
+  });
+
+  // ja: どのタブでも、小ボタンの1列は4個までで、リボンの下端からはみ出すボタンはない
+  it("never stacks more small buttons in a column than the ribbon can show", async () => {
+    for (const tab of TABS) {
+      for (const column of (await ribbonBody(tab)).split('class="ribbon-smalls"').slice(1)) {
+        const rows = column.split("</div>")[0].match(/<button/g)?.length ?? 0;
+        expect(rows, tab).toBeLessThanOrEqual(RIBBON_SMALL_ROWS);
+      }
+    }
   });
 
   // ja: 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる

@@ -973,6 +973,7 @@ const groups = computed<RibbonGroup[]>(() => [
         action: () => openWirePartTable(),
         isActive: () => wirePartTable.open,
       },
+    ], [
       {
         label: t("terminationRules.ribbonButton"),
         icon: Cable,
