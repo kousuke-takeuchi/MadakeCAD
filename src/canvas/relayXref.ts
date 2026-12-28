@@ -67,6 +67,19 @@ export function relayRole(symbolId: string): RelayRole | null {
       return "contact_nc";
     case CONTACT_CO_SYMBOL_ID:
       return "contact_co";
+    // タイマのコイルと限時接点は、リレーのコイルと接点 (区別は遅延の区分 delayOf)
+    case "timer_on_coil":
+    case "timer_off_coil":
+      return "coil";
+    case "timer_on_contact_no":
+    case "timer_off_contact_no":
+      return "contact_no";
+    case "timer_on_contact_nc":
+    case "timer_off_contact_nc":
+      return "contact_nc";
+    case "timer_on_contact_co":
+    case "timer_off_contact_co":
+      return "contact_co";
     default:
       return null;
   }
@@ -80,10 +93,28 @@ export function isDeviceBlock(inst: Pick<SymbolInstance, "attrs">): boolean {
   return (inst.attrs?.[DEVICE_BLOCK_ATTR] ?? "") === "true";
 }
 
+/** タイマの遅延の区分 (Rust側 timer::Delay)。限時動作は"on"、限時復帰は"off"。遅延なしはundefined。 */
+export type Delay = "on" | "off";
+
+/** タイマのコイルと限時接点の遅延の区分。Rust側 timer::delay_of と同じ。 */
+export function delayOf(symbolId: string): Delay | undefined {
+  return symbolId.startsWith("timer_on_") ? "on" : symbolId.startsWith("timer_off_") ? "off" : undefined;
+}
+
+/** タイマの限時接点の端子対。b接点は5/6、a接点は7/8、c接点は「15-16-18」の形 (Rust側 timed_terminal_pair)。 */
+export function timedTerminalPair(position: number, role: RelayRole): string {
+  if (role === "coil") return "A1-A2";
+  if (role === "contact_no") return `${position}7-${position}8`;
+  if (role === "contact_co") return `${position}5-${position}6-${position}8`;
+  return `${position}5-${position}6`;
+}
+
 /** デバイスを構成する機能1つ (コイル1個・接点1個) の所在。 */
 export interface RelayFunction {
   reference: string;
   role: RelayRole;
+  /** タイマのコイルと限時接点の遅延の区分。 */
+  delay?: Delay;
   entityId: string;
   sheetId: string;
   /** 1始まりのシート表示順。 */
@@ -104,6 +135,8 @@ export interface ContactMapRow {
   role: RelayRole;
   /** 図面に置かれている接点のentity id。未使用行はnull。 */
   entityId: string | null;
+  /** タイマの限時接点の遅延の区分。 */
+  delay?: Delay;
 }
 
 /** 接点構成 (部品DBの実装数)。使用中の接点の数を数えるときにも使う。 */
@@ -202,7 +235,7 @@ export function terminalPair(position: number, role: RelayRole): string {
 /** 機能を持つ機器の接点表の端子 (Rust側 relay_xref::RelayTerminals)。 */
 interface RelayTerminals {
   contacts: Map<string, string>;
-  spare: { role: RelayRole; terminals: string }[];
+  spare: { role: RelayRole; terminals: string; delay?: Delay }[];
 }
 
 /**
@@ -239,7 +272,7 @@ function relayTerminals(
   const spare = shown.flatMap((id) =>
     (project.devices![id].functions ?? [])
       .filter((f) => !used.has(`${id} ${f.key}`) && ["contact_no", "contact_nc", "contact_co"].includes(f.kind))
-      .map((f) => ({ role: f.kind as RelayRole, terminals: functionText(f) })),
+      .map((f) => ({ role: f.kind as RelayRole, terminals: functionText(f), delay: f.delay })),
   );
   return { contacts: rows, spare };
 }
@@ -249,17 +282,18 @@ function buildContactMap(
   contacts: RelayFunction[],
   config: ContactConfig | null,
   templated: RelayTerminals | null,
+  coilDelay: Delay | undefined,
 ): ContactMapRow[] {
-  const rows: ContactMapRow[] = contacts.map((c, i) => ({
-    terminals: templated?.contacts.get(c.entityId) ?? terminalPair(i + 1, c.role),
-    address: c.address,
-    role: c.role,
-    entityId: c.entityId,
-  }));
+  // 遅延のない接点と限時接点は、番号を別々に数える
+  const counted = { instant: 0, timed: 0 };
+  const row = (role: RelayRole, delay: Delay | undefined, address: string, entityId: string | null, text?: string): ContactMapRow => {
+    const position = (counted[delay ? "timed" : "instant"] += 1);
+    const terminals = text ?? (delay ? timedTerminalPair(position, role) : terminalPair(position, role));
+    return { terminals, address, role, entityId, ...(delay ? { delay } : {}) };
+  };
+  const rows: ContactMapRow[] = contacts.map((c) => row(c.role, c.delay, c.address, c.entityId, templated?.contacts.get(c.entityId)));
   if (templated) {
-    for (const { role, terminals } of templated.spare) {
-      rows.push({ terminals, address: CONTACT_UNUSED, role, entityId: null });
-    }
+    for (const spare of templated.spare) rows.push(row(spare.role, spare.delay, CONTACT_UNUSED, null, spare.terminals));
     return rows;
   }
   if (!config) return rows;
@@ -274,15 +308,9 @@ function buildContactMap(
     ["contact_nc", left.nc],
     ["contact_co", left.co],
   ];
+  // タイマの未使用の接点は、コイルと同じ区分の限時接点
   for (const [role, count] of spare) {
-    for (let i = 0; i < count; i += 1) {
-      rows.push({
-        terminals: terminalPair(rows.length + 1, role),
-        address: CONTACT_UNUSED,
-        role,
-        entityId: null,
-      });
-    }
+    for (let i = 0; i < count; i += 1) rows.push(row(role, coilDelay, CONTACT_UNUSED, null));
   }
   return rows;
 }
@@ -316,6 +344,7 @@ export function relayDevices(project: Project | null): RelayDevice[] {
       const fn: RelayFunction = {
         reference,
         role,
+        ...(delayOf(entity.symbol_id) ? { delay: delayOf(entity.symbol_id) } : {}),
         entityId: entity.id,
         sheetId: sheet.id,
         sheetNo: i + 1,
@@ -354,7 +383,12 @@ export function relayDevices(project: Project | null): RelayDevice[] {
         coils,
         contacts,
         contactConfigRaw: d.raw,
-        contactMap: buildContactMap(contacts, parseContactConfig(d.raw), relayTerminals(project, coils, contacts, symbols)),
+        contactMap: buildContactMap(
+          contacts,
+          parseContactConfig(d.raw),
+          relayTerminals(project, coils, contacts, symbols),
+          coils[0]?.delay,
+        ),
         coilLocation: coils.length ? `(${coils[0].address})` : null,
       };
     });
@@ -416,7 +450,7 @@ export function sheetDeviceBlocks(
   if (!project || !sheet) return out;
   const devices = relayDevices(project);
   for (const entity of Object.values(sheet.entities)) {
-    if (entity.kind !== "symbol" || entity.symbol_id !== COIL_SYMBOL_ID) continue;
+    if (entity.kind !== "symbol" || relayRole(entity.symbol_id) !== "coil") continue;
     if (!isDeviceBlock(entity)) continue;
     const reference = entity.reference.trim();
     if (!reference) continue;
@@ -446,7 +480,7 @@ export function annotatedInstances(project: Project | null): Set<string> {
   const blocks = new Set<string>();
   for (const sheet of project.sheets) {
     for (const entity of Object.values(sheet.entities)) {
-      if (entity.kind === "symbol" && entity.symbol_id === COIL_SYMBOL_ID && isDeviceBlock(entity)) {
+      if (entity.kind === "symbol" && relayRole(entity.symbol_id) === "coil" && isDeviceBlock(entity)) {
         blocks.add(entity.id);
       }
     }

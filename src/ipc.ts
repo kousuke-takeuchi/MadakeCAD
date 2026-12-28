@@ -71,7 +71,7 @@ export interface Device {
   parts?: { part_no: string; quantity: number }[];
   description?: string;
   attrs?: Record<string, string>;
-  functions?: { key: string; kind: string; terminals?: string[]; origin: string }[];
+  functions?: { key: string; kind: string; terminals?: string[]; origin: string; delay?: "on" | "off" }[];
   /** この図面で入力した電気の定格 (項目名 → 値)。 */
   electrical?: Record<string, RatingValue>;
   /** 種類ごとの内容 (端子台とケーブルが持つ)。 */

@@ -44,6 +44,12 @@ describe("device tag", () => {
     expect(prefixFor("standard", "lamp", "L")).toBe("L");
   });
 
+  // ja: 日本の慣用ではタイマがTLR、サーマルリレーがTHRになり、電磁弁はどちらもSV
+  it("uses TLR and THR for timers and thermal relays in the Japanese set", () => {
+    const ids = ["timer_on_coil", "timer_off_contact_co", "thermal_overload_3p", "thermal_overload_contact_no", "solenoid_valve"];
+    expect(ids.map((id) => prefixFor("japanese", id, "SV"))).toEqual(["TLR", "TLR", "THR", "THR", "SV"]);
+  });
+
   // ja: 参照記号だけでは区別できない組は、機能と位置を付けた表示で返す
   it("lists the devices that the reference alone cannot tell apart", () => {
     expect(plainCollisions(project())).toEqual([["+MP1-K1", "+MP2-K1"]]);

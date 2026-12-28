@@ -3,6 +3,7 @@
 
 import type { Point, Project, Sheet, SimCase, SimFault, SymbolDef, SymbolInstance } from "../ipc";
 import { pinTerminals } from "./deviceTerminals";
+import { relayRole } from "./relayXref";
 import { shownReference } from "./deviceTag";
 import { throughPinKey, transformLocal } from "./dynamicSymbol";
 
@@ -39,7 +40,7 @@ function faultOn(f: SimFault, id: string): boolean {
 
 /** 操作や開路で回路が変わる部品か。コイルとコネクタ接点 (貫通) は切り替えない。 */
 function isSwitchable(def: SymbolDef): boolean {
-  if (def.through || def.id === "relay_coil") return false;
+  if (def.through || relayRole(def.id) === "coil") return false;
   const role = def.sim?.role;
   if (role === "conductor" || role === "fuse") return true;
   if (!role && ["switch", "protection", "relay"].includes(def.category)) return true;

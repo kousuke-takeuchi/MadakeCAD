@@ -122,6 +122,9 @@ impl PrefixSet {
         match symbol_id {
             "contactor_3p" => "MC",
             "relay_coil" | "relay_contact_no" | "relay_contact_nc" | "relay_contact_co" => "CR",
+            "timer_on_coil" | "timer_off_coil" | "timer_on_contact_no" | "timer_off_contact_no" | "timer_on_contact_nc"
+            | "timer_off_contact_nc" | "timer_on_contact_co" | "timer_off_contact_co" => "TLR",
+            "thermal_overload_3p" | "thermal_overload_contact_nc" | "thermal_overload_contact_no" => "THR",
             "breaker_1p" | "breaker_2p" | "breaker_3p" => "MCCB",
             "lamp" => "PL",
             _ => library,

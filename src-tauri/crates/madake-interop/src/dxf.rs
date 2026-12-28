@@ -562,10 +562,11 @@ fn secondary_symbols(project: &Project) -> std::collections::HashSet<madake_base
         for entity in sheet.entities.values() {
             let Entity::Symbol(s) = entity else { continue };
             let Some(device) = s.device else { continue };
+            // サーマルリレーの接点は、ヒータより後
             let rank = match relay_role(&s.symbol_id) {
                 Some(RelayRole::Coil) => 0,
-                None => 1,
-                Some(_) => 2,
+                None if !s.symbol_id.starts_with("thermal_overload_contact_") => 1,
+                _ => 2,
             };
             placed.entry(device).or_default().push(((rank, order, s.at.y, s.at.x), s.id));
         }

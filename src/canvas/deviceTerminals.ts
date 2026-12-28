@@ -2,6 +2,7 @@
 // 機能の割り当てはエンジンが行い、画面は配られた機器表を読むだけ。
 
 import type { Device, Project, SymbolInstance } from "../ipc";
+import { delayOf } from "./relayXref";
 
 type DeviceFunction = NonNullable<Device["functions"]>[number];
 type Devices = Project["devices"];
@@ -15,6 +16,15 @@ const USES: Record<string, { kind: string; pins: string[] }> = {
   relay_contact_nc: { kind: "contact_nc", pins: ["1", "2"] },
   relay_contact_co: { kind: "contact_co", pins: ["11", "14", "12"] },
   contactor_3p: { kind: "main_pole", pins: ["1", "2", "3", "4", "5", "6"] },
+  // タイマのコイルと限時接点 (c接点のピン番号は15・18・16)
+  timer_on_coil: { kind: "coil", pins: ["A1", "A2"] },
+  timer_off_coil: { kind: "coil", pins: ["A1", "A2"] },
+  timer_on_contact_no: { kind: "contact_no", pins: ["1", "2"] },
+  timer_off_contact_no: { kind: "contact_no", pins: ["1", "2"] },
+  timer_on_contact_nc: { kind: "contact_nc", pins: ["1", "2"] },
+  timer_off_contact_nc: { kind: "contact_nc", pins: ["1", "2"] },
+  timer_on_contact_co: { kind: "contact_co", pins: ["15", "18", "16"] },
+  timer_off_contact_co: { kind: "contact_co", pins: ["15", "18", "16"] },
 };
 
 function fits(use: { kind: string; pins: string[] }, f: DeviceFunction): boolean {
@@ -38,7 +48,9 @@ function placed(devices: Devices, inst: SymbolInstance): DeviceFunction | null {
   const use = USES[inst.symbol_id];
   const device = inst.device ? devices?.[inst.device] : undefined;
   const f = device?.functions?.find((x) => x.key === inst.function);
-  return use && f && fits(use, f) ? f : null;
+  // 接点は遅延の区分も合うもの
+  const sameDelay = use?.kind === "coil" || use?.kind === "main_pole" || f?.delay === delayOf(inst.symbol_id);
+  return use && f && fits(use, f) && sameDelay ? f : null;
 }
 
 /** ピン番号 → 端子番号。機能が無ければnull (ピン番号のまま書く)。 */
