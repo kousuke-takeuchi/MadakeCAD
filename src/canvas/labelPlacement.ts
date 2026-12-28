@@ -458,7 +458,7 @@ function beside(p: Point, level: boolean, way: Way, width: number, s: Style): { 
 }
 
 /** 線分に沿った点を、中点から近い順に調べる。needは文字が線分の向きに占める長さ。 */
-function slide<T>(seg: Segment, need: number, visit: (p: Point) => T | null): T | null {
+function slide<T>(seg: Segment, need: number, toEnds: boolean, visit: (p: Point) => T | null): T | null {
   const [a, b] = seg;
   const len = lengthOf(seg);
   const mid = midpoint(a, b);
@@ -472,9 +472,10 @@ function slide<T>(seg: Segment, need: number, visit: (p: Point) => T | null): T 
   let found = at(0);
   for (let i = 1; i <= steps && !found; i += 1) found = at(-SLIDE_STEP * i) ?? at(SLIDE_STEP * i);
   if (found) return found;
-  // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)
+  // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)。
+  // 縦の線の脇の横書き (toEndsが偽) は、折れ角の先へ伸びて次の線の文字に見えるので、端までは寄せない
   const end = room - CLEARANCE;
-  return steps < SLIDE_MAX && end > SLIDE_STEP * steps ? (at(-end) ?? at(end)) : null;
+  return toEnds && steps < SLIDE_MAX && end > SLIDE_STEP * steps ? (at(-end) ?? at(end)) : null;
 }
 
 /** 線番・配線注記1件を移す場所。空いた場所が無ければnull。waysは順に試す置き方、avoidは順に試す避け方 (真ならケーブルなども避ける)。freeは避けた範囲。 */
@@ -496,7 +497,7 @@ function moveWireText(
       const need = level || turned ? width : s.font;
       // 短い線分の文字は、どの配線のものか分からなくなる。代表線分だけは、はみ出しても中点に置ける
       if ((i > 0 || turned) && lengthOf(seg) + 2 * s.near < need) continue;
-      const found = slide(seg, need, (p) => {
+      const found = slide(seg, need, level || turned, (p) => {
         const b = beside(p, level, way, width, s);
         return b && inside(b.rect, paper) && !index.hit(b.rect, avoidSoft) ? { place: b.place, free: b.rect } : null;
       });

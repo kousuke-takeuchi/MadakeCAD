@@ -65,6 +65,7 @@ about the place of these texts, and the rule that MadakeCAD uses since then. Tex
 
 - Between wires 2.5 mm apart, a text of the default height (2.0 mm for notes, 2.5 mm for numbers) does not fit in any direction. A smaller
   annotation text height of the sheet helps.
-- A turned text needs a segment about as long as the text itself.
+- A turned text needs a segment about as long as the text itself. The note of the middle wire below a contactor whose wire is
+  7.5 mm long, for example, still lies across the neighbouring wire.
 - On short wires 5 mm apart (15 mm, for example at a terminal strip) the number and the note of neighbouring wires do not
   fit beside each other and still overlap.

@@ -618,7 +618,7 @@ fn beside(p: Point, level: bool, way: Way, text: &str, s: Style) -> Option<(Text
 }
 
 /// 線分に沿った点を、中点から近い順に返す。`need`は文字が線分の向きに占める長さ。
-fn slide(seg: (Point, Point), need: f64) -> impl Iterator<Item = Point> {
+fn slide(seg: (Point, Point), need: f64, to_ends: bool) -> impl Iterator<Item = Point> {
     let (a, b) = seg;
     let len = a.distance_to(&b);
     let mid = crate::svg::midpoint(&a, &b);
@@ -627,9 +627,10 @@ fn slide(seg: (Point, Point), need: f64) -> impl Iterator<Item = Point> {
     let (ux, uy) = if len > 0.0 { (sign * (b.x - a.x) / len, sign * (b.y - a.y) / len) } else { (0.0, 0.0) };
     let room = (len - need) / 2.0;
     let steps = if room > 0.0 { ((room + 1e-9) / SLIDE_STEP).floor().min(SLIDE_MAX as f64) as i32 } else { 0 };
-    // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)
+    // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)。
+    // 縦の線の脇の横書き (`to_ends`が偽) は、折れ角の先へ伸びて次の線の文字に見えるので、端までは寄せない
     let end = room - CLEARANCE;
-    let flush = (steps < SLIDE_MAX as i32 && end > SLIDE_STEP * f64::from(steps)).then_some([-end, end]);
+    let flush = (to_ends && steps < SLIDE_MAX as i32 && end > SLIDE_STEP * f64::from(steps)).then_some([-end, end]);
     std::iter::once(0.0)
         .chain((1..=steps).flat_map(|i| [-SLIDE_STEP * f64::from(i), SLIDE_STEP * f64::from(i)]))
         .chain(flush.into_iter().flatten())
@@ -656,7 +657,7 @@ fn move_wire_text(
             if (i > 0 || turned) && seg.0.distance_to(&seg.1) + 2.0 * s.near < need {
                 return None;
             }
-            slide(*seg, need).find_map(|p| {
+            slide(*seg, need, level || turned).find_map(|p| {
                 let (place, rect) = beside(p, level, way, &t.text, s)?;
                 (inside(&rect, paper) && !index.hit(&rect, avoid_soft)).then_some((place, p, *seg, rect))
             })
