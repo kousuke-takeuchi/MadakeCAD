@@ -185,4 +185,15 @@ describe("simulationBand with AC", () => {
     expect(band?.kind).toBe("off");
     expect(band?.titleKey).toBe("simulation.band.notEvaluated");
   });
+
+  // ja: プロジェクト全体を計算した結果は、シートの名前ではなく「プロジェクト全体」と表示する
+  it("says the whole project for a project wide run", () => {
+    expect(simulationBand({ ...solved, project: true })?.textKey).toBe("simulation.band.solvedTextProject");
+  });
+
+  // ja: 計算できる電源がないときは、「計算していません」と表示する
+  it("says not calculated when there is no usable supply", () => {
+    const band = simulationBand({ ...solved, status: { state: "not_run", reason: "x", cause: "no_source" } });
+    expect([band?.kind, band?.titleKey, band?.textKey]).toEqual(["off", "simulation.band.notCalculated", "simulation.band.noSource"]);
+  });
 });

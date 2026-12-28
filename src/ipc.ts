@@ -1397,6 +1397,68 @@ export interface SimOpResult {
   loads?: EntityLoad[];
   /** 電源・変換器・ヒューズ・負荷などの部品ごとの電圧・電流・定格 (古い版のアプリ本体は返さない)。 */
   devices?: SimDevice[];
+  /** 計算していない負荷と変換器 (参照記号順)。 */
+  not_calculated?: NotCalculated[];
+  /** 接点の状態が安定しなかったときの、解いた回数と機器。 */
+  unstable?: { passes: number; devices: { reference: string; entity_id: string }[] };
+}
+
+export type SkipReason = "no_current" | "no_power_factor" | "not_fed" | "unreadable_supply" | "alternating" | "open_contact" | "other";
+
+/** 計算していない部品1つと理由。supply は値を読み取れない電源の参照記号、message は補足の文。 */
+export interface NotCalculated {
+  entity_id: string;
+  reference: string;
+  symbol_id: string;
+  reason: SkipReason;
+  supply: string | null;
+  message: string | null;
+}
+
+export type DropReason =
+  | "no_length"
+  | "no_size"
+  | "no_current"
+  | "no_supply"
+  | "not_energized"
+  | "unreadable_supply"
+  | "partial_current"
+  | "shared_neutral"
+  | "unbalanced"
+  | "transformer_capacity";
+
+/** 電源から負荷までの経路の1区間。 */
+export interface DropSection {
+  from: string;
+  to: string;
+  color: string;
+  sq: number;
+  length_m: number | null;
+  drop: number;
+  wire_ids: string[];
+}
+
+/** 負荷1つの電圧降下。判定していなければ値は null で reason がある。sections は求めた負荷だけ。 */
+export interface LoadDrop {
+  entity_id: string;
+  reference: string;
+  supply_volts: number | null;
+  load_volts: number | null;
+  drop: number | null;
+  percent: number | null;
+  over: boolean;
+  three_phase: boolean;
+  /** 回路計算ができず、近似計算で求めた値。 */
+  approximate?: boolean;
+  reason: DropReason | null;
+  sections?: DropSection[];
+}
+
+export interface VoltageDrops {
+  /** 計算したときの図面の番号。 */
+  revision?: number;
+  limit_percent: number;
+  loads: LoadDrop[];
 }
 
 /** シミュレーションの部品1つの結果。unjudged は定格を判定していない理由。 */
@@ -2119,6 +2181,8 @@ interface Ipc extends RecoveryIpc {
   partModelExists(path: string): Promise<boolean>;
   /** DC動作点シミュレーション。openSwitchesの参照記号は開路扱い。 */
   simulateOp(sheetId: string | null, openSwitches: string[], options?: SimExtraOptions): Promise<SimOpResult>;
+  /** 負荷ごとの電圧降下。sheetId は整えバリアントのシートを計算するときだけ渡す。detail の負荷は区間の内訳も返る。 */
+  voltageDrops(sheetId: string | null, caseId: string | null, detail: string | null): Promise<VoltageDrops>;
   exportSvg(sheetId: string, path: string): Promise<void>;
   exportPdf(sheetId: string, path: string): Promise<void>;
   /** シートをDXF (AutoCAD 2000形式) で書き出す。戻り値=書き出した種別の内訳。 */
@@ -2276,7 +2340,11 @@ const tauriIpc: Ipc = {
       shorts: options?.shorts,
       operated: options?.operated,
       caseId: options?.caseId,
+      // 画面は、計算できる電源がないときも計算していない部品を示す
+      listWithoutSource: true,
     }),
+  voltageDrops: (sheetId: string | null, caseId: string | null, detail: string | null) =>
+    invoke<VoltageDrops>("voltage_drops", { sheetId, caseId, detail }),
   exportSvg: (sheetId: string, path: string) => invoke<void>("export_svg", { sheetId, path }),
   exportPdf: (sheetId: string, path: string) => invoke<void>("export_pdf", { sheetId, path }),
   exportDxf: (sheetId: string, path: string) =>
@@ -2502,7 +2570,13 @@ const httpIpc: Ipc = {
         shorts: options?.shorts,
         operated: options?.operated,
         case_id: options?.caseId,
+        list_without_source: true,
       }),
+    }),
+  voltageDrops: (sheetId, caseId, detail) =>
+    http<VoltageDrops>("/simulate/voltage-drops", {
+      method: "POST",
+      body: JSON.stringify({ sheet_id: sheetId, case_id: caseId, detail }),
     }),
   searchParts: (query, category) => {
     const params = new URLSearchParams();

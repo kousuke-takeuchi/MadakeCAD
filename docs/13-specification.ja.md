@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6908仕様項目**。
+全6領域・**6965仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1409,6 +1409,17 @@
 - 別のシートの、値を読み取れない電源だけにつながるシートは、電源がないとは示さず、その電源を示します。 <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - 交流の電源と値を読み取れない電源しか無いときは、エラーに両方を示します。 <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
 - 電源が交流だけのときは式で計算し、判定できないものを示します。 <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
+- 計算していない負荷は、数の上限なしで1つずつ理由とともに一覧にします。 <sub>`every_part_that_is_not_calculated_is_listed_with_its_reason`</sub>
+- シートを指定すると、計算していない部品もそのシートの分だけを返します。 <sub>`a_sheet_view_keeps_only_its_parts_that_are_not_calculated`</sub>
+- 使える電源がないと、通常の呼び出しは失敗のままで、画面の呼び出しは「計算していない」結果と部品、直す電源を返します。 <sub>`without_a_usable_supply_only_the_screen_gets_a_result`</sub>
+- 電源が1つもない図面は「計算していない」になり、どの負荷も電源につながっていない理由になります。 <sub>`a_drawing_without_any_supply_lists_its_loads`</sub>
+- 自分の接点で切れるコイルは、解いた回数と機器を知らせ、状態を固定すると知らせなくなります。 <sub>`unstable_contacts_name_the_passes_and_the_device`</sub>
+- 計算できる交流の電源と読み取れない直流の電源があると、画面は交流の値、読み取れない電源、その先の部品を受け取ります。 <sub>`the_screen_keeps_the_alternating_values_beside_an_unreadable_supply`</sub>
+- 何も計算できないときは、読み取れない電源をすべて注意に示します。 <sub>`every_unreadable_supply_is_named_when_nothing_is_calculated`</sub>
+- 電圧を読み取れない交流の電源だけの図面は計算済みにならず、値はなく、負荷の理由にその電源を示します。 <sub>`an_unreadable_alternating_supply_is_not_a_success`</sub>
+- 交流の電源だけ、または読み取れない電源だけの整えバリアントは、その理由とともに「計算していない」結果になります。 <sub>`a_variant_without_a_usable_supply_is_listed_with_its_reason`</sub>
+- 安定しない接点と計算していない部品は両方を知らせ、注意に名前のある部品はすべて一覧にもあります。 <sub>`the_notes_never_name_a_part_that_the_list_leaves_out`</sub>
+- 交流の電源だけの図面では、計算した負荷は一覧に出さず、電流の値がない負荷はその理由とともに出します。 <sub>`a_calculated_alternating_load_is_not_listed_as_left_out`</sub>
 
 ### protection_tests
 
@@ -2780,6 +2791,29 @@
 - 検証結果は検査の項目数を返し、図面の検査はシート1枚よりプロジェクト全体のほうが多くなります。 <sub>`the_report_counts_the_checks`</sub>
 - 盤レイアウトだけの図面では盤の検査だけを数え、盤レイアウト1枚の検証は検査をしないので0になります。 <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
 
+### voltage_drop_tests
+
+- 限度を超える負荷は電源と負荷の電圧とともに示し、検証も同じ負荷を同じ電圧降下で指摘します。 <sub>`a_load_over_the_limit_matches_the_verification`</sub>
+- 限度内の負荷も一覧に示し、検証は指摘しません。 <sub>`a_load_within_the_limit_is_listed_without_a_warning`</sub>
+- 指定した負荷は電源から負荷へ、負荷から電源への区間の内訳を返し、合計が電圧降下になります。 <sub>`the_requested_load_lists_the_sections_in_order`</sub>
+- 経路に長さのない電線があると判定せず、分かっている長さだけで限度を超える場合は超過にします。 <sub>`a_wire_without_a_length_leaves_the_load_unjudged_unless_already_over`</sub>
+- 電流の値がない負荷は、判定していない負荷として示します。 <sub>`a_load_without_a_current_is_not_judged`</sub>
+- 電源につながらない負荷は、一覧に出しません。 <sub>`a_load_without_a_supply_is_not_listed`</sub>
+- 計算ケースの属性の置き換えは、電圧降下の計算に使う電流を変えます。 <sub>`a_case_override_changes_the_drop`</sub>
+- 単相の交流は式で往復を合計し、検証と同じ値を示します。 <sub>`an_alternating_load_adds_both_ways_and_matches_the_verification`</sub>
+- 並列の2本の電線は電流を分け合い、電圧降下は合成した抵抗で決まります。 <sub>`parallel_wires_share_the_current`</sub>
+- 負荷までの道と並列の電線に長さがないと、どちらの道をたどっても判定しません。 <sub>`a_parallel_wire_without_a_length_leaves_the_load_unjudged`</sub>
+- 別の負荷だけにつながる電線に長さがなくても、この負荷は判定します。 <sub>`a_branch_without_a_length_does_not_affect_the_other_load`</sub>
+- 並列の2つの電源は電流を分け合い、どちらかの電源までの電線に長さがないと判定しません。 <sub>`two_supplies_feed_one_load`</sub>
+- 共通の戻りの電線の電圧降下には、その電線を使うすべての負荷の電流が入ります。 <sub>`a_common_return_wire_carries_the_current_of_every_load`</sub>
+- 太さのない電線があると、回路計算でも近似計算でも「限度内」にしません。 <sub>`a_wire_without_a_size_leaves_the_load_unjudged`</sub>
+- 近似計算の値には近似計算の印が付き、回路計算の値には付きません。 <sub>`an_approximate_value_is_marked`</sub>
+- 切り替え接点の片側の道に長さのない電線があると、もう片側が限度内でも「限度内」にしません。 <sub>`an_unmeasured_side_of_a_changeover_is_not_hidden`</sub>
+- 負荷の一覧の帳票とパネルは、同じ電圧降下を示し、同じ負荷を判定していません。 <sub>`the_load_report_gives_the_same_drop`</sub>
+- 電流の値がない交流の負荷も、直流と同じく判定していない負荷として示します。 <sub>`an_alternating_load_without_a_current_is_listed`</sub>
+- 別の盤に同じ参照記号のデバイスが2つあるとき、片方を指定した計算ケースは、その片方だけを変えます。 <sub>`a_case_names_one_of_two_devices_with_the_same_reference`</sub>
+- ケーブルの芯の電圧降下は、回路計算でも近似計算でも数え、長さのないケーブルがあると判定しません。 <sub>`a_cable_core_counts_in_the_drop`</sub>
+
 ### wire_legend
 
 - 区間ケーブルの分岐の配線は芯の線色とケーブルの線径で数えるので、空欄の行を増やさない。 <sub>`a_breakout_wire_adds_no_blank_row`</sub>
@@ -3747,6 +3781,7 @@
 - POST /api/v1/export/report の部品表は、部品DBからメーカ・品名・単価・金額・購入先の欄を埋め、部品DBに無い型番ではそれらを空欄にする。 <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
 - include_reports を省くと一括PDFに全部の帳票が付き、空の配列にすると帳票は付かない。 <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op は本文の操作する機器を受け取り、結果に並べます (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_takes_operated_devices`</sub>
+- POST /api/v1/simulate/voltage-drops は限度と、負荷ごとの電源電圧と電圧降下を返します (ngspice必須。未導入時はスキップ)。 <sub>`voltage_drops_returns_the_limit_and_the_loads`</sub>
 - POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。 <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
@@ -5797,6 +5832,11 @@
 - 値が違う部品をまとめて選び、入力した文字を消しただけの欄は、どの部品の値も取り消さない <sub>`electrical ratings section`</sub>
 - 型付きの定格を持つ部品は part_ratings に写し、型番を変えると前の部品の定格を残さない <sub>`electrical ratings section`</sub>
 
+### electricalSettingsDialog
+
+- リンクは「電気の設定」の画面を開く <sub>`link to the electrical settings`</sub>
+- 許容電流の表を読めなければ、記録欄にエラーを表示する <sub>`link to the electrical settings`</sub>
+
 ### entityKindLabels
 
 - 図面に置ける全てのエンティティ種別に「種類」行のラベルがある (電線品番凡例ブロックも盤の凡例表も含む)。 <sub>`entity kind labels`</sub>
@@ -6035,6 +6075,14 @@
 - 電流が分からない負荷を選ぶと、詳細の電流は 0 A ではなく「なし」になる <sub>`simulation panel`</sub>
 - 電源につながらない電線を選ぶと、詳細の電流と電圧は 0 ではなく「なし」になる <sub>`simulation panel`</sub>
 - 計算ケースのボタンは「計算ケース」のまとまりにし、長い名前は全体をツールチップで表示する <sub>`simulation panel`</sub>
+- プロジェクト全体では「表示」と一覧の件数、シートの列を表示し、シートを選ぶと列を隠して件数を絞る <sub>`simulation panel additions`</sub>
+- 安定しない機器は3個まで表示し、残りの件数と、状態を固定する操作を示す <sub>`simulation panel additions`</sub>
+- 計算していない部品は理由の見出しと対処を表示する <sub>`simulation panel additions`</sub>
+- 計算できる電源がないときは「計算していません」と表示し、「計算済み」と電源の電圧は表示しない <sub>`simulation panel additions`</sub>
+- 電圧降下は限度と判定を表示し、「電気の設定...」のリンクを添える <sub>`simulation panel additions`</sub>
+- 値に反映しない操作や開路を条件に指定しているときは、接点を閉じた状態の値であることを注意の色で示す <sub>`simulation panel additions`</sub>
+- 近似計算の電圧降下には、判定に「近似計算」と添える <sub>`simulation panel additions`</sub>
+- 電圧降下を受け取るまでは計算中、図面を変更したあとは未実行と表示し、空の一覧とは区別する <sub>`simulation panel additions`</sub>
 - 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す <sub>`values taken from the drawing of the run`</sub>
 
 ### resultTables
@@ -6128,6 +6176,14 @@
 - 削除するシートの名前と、含まれる部品と配線の数を表示する <sub>`sheet delete dialog`</sub>
 - 部品も配線もないシートは、数を表示しない <sub>`sheet delete dialog`</sub>
 
+### simPanel
+
+- 選択肢は回路図だけで、盤レイアウトとバリアントは含めない。バリアントを計算したときは、そのシートだけにする <sub>`range of the lists`</sub>
+- シートを選ぶとそのシートの項目だけにし、対象のない項目は残す <sub>`range of the lists`</sub>
+- 安定しない接点の指摘と、理由の一覧にある部品のまとめの指摘は行にせず、安定しない機器の行を先頭にする <sub>`rating rows`</sub>
+- 件数の多い理由を先にし、3件までは開き、4件以上は閉じる。開閉は切り替えられる <sub>`parts not calculated`</sub>
+- 判定した負荷を本体の順で並べ、同じ理由の未評価が4件以上なら見出しにまとめる <sub>`voltage drop rows`</sub>
+
 ### solveBand
 
 - 実行した時刻は、端末の時刻で「月-日 時:分」を2桁ずつ表示する。 <sub>`run time on the status band`</sub>
@@ -6151,6 +6207,8 @@
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
 - 計算できた交流の負荷がないときは、「計算済み」と表示しない <sub>`simulationBand with AC`</sub>
+- プロジェクト全体を計算した結果は、シートの名前ではなく「プロジェクト全体」と表示する <sub>`simulationBand with AC`</sub>
+- 計算できる電源がないときは、「計算していません」と表示する <sub>`simulationBand with AC`</sub>
 
 ### stripScreens
 
@@ -7156,6 +7214,14 @@
 - 知らない重さの定格超過は「情報」の件数に入る <sub>`simulation store`</sub>
 - 計算したシートを覚え、シートの指定が無ければ先頭シートを覚える <sub>`simulation store`</sub>
 - 結果は計算したシートにだけ重ね、ほかのシートを開いているときは描かない <sub>`simulation store`</sub>
+- プロジェクト全体の結果は、別の回路図シートを開いても重ねる <sub>`simulation store`</sub>
+- 整えバリアントのシートは、そのシートだけを計算し、「表示」もそのシートになる <sub>`simulation store`</sub>
+- 計算できる電源がないときは、「計算していない部品」を表示する <sub>`simulation store`</sub>
+- 電圧降下は一覧を表示したときに受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する <sub>`simulation store`</sub>
+- 新しい計算のあとに届いた、前の計算の電圧降下は使わない <sub>`simulation store`</sub>
+- 内訳を受け取る前に行を閉じても、一覧は表示する。前の問い合わせの失敗は、あとの答えを消さない <sub>`simulation store`</sub>
+- 図面を変更したあとは電圧降下を受け取らず、結果と違う版の値も使わない <sub>`simulation store`</sub>
+- 電源を直して計算できるようになると、定格の一覧に戻る <sub>`simulation store`</sub>
 - 計算の後で図面を編集すると結果は古いとみなされ、重ねる表示は「古い」印付きになる <sub>`simulation store`</sub>
 - 計算に失敗すると、前の結果の色は残らない <sub>`simulation store`</sub>
 - 「図面に重ねる」を切ると表示が消え、パネルを閉じても消える <sub>`simulation store`</sub>

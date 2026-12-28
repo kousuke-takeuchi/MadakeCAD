@@ -8,6 +8,8 @@
 run
 operate
 conditions
+voltage-drop
+not-calculated
 study-cases
 electrical
 ac

@@ -76,6 +76,7 @@ impl Default for Gate {
 /// 覚える結果の種類と引数。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
+    VoltageDrops(Option<SheetId>, String),
     Verify(Option<SheetId>),
     Netlist(SheetId),
     NumberLabels(SheetId),

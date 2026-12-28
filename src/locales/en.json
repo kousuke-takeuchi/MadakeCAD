@@ -2157,7 +2157,13 @@
       "solvedBothText": "DC operating point and AC calculation. Sheet \"{sheet}\", {time}.",
       "solvedAcText": "AC calculation. Sheet \"{sheet}\", {time}.",
       "notEvaluated": "Not evaluated",
-      "notEvaluatedAc": "No AC load could be calculated. The reasons are listed as not evaluated. Sheet \"{sheet}\", {time}."
+      "notEvaluatedAc": "No AC load could be calculated. The reasons are listed as not evaluated. Sheet \"{sheet}\", {time}.",
+      "solvedTextProject": "DC operating point. Whole project, {time}.",
+      "solvedBothTextProject": "DC operating point and AC calculation. Whole project, {time}.",
+      "solvedAcTextProject": "AC calculation. Whole project, {time}.",
+      "notEvaluatedAcProject": "No AC load has a calculated current. The reasons are listed as not evaluated. Whole project, {time}.",
+      "notCalculated": "Not calculated",
+      "noSource": "There is no power supply that can be calculated."
     },
     "noResult": "There is no result. Voltage and current values are not shown.",
     "warnings": "Notes ({count})",
@@ -2170,7 +2176,9 @@
       "reference": "Reference",
       "part": "Part",
       "rating": "Rating",
-      "judgement": "Judgement"
+      "judgement": "Judgement",
+      "sheet": "Sheet",
+      "action": "Action"
     },
     "none": "None",
     "withinRating": "Within rating",
@@ -2185,7 +2193,80 @@
       "open": "Open, so no current flows."
     },
     "caseGroup": "Study cases",
-    "unknownLoads": "Loads with unknown current: {count}. The currents of supplies, fuses and wires do not include them."
+    "unknownLoads": "Loads with unknown current: {count}. The currents of supplies, fuses and wires do not include them.",
+    "view": {
+      "label": "Show:",
+      "project": "Whole project"
+    },
+    "tabs": {
+      "ratings": "Rating check",
+      "drops": "Voltage drop",
+      "skipped": "Parts not calculated"
+    },
+    "unstable": {
+      "title": "The contact states do not settle.",
+      "passes": "Showing the result of calculation {count}.",
+      "note": "This happens in circuits such as a coil that is switched off by its own contact. Fix the state of the device to calculate a stable state.",
+      "more": "Show {count} more",
+      "reveal": "Show in drawing",
+      "row": "The state is not stable.",
+      "separator": ", "
+    },
+    "skipped": {
+      "none": "There are no parts left out of the calculation.",
+      "reasons": {
+        "no_current": "No current and no power entered",
+        "no_power_factor": "No power factor entered",
+        "not_fed": "Not connected to a supply that can be calculated",
+        "unreadable_supply": "The supply value cannot be read",
+        "alternating": "Connected to an AC supply",
+        "open_contact": "Behind an open contact",
+        "other": "The conditions for the calculation are not met"
+      },
+      "actions": {
+        "no_current": "Enter the current or the power.",
+        "no_power_factor": "Enter the power factor.",
+        "not_fed": "Check the wiring to the supply.",
+        "unreadable_supply": "Enter the supply voltage.",
+        "alternating": "Check the supply voltage and frequency.",
+        "open_contact": "Check the contact states.",
+        "other": "Check the part values and the wiring.",
+        "unreadableNamed": "Enter the voltage of supply {supply}."
+      }
+    },
+    "drops": {
+      "limit": "The limit is {limit} % of the supply voltage.",
+      "limitChange": "You can change it in the electrical settings.",
+      "basis": "Calculated with all contacts and switches closed. Operated and open devices, shorts and breaks in the conditions are not applied.",
+      "loading": "Calculating the voltage drop...",
+      "approximate": "approximate",
+      "settings": "Electrical settings...",
+      "supplyVolts": "Supply voltage",
+      "loadVolts": "Load voltage",
+      "drop": "Voltage drop",
+      "share": "Share",
+      "over": "Over the limit of {limit} %.",
+      "within": "Within limit",
+      "overBadge": "Over limit",
+      "none": "There are no loads to check for voltage drop.",
+      "section": "Section (supply to load)",
+      "length": "Length",
+      "range": "{from} to {to}",
+      "total": "Total (both ways)",
+      "totalLine": "Total (line to line)",
+      "reasons": {
+        "no_length": "A wire has no length.",
+        "no_size": "A wire has no size.",
+        "no_current": "No current value is entered.",
+        "no_supply": "A single feeding supply cannot be determined.",
+        "not_energized": "No current flows even with the contacts closed.",
+        "unreadable_supply": "The supply voltage cannot be read.",
+        "partial_current": "Connected to a supply with a load of unknown current.",
+        "shared_neutral": "The neutral is shared by several phases, so the drop cannot be calculated.",
+        "unbalanced": "A single-phase load on three-phase wires is unbalanced, so the drop cannot be calculated.",
+        "transformer_capacity": "The current at the transformer capacity exceeds the limit."
+      }
+    }
   },
   "verification": {
     "title": "Verification",

@@ -14,6 +14,7 @@ use crate::reports::csv_row;
 use crate::spice::DeckOptions;
 use crate::symbol::{sheet_symbol_defs, DefIndex, SymbolDef};
 use crate::verify::DcLoad;
+use crate::voltage_drop::DropReason;
 use crate::EntityId;
 
 pub const PROTECTION_TABLE_COLUMNS: [&str; 12] = [
@@ -225,7 +226,8 @@ fn load_row(
             row[8] = number(p);
             row[9] = EXCESS.into();
         }
-        _ if dc.unmeasured => row[10] = "長さが未入力の電線があるため、電圧降下は判定していません".into(),
+        _ if dc.gap == Some(DropReason::NoSize) => row[10] = "太さが未入力の電線があるため、電圧降下は判定していません".into(),
+        _ if dc.gap.is_some() => row[10] = "長さが未入力の電線があるため、電圧降下は判定していません".into(),
         Some(p) => {
             row[8] = number(p);
             row[9] = PASS.into();

@@ -86,24 +86,29 @@ export interface SimulationBandState {
   ac?: { with_dc: boolean };
   /** 計算の状態。交流だけの図面で、計算できた負荷がなければ not_run。 */
   status?: SolveStatus;
+  /** プロジェクト全体を計算したか (false = `sheetName` のシートだけ)。 */
+  project?: boolean;
 }
 
 export function simulationBand(s: SimulationBandState): SolveBandState | null {
   if (s.error !== null) return { kind: "err", titleKey: "simulation.band.failed", text: s.error };
   if (!s.hasResult) return null;
   if (s.stale) return { kind: "off", titleKey: "simulation.band.notRun", textKey: "simulation.band.staleText" };
+  const key = (name: string) => `simulation.band.${name}${s.project ? "Project" : ""}`;
   if (s.status?.state === "not_run") {
+    // 交流の計算がないのに電源がない = 計算できる電源が1つもない
+    if (s.status.cause === "no_source" && !s.ac) return { kind: "off", titleKey: "simulation.band.notCalculated", textKey: "simulation.band.noSource" };
     return {
       kind: "off",
       titleKey: "simulation.band.notEvaluated",
-      textKey: "simulation.band.notEvaluatedAc",
+      textKey: key("notEvaluatedAc"),
       params: { sheet: s.sheetName, time: formatRunTime(s.ranAt) },
     };
   }
   return {
     kind: "ok",
     titleKey: "simulation.band.solved",
-    textKey: !s.ac ? "simulation.band.solvedText" : s.ac.with_dc ? "simulation.band.solvedBothText" : "simulation.band.solvedAcText",
+    textKey: key(!s.ac ? "solvedText" : s.ac.with_dc ? "solvedBothText" : "solvedAcText"),
     params: { sheet: s.sheetName, time: formatRunTime(s.ranAt) },
   };
 }

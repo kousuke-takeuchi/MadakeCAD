@@ -88,6 +88,10 @@ pub struct SimOptions {
     /// 故障のピンの、図面に印字した端子番号。[`options_for_case`] が入れる。
     #[serde(skip)]
     pub pin_names: BTreeMap<(EntityId, String), String>,
+    /// 計算できる電源がないときに、エラーにせず「計算していない」結果と部品の一覧を返す (画面が使う)。
+    #[serde(default)]
+    #[schemars(skip)]
+    pub list_without_source: bool,
 }
 
 impl SimOptions {
@@ -252,6 +256,12 @@ pub struct SimOpResult {
     /// 交流の計算の要約。交流の電源がない図面では出さない。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ac: Option<crate::ac_calc::AcSummary>,
+    /// 計算していない部品 (参照記号順) と理由。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_calculated: Vec<crate::not_calculated::NotCalculated>,
+    /// 接点の状態が安定しなかったとき。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unstable: Option<crate::not_calculated::UnstableContacts>,
 }
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
@@ -703,6 +713,18 @@ pub(crate) fn solve(
             ));
         }
     }
+    let unstable_devices = unstable.as_ref().map(|u| {
+        let mut devices: Vec<crate::not_calculated::UnstableDevice> = u
+            .changing
+            .iter()
+            .filter_map(|reference| {
+                let coil = named_coils(sheet).find(|s| &s.reference == reference)?;
+                Some(crate::not_calculated::UnstableDevice { reference: reference.clone(), entity_id: coil.id })
+            })
+            .collect();
+        devices.sort_by(|a, b| crate::natural::natural_cmp(&a.reference, &b.reference));
+        crate::not_calculated::UnstableContacts { passes: u.passes, devices }
+    });
     let unstable_finding = unstable.map(|Unstable { passes, repeated, changing }| {
         let message = if repeated {
             format!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください")
@@ -831,6 +853,8 @@ pub(crate) fn solve(
         operated,
         auto_operated,
         ac: None,
+        not_calculated: Vec::new(),
+        unstable: unstable_devices,
     };
     Ok(Solved { result, deck, deck_opts })
 }
