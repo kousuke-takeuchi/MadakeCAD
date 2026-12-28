@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7059仕様項目**。
+全6領域・**7107仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5496,6 +5496,11 @@
 - 注記の回転は90・180・270度だけを描く。0度・90度刻みでない値・値なしは回さない <sub>`note rotation`</sub>
 - 90・180・270度回した注記の箱は、文字と一緒に基準点を中心に回る。回していない注記の箱は変わらない <sub>`box of a turned note`</sub>
 
+### titleBlockHit
+
+- 表題欄の内側と端は当たり、外は当たらない <sub>`title block hit test`</sub>
+- 盤レイアウトシートでは、尺度の分だけ離れた座標が表題欄になる <sub>`title block hit test`</sub>
+
 ### viewClasses
 
 - エンティティ種別を表示クラスへ対応付ける(ジャンクションは配線扱い) <sub>`entityViewClass`</sub>
@@ -5720,6 +5725,15 @@
 - チェック結果は、指摘の配列でも、配列を包んだ形でも読める <sub>`check result shapes`</sub>
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
+
+### autoDialogs
+
+- シート名、種別、用紙、図枠、このシートの表題欄を表示し、追加の欄のない図枠ではその枠を出さない <sub>`sheet properties dialog`</sub>
+- 盤レイアウトシートの尺度は、一覧から選ぶ <sub>`sheet properties dialog`</sub>
+- 削除されたシートでは、知らせを表示してOKと適用を使えなくする <sub>`sheet properties dialog`</sub>
+- 引き直しのダイアログは3つの対象を表示し、配線がなければ「選択した配線」を使えない <sub>`auto tool dialogs`</sub>
+- 並べ直しのダイアログは回路図シートだけを一覧に出し、通り道の幅の初期値は10 <sub>`auto tool dialogs`</sub>
+- 下書きのダイアログは、開いた直後は作成ボタンを使えない <sub>`auto tool dialogs`</sub>
 
 ### cableCores
 
@@ -6224,9 +6238,28 @@
 
 - プロジェクトツリーでは、開くから削除までを表示し、先頭のシートの「上へ移動」は選べない <sub>`sheet context menu`</sub>
 - 図面タブでは左右の移動を表示し、最後のタブの「右へ移動」は選べない <sub>`sheet context menu`</sub>
+- リボンの「シートの並べ替え」のメニューは、上下の移動だけを表示する <sub>`sheet context menu`</sub>
 - シートが1枚だけのときは移動と削除を選べず、削除には理由を表示する <sub>`sheet context menu`</sub>
 - 削除するシートの名前と、含まれる部品と配線の数を表示する <sub>`sheet delete dialog`</sub>
 - 部品も配線もないシートは、数を表示しない <sub>`sheet delete dialog`</sub>
+
+### sheetProperties
+
+- 値のない欄は空欄として読み、ほかのシートやプロジェクトの値を代わりに使わない <sub>`sheet property values`</sub>
+- 何も変えていなければコマンドはない <sub>`sheet property values`</sub>
+- 名前、用紙、図枠、表題欄の変更は、それぞれのコマンドになる <sub>`sheet property values`</sub>
+- 盤レイアウトシートでは、用紙の変更に尺度を含める <sub>`sheet property values`</sub>
+- 図枠を「プロジェクトの設定」に戻すと、シートの指定を解除する <sub>`sheet property values`</sub>
+- 追加の欄を空にすると、その欄の値を取り除く <sub>`sheet property values`</sub>
+- とても長い入力も、そのまま保存する <sub>`sheet property values`</sub>
+- 追加の欄は図枠の差し込みから順に読み、同じ名前は1回で、名前に使えない差し込みは除く <sub>`sheet property values`</sub>
+- 追加の欄のない図枠では、欄を出さない <sub>`sheet property values`</sub>
+- 適用は変えた項目を1回の編集として実行し、ダイアログを開いたままにする <sub>`sheet properties store`</sub>
+- OKは反映して閉じ、閉じる (キャンセル) は何も送らない <sub>`sheet properties store`</sub>
+- 空の名前と、ほかのシートと同じ名前は、理由を表示して反映しない <sub>`sheet properties store`</sub>
+- 開いている間にほかの利用側が名前を変えると、触っていない欄は新しい値を表示し、上書きしない <sub>`sheet properties store`</sub>
+- 開いている間にシートが削除されると、OKと適用は使えない <sub>`sheet properties store`</sub>
+- 断られた編集は理由を表示し、入力を残して開いたままにする <sub>`sheet properties store`</sub>
 
 ### simPanel
 
@@ -6648,6 +6681,23 @@
 - 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
 - 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
 
+### autoTools
+
+- ネット名は「,」「、」「，」で区切り、空と重複を除く <sub>`auto tools input`</sub>
+- 通り道の幅は全角の数字も読み、2.5 mm の倍数と範囲を確かめる <sub>`auto tools input`</sub>
+- 日本語入力の変換中のEscは、ダイアログに伝えない <sub>`auto tools input`</sub>
+- 配線を選んでいないと「選択した配線」は実行できない <sub>`reroute dialog`</sub>
+- シートにないネット名は実行できない <sub>`reroute dialog`</sub>
+- 選んだ配線だけを渡し、結果を本数で知らせる <sub>`reroute dialog`</sub>
+- 経路が見つからない配線は警告で知らせ、選択できる <sub>`reroute dialog`</sub>
+- あとから図面が変わっていると、「元に戻す」はほかの編集を戻さない <sub>`reroute dialog`</sub>
+- 実行中は二重に実行できず、閉じられない <sub>`reroute dialog`</sub>
+- 失敗すると理由を残して知らせ、ダイアログは開いたままにする <sub>`reroute dialog`</sub>
+- 盤レイアウトシートでは、引き直しと並べ直しを開かない <sub>`reroute dialog`</sub>
+- 2.5 mm の倍数でない幅では実行できない <sub>`arrange dialog`</sub>
+- 指定した幅で実行し、移動した数を知らせる。ラベル接続にしたネットがあれば警告にする <sub>`arrange dialog`</sub>
+- 何も変わらなければ、変更がないことを知らせる <sub>`arrange dialog`</sub>
+
 ### chat
 
 - 既知の会話ではtext_deltaが進行中メッセージへ連結される <sub>`chat store: applyAgentEvent`</sub>
@@ -6847,6 +6897,19 @@
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 線番の表の差分で、表の1件が追加・更新・削除される <sub>`useDocumentStore wire number table`</sub>
+
+### draftSheet
+
+- 機器は選んでいる列の下に足し、同じ機器は2回載せない <sub>`draft columns`</sub>
+- 機器を外し、空の列を選んで外すと列を削除する <sub>`draft columns`</sub>
+- 機器を選んでいれば列の中で、列を選んでいれば列の順を入れ替え、端では何もしない <sub>`draft columns`</sub>
+- 元の図を指定するまで作成できず、指定と名前と機器がそろうと作成できる <sub>`draft dialog`</sub>
+- ピンの情報がない機器は列に載せられず、理由を表示する <sub>`draft dialog`</sub>
+- 同じ名前、元の図にないネット、開いている図面を元の図にすると作成できない <sub>`draft dialog`</sub>
+- 作成すると空の列を除いて依頼し、作ったシートを表示して、一致を知らせる <sub>`draft dialog`</sub>
+- 一致しないときは本数を知らせ、検証結果パネルに行を表示できる <sub>`draft dialog`</sub>
+- 照合を外すと照合せず、照合できなかったときは警告にする <sub>`draft dialog`</sub>
+- 作成に失敗すると知らせて、入力を残す <sub>`draft dialog`</sub>
 
 ### electricalSettings
 

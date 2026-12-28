@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // シートの右クリックメニュー (画面03、37)。プロジェクトツリーと図面タブで同じ操作を出す。
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, FilePlus, FolderOpen, Pencil, Trash2, type LucideIcon,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, FilePlus, FolderOpen, Pencil, Settings2, Trash2, type LucideIcon,
 } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -9,11 +9,13 @@ import { useAddSheet } from "../composables/addSheet";
 import { positionInside } from "../composables/popover";
 import { useDocumentStore } from "../stores/document";
 import { useSheetOpsStore } from "../stores/sheetOps";
+import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { useModal } from "./modalRegistry";
 
 const ops = useSheetOpsStore();
 const store = useDocumentStore();
 const addSheet = useAddSheet();
+const properties = useSheetPropertiesStore();
 const { t } = useI18n();
 
 interface Item {
@@ -32,17 +34,15 @@ const items = computed<Item[]>(() => {
   if (!menu) return [];
   const all = store.project?.sheets ?? [];
   const index = all.findIndex((s) => s.id === menu.id);
-  const tree = menu.where === "tree";
+  const tree = menu.where !== "tab";
   const open: Item = { key: "open", icon: FolderOpen, run: () => (store.activeSheetId = menu.id) };
+  const settings: Item = { key: "properties", icon: Settings2, divided: true, run: () => properties.openFor(menu.id) };
   const add: Item = { key: "add", icon: FilePlus, divided: true, run: () => void addSheet("schematic") };
-  return [
-    ...(tree ? [open] : []),
-    { key: "rename", icon: Pencil, shortcut: tree ? "F2" : undefined, run: () => ops.startRename(menu.id, menu.where) },
-    { key: "duplicate", icon: Copy, run: () => void ops.duplicate(menu.id) },
+  const moves: Item[] = [
     {
       key: tree ? "moveUp" : "moveLeft",
       icon: tree ? ArrowUp : ArrowLeft,
-      divided: tree,
+      divided: menu.where === "tree",
       disabled: index <= 0,
       run: () => void ops.move(menu.id, -1),
     },
@@ -52,7 +52,14 @@ const items = computed<Item[]>(() => {
       disabled: index >= all.length - 1,
       run: () => void ops.move(menu.id, 1),
     },
-    ...(tree ? [add] : []),
+  ];
+  if (menu.where === "order") return moves;
+  return [
+    ...(tree ? [open] : []),
+    { key: "rename", icon: Pencil, shortcut: tree ? "F2" : undefined, run: () => ops.startRename(menu.id, tree ? "tree" : "tab") },
+    { key: "duplicate", icon: Copy, run: () => void ops.duplicate(menu.id) },
+    ...moves,
+    ...(tree ? [add, settings] : [settings]),
     { key: "delete", icon: Trash2, danger: true, divided: true, disabled: all.length <= 1, run: () => ops.requestDelete(menu.id) },
   ];
 });

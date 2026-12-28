@@ -9,6 +9,7 @@ import {
   Spline, Square, SquareDashed,
   Table2, TableProperties, Tag, Trash2, Type, Zap,
   type LucideIcon,
+ AlignHorizontalSpaceAround, ArrowUpDown, FileStack, Settings2, Waypoints,
 } from "lucide-vue-next";
 import { computed, inject, markRaw, ref, type Component } from "vue";
 import { useI18n } from "vue-i18n";
@@ -32,6 +33,10 @@ import { useRecoveryStore } from "../stores/recovery";
 import { useRevisionsStore } from "../stores/revisions";
 import { useProjectInfoStore } from "../stores/projectInfo";
 import { useTagStyleStore } from "../stores/tagStyle";
+import { useAutoToolsStore } from "../stores/autoTools";
+import { useDraftSheetStore } from "../stores/draftSheet";
+import { useSheetPropertiesStore } from "../stores/sheetProperties";
+import { useSheetOpsStore } from "../stores/sheetOps";
 import { useSheetPaperStore } from "../stores/sheetPaper";
 import { usePdfBookStore, useReportDialogStore } from "../stores/reports";
 import { useMacrosStore } from "../stores/macros";
@@ -87,6 +92,28 @@ const recovery = useRecoveryStore();
 const verification = useVerificationStore();
 const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
+const sheetProperties = useSheetPropertiesStore();
+const sheetOps = useSheetOpsStore();
+const autoTools = useAutoToolsStore();
+const draftSheet = useDraftSheetStore();
+
+/** 表示中のシートに対する操作 (プロパティ、複製、並べ替え)。 */
+function sheetCommand(kind: "properties" | "duplicate" | "order", event?: MouseEvent) {
+  const id = useDocumentStore().activeSheet?.id;
+  if (!id) return;
+  if (kind === "properties") sheetProperties.openFor(id);
+  else if (kind === "duplicate") void sheetOps.duplicate(id);
+  else {
+    // 並べ替えのメニューは、押したボタンのすぐ下に開く
+    const box = (event?.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    sheetOps.openMenu(id, "order", box?.left ?? 0, box?.bottom ?? 0);
+  }
+}
+
+function autoTool(action: "openReroute" | "openArrange") {
+  if (!onSchematicSheet.value) ui.log(t("panel.schematicToolLog"), "warning");
+  else autoTools[action]();
+}
 const wirePartTable = useWirePartTableStore();
 const terminationRules = useTerminationRulesStore();
 const electricalSettings = useElectricalSettingsStore();
@@ -683,6 +710,11 @@ const projectGroups = computed<RibbonGroup[]>(() => [
     },
     small: [
       [
+        { label: t("sheetOps.propertiesRibbon"), icon: Settings2, action: () => sheetCommand("properties") },
+        { label: t("sheetOps.duplicateRibbon"), icon: Copy, action: () => sheetCommand("duplicate") },
+        { label: t("sheetOps.orderRibbon"), icon: ArrowUpDown, action: (event?: MouseEvent) => sheetCommand("order", event) },
+      ],
+      [
         { label: t("sheetPaper.ribbonButton"), icon: LayoutTemplate, action: () => openSheetPaper() },
         { label: t("revisions.ribbonButton"), icon: FileClock, action: () => openRevisions() },
       ],
@@ -699,6 +731,7 @@ const projectGroups = computed<RibbonGroup[]>(() => [
     small: [
       [
         { label: t("frameTemplates.ribbonButton"), icon: Frame, action: () => openFrameTemplates() },
+        { label: t("autoTools.draftRibbon"), icon: FileStack, action: () => draftSheet.openDialog() },
         { label: t("templates.ribbonUserFolder"), icon: FolderPlus, action: () => openUserFolder() },
       ],
     ],
@@ -745,7 +778,7 @@ const adminGroups = computed<RibbonGroup[]>(() => [
 interface RibbonItem {
   label: string;
   icon: LucideIcon;
-  action: () => void;
+  action: (event?: MouseEvent) => void;
   isActive?: () => boolean;
   /**
    * いまのシート種別では使えない操作。**見た目だけを淡くし、押すと理由をログに出す**。
@@ -957,6 +990,12 @@ const groups = computed<RibbonGroup[]>(() => [
         isDisabled: schematicOnly,
         title: t("harness.ribbonHint"),
       },
+      {
+        label: t("autoTools.reroute"),
+        icon: Waypoints,
+        action: () => autoTool("openReroute"),
+        isDisabled: schematicOnly,
+      },
     ]],
   },
   {
@@ -1021,6 +1060,12 @@ const groups = computed<RibbonGroup[]>(() => [
     small: [[
       { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
       { label: t("renumber.ribbonButton"), icon: Tag, action: () => deviceReferences.openRenumber() },
+      {
+        label: t("autoTools.arrange"),
+        icon: AlignHorizontalSpaceAround,
+        action: () => autoTool("openArrange"),
+        isDisabled: schematicOnly,
+      },
     ]],
   },
   {
@@ -1128,7 +1173,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
                     class="ribbon-small"
                     :class="{ active: s.isActive?.(), disabled: s.isDisabled?.() }"
                     :title="s.title"
-                    @click="s.action()"
+                    @click="s.action($event)"
                   >
                     <component :is="s.icon" :size="13" class="small-icon" />
                     {{ s.label }}

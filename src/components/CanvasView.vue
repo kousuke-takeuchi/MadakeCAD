@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inTitleBlock } from "../canvas/titleBlockHit";
+import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { renderSheet } from "../canvas/renderer";
 import { backingSize } from "../canvas/viewport";
@@ -323,6 +325,20 @@ function onGesture(e: Event, phase: "start" | "change") {
   controller.onPinch(at, { phase, scale: g.scale, timeStamp: e.timeStamp });
 }
 
+/** 選択ツールで表題欄の何もない所をダブルクリックすると、シートのプロパティを開く。 */
+function onDoubleClick(ev: MouseEvent) {
+  const sheet = store.activeSheet;
+  const frame = store.frameOptions?.frame;
+  if (sheet && frame && controller.tool === "select") {
+    const world = controller.vp.toWorld(toLocal(ev));
+    if (!controller.hitTest(world) && inTitleBlock(sheet, frame, world)) {
+      useSheetPropertiesStore().openFor(sheet.id);
+      return;
+    }
+  }
+  controller.onDoubleClick();
+}
+
 function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {
   const rect = canvasRef.value!.getBoundingClientRect();
   return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
@@ -428,7 +444,7 @@ watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDr
       @wheel.prevent="(e) => controller.onWheel(toLocal(e), wheelInput(e))"
       @gesturestart.prevent="(e: Event) => onGesture(e, 'start')"
       @gesturechange.prevent="(e: Event) => onGesture(e, 'change')"
-      @dblclick="() => controller.onDoubleClick()"
+      @dblclick="onDoubleClick"
       @contextmenu.prevent="onContextMenu"
       @dragover.prevent
       @drop.prevent="(e) => void controller.dropPlacement(toLocal(e))"

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7059 specification clauses** across 6 areas.
+**7107 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5496,6 +5496,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws only 90, 180 and 270 degree turns of a note <sub>`note rotation`</sub>
 - turns the box of a rotated note about its anchor <sub>`box of a turned note`</sub>
 
+### titleBlockHit
+
+- hits inside and on the edge of the title block only <sub>`title block hit test`</sub>
+- uses the drawing scale of a panel layout sheet <sub>`title block hit test`</sub>
+
 ### viewClasses
 
 - entity kinds map to view classes (junctions count as wires) <sub>`entityViewClass`</sub>
@@ -5720,6 +5725,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
+
+### autoDialogs
+
+- shows the sheet and its title block <sub>`sheet properties dialog`</sub>
+- offers the scale of a panel layout sheet as a list <sub>`sheet properties dialog`</sub>
+- says that the sheet was deleted <sub>`sheet properties dialog`</sub>
+- shows the reroute targets <sub>`auto tool dialogs`</sub>
+- lists only schematic sheets for arranging <sub>`auto tool dialogs`</sub>
+- opens the draft dialog with the create button disabled <sub>`auto tool dialogs`</sub>
 
 ### cableCores
 
@@ -6224,9 +6238,28 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - lists the tree entries and disables move up on the first sheet <sub>`sheet context menu`</sub>
 - lists left and right on a tab and disables right on the last one <sub>`sheet context menu`</sub>
+- lists only move up and down for the ribbon order menu <sub>`sheet context menu`</sub>
 - disables moving and deleting the only sheet and says why <sub>`sheet context menu`</sub>
 - names the sheet and counts its parts and wires <sub>`sheet delete dialog`</sub>
 - shows no counts for an empty sheet <sub>`sheet delete dialog`</sub>
+
+### sheetProperties
+
+- reads a missing value as empty without any fallback <sub>`sheet property values`</sub>
+- builds no command when nothing changed <sub>`sheet property values`</sub>
+- builds one command for each changed part <sub>`sheet property values`</sub>
+- sends the scale of a panel layout sheet <sub>`sheet property values`</sub>
+- clears the sheet frame when the project setting is chosen <sub>`sheet property values`</sub>
+- removes a free field that is cleared <sub>`sheet property values`</sub>
+- keeps a very long text as entered <sub>`sheet property values`</sub>
+- lists the free fields of a frame once and skips unusable names <sub>`sheet property values`</sub>
+- finds no free field in a frame without any <sub>`sheet property values`</sub>
+- applies the changes as one edit and stays open <sub>`sheet properties store`</sub>
+- closes after OK and sends nothing on cancel <sub>`sheet properties store`</sub>
+- refuses an empty or duplicate name <sub>`sheet properties store`</sub>
+- follows a rename made elsewhere for an untouched field <sub>`sheet properties store`</sub>
+- cannot apply after the sheet is deleted <sub>`sheet properties store`</sub>
+- keeps the input and shows the reason when the edit is refused <sub>`sheet properties store`</sub>
 
 ### simPanel
 
@@ -6648,6 +6681,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - falls through to the next preferred language that is supported <sub>`system language`</sub>
 - starts in English when no system language is supported <sub>`system language`</sub>
 
+### autoTools
+
+- splits net names at commas of either width <sub>`auto tools input`</sub>
+- reads the lane width and reports what is wrong with it <sub>`auto tools input`</sub>
+- keeps the Escape of an IME composition away from the dialog <sub>`auto tools input`</sub>
+- cannot reroute the selection without a selected wire <sub>`reroute dialog`</sub>
+- cannot reroute a net the sheet does not have <sub>`reroute dialog`</sub>
+- sends the selected wires and reports the counts <sub>`reroute dialog`</sub>
+- warns about wires without a route and can select them <sub>`reroute dialog`</sub>
+- does not undo a later edit from the result <sub>`reroute dialog`</sub>
+- cannot run twice or close while running <sub>`reroute dialog`</sub>
+- reports a failure and stays open <sub>`reroute dialog`</sub>
+- does not open on a panel layout sheet <sub>`reroute dialog`</sub>
+- cannot run with a width that is not a multiple of 2.5 <sub>`arrange dialog`</sub>
+- arranges with the width and warns about labelled nets <sub>`arrange dialog`</sub>
+- says when nothing changed <sub>`arrange dialog`</sub>
+
 ### chat
 
 - text deltas append to the in-progress message of a known conversation <sub>`chat store: applyAgentEvent`</sub>
@@ -6847,6 +6897,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - applies the changes of the wire number table <sub>`useDocumentStore wire number table`</sub>
+
+### draftSheet
+
+- adds a device to the chosen column once <sub>`draft columns`</sub>
+- removes a device and then an empty column <sub>`draft columns`</sub>
+- moves the chosen device or column <sub>`draft columns`</sub>
+- needs a source, a name and a device <sub>`draft dialog`</sub>
+- refuses a device that cannot be placed <sub>`draft dialog`</sub>
+- lists what keeps the draft from being created <sub>`draft dialog`</sub>
+- creates the sheet, shows it and reports a matching check <sub>`draft dialog`</sub>
+- shows a mismatch as findings <sub>`draft dialog`</sub>
+- skips the check when unticked and warns when it fails <sub>`draft dialog`</sub>
+- keeps the input when creating fails <sub>`draft dialog`</sub>
 
 ### electricalSettings
 

@@ -1039,6 +1039,17 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
 
     <!-- 選択が無いときはシート全体の設定 (図面規格) を出す -->
     <template v-if="!selected && store.selection.size === 0">
+      <template v-if="store.activeSheet">
+        <div class="sec"><ChevronDown :size="10" /> {{ t("sheetProps.sheetGroup") }}</div>
+        <div class="prow">
+          <span class="plabel">{{ t("sheetProps.name") }}</span>
+          <span class="pvalue">{{ store.activeSheet.name }}</span>
+        </div>
+        <div class="prow">
+          <span class="plabel">{{ t("sheetProps.tb.drawing_no") }}</span>
+          <span class="pvalue">{{ store.activeSheet.title_block?.drawing_no ?? "" }}</span>
+        </div>
+      </template>
       <div class="sec"><ChevronDown :size="10" /> {{ t("annotationText.section") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("annotationText.row") }}</span>
