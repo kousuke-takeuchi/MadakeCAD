@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6965 specification clauses** across 6 areas.
+**6976 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -60,6 +60,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once. <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
 - Every core of a cable is compared with the ampacity of its own size, and the finding names the cable and the core. <sub>`each_core_is_compared_by_its_own_size`</sub>
 - The voltage drop through a cable uses the size of each core. <sub>`the_drop_uses_the_size_of_each_core`</sub>
+- An on-delay timer with an alternating coil is calculated with its timed contacts before the set time, says so, and operating the timer switches them. <sub>`an_alternating_on_delay_timer_waits_to_be_operated`</sub>
+- An on-delay contact on an alternating contactor coil, such as a timer block, is said to be calculated before the set time, not only for a timer coil. <sub>`an_on_delay_contact_on_an_alternating_contactor_is_named`</sub>
+- A six-terminal motor on an alternating supply is listed as not judged with the reason, never as a load of its first two terminals. <sub>`a_six_terminal_motor_is_not_judged`</sub>
 
 ### autosave
 
@@ -4656,6 +4659,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints the reference alone or with the entered aspects <sub>`device tag`</sub>
 - reads a signed reference back into its parts <sub>`device tag`</sub>
 - uses the Japanese letters when that prefix set is chosen <sub>`device tag`</sub>
+- uses TLR and THR for timers and thermal relays in the Japanese set <sub>`device tag`</sub>
 - lists the devices that the reference alone cannot tell apart <sub>`device tag`</sub>
 - gives split devices their full name in the view that groups by reference <sub>`device tag`</sub>
 - operates only the clicked one of two parts with the same reference <sub>`device tag`</sub>
@@ -5057,6 +5061,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the coil location at the right of a vertical contact <sub>`relayMarks`</sub>
 - moves the coil location below when another wire passes above the contact <sub>`relayMarks`</sub>
 - prefers a wire note over a wire when every place is taken <sub>`relayMarks`</sub>
+- places the marks of a timer by the same rule as those of a relay <sub>`relayMarks`</sub>
 - hangs the contact map below the function label of the coil <sub>`relayMarks`</sub>
 
 ### relayXref
@@ -5097,6 +5102,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints each contact's own terminals when one reference is shared by several devices <sub>`機器の機能を持つリレーの端子番号`</sub>
 - shows the common and break terminals of a changeover pole used as a break contact <sub>`機器の機能を持つリレーの端子番号`</sub>
 - writes a dash for a contact without a function <sub>`機器の機能を持つリレーの端子番号`</sub>
+- counts timed and immediate contacts of one timer separately <sub>`timer contact tables`</sub>
+- lists the unused poles of the configuration with timed numbers <sub>`timer contact tables`</sub>
 
 ### renderer
 
@@ -5234,6 +5241,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers role values for bundled symbols that carry no role <sub>`simulation case view helpers`</sub>
 - prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
 - reads the attribute, then the entered value, then the part value <sub>`the value of the drawing beside a case value`</sub>
+- treats a timer coil and a valve as loads and leaves the six-terminal motor out <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5247,6 +5255,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers no pin short for a part without a definition or pins <sub>`simulation right-click menu`</sub>
 - offers to operate or open a part that can switch <sub>`simulation right-click menu`</sub>
 - offers only to open a fuse or a breaker <sub>`simulation right-click menu`</sub>
+- offers to operate a thermal relay from its heater when one of its contacts is drawn <sub>`simulation right-click menu`</sub>
 - offers to release a fuse the case already operates <sub>`simulation right-click menu`</sub>
 - offers neither on parts that do not switch <sub>`simulation right-click menu`</sub>
 - offers to release or close a part the case already operates or opens <sub>`simulation right-click menu`</sub>
@@ -5796,6 +5805,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts the devices that change and allows the run <sub>`renumbering caption`</sub>
 - shows the reason and blocks the run for a collision or an empty cell <sub>`renumbering caption`</sub>
 - blocks the run when nothing changes or nothing is listed <sub>`renumbering caption`</sub>
+- lets a lone thermal contact join the heater <sub>`thermal relay symbols`</sub>
 
 ### diagnosticText
 
@@ -7904,6 +7914,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### Part linking & wire-length write-back
 
 - A device drawn with several symbols has one row, keyed by the device and showing the coil's sheet and part. <sub>`test_part_rows_have_one_row_per_device`</sub>
+- A timer whose contact is on an earlier sheet is listed with the sheet of its coil, as a relay is. <sub>`test_the_row_of_a_timer_shows_its_coil`</sub>
 - Two parts that share a reference are listed with their function and location; other parts keep the reference of the drawing. <sub>`test_parts_with_one_reference_are_told_apart_by_location`</sub>
 - A link stored with the id of one symbol is shown on the row of its device. <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
 - The link of a device is found from any of its symbols, so nets reach the linked object. <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>

@@ -66,6 +66,8 @@
 
 部品DBに部品がある場合は、［部品DB (グローバルマスタ)］から部品を選択できます。配置したシンボルには型番と定格が設定されます。部品の登録は{doc}`/how-to/parts/index`を参照してください。
 
+タイマは{doc}`/how-to/symbols/timer`、サーマルリレーは{doc}`/how-to/symbols/thermal-relay`を参照してください。近接スイッチ、電磁弁、6端子の電動機は{doc}`/how-to/symbols/sensors-valves`を参照してください。
+
 ## テストケース
 
 ```{testcase-links} TC-SYM-001 TC-SYM-002 TC-SYM-003 TC-SYM-004 TC-SYM-005

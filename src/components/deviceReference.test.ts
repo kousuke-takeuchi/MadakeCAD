@@ -178,3 +178,13 @@ describe("renumbering caption", () => {
     expect(renumberCaption([])).toMatchObject({ key: null, canRun: false });
   });
 });
+
+describe("thermal relay symbols", () => {
+  // ja: サーマルリレーの接点は、ヒータと同じ参照記号にすると1台になる
+  it("lets a lone thermal contact join the heater", () => {
+    const heater = sym("h1", "d1", "F1", "thermal_overload_3p");
+    const lone = sym("t1", "d9", "F9", "thermal_overload_contact_nc");
+    const p = { sheets: [sheet("s1", [heater, lone])], devices: { d1: dev("d1", "F1"), d9: dev("d9", "F9") } } as unknown as Project;
+    expect(joinsDevice(p, lone, "F1")).toBe(true);
+  });
+});

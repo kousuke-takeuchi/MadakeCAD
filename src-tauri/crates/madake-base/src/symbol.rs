@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::Point;
 
+mod tutorial;
+
 /// シンボル定義。ローカル座標はmm、原点=配置基準点、ピンは2.5mmグリッド上に置く。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SymbolDef {
@@ -1460,6 +1462,8 @@ pub fn builtin_symbols() -> Vec<SymbolDef> {
     // ---- 配線の途中のコネクタ接点・半導体・電源の印 (シート分割した図面向け) ----
     out.extend(drawing_aid_symbols());
     // 分類ごとに連続して並べる (安定ソートなので、同じ分類の中の並びは今までどおり。新しい記号は各分類の最後に付く)
+    // チュートリアルの回路に使う記号 (画面47)
+    out.extend(tutorial::symbols());
     let rank = |c: &str| CATEGORY_ORDER.iter().position(|x| *x == c).unwrap_or(CATEGORY_ORDER.len());
     out.sort_by_key(|d| rank(&d.category));
 

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::timer::Delay;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, SheetId, Wire};
 use crate::relay_xref::{
@@ -459,11 +460,17 @@ fn unplaced_contacts(relay: &RelayDevice) -> Vec<UnplacedFunction> {
         .into_iter()
         .filter(|row| row.entity_id.is_none())
         .filter_map(|row| {
-            let symbol_id = match row.role {
-                RelayRole::ContactNo => CONTACT_NO_SYMBOL_ID,
-                RelayRole::ContactNc => CONTACT_NC_SYMBOL_ID,
-                RelayRole::ContactCo => CONTACT_CO_SYMBOL_ID,
-                RelayRole::Coil => return None,
+            let symbol_id = match (row.role, row.delay) {
+                (RelayRole::ContactNo, Delay::None) => CONTACT_NO_SYMBOL_ID,
+                (RelayRole::ContactNc, Delay::None) => CONTACT_NC_SYMBOL_ID,
+                (RelayRole::ContactCo, Delay::None) => CONTACT_CO_SYMBOL_ID,
+                (RelayRole::ContactNo, Delay::On) => "timer_on_contact_no",
+                (RelayRole::ContactNc, Delay::On) => "timer_on_contact_nc",
+                (RelayRole::ContactCo, Delay::On) => "timer_on_contact_co",
+                (RelayRole::ContactNo, Delay::Off) => "timer_off_contact_no",
+                (RelayRole::ContactNc, Delay::Off) => "timer_off_contact_nc",
+                (RelayRole::ContactCo, Delay::Off) => "timer_off_contact_co",
+                (RelayRole::Coil, _) => return None,
             };
             Some(UnplacedFunction {
                 role: row.role,

@@ -893,7 +893,7 @@ fn collect_references(sheet: &Sheet, symbols: &[SymbolDef], by_ref: &mut BTreeMa
             format!("{THROUGH_KIND}:{}", s.symbol_id)
         } else if crate::terminal_chart::is_terminal_block(&s.symbol_id) {
             STRIP_KIND.to_string()
-        } else if crate::device_table::is_breaker(&s.symbol_id) {
+        } else if crate::device_table::has_aux_contacts(&s.symbol_id) {
             BREAKER_KIND.to_string()
         } else if crate::device_table::is_push_button(&s.symbol_id) {
             BUTTON_KIND.to_string()
@@ -1631,9 +1631,15 @@ pub(crate) fn is_conductor(def: &SymbolDef) -> bool {
     def.category == "switch" || def.category == "protection" || def.id.contains("contact")
 }
 
+/// 6端子の三相電動機のシンボル。結線 (スター、デルタ) ごとの計算はしないので、負荷にしない。
+pub(crate) const SIX_LEAD_MOTOR_ID: &str = "motor_3ph_6t";
+/// [`SIX_LEAD_MOTOR_ID`]を判定しない理由。
+pub(crate) const SIX_LEAD_MOTOR_REASON: &str = "6端子の電動機は、結線 (スター、デルタ) ごとの計算に対応していないため、判定していません";
+
 /// 負荷 (電流を消費する部品)。
 pub(crate) fn is_load(def: &SymbolDef) -> bool {
-    def.category == "output" || def.id == "relay_coil" || def.id == "led"
+    let coil = crate::relay_xref::relay_role(&def.id) == Some(crate::relay_xref::RelayRole::Coil);
+    def.id != SIX_LEAD_MOTOR_ID && (def.category == "output" || coil || def.id == "led")
 }
 
 /// 電流を消費する部品 (役割が負荷、または従来の扱いの負荷)。
@@ -2023,6 +2029,18 @@ fn electrical(
             supplies.push(Supply { nets, volts });
         }
     }
+    // 交流の電源があれば、交流の計算が判定しない理由を出す
+    if alternating_ids.is_empty() {
+        for e in sheet.entities.values() {
+            let Entity::Symbol(s) = e else { continue };
+            if s.symbol_id != SIX_LEAD_MOTOR_ID {
+                continue;
+            }
+            let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
+            found.push(diag(Severity::Warning, NOT_JUDGED, format!("{label}: {SIX_LEAD_MOTOR_REASON}"), vec![s.id]));
+        }
+    }
+
     // ネットごとの負荷電流合計 + 電流不明の負荷をInfo
     let mut net_current = vec![0.0f64; nets.len()];
     for e in sheet.entities.values() {

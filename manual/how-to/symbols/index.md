@@ -6,6 +6,9 @@
 :maxdepth: 1
 
 place
+timer
+thermal-relay
+sensors-valves
 edit-attributes
 blocks
 symbol-editor

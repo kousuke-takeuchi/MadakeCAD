@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::timer::{delay_of, Delay};
 use crate::model::{Entity, Sheet};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::rating::{ampacity, rating_issues, tighter, unchecked_message, AMPACITY_SHORT};
@@ -281,6 +282,12 @@ fn symbols_of(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstan
     })
 }
 
+/// 参照記号`reference`のタイマの遅延の区分。タイマでなければ[`Delay::None`]。
+fn timer_delay(sheet: &Sheet, reference: &str) -> Delay {
+    let coils = named_coils(sheet).filter(|s| s.reference == reference);
+    coils.map(|s| delay_of(&s.symbol_id)).find(|d| !d.is_none()).unwrap_or_default()
+}
+
 /// 参照記号のあるリレーのコイル。
 fn named_coils(sheet: &Sheet) -> impl Iterator<Item = &crate::model::SymbolInstance> {
     symbols_of(sheet).filter(|s| !s.reference.is_empty() && relay_role(&s.symbol_id) == Some(RelayRole::Coil))
@@ -544,37 +551,56 @@ fn settle_contacts(
     let user: BTreeSet<String> = opts.operated.iter().cloned().collect();
     let relays = named_coils(sheet).map(|s| s.reference.as_str()).collect::<BTreeSet<_>>().len();
     let limit = (relays + 2).min(MAX_CONTACT_PASSES);
-    // 解いた順の操作状態 (最後が今回の状態)
-    let mut history = vec![user.clone()];
+    let timers: BTreeSet<String> = named_coils(sheet)
+        .filter(|s| !delay_of(&s.symbol_id).is_none())
+        .map(|s| s.reference.clone())
+        .collect();
+    // 解いた順の状態 (最後が今回の状態): (操作か動作で切り替える機器, コイルで動作した機器)
+    let mut history: Vec<(BTreeSet<String>, BTreeSet<String>)> = vec![(user.clone(), BTreeSet::new())];
+    // タイマは操作とコイルを分けて数える (ほかの機器は、どちらでも同じ接点の状態になる)
+    let same = |a: &(BTreeSet<String>, BTreeSet<String>), b: &(BTreeSet<String>, BTreeSet<String>)| {
+        a.0 == b.0 && a.1.intersection(&timers).eq(b.1.intersection(&timers))
+    };
     loop {
-        let state = history.last().expect("状態").clone();
-        let deck_opts = crate::spice::DeckOptions {
+        let (state, driven) = history.last().expect("状態").clone();
+        let mut deck_opts = crate::spice::DeckOptions {
             open_switches: opts.open_switches.clone(),
             overrides: opts.overrides.clone(),
             shorts: opts.shorts.clone(),
             faults: opts.faults.clone(),
             contacts: ContactMode::AsDrawn,
-            operated: state.iter().cloned().collect(),
+            operated: user.iter().cloned().collect(),
+            energized: driven.iter().cloned().collect(),
+            instant_by_coil: Vec::new(),
             pin_names: opts.pin_names.clone(),
             source_rank: project.source_rank.clone(),
             left_out: project.left_out.clone(),
             short_nets: project.short_nets.clone(),
         };
+        deck_opts.instant_by_coil = named_coils(sheet)
+            .filter(|s| timers.contains(&s.reference) && !alternating_coil(&deck_opts, s))
+            .map(|s| s.reference.clone())
+            .collect();
         let deck = crate::spice::build_deck_with(sheet, symbols, &deck_opts)?;
         let volts = crate::ngspice::run_op(exe, &deck.deck, &deck.nodes)?;
         let coils = coil_voltages(sheet, &deck_opts, &deck, &volts);
         // 動作電圧に届いたコイルは動作し、動作しているコイルは復帰電圧を超える間そのまま
         let held = coils.iter().filter(|c| c.holds() && state.contains(&c.reference)).map(|c| c.reference.clone());
-        let next: BTreeSet<String> = user.union(&energized_references(&coils)).cloned().chain(held).collect();
-        let seen = history.iter().position(|s| *s == next);
+        let driven: BTreeSet<String> = energized_references(&coils).into_iter().chain(held).collect();
+        let next = (user.union(&driven).cloned().collect(), driven);
+        let seen = history.iter().position(|s| same(s, &next));
         let passes = history.len();
-        let stable = next == state;
+        let stable = same(&next, history.last().expect("状態"));
         if stable || seen.is_some() || passes >= limit {
             let unstable = (!stable).then(|| {
                 history.push(next);
+                // 操作指定したタイマは、コイルの動作だけが変わる
                 let changing = history[seen.unwrap_or(0)..]
                     .windows(2)
-                    .flat_map(|w| w[0].symmetric_difference(&w[1]).cloned().collect::<Vec<_>>())
+                    .flat_map(|w| {
+                        let coils = w[0].1.symmetric_difference(&w[1].1).filter(|r| timers.contains(*r));
+                        w[0].0.symmetric_difference(&w[1].0).chain(coils).cloned().collect::<Vec<_>>()
+                    })
                     .collect();
                 Unstable { passes, repeated: seen.is_some(), changing }
             });
@@ -682,10 +708,12 @@ pub(crate) fn solve(
         .chain(opts.operated.iter().cloned())
         .collect();
     let held: BTreeSet<&String> = coils.iter().filter(|c| c.holds()).map(|c| &c.reference).collect();
+    // 限時動作のタイマは、コイルが動作しても設定時間の経過前なので、操作した機器に数えない
+    let on_delay = |reference: &str| named_coils(sheet).any(|s| s.reference == reference && delay_of(&s.symbol_id) == Delay::On);
     let auto_operated: Vec<String> = deck_opts
-        .operated
+        .energized
         .iter()
-        .filter(|r| (energized.contains(*r) || held.contains(r)) && !user.contains(*r))
+        .filter(|r| (energized.contains(*r) || held.contains(r)) && !user.contains(*r) && !on_delay(r))
         .cloned()
         .collect();
     let operated: Vec<String> = user.iter().chain(&auto_operated).cloned().collect::<BTreeSet<_>>().into_iter().collect();
@@ -693,15 +721,23 @@ pub(crate) fn solve(
     for r in opts.operated.iter().collect::<BTreeSet<_>>() {
         let ac_only = coils.iter().any(|c| &c.reference == r && c.alternating);
         if has_coil(r) && !ac_only && !energized.contains(r) {
-            warnings.push(format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"));
+            warnings.push(match timer_delay(sheet, r) {
+                Delay::On => format!("{r}: コイルに電圧がない状態で、設定時間の経過後として計算しています"),
+                Delay::Off => format!("{r}: コイルに電圧がない状態で、設定時間の経過前として計算しています"),
+                Delay::None => format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"),
+            });
         }
     }
+    // タイマ付きの電磁接触器のように、リレーのコイルで動く限時動作の接点も経過前
+    let waits = |r: &str| symbols_of(sheet).any(|s| s.reference == r && relay_role(&s.symbol_id) != Some(RelayRole::Coil) && delay_of(&s.symbol_id) == Delay::On);
+    let waiting: BTreeSet<&String> = energized.iter().filter(|r| waits(r) && !user.contains(*r)).collect();
+    warnings.extend(waiting.iter().map(|r| format!("{r}: 限時接点は、設定時間の経過前の状態で計算しています")));
     for c in &coils {
         if c.alternating {
             // 直流の電圧がかかっている交流のコイルは、判定できない
             continue;
         }
-        let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.operated.contains(&c.reference);
+        let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.energized.contains(&c.reference);
         if !switched && c.volts > LOW_COIL_RATIO * c.supply {
             warnings.push(format!(
                 "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の{}%) に届かないため、接点を切り替えていません",
@@ -836,6 +872,19 @@ pub(crate) fn solve(
         let at = findings.iter().take_while(|x| x.severity == Severity::Error).count();
         findings.insert(at, f);
     }
+    // 6端子の電動機は、直流の計算の対象外
+    findings.extend(symbols_of(sheet).filter(|s| s.symbol_id == crate::verify::SIX_LEAD_MOTOR_ID).map(|s| {
+        let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
+        SimFinding {
+            code: "sim.not_judged".into(),
+            severity: Severity::Warning,
+            reference: s.reference.clone(),
+            entity_ids: vec![s.id],
+            value: 0.0,
+            limit: 0.0,
+            message: format!("{label}: {}", crate::verify::SIX_LEAD_MOTOR_REASON),
+        }
+    }));
     let loads = loads(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
 
     let devices = device_results(sheet, symbols, &deck_opts, &deck, &volt_of, &loads);

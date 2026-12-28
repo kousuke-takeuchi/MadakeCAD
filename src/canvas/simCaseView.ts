@@ -3,6 +3,7 @@
 
 import type { Point, RatingValue, Sheet, SimCase, SymbolDef, SymbolInstance } from "../ipc";
 import { transformLocal } from "./dynamicSymbol";
+import { relayRole } from "./relayXref";
 
 const ROLE_ATTRIBUTES: Record<string, string[]> = {
   source: ["voltage", "r_int_ohm", "i_max_a"],
@@ -16,7 +17,9 @@ export function effectiveRole(def: SymbolDef): string | undefined {
   if (def.sim) return def.sim.role;
   if (def.id === "battery") return "source";
   if (def.id === "fuse") return "fuse";
-  if (def.category === "output" || def.id === "relay_coil" || def.id === "led") return "load";
+  // 6端子の三相電動機は計算しない
+  if (def.id === "motor_3ph_6t") return undefined;
+  if (def.category === "output" || relayRole(def.id) === "coil" || def.id === "led") return "load";
   return undefined;
 }
 

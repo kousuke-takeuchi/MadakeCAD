@@ -109,6 +109,21 @@ describe("relayMarks", () => {
     expect(p).toEqual(free);
   });
 
+  // ja: 限時接点とタイマのコイルの注記は、同じ形のリレーの接点、コイルと同じ場所に置かれる。
+  it("places the marks of a timer by the same rule as those of a relay", () => {
+    const wire = [[{ x: 50, y: 95.5 }, { x: 150, y: 95.5 }]];
+    for (const rotation of [0, 90, 180, 270]) {
+      for (const symbol_id of ["timer_on_contact_no", "timer_off_contact_nc"]) {
+        expect(at(placed({ symbol_id, rotation }), wire)).toEqual(at(placed({ rotation }), wire));
+      }
+      const relay = placed({ symbol_id: "relay_coil", rotation, attrs: { function_label: "運転" } });
+      for (const symbol_id of ["timer_on_coil", "timer_off_coil"]) {
+        const timer = { ...relay, symbol_id } as SymbolInstance;
+        expect(contactMapOrigin(timer, { ...coilDef, id: symbol_id })).toEqual(contactMapOrigin(relay, coilDef));
+      }
+    }
+  });
+
   // ja: コイルの機能ラベルがあるときは接点マップがその下にぶら下がり、無いときは外形のすぐ下にぶら下がる。
   it("hangs the contact map below the function label of the coil", () => {
     const coil = placed({ symbol_id: "relay_coil" });

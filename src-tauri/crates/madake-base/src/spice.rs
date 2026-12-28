@@ -235,6 +235,10 @@ pub struct DeckOptions {
     pub contacts: ContactMode,
     /// 操作した状態にする機器の参照記号。
     pub operated: Vec<String>,
+    /// コイルに電圧がかかって動作した機器の参照記号 ([`crate::relay_xref::switched`])。
+    pub energized: Vec<String>,
+    /// 直流の電圧でコイルを判定するタイマの参照記号。遅延のない接点はコイルだけで切り替わる。
+    pub instant_by_coil: Vec<String>,
     /// 故障のピンの、図面に印字した端子番号 (シンボルのピン番号と違うものだけ)。文にだけ使う。
     pub pin_names: BTreeMap<(EntityId, String), String>,
     /// 電源を選ぶ順 (部品 → シートの順番)。無い部品は0。接地と `voltage` は、順番が一番前の電源で決める。
@@ -246,6 +250,17 @@ pub struct DeckOptions {
 }
 
 impl DeckOptions {
+    /// シンボル`s`の接点を操作した状態にするか。`manual`は利用者の操作 (操作指定か属性 sim_state)。
+    pub(crate) fn switched(&self, s: &SymbolInstance, manual: bool) -> bool {
+        let has = |list: &[String]| list.iter().any(|r| !r.is_empty() && *r == s.reference);
+        let state = crate::relay_xref::Operation {
+            operated: manual,
+            energized: has(&self.energized),
+            instant_by_coil: has(&self.instant_by_coil),
+        };
+        crate::relay_xref::switched(&s.symbol_id, state)
+    }
+
     /// 部品の属性 (置き換えがあればそちら)。
     pub fn attr<'a>(&'a self, s: &'a SymbolInstance, key: &str) -> Option<&'a str> {
         // 型付きの項目の名前 (rated_a など) で書いた置き換えと属性も、同じ値として読む
@@ -958,7 +973,8 @@ pub fn build_deck_with(
             warnings.push(message);
         }
         let is_open = opts.open_switches.iter().any(|r| r == &s.reference);
-        let operated = state_operated(s) || operated_refs.contains(s.reference.as_str());
+        let manual = state_operated(s) || operated_refs.contains(s.reference.as_str());
+        let operated = opts.switched(s, manual);
         if opts.contacts == ContactMode::AsDrawn
             && !is_open
             && !operated

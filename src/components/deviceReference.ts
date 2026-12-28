@@ -3,7 +3,7 @@
 import { hasRelayFunctions } from "../canvas/deviceTerminals";
 import { isBlockView } from "../canvas/dynamicSymbol";
 import { designation } from "../canvas/deviceTag";
-import { CONTACT_CONFIG_ATTR, relayRole } from "../canvas/relayXref";
+import { CONTACT_CONFIG_ATTR, delayOf, relayRole } from "../canvas/relayXref";
 import { zoneAt } from "../canvas/xref";
 import type { Command, Device, Entity, Project, RenumberRow, Sheet } from "../ipc";
 
@@ -113,14 +113,18 @@ function contactKind(symbolId: string): "coil" | "no" | "nc" | "co" | "main" | n
 }
 
 /** 移った先に、このシンボルを置ける空いた機能があるか (接点構成の無いデバイスは判定しない)。 */
-function hasRoom(target: Device, placed: PlacedSymbol[], kind: NonNullable<ReturnType<typeof contactKind>>): boolean {
+function hasRoom(target: Device, placed: PlacedSymbol[], kind: NonNullable<ReturnType<typeof contactKind>>, symbolId: string): boolean {
   if (!hasRelayFunctions(target)) return true;
   const taken = new Set(placed.filter((p) => p.symbol.device === target.id).map((p) => p.symbol.function));
   const fits = { coil: ["coil"], no: ["contact_no", "contact_co"], nc: ["contact_nc", "contact_co"], co: ["contact_co"], main: ["main_pole"] }[kind];
-  return (target.functions ?? []).some((f) => fits.includes(f.kind) && !taken.has(f.key));
+  // 接点は遅延の区分も合うもの
+  const delay = (f: { delay?: string }) => kind === "coil" || kind === "main" || f.delay === delayOf(symbolId);
+  return (target.functions ?? []).some((f) => fits.includes(f.kind) && delay(f) && !taken.has(f.key));
 }
 
-const BREAKERS = ["breaker_1p", "breaker_2p", "breaker_3p"];
+/** 別のシンボルで描く接点を持つ本体 (遮断器、サーマルリレーのヒータ)。 */
+const BREAKERS = ["breaker_1p", "breaker_2p", "breaker_3p", "thermal_overload_3p"];
+const OVERLOAD_CONTACTS = ["thermal_overload_contact_nc", "thermal_overload_contact_no"];
 const PUSH_BUTTONS = ["pushbutton_no", "pushbutton_nc", "emergency_stop"];
 const MATE_HALVES = ["connector_plug", "connector_socket"];
 
@@ -129,7 +133,7 @@ function canShare(symbols: Sym[]): boolean {
   const all = (test: (s: Sym) => boolean) => symbols.every(test);
   const breakers = symbols.filter((s) => BREAKERS.includes(s.symbol_id)).length;
   const coils = symbols.filter((s) => relayRole(s.symbol_id) === "coil").length;
-  if (all((s) => BREAKERS.includes(s.symbol_id) || contactKind(s.symbol_id) !== null)) {
+  if (all((s) => BREAKERS.includes(s.symbol_id) || OVERLOAD_CONTACTS.includes(s.symbol_id) || contactKind(s.symbol_id) !== null)) {
     if (breakers) return breakers === 1 && coils === 0 && !symbols.some((s) => s.symbol_id === "contactor_3p");
     return coils <= 1;
   }
@@ -226,7 +230,7 @@ export function referenceState(
   const goal = other ? placeOf(other) : place;
   const name = goal.function || goal.location ? designation({ ...goal, product: to }) : to;
   const kind = contactKind(entity.symbol_id);
-  if (other && kind && !hasRoom(other, placed, kind)) {
+  if (other && kind && !hasRoom(other, placed, kind, entity.symbol_id)) {
     return { ...state, error: { key: "deviceRef.noFree", values: { reference: name, contact: kind } } };
   }
   // コイルは1台に1個だけ

@@ -591,3 +591,24 @@ describe("機器の機能を持つリレーの端子番号", () => {
     expect(rows(p)[0]).toEqual([CONTACT_UNUSED, true]);
   });
 });
+
+describe("timer contact tables", () => {
+  const rows = (entities: Entity[]) => relayDevices(project([entities]))[0].contactMap.map((r) => [r.terminals, r.delay ?? null]);
+
+  // ja: タイマのコイルと接点は1台になり、限時接点と遅延のない接点は別々に1番から数える
+  it("counts timed and immediate contacts of one timer separately", () => {
+    const entities = [
+      symbol("timer_on_coil", "K1", 20, 20),
+      symbol("timer_on_contact_no", "K1", 60, 20),
+      symbol("relay_contact_no", "K1", 100, 20),
+      symbol("timer_on_contact_nc", "K1", 140, 20),
+    ];
+    expect(rows(entities)).toEqual([["17-18", "on"], ["13-14", null], ["25-26", "on"]]);
+  });
+
+  // ja: 接点構成の未使用の接点は、コイルと同じ区分の限時接点の番号で並ぶ
+  it("lists the unused poles of the configuration with timed numbers", () => {
+    const entities = [symbol("timer_off_coil", "K1", 20, 20, { contact_config: "2CO" }), symbol("timer_off_contact_co", "K1", 60, 20)];
+    expect(rows(entities)).toEqual([["15-16-18", "off"], ["25-26-28", "off"]]);
+  });
+});

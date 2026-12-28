@@ -654,6 +654,8 @@ fn device_view(
             _ => None,
         } {
             (text, source) = (format_value(field, &RatingValue::Number(ratio)), ValueSource::Default);
+        } else if field == Field::ProtectiveKind && symbols.iter().any(|(s, _)| s.symbol_id == crate::device_table::OVERLOAD_HEATER_ID) {
+            (text, source) = ("thermal".to_string(), ValueSource::Default);
         }
         if old_text.is_some() {
             source = ValueSource::Unset;

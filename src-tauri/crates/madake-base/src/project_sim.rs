@@ -171,13 +171,13 @@ pub(crate) fn simulate_with_defs(
     let extras = sim::Project { source_rank: ranks, left_out: left_out.clone(), short_nets, nets: Some(nets), listed };
 
     // 交流の回路は式で計算する。直流の回路で動作したコイルの接点も反映する
-    let alternate = |operated: &[String]| {
-        let mut names = opts.operated.clone();
-        names.extend(operated.iter().cloned());
+    let alternate = |coils: &DeckOptions| {
         ac_calc::calculate(
             project,
             &DeckOptions {
-                operated: names,
+                operated: opts.operated.clone(),
+                energized: coils.energized.clone(),
+                instant_by_coil: coils.instant_by_coil.clone(),
                 open_switches: opts.open_switches.clone(),
                 overrides: opts.overrides.clone(),
                 faults: opts.faults.clone(),
@@ -192,7 +192,7 @@ pub(crate) fn simulate_with_defs(
     let solved = sim::solve(exe, &merged, &defs, opts, &extras);
     // 直流の電源がなく交流の電源があれば、交流の計算の結果だけを返す
     if let Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) = &solved {
-        let ac = alternate(&[]);
+        let ac = alternate(&DeckOptions::default());
         if ac.active && unreadable.is_empty() && in_view(&ac) {
             let mut result = ac_calc::simulation_of(&ac);
             list_parts(&mut result, &merged, &defs, None, unreadable, &ac);
@@ -220,7 +220,7 @@ pub(crate) fn simulate_with_defs(
     })?;
     let sim::Solved { mut result, deck, deck_opts } = solved;
     result.warnings.extend(notes);
-    let ac = alternate(&result.operated);
+    let ac = alternate(&deck_opts);
     if !ac.active {
         result.warnings.extend(alternating.iter().map(|i| i.message.clone()));
     }

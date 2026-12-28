@@ -298,6 +298,7 @@ fn manual(kind: FunctionKind, terminals: &[&str]) -> Function {
         kind,
         terminals: terminals.iter().map(|t| t.to_string()).collect(),
         origin: FunctionOrigin::Manual,
+        delay: Default::default(),
     }
 }
 
@@ -480,6 +481,7 @@ fn an_empty_function_list_returns_to_the_derived_one() {
         kind,
         terminals: t.iter().map(|t| t.to_string()).collect(),
         origin: FunctionOrigin::Manual,
+        delay: Default::default(),
     };
     let mut functions = vec![manual(FunctionKind::Coil, ["A1", "A2"])];
     functions.extend([manual(FunctionKind::ContactNo, ["13", "14"]), manual(FunctionKind::ContactNo, ["23", "24"])]);

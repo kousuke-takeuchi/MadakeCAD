@@ -110,7 +110,9 @@ pub type SheetId = Uuid;
 ///   シンボルのidでなくデバイスのidを鍵にする ([`crate::mech`])。古いビルドは版番号で断る
 /// - v45: 接続ごとの線番 ([`crate::connection_content::ConnectionData::number`])、線番の書式の単位・端子台の扱い・
 ///   電位名。内容は変えない。古いビルドは指定を捨てるので、版番号で断る
-pub const FORMAT_VERSION: u32 = crate::numbering_rule::NUMBER_POTENTIAL_FORMAT;
+/// - v46: 機器の機能の遅延の区分 ([`crate::device::Function::delay`])。タイマの限時接点の端子番号を、遅延のない
+///   接点と分けて持つ。内容は変えない。古いビルドは区分を読めないので、版番号で断る。前の版のファイルは残す
+pub const FORMAT_VERSION: u32 = crate::timer::TIMER_DELAY_FORMAT;
 
 /// 盤レイアウトシートで選べる尺度の分母 (JIS Z 8314 の推奨尺度の縮尺。1:S)。
 pub const SHEET_SCALES: [u32; 5] = [1, 2, 5, 10, 20];

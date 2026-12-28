@@ -791,3 +791,47 @@ fn the_drop_uses_the_size_of_each_core() {
     let found = sink(&run(&p), "H1").1.unwrap();
     assert!((found - 0.415333).abs() < 1e-3, "{found}");
 }
+
+/// An on-delay timer with an alternating coil is calculated with its timed contacts before the set time, says so, and operating the timer switches them.
+/// 交流のコイルの限時動作タイマは、限時接点を経過前の状態で計算して知らせます。タイマを操作すると切り替えます。
+#[test]
+fn an_alternating_on_delay_timer_waits_to_be_operated() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    part(&mut p, "timer_on_coil", "K1", "AC200V", &[("current_a", "0.02")], &[("A1", "U", 1.0, 2.0), ("A2", "V", 1.0, 2.0)]);
+    part(&mut p, "timer_on_contact_no", "K1", "", &[], &[("1", "U", 1.0, 2.0), ("2", "U1", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "1")], ("U1", "V"), 1.0, 2.0);
+    let drawn = calculate(&p, &DeckOptions::default());
+    not_judged(&drawn, "K1: 限時接点は、設定時間の経過前の状態で計算しています");
+    assert!(of(&drawn, AcCode::NotJudged).iter().all(|m| !m.contains("交流のコイル")), "{:#?}", drawn.findings);
+    not_judged(&drawn, "H1: 開いている接点か開閉器の先");
+    let operated = calculate(&p, &DeckOptions { operated: vec!["K1".into()], ..Default::default() });
+    close(sink(&operated, "H1").0, 1.0);
+}
+
+/// An on-delay contact on an alternating contactor coil, such as a timer block, is said to be calculated before the set time, not only for a timer coil.
+/// 交流の電磁接触器のコイルに付けた限時動作の接点 (タイマブロックなど) も、設定時間の経過前の状態で計算したことを知らせます。
+#[test]
+fn an_on_delay_contact_on_an_alternating_contactor_is_named() {
+    let mut p = project();
+    source1(&mut p, 1.0, 2.0);
+    part(&mut p, "relay_coil", "K1", "AC200V", &[("current_a", "0.02")], &[("A1", "U", 1.0, 2.0), ("A2", "V", 1.0, 2.0)]);
+    part(&mut p, "timer_on_contact_no", "K1", "", &[], &[("1", "U", 1.0, 2.0), ("2", "U1", 1.0, 2.0)]);
+    load1(&mut p, "H1", &[("current_a", "1")], ("U1", "V"), 1.0, 2.0);
+    let drawn = calculate(&p, &DeckOptions::default());
+    not_judged(&drawn, "K1: 限時接点は、設定時間の経過前の状態で計算しています");
+    assert!(of(&drawn, AcCode::NotJudged).iter().all(|m| !m.contains("交流のコイル")), "{:#?}", drawn.findings);
+}
+
+/// A six-terminal motor on an alternating supply is listed as not judged with the reason, never as a load of its first two terminals.
+/// 交流の電源につながる6端子の電動機は、理由を付けて未判定にします。最初の2端子の負荷にはしません。
+#[test]
+fn a_six_terminal_motor_is_not_judged() {
+    let mut p = project();
+    source3(&mut p, 1.0, 2.0);
+    let leads = [("U1", "R"), ("V1", "S"), ("W1", "T"), ("U2", "X"), ("V2", "Y"), ("W2", "Z")].map(|(no, net)| (no, net, 1.0, 2.0));
+    part(&mut p, "motor_3ph_6t", "M1", "", &[("current_a", "5")], &leads);
+    let r = run(&p);
+    not_judged(&r, "M1: 6端子の電動機は、結線 (スター、デルタ) ごとの計算に対応していないため、判定していません");
+    assert!(r.sinks.iter().filter(|s| s.reference == "M1").all(|s| s.amps.is_none()), "{:?}", r.sinks);
+}
