@@ -47,6 +47,20 @@ The wires are followed one part side at a time (one bundle: wires that leave the
    right-angled shape would touch another net, a slanted line is used.
    Verification reports an overlap as `erc.wire_overlap`.
 
+What moves as it is, before any wire is bent:
+
+- A wire whose two ends are on pins of the moved parts, and the wires, dots and labels that branch from it. If a pin of a
+  part that stays lies on its middle (a connector contact), the wire is stretched instead.
+- A group of wires that joins only pins of the moved parts, for example the star point below a contactor. The group stays
+  where it is, and its wires are stretched, if anything else is joined to it or if it would touch another net after the move.
+- A net label placed directly on a moved pin, when nothing else is connected there.
+- A selected wire, dot or label. If it is joined to something that stays and a part is selected with it, it is treated as
+  if it were not selected, so that a selection window does not tear a wire off a rail. Without following (Alt), or when no
+  part is selected, it moves as it is.
+
+A wire that moves as it is and would touch a pin, dot or wire end of another net is bent by the rules above, with both ends
+kept. A selected dot, or the end of a selected wire, that is put on another wire connects to it, like the pin of a part.
+
 Loops and spurs that the move created are removed, so moving there and back gives the old shape in most cases. A dot that
 marked a branch is removed when the branch is gone. The search stops after 40,000 shapes for one move. This is a count and
 not a time, so every machine gives the same result.

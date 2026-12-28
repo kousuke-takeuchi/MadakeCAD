@@ -1349,3 +1349,16 @@ fn a_staying_pin_on_the_middle_of_a_wire_stays_connected() {
     assert!(passes(&path, 50.0, 20.0), "{path:?}");
     assert_eq!([path[0], path[path.len() - 1]], [pt(25.0, 30.0), pt(75.0, 30.0)]);
 }
+
+/// A net label placed directly on a pin moves with the part; with a wire on the same pin, the label stays on the wire.
+/// ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る。
+#[test]
+fn a_label_on_a_pin_moves_with_the_part() {
+    let alone = sheet_of(vec![sym(1, 20.0, 20.0), label(2, 25.0, 20.0, 0)]);
+    assert_eq!(plan(&alone, &[1], moved(10.0, 0.0)).rigid_ids, [id(1), id(2)]);
+    assert_eq!(plan_with(&alone, &[1], moved(10.0, 0.0), false).rigid_ids, [id(1)]);
+    let wired = sheet_of(vec![sym(1, 20.0, 20.0), label(2, 25.0, 20.0, 0), wire(3, &[(25.0, 20.0), (25.0, 60.0)])]);
+    let p = plan(&wired, &[1], moved(10.0, 0.0));
+    assert_eq!(p.rigid_ids, [id(1)]);
+    assert!(passes(&shape(&wired, &p, 3), 25.0, 20.0));
+}

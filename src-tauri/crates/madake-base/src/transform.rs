@@ -805,9 +805,19 @@ pub fn plan_transform<'a>(
     for &id in &carried_order {
         apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
     }
-    // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
+    // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ。ピンに直接置いたネットラベルも、ほかにつながるものが
+    // 無ければ運ぶ (残すとピンの線番や行き先が無くなる)
+    let only_on_pin = |id: EntityId, at: Point| {
+        matches!(sheet.entities.get(&id), Some(Entity::NetLabel(_)))
+            && old_pins.iter().any(|&o| same(o, at))
+            && !staying_pins.iter().any(|&q| same(q, at))
+            && !every_wire.iter().any(|w| !taken.contains(&w.id) && on_path(at, w.points))
+    };
     for &(id, at) in &marks_of {
-        if !selected.contains(&id) && every_wire.iter().any(|w| taken.contains(&w.id) && on_path(at, w.points)) {
+        if selected.contains(&id) {
+            continue;
+        }
+        if every_wire.iter().any(|w| taken.contains(&w.id) && on_path(at, w.points)) || only_on_pin(id, at) {
             carried.insert(id);
             apply_rigid(sheet, wire_parts, &t, translating, id, &mut plan)?;
         }

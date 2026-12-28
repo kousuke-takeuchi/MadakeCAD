@@ -535,10 +535,13 @@ export function planTransform(
   const wires = everyWire.filter((w) => !selected.has(w.id));
   selected.forEach((id) => applyRigid(id, transformOf(id)!));
   carried.forEach((by, id) => applyRigid(id, by));
-  // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
+  // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ。ピンに直接置いたネットラベルも、ほかにつながるものが
+  // 無ければ運ぶ (残すとピンの線番や行き先が無くなる)
+  const onlyOnPin = (e: Entity & { at: Point }) =>
+    e.kind === "net_label" && !stayingPins.some((q) => same(q, e.at)) && !everyWire.some((w) => !taken.has(w.id) && onPath(e.at, w.points));
   for (const e of marksOf) {
     if (selected.has(e.id)) continue;
-    const under = carriedWires.find((w) => onPath(e.at, w.points));
+    const under = carriedWires.find((w) => onPath(e.at, w.points)) ?? (onlyOnPin(e) ? oldPins.find((o) => same(o.at, e.at)) : undefined);
     if (under) {
       carried.set(e.id, under.by);
       applyRigid(e.id, under.by);

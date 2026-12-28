@@ -788,6 +788,18 @@ describe("what belongs to the moved parts and what stays", () => {
     expect(planTransform(sheet, resolve, ["w"], move(0, 10), follow).rigidIds).toEqual(["w"]);
   });
 
+  // ja: ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る
+  it("moves a net label placed directly on a pin with the part, unless a wire holds it", () => {
+    const label = { kind: "net_label", id: "n", at: { x: 25, y: 20 }, name: "P24", rotation: 0 } as unknown as Entity;
+    const alone = sheetOf(sym("a", 20, 20), label);
+    expect(planTransform(alone, resolve, ["a"], move(10, 0), follow).rigidIds).toEqual(["a", "n"]);
+    expect(planTransform(alone, resolve, ["a"], move(10, 0), { follow: false }).rigidIds).toEqual(["a"]);
+    const wired = sheetOf(sym("a", 20, 20), label, wire("w", [25, 20], [25, 60]));
+    const plan = planTransform(wired, resolve, ["a"], move(10, 0), follow);
+    expect(plan.rigidIds).toEqual(["a"]);
+    expect(onPath({ x: 25, y: 20 }, pathOf(plan, wired, "w"))).toBe(true);
+  });
+
   // ja: 動かす2つの部品の間の配線の途中に、動かない部品のピン (コネクタの接点など) が載っているときは、そのピンとの接続が残る
   it("keeps a pin that stays on the middle of a wire between two moved parts connected", () => {
     const sheet = sheetOf(sym("a", 20, 20), sym("b", 80, 20), wire("w", [25, 20], [75, 20]), sym("c", 55, 20));
