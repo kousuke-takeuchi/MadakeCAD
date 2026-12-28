@@ -168,6 +168,7 @@ fn samples_reopen_with_title_block() {
         ("03-control-power-supply", "SAMPLE-03", "SMP-003", "制御電源 (AC200V / DC24V)"),
         ("04-motor-starter", "SAMPLE-04", "SMP-004", "三相電動機の直入れ始動回路"),
         ("05-forward-reverse", "SAMPLE-05", "SMP-005", "三相電動機の正逆転回路"),
+        ("06-timer-flicker", "SAMPLE-06", "SMP-006", "限時動作タイマとフリッカの回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
@@ -831,4 +832,90 @@ fn renumbering_puts_the_lamps_in_drawing_order() {
         .execute(madake_core::Command::RenumberDevices { scope: Default::default(), start: 1, overrides: Default::default() })
         .unwrap();
     assert_eq!(devices(engine.project()), devices(&p));
+}
+
+/// Circuit 6: the instantaneous contact follows the switch at once; the changeover contact moves only when the time has
+/// elapsed (simulated by operating the timer), and both lamps of the contact are off while the switch is open.
+/// 回路6は、瞬時接点がすぐに閉じ、限時接点のc接点は時間が経過したとき (タイマの操作で表す) に切り替わる。
+/// スイッチが開いている間は、c接点の2つの表示灯は両方とも消灯する。
+#[test]
+fn on_delay_timer_changes_over_after_the_time() {
+    let p = build("06-timer-flicker");
+    assert_only_warnings(&p, intended_warnings("06-timer-flicker"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:F1.2 1:PS1.1",
+            "2 1:K1.15 1:K1.A1 1:SW1.2",
+            "3 1:K1.18 1:L2.1",
+            "4 1:K1.16 1:L3.1",
+            "5 1:K1.2 1:L1.1",
+            "6 1:K2.1 1:K2.1 1:K3.1 1:SW2.2",
+            "7 1:K2.A1 1:K3.2",
+            "8 1:K2.2 1:K3.A1",
+            "9 1:K2.2 1:L4.1",
+            "N24 1:K1.A2 1:K2.A2 1:K3.A2 1:L1.2 1:L2.2 1:L3.2 1:L4.2 1:PS1.2",
+            "P24 1:F1.1 1:K1.1 1:SW1.1 1:SW2.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "F1:1 SW2:1 P24 赤 0.75",
+            "F1:2 PS1:1 1 赤 0.75",
+            "K1:13 SW1:1 P24 赤 0.75",
+            "K1:13 SW2:1 P24 赤 0.75",
+            "K1:14 L1:1 5 赤 0.75",
+            "K1:15 K1:A1 2 赤 0.75",
+            "K1:16 L3:1 4 赤 0.75",
+            "K1:18 L2:1 3 赤 0.75",
+            "K1:A1 SW1:2 2 赤 0.75",
+            "K1:A2 L2:2 N24 青 0.75",
+            "K2:17 K2:27 6 赤 0.75",
+            "K2:18 K3:A1 8 赤 0.75",
+            "K2:27 K3:15 6 赤 0.75",
+            "K2:28 L4:1 9 赤 0.75",
+            "K2:A1 K3:16 7 赤 0.75",
+            "K2:A2 K3:A2 N24 青 0.75",
+            "K2:A2 L1:2 N24 青 0.75",
+            "K3:15 SW2:2 6 赤 0.75",
+            "K3:A2 L4:2 N24 青 0.75",
+            "L1:2 L3:2 N24 青 0.75",
+            "L2:2 L3:2 N24 青 0.75",
+            "L4:2 PS1:2 N24 青 0.75",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "F1 / SAMPLE-FU1A / ヒューズ / 1",
+            "K1, K2, K3 / SAMPLE-TM-24 / タイマコイル(限時動作) / 3",
+            "L1, L2, L3, L4 / SAMPLE-PL-24 / ランプ / 4",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+            "SW1, SW2 / SAMPLE-SW / スイッチ / 2",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+    let st = |k1: bool, l1: bool, l2: bool, l3: bool| {
+        state(&[("K1", k1), ("K2", false), ("K3", false), ("L1", l1), ("L2", l2), ("L3", l3), ("L4", false)])
+    };
+    assert_eq!(energized(&p, None), st(false, false, false, false));
+    assert_eq!(energized(&p, Some("SW1を閉じる (経過前)")), st(true, true, false, true));
+    assert_eq!(energized(&p, Some("SW1を閉じて時間が経過")), st(true, true, true, false));
+}
+
+/// Circuit 6: the flicker is shown step by step. K2 times while K3 is released; its contacts energize K3 and the lamp;
+/// K3 then releases K2.
+/// 回路6のフリッカは、段階ごとに確認する。K3が復帰している間はK2が時間を計り、K2の接点がK3と表示灯を動作させ、
+/// K3が動作するとK2が復帰する。
+#[test]
+fn flicker_runs_through_its_three_steps() {
+    let p = build("06-timer-flicker");
+    let on = |case| {
+        let all = energized(&p, Some(case));
+        (all["K2"], all["K3"], all["L4"])
+    };
+    assert_eq!(on("フリッカ1 (開始直後)"), (true, false, false));
+    assert_eq!(on("フリッカ2 (K2が動作)"), (true, true, true));
+    assert_eq!(on("フリッカ3 (K3が動作)"), (false, true, true));
 }

@@ -7,5 +7,6 @@ self-holding
 control-power
 motor-starter
 forward-reverse
+timer-flicker
 emergency-stop
 ```

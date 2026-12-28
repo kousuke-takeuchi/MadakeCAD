@@ -1374,6 +1374,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/05-forward-reverse.mdkproj を開いた状態で撮る"
+  - id: tutorials-timer-flicker-wired
+    role: none
+    url: /
+    page: tutorials/timer-flicker
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-timer-flicker-finished
+    role: none
+    url: /
+    page: tutorials/timer-flicker
+    steps: []
+    marks: []
+    manual: "manual/samples/06-timer-flicker.mdkproj を開いた状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /

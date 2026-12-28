@@ -19,6 +19,7 @@ mod c02_self_holding;
 mod c03_control_power;
 mod c04_motor_starter;
 mod c05_forward_reverse;
+mod c06_timer_flicker;
 mod c08_emergency_stop;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -35,6 +36,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "03-control-power-supply", build: c03_control_power::project },
     Sample { name: "04-motor-starter", build: c04_motor_starter::project },
     Sample { name: "05-forward-reverse", build: c05_forward_reverse::project },
+    Sample { name: "06-timer-flicker", build: c06_timer_flicker::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
 ];
 
@@ -186,15 +188,15 @@ impl Builder {
         contacts: &[(&SymbolInstance, FunctionKind, &[&str])],
     ) -> Result<()> {
         let id = self.device_of(coil.id)?;
-        let function = |key: String, kind, t: &[&str]| Function {
+        let function = |key: String, kind, delay, t: &[&str]| Function {
             key,
             kind,
             terminals: t.iter().map(|t| t.to_string()).collect(),
             origin: FunctionOrigin::default(),
-            delay: Default::default(),
+            delay,
         };
         let placed = std::iter::once((coil, FunctionKind::Coil, &["A1", "A2"][..])).chain(contacts.iter().copied());
-        let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, t))).collect();
+        let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, madake_core::timer::delay_of(&s.symbol_id), t))).collect();
         self.engine.execute(Command::SetDeviceFunctions { id, functions: list.iter().map(|(_, f)| f.clone()).collect() })?;
         for (entity_id, f) in list {
             self.engine.execute(Command::PlaceFunction { sheet_id: self.sheet, entity_id, function: Some(f.key) })?;
@@ -283,6 +285,24 @@ impl Builder {
             },
         })?;
         Ok(())
+    }
+
+    /// 図面の注記 (左揃え、高さ3.5mm)。
+    pub fn note(&mut self, at: (f64, f64), words: &str) -> Result<()> {
+        let id = self.id();
+        self.add(Entity::Text(TextEntity {
+            id,
+            at: pt(at.0, at.1),
+            text: words.into(),
+            height: 3.5,
+            rotation: 0,
+            anchor: Default::default(),
+            color: None,
+            bold: false,
+            leader_to: None,
+            spacing: None,
+            stretch: None,
+        }))
     }
 
     /// 計算ケースを追加する。
