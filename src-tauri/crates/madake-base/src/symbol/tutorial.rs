@@ -29,7 +29,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("A1", "", -7.5, 0.0, PinDir::Left),
-            pin("、A2", "", 7.5, 0.0, PinDir::Right),
+            pin("A2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -47,7 +47,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("A1", "", -7.5, 0.0, PinDir::Left),
-            pin("、A2", "", 7.5, 0.0, PinDir::Right),
+            pin("A2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -67,7 +67,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -7.5, 0.0, PinDir::Left),
-            pin("、2", "", 7.5, 0.0, PinDir::Right),
+            pin("2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -87,7 +87,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -7.5, 0.0, PinDir::Left),
-            pin("、2", "", 7.5, 0.0, PinDir::Right),
+            pin("2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -108,7 +108,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -7.5, 0.0, PinDir::Left),
-            pin("、2", "", 7.5, 0.0, PinDir::Right),
+            pin("2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -129,7 +129,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -7.5, 0.0, PinDir::Left),
-            pin("、2", "", 7.5, 0.0, PinDir::Right),
+            pin("2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -150,8 +150,8 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("15", "COM", -7.5, 0.0, PinDir::Left),
-            pin("、18", "NO", 7.5, -2.5, PinDir::Right),
-            pin("、16", "NC", 7.5, 2.5, PinDir::Right),
+            pin("18", "NO", 7.5, -2.5, PinDir::Right),
+            pin("16", "NC", 7.5, 2.5, PinDir::Right),
             ],
         ),
         sym(
@@ -172,8 +172,8 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("15", "COM", -7.5, 0.0, PinDir::Left),
-            pin("、18", "NO", 7.5, -2.5, PinDir::Right),
-            pin("、16", "NC", 7.5, 2.5, PinDir::Right),
+            pin("18", "NO", 7.5, -2.5, PinDir::Right),
+            pin("16", "NC", 7.5, 2.5, PinDir::Right),
             ],
         ),
         sym(
@@ -193,11 +193,11 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -5.0, -7.5, PinDir::Up),
-            pin("、2", "", -5.0, 7.5, PinDir::Down),
-            pin("、3", "", 0.0, -7.5, PinDir::Up),
-            pin("、4", "", 0.0, 7.5, PinDir::Down),
-            pin("、5", "", 5.0, -7.5, PinDir::Up),
-            pin("、6", "", 5.0, 7.5, PinDir::Down),
+            pin("2", "", -5.0, 7.5, PinDir::Down),
+            pin("3", "", 0.0, -7.5, PinDir::Up),
+            pin("4", "", 0.0, 7.5, PinDir::Down),
+            pin("5", "", 5.0, -7.5, PinDir::Up),
+            pin("6", "", 5.0, 7.5, PinDir::Down),
             ],
         ),
         sym(
@@ -216,7 +216,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("95", "", -7.5, 0.0, PinDir::Left),
-            pin("、96", "", 7.5, 0.0, PinDir::Right),
+            pin("96", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -234,7 +234,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("97", "", -7.5, 0.0, PinDir::Left),
-            pin("、98", "", 7.5, 0.0, PinDir::Right),
+            pin("98", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
         sym(
@@ -263,11 +263,11 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("U1", "", -5.0, -10.0, PinDir::Up),
-            pin("、V1", "", 0.0, -10.0, PinDir::Up),
-            pin("、W1", "", 5.0, -10.0, PinDir::Up),
-            pin("、U2", "", -5.0, 10.0, PinDir::Down),
-            pin("、V2", "", 0.0, 10.0, PinDir::Down),
-            pin("、W2", "", 5.0, 10.0, PinDir::Down),
+            pin("V1", "", 0.0, -10.0, PinDir::Up),
+            pin("W1", "", 5.0, -10.0, PinDir::Up),
+            pin("U2", "", -5.0, 10.0, PinDir::Down),
+            pin("V2", "", 0.0, 10.0, PinDir::Down),
+            pin("W2", "", 5.0, 10.0, PinDir::Down),
             ],
         ),
         conductor(
@@ -295,8 +295,8 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "+", 10.0, -5.0, PinDir::Right),
-            pin("、4", "OUT", 10.0, 0.0, PinDir::Right),
-            pin("、3", "-", 10.0, 5.0, PinDir::Right),
+            pin("4", "OUT", 10.0, 0.0, PinDir::Right),
+            pin("3", "-", 10.0, 5.0, PinDir::Right),
             ],
         ),
             ["4", "3"],
@@ -326,8 +326,8 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "+", 10.0, -5.0, PinDir::Right),
-            pin("、4", "OUT", 10.0, 0.0, PinDir::Right),
-            pin("、3", "-", 10.0, 5.0, PinDir::Right),
+            pin("4", "OUT", 10.0, 0.0, PinDir::Right),
+            pin("3", "-", 10.0, 5.0, PinDir::Right),
             ],
         ),
             ["1", "4"],
@@ -350,7 +350,7 @@ pub(super) fn symbols() -> Vec<SymbolDef> {
             ],
             vec![
             pin("1", "", -7.5, 0.0, PinDir::Left),
-            pin("、2", "", 7.5, 0.0, PinDir::Right),
+            pin("2", "", 7.5, 0.0, PinDir::Right),
             ],
         ),
     ]

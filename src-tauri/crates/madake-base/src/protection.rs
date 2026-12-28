@@ -735,7 +735,7 @@ fn alternating_part(topology: &Topology, s: &SymbolInstance, def: &SymbolDef) ->
     }
     match def.id.as_str() {
         "motor_dc" => Some(false),
-        "motor_1ph" | "motor_3ph" => Some(true),
+        "motor_1ph" | "motor_3ph" | crate::verify::SIX_LEAD_MOTOR_ID => Some(true),
         _ => None,
     }
 }

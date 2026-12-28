@@ -760,7 +760,7 @@ impl Calc<'_> {
                 continue;
             }
             let is_open = self.opts.open_switches.contains(&s.reference);
-            let operated = operated_refs.contains(s.reference.as_str());
+            let operated = self.opts.switched(s, operated_refs.contains(s.reference.as_str()));
             let explicit: &[String] = def.sim.as_ref().map_or(&[], |sim| &sim.pins);
             let closed = if is_open {
                 Vec::new()
@@ -912,6 +912,8 @@ impl Calc<'_> {
             "transformer" => return Some(vec!["1".into(), "2".into()]),
             "rectifier_bridge" => return Some(vec!["1".into(), "2".into()]),
             "motor_3ph" => return Some(vec!["U".into(), "V".into(), "W".into()]),
+            // 結線ごとの計算はしないが、交流の電源につながれば判定しないことを知らせる
+            crate::verify::SIX_LEAD_MOTOR_ID => return Some(def.pins.iter().map(|p| p.number.clone()).collect()),
             "ac_source" | "ac3_source" | "battery" => return None,
             id if crate::mate::is_mate_half(id) => return Some(def.pins.iter().map(|p| p.number.clone()).collect()),
             _ => {}
@@ -964,6 +966,9 @@ impl Calc<'_> {
         let touched: BTreeSet<usize> = found.iter().flatten().map(|&f| self.feeds[f].supply).chain(behind.iter().copied()).collect();
         if touched.is_empty() {
             return;
+        }
+        if def.id == crate::verify::SIX_LEAD_MOTOR_ID {
+            return self.fail(id, &touched, crate::verify::SIX_LEAD_MOTOR_REASON);
         }
         if crate::mate::is_mate_half(&def.id) {
             return self.fail(id, &touched, "コネクタの相手側につながる負荷の電流は計算していないため、判定していません");
@@ -1147,19 +1152,24 @@ impl Calc<'_> {
             return;
         }
         let coil = |s: &SymbolInstance| crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
-        let driven: Vec<EntityId> = self
-            .report
-            .sinks
-            .iter()
-            .filter(|sink| self.raw.get(&sink.entity_id).is_some_and(|s| {
-                coil(s)
-                    && !self.opts.operated.contains(&s.reference)
-                    && self.raw.values().any(|c| !coil(c) && !s.reference.is_empty() && c.reference == s.reference)
-            }))
-            .map(|sink| sink.entity_id)
-            .collect();
-        for id in driven {
-            self.not_judged(id, "交流のコイルによる接点の動作は計算していないため、接点は図面の状態で計算しています");
+        let mut notices: Vec<(EntityId, &str)> = Vec::new();
+        for sink in &self.report.sinks {
+            let Some(s) = self.raw.get(&sink.entity_id) else { continue };
+            if !coil(s) || s.reference.is_empty() || self.opts.operated.contains(&s.reference) {
+                continue;
+            }
+            let contacts = || self.raw.values().filter(|c| !coil(c) && c.reference == s.reference);
+            // 限時動作の接点は、交流でも経過前の状態で計算する
+            let on_delay = crate::timer::delay_of(&s.symbol_id) == crate::timer::Delay::On;
+            if on_delay && contacts().any(|c| !crate::timer::delay_of(&c.symbol_id).is_none()) {
+                notices.push((sink.entity_id, "限時接点は、設定時間の経過前の状態で計算しています"));
+            }
+            if contacts().any(|c| !on_delay || crate::timer::delay_of(&c.symbol_id).is_none()) {
+                notices.push((sink.entity_id, "交流のコイルによる接点の動作は計算していないため、接点は図面の状態で計算しています"));
+            }
+        }
+        for (id, message) in notices {
+            self.not_judged(id, message);
         }
     }
 

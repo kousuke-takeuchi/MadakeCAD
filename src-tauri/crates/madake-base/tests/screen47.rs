@@ -90,6 +90,7 @@ fn the_pins_of_the_fifteen_symbols_are_on_the_grid() {
     for block in APPROVED.split("== ").filter(|b| !b.is_empty()) {
         let id = block.split(' ').next().unwrap();
         for pin in &symbols.iter().find(|s| s.id == id).expect(id).pins {
+            assert!(pin.number.chars().all(|c| c.is_ascii_alphanumeric()), "{id}: {:?}", pin.number);
             for v in [pin.at.x, pin.at.y] {
                 assert!((v / 2.5 - (v / 2.5).round()).abs() < 1e-9, "{id} {}: {v}", pin.number);
             }

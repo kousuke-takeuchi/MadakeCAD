@@ -1,7 +1,7 @@
 == timer_on_coil relay K
 ref 0.0, -7.5
 pin A1 - -7.5, 0.0 Left
-pin 、A2 - 7.5, 0.0 Right
+pin A2 - 7.5, 0.0 Right
 rect (-5, -3) (5, 3)
 line (-7.5, 0) (-5, 0)
 line (5, 0) (7.5, 0)
@@ -11,7 +11,7 @@ line (-5, -1) (5, -3)
 == timer_off_coil relay K
 ref 0.0, -7.5
 pin A1 - -7.5, 0.0 Left
-pin 、A2 - 7.5, 0.0 Right
+pin A2 - 7.5, 0.0 Right
 rect (-5, -3) (5, 3)
 line (-7.5, 0) (-5, 0)
 line (5, 0) (7.5, 0)
@@ -19,7 +19,7 @@ rect (-5, -3) (5, -1) 塗り
 == timer_on_contact_no relay K
 ref 0.0, -11.5
 pin 1 - -7.5, 0.0 Left
-pin 、2 - 7.5, 0.0 Right
+pin 2 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -29,7 +29,7 @@ arc (0, -5) r2 180→360°
 == timer_off_contact_no relay K
 ref 0.0, -13.5
 pin 1 - -7.5, 0.0 Left
-pin 、2 - 7.5, 0.0 Right
+pin 2 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -39,7 +39,7 @@ arc (0, -7) r2 0→180°
 == timer_on_contact_nc relay K
 ref 0.0, -9.0
 pin 1 - -7.5, 0.0 Left
-pin 、2 - 7.5, 0.0 Right
+pin 2 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -50,7 +50,7 @@ arc (0, 2.5) r2 0→180°
 == timer_off_contact_nc relay K
 ref 0.0, -9.0
 pin 1 - -7.5, 0.0 Left
-pin 、2 - 7.5, 0.0 Right
+pin 2 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -61,8 +61,8 @@ arc (0, 4.5) r2 180→360°
 == timer_on_contact_co relay K
 ref 0.0, -7.0
 pin 15 COM -7.5, 0.0 Left
-pin 、18 NO 7.5, -2.5 Right
-pin 、16 NC 7.5, 2.5 Right
+pin 18 NO 7.5, -2.5 Right
+pin 16 NC 7.5, 2.5 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, -2.5) (7.5, -2.5)
 line (2.5, 2.5) (7.5, 2.5)
@@ -73,8 +73,8 @@ arc (0, 5) r2 0→180°
 == timer_off_contact_co relay K
 ref 0.0, -7.0
 pin 15 COM -7.5, 0.0 Left
-pin 、18 NO 7.5, -2.5 Right
-pin 、16 NC 7.5, 2.5 Right
+pin 18 NO 7.5, -2.5 Right
+pin 16 NC 7.5, 2.5 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, -2.5) (7.5, -2.5)
 line (2.5, 2.5) (7.5, 2.5)
@@ -85,11 +85,11 @@ arc (0, 7) r2 180→360°
 == thermal_overload_3p protection F
 ref 0.0, -12.0
 pin 1 - -5.0, -7.5 Up
-pin 、2 - -5.0, 7.5 Down
-pin 、3 - 0.0, -7.5 Up
-pin 、4 - 0.0, 7.5 Down
-pin 、5 - 5.0, -7.5 Up
-pin 、6 - 5.0, 7.5 Down
+pin 2 - -5.0, 7.5 Down
+pin 3 - 0.0, -7.5 Up
+pin 4 - 0.0, 7.5 Down
+pin 5 - 5.0, -7.5 Up
+pin 6 - 5.0, 7.5 Down
 rect (-7.5, -2.5) (7.5, 2.5)
 line (-2.5, -2.5) (-2.5, 2.5)
 line (2.5, -2.5) (2.5, 2.5)
@@ -99,7 +99,7 @@ line (5, -7.5) (5, -1.25) (3.5, -1.25) (3.5, 1.25) (5, 1.25) (5, 7.5)
 == thermal_overload_contact_nc relay F
 ref 0.0, -11.5
 pin 95 - -7.5, 0.0 Left
-pin 、96 - 7.5, 0.0 Right
+pin 96 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -108,7 +108,7 @@ line (0, -1.75) (0, -3.5) (-1.5, -3.5) (-1.5, -5.5) (0, -5.5) (0, -7)
 == thermal_overload_contact_no relay F
 ref 0.0, -11.5
 pin 97 - -7.5, 0.0 Left
-pin 、98 - 7.5, 0.0 Right
+pin 98 - 7.5, 0.0 Right
 line (-7.5, 0) (-2.5, 0)
 line (2.5, 0) (7.5, 0)
 line (-2.5, 0) (2.5, -3.5)
@@ -116,11 +116,11 @@ line (0, -1.75) (0, -3.5) (-1.5, -3.5) (-1.5, -5.5) (0, -5.5) (0, -7)
 == motor_3ph_6t output M
 ref 0.0, -14.5
 pin U1 - -5.0, -10.0 Up
-pin 、V1 - 0.0, -10.0 Up
-pin 、W1 - 5.0, -10.0 Up
-pin 、U2 - -5.0, 10.0 Down
-pin 、V2 - 0.0, 10.0 Down
-pin 、W2 - 5.0, 10.0 Down
+pin V1 - 0.0, -10.0 Up
+pin W1 - 5.0, -10.0 Up
+pin U2 - -5.0, 10.0 Down
+pin V2 - 0.0, 10.0 Down
+pin W2 - 5.0, 10.0 Down
 circle (0, 0) r6
 text (0, -1.5) 「M」 h4
 text (0, 3) 「3~」 h2.5
@@ -139,8 +139,8 @@ text (6.6, 8) 「W2」 h2
 == proximity_npn switch PX
 ref 0.0, -12.0
 pin 1 + 10.0, -5.0 Right
-pin 、4 OUT 10.0, 0.0 Right
-pin 、3 - 10.0, 5.0 Right
+pin 4 OUT 10.0, 0.0 Right
+pin 3 - 10.0, 5.0 Right
 sim conductor ["4", "3"]
 rect (-10, -7.5) (7.5, 7.5)
 line (-2.5, -7.5) (-2.5, 7.5)
@@ -158,8 +158,8 @@ text (8.75, 3.5) 「3」 h2
 == proximity_pnp switch PX
 ref 0.0, -12.0
 pin 1 + 10.0, -5.0 Right
-pin 、4 OUT 10.0, 0.0 Right
-pin 、3 - 10.0, 5.0 Right
+pin 4 OUT 10.0, 0.0 Right
+pin 3 - 10.0, 5.0 Right
 sim conductor ["1", "4"]
 rect (-10, -7.5) (7.5, 7.5)
 line (-2.5, -7.5) (-2.5, 7.5)
@@ -177,7 +177,7 @@ text (8.75, 3.5) 「3」 h2
 == solenoid_valve output SV
 ref 0.0, -7.5
 pin 1 - -7.5, 0.0 Left
-pin 、2 - 7.5, 0.0 Right
+pin 2 - 7.5, 0.0 Right
 rect (-5, -3) (5, 3)
 line (-7.5, 0) (-5, 0)
 line (5, 0) (7.5, 0)
