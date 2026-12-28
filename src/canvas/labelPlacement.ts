@@ -185,6 +185,19 @@ class PlaceIndex {
     this.add(rectBetween(a, b), soft, [a, b]);
   }
 
+  /** 矩形rに重なる、取り除いていない矩形の番号。 */
+  boxesIn(r: PaperRect): Set<number> {
+    const out = new Set<number>();
+    this.each(r, (key) => {
+      for (const id of this.cells.get(key) ?? []) {
+        const { line, box, removed } = this.items[id];
+        if (!removed && !line && overlaps(box, r)) out.add(id);
+      }
+      return false;
+    });
+    return out;
+  }
+
   hit(r: PaperRect, withSoft: boolean): boolean {
     return this.each(r, (key) => {
       for (const id of this.cells.get(key) ?? []) {
@@ -402,6 +415,14 @@ function homePlace(seg: Segment, s: Style): TextPlace {
 /** いつもの側の横書き、反対側の横書き、縦の線に沿った向き (いつもの側・反対側)。 */
 type Way = "own" | "other" | "turned-own" | "turned-other";
 
+/** 試す順。横書きを優先する。 */
+const WAYS: readonly Way[] = ["own", "other", "turned-own", "turned-other"];
+/**
+ * 場所をゆずる文字が試す順。狭い所の横書きは、いつもの高さから外れると隣の線の文字に見えるので、
+ * 線に沿った向きを優先する。反対側へは移さない (2本の線の間に両方の線番が並び、どちらの線番か分からなくなる)。
+ */
+const YIELD_WAYS: readonly Way[] = ["turned-own", "own"];
+
 /** 線分の上の点pの脇の置き場所と、避ける範囲。縦の線に沿う向きは縦の線分だけ。 */
 function beside(p: Point, level: boolean, way: Way, width: number, s: Style): { place: TextPlace; rect: PaperRect } | null {
   const before = s.before === (way === "own" || way === "turned-own");
@@ -437,7 +458,7 @@ function beside(p: Point, level: boolean, way: Way, width: number, s: Style): { 
 }
 
 /** 線分に沿った点を、中点から近い順に調べる。needは文字が線分の向きに占める長さ。 */
-function slide<T>(seg: Segment, need: number, visit: (p: Point) => T | null): T | null {
+function slide<T>(seg: Segment, need: number, toEnds: boolean, visit: (p: Point) => T | null): T | null {
   const [a, b] = seg;
   const len = lengthOf(seg);
   const mid = midpoint(a, b);
@@ -447,23 +468,28 @@ function slide<T>(seg: Segment, need: number, visit: (p: Point) => T | null): T 
   const uy = len > 0 ? (sign * (b.y - a.y)) / len : 0;
   const room = (len - need) / 2;
   const steps = room > 0 ? Math.min(Math.floor((room + 1e-9) / SLIDE_STEP), SLIDE_MAX) : 0;
-  const at = (i: number) => visit({ x: mid.x + ux * SLIDE_STEP * i, y: mid.y + uy * SLIDE_STEP * i });
+  const at = (d: number) => visit({ x: mid.x + ux * d, y: mid.y + uy * d });
   let found = at(0);
-  for (let i = 1; i <= steps && !found; i += 1) found = at(-i) ?? at(i);
-  return found;
+  for (let i = 1; i <= steps && !found; i += 1) found = at(-SLIDE_STEP * i) ?? at(SLIDE_STEP * i);
+  if (found) return found;
+  // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)。
+  // 縦の線の脇の横書き (toEndsが偽) は、折れ角の先へ伸びて次の線の文字に見えるので、端までは寄せない
+  const end = room - CLEARANCE;
+  return toEnds && steps < SLIDE_MAX && end > SLIDE_STEP * steps ? (at(-end) ?? at(end)) : null;
 }
 
-/** 線番・配線注記1件を移す場所。空いた場所が無ければnull。avoidは順に試す避け方 (真ならケーブルなども避ける)。 */
+/** 線番・配線注記1件を移す場所。空いた場所が無ければnull。waysは順に試す置き方、avoidは順に試す避け方 (真ならケーブルなども避ける)。freeは避けた範囲。 */
 function moveWireText(
   t: WireTextInput,
   s: Style,
   index: PlaceIndex,
   paper: PaperRect,
+  ways: readonly Way[],
   avoid: readonly boolean[],
-): TextPlace | null {
+): { place: TextPlace; free: PaperRect } | null {
   const width = textWidthMm(t.text, s.font);
   const { segments } = t;
-  const tryWay = (way: Way, avoidSoft: boolean): TextPlace | null => {
+  const tryWay = (way: Way, avoidSoft: boolean): { place: TextPlace; free: PaperRect } | null => {
     const turned = way === "turned-own" || way === "turned-other";
     for (let i = 0; i < segments.length; i += 1) {
       const seg = segments[i];
@@ -471,18 +497,18 @@ function moveWireText(
       const need = level || turned ? width : s.font;
       // 短い線分の文字は、どの配線のものか分からなくなる。代表線分だけは、はみ出しても中点に置ける
       if ((i > 0 || turned) && lengthOf(seg) + 2 * s.near < need) continue;
-      const found = slide(seg, need, (p) => {
+      const found = slide(seg, need, level || turned, (p) => {
         const b = beside(p, level, way, width, s);
-        return b && inside(b.rect, paper) && !index.hit(b.rect, avoidSoft) ? b.place : null;
+        return b && inside(b.rect, paper) && !index.hit(b.rect, avoidSoft) ? { place: b.place, free: b.rect } : null;
       });
       if (found) return found;
     }
     return null;
   };
   for (const soft of avoid) {
-    for (const way of ["own", "other", "turned-own", "turned-other"] as const) {
-      const place = tryWay(way, soft);
-      if (place) return place;
+    for (const way of ways) {
+      const found = tryWay(way, soft);
+      if (found) return found;
     }
   }
   return null;
@@ -740,19 +766,55 @@ function placeWireTexts(
     if (index.hit(out[i].rect, true)) blocked.push(i);
     else ids.set(i, index.add(out[i].rect));
   }
-  const moved = (i: number, avoid: readonly boolean[]): boolean => {
+  const moved = (i: number, ways: readonly Way[], avoid: readonly boolean[]): PaperRect | null => {
     const { input, style } = texts[i];
-    const place = moveWireText(input, style, index, paper, avoid);
-    if (place) out[i] = { ...out[i], place, moved: true, rect: inkRect(place, input.text, style.font) };
-    return !!place;
+    const found = moveWireText(input, style, index, paper, ways, avoid);
+    if (!found) return null;
+    const { place } = found;
+    out[i] = { ...out[i], place, moved: true, rect: inkRect(place, input.text, style.font) };
+    return found.free;
   };
-  const stuck: number[] = [];
+  let stuck: number[] = [];
   for (const i of blocked) {
     // ケーブルなどだけに横切られる文字は、何も横切らない場所が無ければ動かさない
     const homeIsOpen = !index.hit(out[i].rect, false);
-    if (moved(i, homeIsOpen ? [true] : [true, false]) || homeIsOpen) ids.set(i, index.add(out[i].rect));
+    if (moved(i, WAYS, homeIsOpen ? [true] : [true, false]) || homeIsOpen) ids.set(i, index.add(out[i].rect));
     else stuck.push(i);
   }
+  // 空きの無い文字は、近くの文字を1つ別の場所へ移すと両方が空いた場所に入るなら、そうする
+  const rank = new Map(order.map((i, n) => [i, n]));
+  const owner = new Map([...ids].map(([i, id]) => [id, i]));
+  const swapped = (i: number): boolean => {
+    const { input, style } = texts[i];
+    const half = textWidthMm(input.text, style.font) + style.font;
+    const mid = mids[i];
+    const near: PaperRect = { x0: mid.x - half, y0: mid.y - half, x1: mid.x + half, y1: mid.y + half };
+    const others = [...index.boxesIn(near)].flatMap((id) => (owner.has(id) ? [{ id, j: owner.get(id)! }] : []));
+    others.sort((p, q) => rank.get(p.j)! - rank.get(q.j)!);
+    return others.some(({ id, j }) => {
+      const [a, b] = [out[i], out[j]];
+      index.setRemoved(id, true);
+      const free = moved(i, WAYS, [true, false]);
+      if (free) {
+        // 相手は、この文字のまわりの空きも避ける
+        const mine = index.add(free);
+        const both = moved(j, YIELD_WAYS, [true, false]);
+        index.setRemoved(mine, true);
+        if (both) {
+          for (const k of [i, j]) {
+            const added = index.add(out[k].rect);
+            ids.set(k, added);
+            owner.set(added, k);
+          }
+          return true;
+        }
+      }
+      index.setRemoved(id, false);
+      [out[i], out[j]] = [a, b];
+      return false;
+    });
+  };
+  stuck = stuck.filter((i) => !swapped(i));
   // どこにも空きの無い文字は、いつもの場所に描く。そこに重なる文字のほうを、空いている場所へ移す
   const taken = new PlaceIndex(index.cell);
   for (const i of stuck) {
@@ -763,7 +825,7 @@ function placeWireTexts(
     const id = ids.get(i);
     if (id === undefined || !taken.hit(out[i].rect, false)) continue;
     index.setRemoved(id, true);
-    if (moved(i, [true, false])) index.add(out[i].rect);
+    if (moved(i, WAYS, [true, false])) index.add(out[i].rect);
     else index.setRemoved(id, false);
   }
   return out;

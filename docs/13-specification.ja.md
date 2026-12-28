@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7209仕様項目**。
+全6領域・**7213仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3506,6 +3506,10 @@
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - 縦の配線の線番は、KiCadでも図面と同じく配線の左に書かれ、右隣の配線に掛からない。横の配線のラベルは変わらない。 <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
 - KiCadの回路図でも、回した部品や裏返した部品の参照記号は横書きで、部品から離れる側へ伸びる。KiCadは文字をシンボルと一緒に回して裏返すので、書き出す角度と寄せ方でそれを打ち消す (8通りの向きをKiCad 10の作図で確認した値)。 <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
+- 0度から270度まで回した部品は、反転の有無によらず、書き出したファイルをKiCadで開いてもピンが図面と同じ配線の端に付き、読み戻すと回転と反転が元のままになる (KiCadは反時計回りに回してから反転する。kicad-cli 10のネットリストで確認した決まり)。 <sub>`exported_parts_have_their_pins_on_their_wires_in_kicad`</sub>
+- KiCadのライブラリの部品は、4つの角度と、反転なし・`mirror x`・`mirror y`の全てで、ピンがKiCadと同じ方を向いて読み込まれる。KiCadで縦の抵抗器は縦に、ダイオードはカソードが同じ側に置かれる。 <sub>`parts_saved_by_kicad_keep_their_direction`</sub>
+- 以前のMadakeCADが書き出したファイルは、書き出したアプリの名前と版で見分けて、当時の角度の決まりで読み込まれる。同じ図面をKiCadで保存し直したファイルは、KiCadでの表示どおりに読み込まれる。 <sub>`files_of_earlier_versions_are_read_with_their_own_angles`</sub>
+- 90度・180度・270度回した注記は、左からか下からだけ読める文字しか描けないKiCadでも、用紙の同じ範囲に書かれ、読み戻すと元の回転になる。 <sub>`turned_notes_keep_their_place_and_come_back`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 

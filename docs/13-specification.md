@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7209 specification clauses** across 6 areas.
+**7213 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3506,6 +3506,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged. <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
 - In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations). <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
+- In the exported file every part, turned by 0 to 270 degrees and mirrored or not, has its pins where KiCad draws them at the ends of the wires of the drawing, and reading the file back gives the same rotation and mirror (KiCad turns counterclockwise and then mirrors; checked with the netlist of kicad-cli 10). <sub>`exported_parts_have_their_pins_on_their_wires_in_kicad`</sub>
+- Parts from KiCad's own library come in with their pins pointing the same way as in KiCad, for all four angles, plain and with `mirror x` or `mirror y`: a resistor that stands upright in KiCad stands upright, and a diode keeps its cathode on the same side. <sub>`parts_saved_by_kicad_keep_their_direction`</sub>
+- A file that an earlier MadakeCAD wrote is recognised by its generator and version and read with the angles of that time; the same drawing saved again by KiCad is read as KiCad shows it. <sub>`files_of_earlier_versions_are_read_with_their_own_angles`</sub>
+- A note turned by 90, 180 or 270 degrees covers the same area of the page in KiCad, which can only draw text that reads from the left or from the bottom, and comes back with its own rotation. <sub>`turned_notes_keep_their_place_and_come_back`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 

@@ -282,6 +282,20 @@ impl Index {
         self.items[id].2 = removed;
     }
 
+    /// 矩形`r`に重なる、取り除いていない矩形の番号 (足した順)。
+    fn boxes_in(&self, r: &Rect) -> Vec<usize> {
+        let (x0, y0, x1, y1) = self.span(r);
+        let mut out: Vec<usize> = (x0..=x1)
+            .flat_map(|x| (y0..=y1).filter_map(move |y| self.cells.get(&(x, y))))
+            .flatten()
+            .map(|id| *id as usize)
+            .filter(|id| matches!(&self.items[*id], (Shape::Box(b), _, false) if b.overlaps(r)))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     fn hit(&self, r: &Rect, with_soft: bool) -> bool {
         let (x0, y0, x1, y1) = self.span(r);
         (x0..=x1).any(|x| {
@@ -558,6 +572,12 @@ enum Way {
     TurnedOther,
 }
 
+/// 試す順。横書きを優先する。
+const WAYS: [Way; 4] = [Way::Own, Way::Other, Way::TurnedOwn, Way::TurnedOther];
+/// 場所をゆずる文字が試す順。狭い所の横書きは、いつもの高さから外れると隣の線の文字に見えるので、
+/// 線に沿った向きを優先する。反対側へは移さない (2本の線の間に両方の線番が並び、どちらの線番か分からなくなる)。
+const YIELD_WAYS: [Way; 2] = [Way::TurnedOwn, Way::Own];
+
 /// 線分の上の点`p`の脇の置き場所と、避ける範囲。縦の線に沿う向きは縦の線分だけ。
 fn beside(p: Point, level: bool, way: Way, text: &str, s: Style) -> Option<(TextPlace, Rect)> {
     let width = text_width(text, s.font);
@@ -598,7 +618,7 @@ fn beside(p: Point, level: bool, way: Way, text: &str, s: Style) -> Option<(Text
 }
 
 /// 線分に沿った点を、中点から近い順に返す。`need`は文字が線分の向きに占める長さ。
-fn slide(seg: (Point, Point), need: f64) -> impl Iterator<Item = Point> {
+fn slide(seg: (Point, Point), need: f64, to_ends: bool) -> impl Iterator<Item = Point> {
     let (a, b) = seg;
     let len = a.distance_to(&b);
     let mid = crate::svg::midpoint(&a, &b);
@@ -607,14 +627,26 @@ fn slide(seg: (Point, Point), need: f64) -> impl Iterator<Item = Point> {
     let (ux, uy) = if len > 0.0 { (sign * (b.x - a.x) / len, sign * (b.y - a.y) / len) } else { (0.0, 0.0) };
     let room = (len - need) / 2.0;
     let steps = if room > 0.0 { ((room + 1e-9) / SLIDE_STEP).floor().min(SLIDE_MAX as f64) as i32 } else { 0 };
-    std::iter::once(0)
-        .chain((1..=steps).flat_map(|i| [-i, i]))
-        .map(move |i| Point::new(mid.x + ux * SLIDE_STEP * f64::from(i), mid.y + uy * SLIDE_STEP * f64::from(i)))
+    // 最後に、線分の端にそろえた位置も調べる (短い線分では、2.5mmずつの点の間にだけ空きがあることがある)。
+    // 縦の線の脇の横書き (`to_ends`が偽) は、折れ角の先へ伸びて次の線の文字に見えるので、端までは寄せない
+    let end = room - CLEARANCE;
+    let flush = (to_ends && steps < SLIDE_MAX as i32 && end > SLIDE_STEP * f64::from(steps)).then_some([-end, end]);
+    std::iter::once(0.0)
+        .chain((1..=steps).flat_map(|i| [-SLIDE_STEP * f64::from(i), SLIDE_STEP * f64::from(i)]))
+        .chain(flush.into_iter().flatten())
+        .map(move |d| Point::new(mid.x + ux * d, mid.y + uy * d))
 }
 
-/// 線番・配線注記1件を移す場所。空いた場所が無ければ`None`。
-/// `avoid`は順に試す避け方 (真ならケーブルなども避ける)。
-fn move_wire_text(t: &WireTextInput, s: Style, index: &Index, paper: &Rect, avoid: &[bool]) -> Option<(TextPlace, Point, (Point, Point))> {
+/// 線番・配線注記1件を移す場所と、そこで避けた範囲。空いた場所が無ければ`None`。
+/// `ways`は順に試す置き方、`avoid`は順に試す避け方 (真ならケーブルなども避ける)。
+fn move_wire_text(
+    t: &WireTextInput,
+    s: Style,
+    index: &Index,
+    paper: &Rect,
+    ways: &[Way],
+    avoid: &[bool],
+) -> Option<(TextPlace, Point, (Point, Point), Rect)> {
     let width = text_width(&t.text, s.font);
     let try_way = |way: Way, avoid_soft: bool| {
         t.segments.iter().enumerate().find_map(|(i, seg)| {
@@ -625,14 +657,14 @@ fn move_wire_text(t: &WireTextInput, s: Style, index: &Index, paper: &Rect, avoi
             if (i > 0 || turned) && seg.0.distance_to(&seg.1) + 2.0 * s.near < need {
                 return None;
             }
-            slide(*seg, need).find_map(|p| {
+            slide(*seg, need, level || turned).find_map(|p| {
                 let (place, rect) = beside(p, level, way, &t.text, s)?;
-                (inside(&rect, paper) && !index.hit(&rect, avoid_soft)).then_some((place, p, *seg))
+                (inside(&rect, paper) && !index.hit(&rect, avoid_soft)).then_some((place, p, *seg, rect))
             })
         })
     };
     avoid.iter().find_map(|&avoid_soft| {
-        [Way::Own, Way::Other, Way::TurnedOwn, Way::TurnedOther].into_iter().find_map(|way| try_way(way, avoid_soft))
+        ways.iter().find_map(|&way| try_way(way, avoid_soft))
     })
 }
 
@@ -911,26 +943,56 @@ fn place_wire_texts(texts: &[(WireTextInput, Style)], numbers: usize, index: &mu
             ids[i] = Some(index.add(Shape::Box(out[i].rect), false));
         }
     }
-    let moved_to = |out: &mut [WireText], i: usize, index: &Index, avoid: &[bool]| {
+    let moved_to = |out: &mut [WireText], i: usize, index: &Index, ways: &[Way], avoid: &[bool]| {
         let (t, s) = &texts[i];
-        let found = move_wire_text(t, *s, index, paper, avoid);
-        if let Some((place, on, seg)) = found {
+        let found = move_wire_text(t, *s, index, paper, ways, avoid);
+        if let Some((place, on, seg, _)) = found {
             let rect = ink_rect(&place, &t.text, s.font);
             out[i] = WireText { place, on, on_segment: seg, moved: true, rect, ..out[i].clone() };
         }
-        found.is_some()
+        found.map(|f| f.3)
     };
     let mut stuck = Vec::new();
     for i in blocked {
         // ケーブルなどだけに横切られる文字は、何も横切らない場所が無ければ動かさない
         let home_is_open = !index.hit(&out[i].rect, false);
         let avoid: &[bool] = if home_is_open { &[true] } else { &[true, false] };
-        if moved_to(&mut out, i, index, avoid) || home_is_open {
+        if moved_to(&mut out, i, index, &WAYS, avoid).is_some() || home_is_open {
             ids[i] = Some(index.add(Shape::Box(out[i].rect), false));
         } else {
             stuck.push(i);
         }
     }
+    // 空きの無い文字は、近くの文字を1つ別の場所へ移すと両方が空いた場所に入るなら、そうする
+    let rank: HashMap<usize, usize> = order.iter().enumerate().map(|(rank, &i)| (i, rank)).collect();
+    let mut owner: HashMap<usize, usize> = ids.iter().enumerate().filter_map(|(i, id)| Some(((*id)?, i))).collect();
+    stuck.retain(|&i| {
+        let half = text_width(&texts[i].0.text, texts[i].1.font) + texts[i].1.font;
+        let near = grown(&Rect::from_corners(out[i].on, out[i].on), half, half, half, half);
+        let mut others: Vec<(usize, usize)> = index.boxes_in(&near).into_iter().filter_map(|id| Some((*owner.get(&id)?, id))).collect();
+        others.sort_unstable_by_key(|(j, _)| rank[j]);
+        !others.into_iter().any(|(j, id)| {
+            let before = (out[i].clone(), out[j].clone());
+            index.set_removed(id, true);
+            if let Some(free) = moved_to(&mut out, i, index, &WAYS, &[true, false]) {
+                // 相手は、この文字のまわりの空きも避ける
+                let mine = index.add(Shape::Box(free), false);
+                let both = moved_to(&mut out, j, index, &YIELD_WAYS, &[true, false]).is_some();
+                index.set_removed(mine, true);
+                if both {
+                    for k in [i, j] {
+                        let id = index.add(Shape::Box(out[k].rect), false);
+                        ids[k] = Some(id);
+                        owner.insert(id, k);
+                    }
+                    return true;
+                }
+            }
+            index.set_removed(id, false);
+            (out[i], out[j]) = before;
+            false
+        })
+    });
     // どこにも空きの無い文字は、いつもの場所に描く。そこに重なる文字のほうを、空いている場所へ移す
     let mut taken = Index::new(index.cell);
     for i in stuck {
@@ -940,7 +1002,7 @@ fn place_wire_texts(texts: &[(WireTextInput, Style)], numbers: usize, index: &mu
     for i in order {
         let Some(id) = ids[i].filter(|_| taken.hit(&out[i].rect, false)) else { continue };
         index.set_removed(id, true);
-        if moved_to(&mut out, i, index, &[true, false]) {
+        if moved_to(&mut out, i, index, &WAYS, &[true, false]).is_some() {
             index.add(Shape::Box(out[i].rect), false);
         } else {
             index.set_removed(id, false);
