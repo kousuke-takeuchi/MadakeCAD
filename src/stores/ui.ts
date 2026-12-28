@@ -27,6 +27,25 @@ export type RibbonTab =
   | "view"
   | "admin";
 
+const PROPERTIES_KEY = "madake.propertiesPanel.open";
+
+/** 保存が無い・使えないときは表示する。 */
+export function loadPropertiesOpen(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(PROPERTIES_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function savePropertiesOpen(open: boolean) {
+  try {
+    globalThis.localStorage?.setItem(PROPERTIES_KEY, String(open));
+  } catch {
+    // 保存できなくても、この起動中の状態はそのまま使える
+  }
+}
+
 export const useUiStore = defineStore("ui", {
   state: () => ({
     /**
@@ -42,6 +61,12 @@ export const useUiStore = defineStore("ui", {
      * シートの切り替えなど、自動のタブ変更では増やさない。
      */
     leftPanelRevealRequest: 0,
+    /** 左ドックを折りたたんでいるか (LeftPanelが知らせる)。 */
+    leftPanelCollapsed: false,
+    /** 利用者が左ドックを閉じるように求めた回数。増えるたびに折りたたむ。 */
+    leftPanelCollapseRequest: 0,
+    /** 右のプロパティパネルを表示しているか。次の起動でも保つ。 */
+    propertiesOpen: loadPropertiesOpen(),
     /** 表示中のリボンタブ。盤レイアウトシートを開くと「パネル」へ自動で移る。 */
     ribbonTab: "schematic" as RibbonTab,
     /**
@@ -53,6 +78,10 @@ export const useUiStore = defineStore("ui", {
     hiddenViewClasses: new Set<ViewClass>(),
   }),
   getters: {
+    /** 左ドックに、プロジェクト (デバイス、未配置部品を含む) を表示しているか。 */
+    projectPanelShown: (state): boolean => !state.leftPanelCollapsed && state.leftPanelTab !== "chat",
+    /** 左ドックに、エージェントを表示しているか。 */
+    agentPanelShown: (state): boolean => !state.leftPanelCollapsed && state.leftPanelTab === "chat",
     isClassVisible(state): (c: ViewClass) => boolean {
       return (c) => !state.hiddenViewClasses.has(c);
     },
@@ -69,6 +98,22 @@ export const useUiStore = defineStore("ui", {
     setLeftPanelTab(tab: LeftPanelTab) {
       this.leftPanelTab = tab;
       this.leftPanelRevealRequest += 1;
+    },
+    /** 表示タブの「プロジェクト」。表示中なら左ドックを閉じ、そうでなければプロジェクトを開く。 */
+    toggleProjectPanel() {
+      if (this.projectPanelShown) {
+        this.leftPanelCollapseRequest += 1;
+        return;
+      }
+      if (this.leftPanelTab === "chat") this.closeAgentTab();
+      this.setLeftPanelTab("project");
+    },
+    /** 表示タブの「エージェント」。表示中ならプロジェクトへ戻し、そうでなければエージェントを開く。 */
+    toggleAgentPanel() {
+      if (this.agentPanelShown) {
+        this.closeAgentTab();
+        this.setLeftPanelTab("project");
+      } else this.openAgentTab();
     },
     setRibbonTab(tab: RibbonTab) {
       this.ribbonTab = tab;

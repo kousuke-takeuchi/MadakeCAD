@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { SimCase, Sheet, SymbolDef, SymbolInstance } from "../ipc";
-import { drawingValue, faultPoints, roleAttributes } from "./simCaseView";
+import ja from "../locales/ja.json";
+import { SUPPORTED_LOCALES } from "../i18n/locales";
+import { i18n } from "../i18n";
+import { attributeLabelKey, drawingValue, faultPoints, roleAttributes } from "./simCaseView";
 
 const def = (role?: string) => ({ id: "d", pins: [{ number: "1", at: { x: 0, y: 0 } }, { number: "2", at: { x: 10, y: 0 } }], sim: role ? { role } : undefined }) as unknown as SymbolDef;
 const sym = { kind: "symbol", id: "f1", symbol_id: "d", at: { x: 0, y: 10 }, rotation: 0, mirror: false, reference: "F1", value: "", attrs: {} } as unknown as SymbolInstance;
@@ -83,5 +86,21 @@ describe("roles of the tutorial symbols", () => {
     expect(of("timer_on_coil", "relay")).toContain("current_a");
     expect(of("solenoid_valve", "output")).toContain("current_a");
     expect(of("motor_3ph_6t", "output")).toEqual(["pin_rating_a"]);
+  });
+
+  // ja: 値の欄は、属性の名前ではなくプロパティパネルと同じ項目名を、どの言語でも表示する
+  it("names every editable value as the property panel does, in every language", () => {
+    const part = (id: string) => ({ id, category: "relay", sim: undefined }) as unknown as SymbolDef;
+    expect(attributeLabelKey(part("relay_coil"), "current_a")).toBe("electrical.field.coil_a");
+    expect(attributeLabelKey(part("lamp"), "current_a")).toBe("electrical.field.rated_a");
+    expect(attributeLabelKey(part("battery"), "voltage")).toBe("electrical.field.nominal_v");
+    expect(attributeLabelKey(part("fuse"), "rating_a")).toBe("electrical.field.rated_a");
+    expect(ja.electrical.field.v_min).toBe("最低動作電圧");
+    const attrs = ["voltage", "r_int_ohm", "i_max_a", "current_a", "v_min", "rating_a", "v_out", "eta", "i_out_a", "i_limit_a", "v_in_min", "pin_rating_a"];
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const attr of attrs) {
+        expect(i18n.global.te(attributeLabelKey(part("d"), attr), locale), `${locale} ${attr}`).toBe(true);
+      }
+    }
   });
 });

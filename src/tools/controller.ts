@@ -61,6 +61,7 @@ import {
   type Transform,
   type TransformPlan,
 } from "./connectedTransform";
+import { scaleOfPercent, type TransformKind } from "./editActions";
 import { mirrorMacro } from "./macroMirror";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
@@ -280,7 +281,10 @@ export class EditorController {
     | "cable"
     | "shape"
     | "panel_rect"
-    | "panel_rail" = "none";
+    | "panel_rail"
+    | "zoom_window" = "none";
+  /** 窓ズームの範囲を指定している (次の左ドラッグを範囲にする。作図ツールはそのまま)。 */
+  zoomWindow = false;
   private dragStartWorld: Pt = { x: 0, y: 0 };
   private dragStartScreen: Pt = { x: 0, y: 0 };
   private moveDelta: Pt = { x: 0, y: 0 };
@@ -378,6 +382,7 @@ export class EditorController {
     this.wireAnchors = [];
     this.shapePoints = [];
     this.dimFirst = null;
+    this.endZoomWindow();
     this.dragMode = "none";
     this.moveDelta = { x: 0, y: 0 };
     this.movePlan = null;
@@ -441,6 +446,41 @@ export class EditorController {
     this.vp.zoomAt(anchor, factor);
     this.syncCursor();
     this.requestRedraw();
+  }
+
+  /** キャンバスの中央を保って、指定の倍率 (%) にする。上限と下限を超える値は上限と下限になる。 */
+  setZoomPercent(percent: number) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    const target = scaleOfPercent(percent, scaleFactor(sheet));
+    this.vp.zoomAt({ x: this.viewSize.w / 2, y: this.viewSize.h / 2 }, target / this.vp.scale);
+    this.syncCursor();
+    this.requestRedraw();
+  }
+
+  /** 窓ズームを始める (もう一度呼ぶと取り消す)。 */
+  toggleZoomWindow() {
+    if (this.zoomWindow) this.endZoomWindow();
+    else {
+      this.zoomWindow = true;
+      useUiStore().hint(i18n.global.t("editTools.windowZoomHint"));
+    }
+    this.requestRedraw();
+  }
+
+  /** 窓ズームを終える。範囲のドラッグの途中なら、ボタンを離しても拡大しない。案内も消す。 */
+  private endZoomWindow() {
+    if (!this.zoomWindow) return;
+    this.zoomWindow = false;
+    if (this.dragMode === "zoom_window") this.dragMode = "none";
+    useUiStore().clearMessage();
+    this.showToolHint();
+  }
+
+  /** 使っているツールの案内をステータスバーに出す。 */
+  private showToolHint() {
+    if (this.tool === "wire") useUiStore().hint(i18n.global.t("ui.wireHint"));
+    if (PLACE_TOOLS.includes(this.tool)) useUiStore().hint(i18n.global.t(`placeTools.hint.${this.tool}`));
   }
 
   /**
@@ -567,6 +607,7 @@ export class EditorController {
     void useTextEntryStore().commit();
     if (tool === "wire_pick" && changed) this.pickReturn = this.tool === "wire" ? "wire" : "select";
     this.tool = tool;
+    this.endZoomWindow();
     this.placeMirror = false;
     this.placeRotation = 0;
     this.dimFirst = null;
@@ -590,8 +631,7 @@ export class EditorController {
       this.store.selection = new Set();
       // ツールを替えたら、前のツールの案内をステータスバーから消す (次のツールの案内はこの後に出る)
       useUiStore().clearMessage();
-      if (tool === "wire") useUiStore().hint(i18n.global.t("ui.wireHint"));
-      if (PLACE_TOOLS.includes(tool)) useUiStore().hint(i18n.global.t(`placeTools.hint.${tool}`));
+      this.showToolHint();
     }
     this.requestRedraw();
   }
@@ -912,6 +952,11 @@ export class EditorController {
       return;
     }
     if (ev.button !== 0) return;
+    if (this.zoomWindow) {
+      this.dragMode = "zoom_window";
+      this.rubberEnd = world;
+      return;
+    }
 
     switch (this.tool) {
       case "select": {
@@ -1130,6 +1175,7 @@ export class EditorController {
         break;
       }
       case "rubber":
+      case "zoom_window":
         this.rubberEnd = world;
         break;
       case "harness":
@@ -1146,6 +1192,16 @@ export class EditorController {
   async onPointerUp() {
     const sheet = this.store.activeSheet;
     switch (this.dragMode) {
+      case "zoom_window": {
+        const a = this.dragStartWorld;
+        const b = this.rubberEnd;
+        // 動かさないクリックは範囲にしない (窓ズームのまま、次のドラッグを待つ)
+        if (Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * this.vp.scale <= BOX_MIN_PX) break;
+        this.vp.fitRect(a, b, this.viewSize.w, this.viewSize.h, 0, Infinity);
+        this.endZoomWindow();
+        this.syncCursor();
+        break;
+      }
       case "move": {
         const delta = this.moveDelta;
         this.moveDelta = { x: 0, y: 0 };
@@ -1300,7 +1356,31 @@ export class EditorController {
     return false;
   }
 
+  /** 配線を描いている途中か (点を1つ以上打った)。右クリックのメニューの出し分けに使う。 */
+  get drawingWire(): boolean {
+    return this.tool === "wire" && this.wireAnchors.length > 0;
+  }
+
+  /** 描きかけの配線を確定する (Enter と同じ)。 */
+  confirmWire(): Promise<void> {
+    return this.commitWire();
+  }
+
+  /** 描きかけの配線の点を1つ戻す (Backspace と同じ)。 */
+  backWirePoint() {
+    this.wireAnchors.pop();
+    this.requestRedraw();
+  }
+
+  /** 描きかけの配線を取り消す (Esc と同じ。配線ツールのまま)。 */
+  cancelWire() {
+    this.wireAnchors = [];
+    this.requestRedraw();
+  }
+
   onDoubleClick() {
+    // 窓ズームの間のクリックは作図に使わないので、描きかけの線も確定しない
+    if (this.zoomWindow) return;
     // 選択ツールでは、ネットラベルの名前と文字の内容をその場で変更する
     if (this.tool === "select") this.editTextAt(this.dragStartWorld);
     if (this.tool === "wire") void this.commitWire();
@@ -1374,6 +1454,7 @@ export class EditorController {
     }
     switch (key) {
       case "Escape":
+        if (this.zoomWindow) return () => this.toggleZoomWindow();
         return () => {
           // 描きかけの配線は捨てる (配線ツールのまま)。確定は Enter・右クリック・ダブルクリック
           if (this.tool === "wire" && this.wireAnchors.length) {
@@ -1407,33 +1488,11 @@ export class EditorController {
       case "w":
         return () => this.setTool("wire");
       case "r":
-        // 盤のフットプリントは0度と90度だけ (v1の描画がこの2つしか持たない)
-        if (this.tool === "footprint") {
-          return () => {
-            this.placeRotation = this.placeRotation === 0 ? 90 : 0;
-            this.requestRedraw();
-          };
-        }
-        if (this.tool === "place" || this.tool === "macro") {
-          return () => {
-            this.placeRotation = (this.placeRotation + 90) % 360;
-            this.requestRedraw();
-          };
-        }
-        return this.canTransformSelection() ? () => this.transformSelection("rotate") : null;
+        return this.transformAction("rotate");
       case "x":
       case "y":
-        // 反転: X = 左右、Y = 上下。配置中のシンボルにも、置いたあとの選択にも効く
-        if (this.tool === "place" || (this.tool === "macro" && this.placeMacro)) {
-          return () => {
-            this.placeMirror = !this.placeMirror;
-            this.placeRotation = ((key === "x" ? 360 : 540) - this.placeRotation) % 360;
-            this.requestRedraw();
-          };
-        }
-        return this.canTransformSelection()
-          ? () => this.transformSelection(key === "x" ? "mirror_x" : "mirror_y")
-          : null;
+        // 反転: X = 左右、Y = 上下
+        return this.transformAction(key === "x" ? "mirror_x" : "mirror_y");
       case "/":
         // 配線の折れ曲がりの向き (横から先 / 縦から先) を入れ替える
         if (this.tool !== "wire") return null;
@@ -1492,10 +1551,39 @@ export class EditorController {
   }
 
   /**
+   * 回転・反転の操作 (R / X / Y キー、リボン、右クリックメニュー)。配置の途中なら置くものの向きを
+   * 変え、選択ツールなら選択を変える。いまはできなければnull。
+   */
+  transformAction(kind: TransformKind): (() => void | Promise<void>) | null {
+    // 盤のフットプリントは0度と90度だけ (v1の描画がこの2つしか持たない)
+    if (kind === "rotate" && this.tool === "footprint") {
+      return () => {
+        this.placeRotation = this.placeRotation === 0 ? 90 : 0;
+        this.requestRedraw();
+      };
+    }
+    const placing =
+      kind === "rotate"
+        ? this.tool === "place" || this.tool === "macro"
+        : this.tool === "place" || (this.tool === "macro" && !!this.placeMacro);
+    if (placing) {
+      return () => {
+        if (kind === "rotate") this.placeRotation = (this.placeRotation + 90) % 360;
+        else {
+          this.placeMirror = !this.placeMirror;
+          this.placeRotation = ((kind === "mirror_x" ? 360 : 540) - this.placeRotation) % 360;
+        }
+        this.requestRedraw();
+      };
+    }
+    return this.canTransformSelection() ? () => this.transformSelection(kind) : null;
+  }
+
+  /**
    * 選択したものを、その中心で90度回す・左右に反転する・上下に反転する。
    * 部品のピンにつながった配線は追従する。1回の編集 (元に戻す1回で戻る)。
    */
-  private transformSelection(kind: "rotate" | "mirror_x" | "mirror_y"): Promise<void> {
+  private transformSelection(kind: TransformKind): Promise<void> {
     return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids, this.boxOf, kind) }), true);
   }
 
@@ -1544,6 +1632,41 @@ export class EditorController {
       const skipped = ids.filter((id) => sheet.entities[id] && !done.has(id)).length;
       if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }), "warning");
     }
+    await this.commitPlan(sheet, plan, t);
+  }
+
+  /**
+   * 部品・ネットラベル・盤の部品の向きを `degrees` にそろえる (複数選択のプロパティ、画面02)。
+   * それぞれ自分の位置で回し、ピンにつながった配線は追従する。全部で1回の編集。
+   */
+  setRotation(ids: string[], degrees: number): Promise<void> {
+    const step = this.editQueue.then(() => this.setRotationNow(ids, degrees));
+    this.editQueue = step.catch(() => undefined);
+    return step;
+  }
+
+  private async setRotationNow(ids: string[], degrees: number) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    const turns = new Map<string, Transform>();
+    const texts: Entity[] = [];
+    for (const id of ids) {
+      const e = sheet.entities[id];
+      // 文字は配線とつながらないので、向きだけを書き換える
+      if (e?.kind === "text" && (e.rotation ?? 0) !== degrees) texts.push({ ...e, rotation: degrees });
+      if (e?.kind !== "symbol" && e?.kind !== "net_label" && e?.kind !== "footprint") continue;
+      const quarters = ((((degrees - (e.rotation ?? 0)) % 360) + 360) % 360) / 90;
+      // 盤の部品の向きは0度と90度だけなので、180度の違いは同じ向き
+      const count = e.kind === "footprint" ? quarters % 2 : quarters;
+      if (count) turns.set(id, { kind: "rotate", pivot: e.kind === "footprint" ? selectionPivot(sheet, [id]) : e.at, turns: count });
+    }
+    if (!turns.size && !texts.length) return;
+    const plan = planTransform(sheet, this.store.resolveInstance, [...turns.keys()], turns, { follow: true, boxOf: this.boxOf });
+    await this.commitPlan(sheet, { ...plan, updates: [...plan.updates, ...texts] }, { kind: "rotate", pivot: { x: 0, y: 0 } });
+  }
+
+  /** 計画を、配線の後始末と接続点を含めた1回の編集にして送る。 */
+  private async commitPlan(sheet: Sheet, plan: TransformPlan, t: Transform) {
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
     // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
     const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2;
@@ -1818,6 +1941,16 @@ export class EditorController {
   /** ツールのプレビューを描く (renderSheetの後に呼ぶ)。 */
   renderPreview(ctx: CanvasRenderingContext2D) {
     const vp = this.vp;
+    // 窓ズームの範囲
+    if (this.dragMode === "zoom_window") {
+      const a = vp.toScreen(this.dragStartWorld);
+      const b = vp.toScreen(this.rubberEnd);
+      ctx.strokeStyle = theme.selection;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      ctx.setLineDash([]);
+    }
     // 配線プレビュー
     if (this.tool === "wire" && this.wireAnchors.length) {
       // 確定したときと同じ直角の折れ線を、カーソル (近くのピン) まで出す

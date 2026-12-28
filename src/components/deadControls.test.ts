@@ -57,15 +57,19 @@ describe("controls without a function", () => {
     expect(shown).toContain("設定");
   });
 
-  // ja: ステータスバーの切り替えボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の4つだけになる
-  it("shows only the grid, snap, ortho and message list toggles in the status bar", async () => {
-    // 最後の1件はメッセージの文の全文のツールチップ
+  // ja: ステータスバーのボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の切り替えと、ズームの全体表示・選択範囲を表示・縮小・拡大になる
+  it("shows only the grid, snap, ortho and message list toggles and the zoom buttons in the status bar", async () => {
+    // 5件目はメッセージの文の全文のツールチップ
     expect(titles(await render(StatusBar))).toEqual([
       "グリッド表示",
       "グリッドスナップ",
       "直交モード",
       "メッセージを表示",
       i18n.global.t("ui.welcome"),
+      "全体表示",
+      "選択範囲を表示",
+      "縮小",
+      "拡大",
     ]);
   });
 
