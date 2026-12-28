@@ -144,6 +144,61 @@ describe("simulation store", () => {
     expect(store.overlay).toBeNull();
   });
 
+  // ja: プロジェクト全体の結果は、別の回路図シートを開いても重ねる
+  it("a project wide result is also drawn on another schematic sheet", async () => {
+    const doc = docWith(["w1"]);
+    const store = useSimulationStore();
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue(withLoads(["w1", "w2"]));
+    await store.run(doc.activeSheetId);
+    const first = doc.project!.sheets[0];
+    doc.project!.sheets.push({ ...first, id: "second", entities: { w2: first.entities.w1 } });
+    doc.activeSheetId = "second";
+    expect([...store.overlay!.items.keys()]).toEqual(["w2"]);
+  });
+
+  // ja: 整えバリアントのシートは、そのシートだけを計算し、「表示」もそのシートになる
+  it("a variant sheet is calculated alone", async () => {
+    const doc = docWith(["w1"]);
+    const first = doc.project!.sheets[0];
+    doc.project!.sheets.push({ ...first, id: "copy", variant_of: first.id });
+    const spy = vi.spyOn(ipc, "simulateOp").mockResolvedValue(withLoads(["w1"]));
+    const store = useSimulationStore();
+    await store.run("copy");
+    expect(spy).toHaveBeenLastCalledWith("copy", [], {});
+    expect([store.calcSheet, store.viewSheet]).toEqual(["copy", "copy"]);
+    expect(store.overlay).toBeNull();
+  });
+
+  // ja: 計算できる電源がないときは、「計算していない部品」を表示する
+  it("switches to the parts not calculated when there is no usable supply", async () => {
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, status: { state: "not_run", reason: "x", cause: "no_source" } });
+    const store = useSimulationStore();
+    await store.run(null);
+    expect(store.tab).toBe("skipped");
+  });
+
+  // ja: 計算したあとに電圧降下を受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する
+  it("loads the voltage drops and highlights the path of the opened load", async () => {
+    const doc = docWith(["w1"]);
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue(withLoads([]));
+    const load = { entity_id: "m1", reference: "M1", supply_volts: 24, load_volts: 23, drop: 1, percent: 4, over: true, three_phase: false, reason: null };
+    const spy = vi.spyOn(ipc, "voltageDrops").mockResolvedValue({
+      limit_percent: 3,
+      loads: [{ ...load, sections: [{ from: "a", to: "b", color: "red", sq: 0.75, length_m: 1, drop: 1, wire_ids: ["w1"] }] }],
+    });
+    const store = useSimulationStore();
+    await store.run(doc.activeSheetId);
+    await Promise.resolve();
+    expect(spy).toHaveBeenLastCalledWith(null, null, null);
+    store.tab = "drops";
+    store.toggleDropLoad("m1");
+    await Promise.resolve();
+    expect(spy).toHaveBeenLastCalledWith(null, null, "m1");
+    expect(store.overlay?.items.get("w1")?.level).toBe("path");
+    store.toggleDropLoad("m1");
+    expect(store.overlay?.items.has("w1")).toBe(false);
+  });
+
   // ja: 計算の後で図面を編集すると結果は古いとみなされ、重ねる表示は「古い」印付きになる
   it("editing the drawing after a run marks the result stale", async () => {
     const doc = docWith(["w1"]);
@@ -259,7 +314,8 @@ describe("simulation store", () => {
     const store = useSimulationStore();
     store.selectCase("c1");
     await store.run("s1");
-    expect(spy).toHaveBeenLastCalledWith("s1", [], { caseId: "c1" });
+    // 計算はプロジェクト全体で行う (画面41)
+    expect(spy).toHaveBeenLastCalledWith(null, [], { caseId: "c1" });
     expect(store.conditions.map((c) => [c.kind, c.missing])).toEqual([["short", false], ["open", true]]);
   });
 
@@ -358,7 +414,7 @@ describe("simulation store", () => {
     const spy = vi.spyOn(ipc, "simulateOp").mockResolvedValue(withLoads(["w1"]));
     await store.run("s1");
     await store.addCondition("M1.current_a=40");
-    expect(spy).toHaveBeenLastCalledWith("s1", [], { caseId: store.caseId });
+    expect(spy).toHaveBeenLastCalledWith(null, [], { caseId: store.caseId });
     expect(spy).toHaveBeenCalledTimes(2);
   });
 

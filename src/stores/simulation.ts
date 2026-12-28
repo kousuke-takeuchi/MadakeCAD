@@ -5,8 +5,9 @@
 import { distinctView, shownReference } from "../canvas/deviceTag";
 import { pinTerminals } from "../canvas/deviceTerminals";
 import { defineStore } from "pinia";
-import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type SimFinding, type SimOpResult } from "../ipc";
-import { buildOverlay, type OverlayItem } from "../canvas/simOverlay";
+import { ipc, type EntityLoad, type Point, type SimCase, type SimFault, type SimFinding, type SimOpResult, type VoltageDrops } from "../ipc";
+import { addPath, buildOverlay, type OverlayItem } from "../canvas/simOverlay";
+import { isPanelSheet } from "../canvas/sheets";
 import { faultPoints } from "../canvas/simCaseView";
 import { parseSimCondition } from "./simConditions";
 import { countClasses, type FindingClass } from "./severity";
@@ -19,6 +20,9 @@ export function nextCaseName(cases: SimCase[], base = "ケース"): string {
     if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
   }
 }
+
+/** 一覧の切り替え: 定格の確認、電圧降下、計算していない部品。 */
+export type SimTab = "ratings" | "drops" | "skipped";
 
 /** 条件のチップ1つ (文字は画面が言語に合わせて作る)。 */
 export interface SimConditionChip {
@@ -60,6 +64,17 @@ export const useSimulationStore = defineStore("simulation", {
     ranAt: null as Date | null,
     /** 結果を図面に重ねて表示するか。 */
     showOnDrawing: true,
+    /** 整えバリアントのシートだけを計算したときの、そのシート。null = プロジェクト全体。 */
+    calcSheet: null as string | null,
+    /** 一覧に表示するシート。null = プロジェクト全体。計算の範囲は変えない。 */
+    viewSheet: null as string | null,
+    /** 表示している一覧。 */
+    tab: "ratings" as SimTab,
+    /** 負荷ごとの電圧降下 (null = まだ受け取っていない)。 */
+    drops: null as VoltageDrops | null,
+    dropsError: null as string | null,
+    /** 「電圧降下」で内訳を開いた負荷。 */
+    dropLoad: null as string | null,
     /** 新しいケースの名前の頭 (画面が言語に合わせて設定する)。 */
     caseNameBase: "ケース",
   }),
@@ -82,11 +97,15 @@ export const useSimulationStore = defineStore("simulation", {
     overlay(state): { items: Map<string, OverlayItem>; stale: boolean; faults: { kind: "short" | "open"; at: Point }[] } | null {
       const doc = useDocumentStore();
       const sheet = doc.activeSheet;
-      if (!state.panelOpen || !state.showOnDrawing || !state.result || !sheet || state.sheetId !== doc.activeSheetId) {
-        return null;
-      }
+      if (!state.panelOpen || !state.showOnDrawing || !state.result || !sheet || sheet.id !== doc.activeSheetId) return null;
+      // プロジェクト全体の結果は、どの回路図にも重ねる。バリアントの結果は、そのシートにだけ
+      const shown = state.calcSheet === null ? !isPanelSheet(sheet) && !sheet.variant_of : state.calcSheet === sheet.id;
+      if (!shown) return null;
+      const items = buildOverlay(state.result, sheet);
+      const load = state.tab === "drops" ? state.drops?.loads.find((l) => l.entity_id === state.dropLoad) : undefined;
+      if (load?.sections) addPath(items, load.sections.flatMap((s) => s.wire_ids), sheet);
       return {
-        items: buildOverlay(state.result, sheet),
+        items,
         stale: this.stale,
         faults: faultPoints(this.selectedCase, sheet, doc.resolveInstance),
       };
@@ -171,8 +190,11 @@ export const useSimulationStore = defineStore("simulation", {
       // 計算を始めたときの図面の revision (計算中に編集されたら、結果は最初から古い)
       const revisionAtStart = useDocumentStore().revision;
       if (this.caseId && !this.selectedCase) this.caseId = null;
+      // 整えバリアントは、そのシートだけを計算する。それ以外は、いつもプロジェクト全体
+      const sheets = useDocumentStore().project?.sheets ?? [];
+      const variant = sheets.find((s) => s.id === sheetId)?.variant_of ? sheetId : null;
       try {
-        const result = await ipc.simulateOp(sheetId, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
+        const result = await ipc.simulateOp(variant, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
         // 続けてケースを切り替えたときに、前のケースの結果を今のケースの結果として見せない
         if (no !== this.runNo) return;
         this.result = result;
@@ -181,15 +203,44 @@ export const useSimulationStore = defineStore("simulation", {
         this.sheetId = sheetId ?? useDocumentStore().project?.sheets[0]?.id ?? null;
         this.resultRevision = result.revision ?? revisionAtStart;
         this.ranAt = new Date();
+        this.calcSheet = variant;
+        if (variant) this.viewSheet = variant;
+        else if (!sheets.some((s) => s.id === this.viewSheet && !s.variant_of)) this.viewSheet = null;
+        // 計算できる電源がないときは、理由の一覧を表示する
+        if (result.status?.state === "not_run" && result.status.cause === "no_source" && !result.ac) this.tab = "skipped";
+        this.drops = null;
+        this.dropsError = null;
+        void this.loadDrops();
       } catch (e) {
         if (no !== this.runNo) return;
         this.result = null;
         this.resultRevision = null;
         this.ranAt = null;
+        this.drops = null;
         this.error = e instanceof Error ? e.message : String(e);
       }
       this.running = false;
       this.panelOpen = true;
+    },
+    /** いまの結果の電圧降下を受け取る。内訳を開いた負荷があれば、その内訳も受け取る。 */
+    async loadDrops() {
+      const no = this.runNo;
+      const load = this.dropLoad;
+      try {
+        const drops = await ipc.voltageDrops(this.calcSheet, this.caseId, load);
+        if (no !== this.runNo || load !== this.dropLoad) return;
+        this.drops = drops ?? null;
+        this.dropsError = null;
+      } catch (e) {
+        if (no !== this.runNo) return;
+        this.drops = null;
+        this.dropsError = e instanceof Error ? e.message : String(e);
+      }
+    },
+    /** 負荷の内訳を開く (同じ負荷なら閉じる)。 */
+    toggleDropLoad(id: string) {
+      this.dropLoad = this.dropLoad === id ? null : id;
+      if (this.dropLoad) void this.loadDrops();
     },
     toggleOpen(reference: string) {
       const i = this.openSwitches.indexOf(reference);

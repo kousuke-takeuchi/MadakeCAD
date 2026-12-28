@@ -2086,7 +2086,13 @@
       "solvedBothText": "Punto de operación en CC y cálculo de CA. Hoja «{sheet}», {time}.",
       "solvedAcText": "Cálculo de CA. Hoja «{sheet}», {time}.",
       "notEvaluated": "Sin evaluar",
-      "notEvaluatedAc": "No se pudo calcular ninguna carga de CA. Los motivos figuran en la lista como sin evaluar. Hoja «{sheet}», {time}."
+      "notEvaluatedAc": "No se pudo calcular ninguna carga de CA. Los motivos figuran en la lista como sin evaluar. Hoja «{sheet}», {time}.",
+      "solvedTextProject": "Punto de operación CC. Todo el proyecto, {time}.",
+      "solvedBothTextProject": "Punto de operación CC y cálculo CA. Todo el proyecto, {time}.",
+      "solvedAcTextProject": "Cálculo CA. Todo el proyecto, {time}.",
+      "notEvaluatedAcProject": "Ninguna carga CA tiene corriente calculada. Los motivos se indican como no evaluados. Todo el proyecto, {time}.",
+      "notCalculated": "Sin calcular",
+      "noSource": "No hay ninguna fuente de alimentación que se pueda calcular."
     },
     "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
     "warnings": "Avisos ({count})",
@@ -2099,7 +2105,9 @@
       "reference": "Referencia",
       "part": "Componente",
       "rating": "Valor nominal",
-      "judgement": "Resultado"
+      "judgement": "Resultado",
+      "sheet": "Hoja",
+      "action": "Acción"
     },
     "none": "Ninguno",
     "withinRating": "Dentro del valor nominal",
@@ -2114,7 +2122,77 @@
       "open": "Abierto, no circula corriente."
     },
     "caseGroup": "Casos de cálculo",
-    "unknownLoads": "Cargas con corriente desconocida: {count}. Las corrientes de las fuentes, los fusibles y los cables no las incluyen."
+    "unknownLoads": "Cargas con corriente desconocida: {count}. Las corrientes de las fuentes, los fusibles y los cables no las incluyen.",
+    "view": {
+      "label": "Mostrar:",
+      "project": "Todo el proyecto"
+    },
+    "tabs": {
+      "ratings": "Comprobación de valores nominales",
+      "drops": "Caída de tensión",
+      "skipped": "Componentes sin calcular"
+    },
+    "unstable": {
+      "title": "El estado de los contactos no se estabiliza.",
+      "passes": "Se muestra el resultado del cálculo {count}.",
+      "note": "Ocurre, por ejemplo, cuando una bobina se desconecta por su propio contacto. Fije el estado del dispositivo para calcular un estado estable.",
+      "more": "Mostrar {count} más",
+      "reveal": "Mostrar en el dibujo",
+      "row": "El estado no es estable.",
+      "separator": ", "
+    },
+    "skipped": {
+      "none": "No hay componentes sin calcular.",
+      "reasons": {
+        "no_current": "Sin corriente ni potencia",
+        "no_power_factor": "Sin factor de potencia",
+        "not_fed": "Sin conexión a una fuente calculable",
+        "unreadable_supply": "No se puede leer el valor de la fuente",
+        "alternating": "Conectado a una fuente de CA",
+        "open_contact": "Detrás de un contacto abierto",
+        "other": "No cumple las condiciones de cálculo"
+      },
+      "actions": {
+        "no_current": "Introduzca la corriente o la potencia.",
+        "no_power_factor": "Introduzca el factor de potencia.",
+        "not_fed": "Compruebe el cableado hasta la fuente.",
+        "unreadable_supply": "Introduzca la tensión de la fuente.",
+        "alternating": "Compruebe la tensión y la frecuencia de la fuente.",
+        "open_contact": "Compruebe el estado de los contactos.",
+        "other": "Compruebe los valores y el cableado.",
+        "unreadableNamed": "Introduzca la tensión de la fuente {supply}."
+      }
+    },
+    "drops": {
+      "limit": "El límite es el {limit} % de la tensión de alimentación.",
+      "limitChange": "Puede cambiarlo en los ajustes eléctricos.",
+      "settings": "Ajustes eléctricos...",
+      "supplyVolts": "Tensión de fuente",
+      "loadVolts": "Tensión en carga",
+      "drop": "Caída de tensión",
+      "share": "Proporción",
+      "over": "Supera el límite del {limit} %.",
+      "within": "Dentro del límite",
+      "overBadge": "Fuera de límite",
+      "none": "No hay cargas para comprobar la caída de tensión.",
+      "section": "Tramo (fuente a carga)",
+      "length": "Longitud",
+      "range": "{from} a {to}",
+      "total": "Total (ida y vuelta)",
+      "totalLine": "Total (entre fases)",
+      "reasons": {
+        "no_length": "Un cable no tiene longitud.",
+        "no_size": "Un cable no tiene sección.",
+        "no_current": "No se ha introducido la corriente.",
+        "no_supply": "No se puede determinar una única fuente.",
+        "not_energized": "No circula corriente en estas condiciones.",
+        "unreadable_supply": "No se puede leer la tensión de la fuente.",
+        "partial_current": "Conectado a una fuente con una carga de corriente desconocida.",
+        "shared_neutral": "El neutro se comparte entre varias fases y no se puede calcular.",
+        "unbalanced": "Una carga monofásica en cables trifásicos está desequilibrada y no se puede calcular.",
+        "transformer_capacity": "Con la corriente de la capacidad del transformador se supera el límite."
+      }
+    }
   },
   "verification": {
     "title": "Verificación",

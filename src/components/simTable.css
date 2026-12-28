@@ -1,0 +1,25 @@
+/* シミュレーションパネルの「電圧降下」と「計算していない部品」の表 */
+.list { flex: 1 1 auto; min-height: 88px; overflow: auto; background: var(--card-bg); }
+.limit { padding: 3px 10px; font-size: 10px; color: var(--ui-muted); background: var(--off-bg); border-bottom: 1px solid var(--ribbon-line); }
+.link { border: none; background: transparent; padding: 0 4px; color: var(--acad-blue); font-size: 10px; font-weight: 600; cursor: pointer; }
+.empty { padding: 6px 10px; font-size: 10px; color: var(--ui-muted); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--ui-text); }
+.tbl th { position: sticky; top: 0; padding: 3px 8px; text-align: left; white-space: nowrap; font-size: 10px; font-weight: 600; color: var(--ui-placeholder); background: var(--input-bg); border-bottom: 1px solid var(--ribbon-line); }
+.tbl td { padding: 3px 8px; vertical-align: top; border-bottom: 1px solid var(--ribbon-line); }
+.tbl th.num, .tbl td.num { text-align: right; white-space: nowrap; }
+.tbl .mark-col { width: 14px; padding-right: 0; color: var(--off-fg); }
+.tbl .cut { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrap { min-width: 140px; overflow-wrap: anywhere; }
+.mono { font-family: var(--mono-font); }
+.err { color: var(--err-fg); }
+.result-row { cursor: pointer; }
+.result-row:hover, .group-row:hover { background: var(--hover-bg); }
+.result-row.sel { background: var(--sel-blue); }
+.group-head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 0; border: none; background: transparent; font-size: 11px; color: var(--ui-muted); text-align: left; cursor: pointer; }
+.section { display: flex; align-items: center; gap: 8px; font-size: 10px; }
+.section.head { color: var(--ui-muted); }
+.section .range { flex: none; width: 170px; }
+.section .wire { flex: 1; }
+.section .length { flex: none; width: 60px; text-align: right; }
+.section .value { flex: none; width: 70px; text-align: right; }
+.section.total .range { flex: 1; }

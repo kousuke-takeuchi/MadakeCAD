@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6728 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1394,6 +1394,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet fed only by a supply on another sheet whose value cannot be read is told so, not that it has no supply. <sub>`a_sheet_fed_by_an_unreadable_supply_elsewhere_names_it`</sub>
 - When the only supplies are an AC supply and one whose value cannot be read, the error names both. <sub>`an_ac_supply_and_an_unreadable_supply_are_both_named`</sub>
 - When every supply is AC, the result is calculated by formula and names what it cannot judge. <sub>`only_ac_supplies_are_calculated_by_formula`</sub>
+- Loads that are not calculated are listed one by one with the reason, without a limit on their number. <sub>`every_part_that_is_not_calculated_is_listed_with_its_reason`</sub>
+- A sheet view lists only that sheet's parts that are not calculated. <sub>`a_sheet_view_keeps_only_its_parts_that_are_not_calculated`</sub>
+- Without a usable supply the plain call still fails, and the screen's call returns a result that is not calculated, with the parts and the supply to fix. <sub>`without_a_usable_supply_only_the_screen_gets_a_result`</sub>
+- A drawing with loads and no supply at all is reported as not calculated, with every load not connected to one. <sub>`a_drawing_without_any_supply_lists_its_loads`</sub>
+- A coil that opens through its own contact is reported with the passes and the device, and fixing its state removes the report. <sub>`unstable_contacts_name_the_passes_and_the_device`</sub>
 
 ### protection_tests
 
@@ -2714,6 +2719,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The report tells how many kinds of checks were made, with more drawing checks for the whole project than for one sheet. <sub>`the_report_counts_the_checks`</sub>
 - A project with panel sheets only counts the panel checks, and one panel sheet alone counts none. <sub>`a_panel_only_project_counts_the_panel_checks`</sub>
 
+### voltage_drop_tests
+
+- A load over the limit is listed with its supply and load voltage, and verification warns about the same load with the same drop. <sub>`a_load_over_the_limit_matches_the_verification`</sub>
+- A load within the limit is listed too, and verification does not warn about it. <sub>`a_load_within_the_limit_is_listed_without_a_warning`</sub>
+- The requested load has its sections from the supply to the load and back, and they add up to the drop. <sub>`the_requested_load_lists_the_sections_in_order`</sub>
+- A wire without a length on the way leaves the load unjudged, unless the known lengths already exceed the limit. <sub>`a_wire_without_a_length_leaves_the_load_unjudged_unless_already_over`</sub>
+- A load whose current is unknown is listed as not judged. <sub>`a_load_without_a_current_is_not_judged`</sub>
+- A load that no supply reaches is not listed. <sub>`a_load_without_a_supply_is_not_listed`</sub>
+- The attributes of a study case change the current used for the drop. <sub>`a_case_override_changes_the_drop`</sub>
+- Single phase alternating current adds both ways by the formula, with the same value verification uses. <sub>`an_alternating_load_adds_both_ways_and_matches_the_verification`</sub>
+
 ### wire_legend
 
 - A run-cable breakout wire is counted under its core's colour and the cable's gauge, so it adds no blank row. <sub>`a_breakout_wire_adds_no_blank_row`</sub>
@@ -3678,6 +3694,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/export/report fills the BOM's maker, name, price, amount and purchase columns from the parts database, and leaves them empty for a part number the database does not know. <sub>`export_report_bom_looks_part_numbers_up_in_the_parts_database`</sub>
 - Without include_reports the PDF book holds every report, and an empty list leaves them all out. <sub>`export_pdf_book_attaches_every_report_unless_told_otherwise`</sub>
 - POST /api/v1/simulate/op takes the devices to operate from the body and lists them in the result (requires ngspice; skipped otherwise). <sub>`simulate_op_takes_operated_devices`</sub>
+- POST /api/v1/simulate/voltage-drops returns the limit and one row per load with its supply voltage and drop (requires ngspice; skipped otherwise). <sub>`voltage_drops_returns_the_limit_and_the_loads`</sub>
 - POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text. <sub>`import_dxf_reads_a_shift_jis_file`</sub>
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
@@ -5875,6 +5892,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows no current for a selected load of unknown current <sub>`simulation panel`</sub>
 - shows no current and no voltage for a selected wire that no supply feeds <sub>`simulation panel`</sub>
 - groups the study case buttons under a name and gives the full name as a tooltip <sub>`simulation panel`</sub>
+- shows the range, the counts and the sheet column only for the whole project <sub>`simulation panel additions`</sub>
+- lists three unstable devices with the actions and the number of the rest <sub>`simulation panel additions`</sub>
+- groups the parts not calculated by reason with what to do <sub>`simulation panel additions`</sub>
+- never says calculated without a usable supply <sub>`simulation panel additions`</sub>
+- shows the limit and the judgement of each load without a settings button <sub>`simulation panel additions`</sub>
 - keeps the values after a later edit and rebuilds them for a new result <sub>`values taken from the drawing of the run`</sub>
 
 ### resultTables
@@ -5953,6 +5975,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names the sheet and counts its parts and wires <sub>`sheet delete dialog`</sub>
 - shows no counts for an empty sheet <sub>`sheet delete dialog`</sub>
 
+### simPanel
+
+- offers the schematic sheets, or only the calculated variant <sub>`range of the lists`</sub>
+- keeps the items of the chosen sheet and those without a target <sub>`range of the lists`</sub>
+- drops the rows shown elsewhere and puts the unstable device first <sub>`rating rows`</sub>
+- puts the larger reason first and opens only the small ones <sub>`parts not calculated`</sub>
+- keeps the judged loads first and folds many unjudged loads of one reason <sub>`voltage drop rows`</sub>
+
 ### solveBand
 
 - shows the run time as MM-DD HH:mm in local time <sub>`run time on the status band`</sub>
@@ -5976,6 +6006,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
 - does not say calculated when no AC load could be calculated <sub>`simulationBand with AC`</sub>
+- says the whole project for a project wide run <sub>`simulationBand with AC`</sub>
+- says not calculated when there is no usable supply <sub>`simulationBand with AC`</sub>
 
 ### symbolApply
 
@@ -6936,6 +6968,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts a rating finding of unknown severity under info <sub>`simulation store`</sub>
 - a run remembers its sheet, or the first sheet when none is given <sub>`simulation store`</sub>
 - the overlay is shown only on the sheet that was simulated <sub>`simulation store`</sub>
+- a project wide result is also drawn on another schematic sheet <sub>`simulation store`</sub>
+- a variant sheet is calculated alone <sub>`simulation store`</sub>
+- switches to the parts not calculated when there is no usable supply <sub>`simulation store`</sub>
+- loads the voltage drops and highlights the path of the opened load <sub>`simulation store`</sub>
 - editing the drawing after a run marks the result stale <sub>`simulation store`</sub>
 - a failed run leaves no overlay from the previous result <sub>`simulation store`</sub>
 - turning off the drawing toggle or closing the panel hides the overlay <sub>`simulation store`</sub>

@@ -117,6 +117,75 @@ describe("simulation panel", () => {
   });
 });
 
+describe("simulation panel additions", () => {
+  const device = (id: string): SimDevice => ({ entity_id: id, reference: id, symbol_id: "lamp", volts: 24, amps: 0.5, rating: 1, rating_unit: "A", unjudged: null });
+  const show = (over: Partial<SimOpResult> = {}, state: object = {}) =>
+    useSimulationStore().$patch({
+      panelOpen: true, sheetId: "s1", resultRevision: 1, ...state,
+      result: { voltage: 24, nets: [], components: [], warnings: [], findings: [], devices: [device("a")], ...over } as SimOpResult,
+    });
+
+  // ja: プロジェクト全体では「表示」と一覧の件数、シートの列を表示し、シートを選ぶと列を隠して件数を絞る
+  it("shows the range, the counts and the sheet column only for the whole project", async () => {
+    show();
+    let html = await render(SimulationPanel);
+    expect(html).toContain("プロジェクト全体");
+    expect(html).toContain("定格の確認 1");
+    expect(html).toContain("計算していない部品 0");
+    expect(html).toContain(">シート</th>");
+    useSimulationStore().viewSheet = "s2";
+    html = await render(SimulationPanel);
+    expect(html).toContain("定格の確認 0");
+    expect(html).not.toContain(">シート</th>");
+    expect(html).toContain("定格を確認する部品はありません。");
+  });
+
+  // ja: 安定しない機器は3個まで表示し、残りの件数と、状態を固定する操作を示す
+  it("lists three unstable devices with the actions and the number of the rest", async () => {
+    const devices = ["K1", "K2", "K3", "K4", "K5"].map((r) => ({ reference: r, entity_id: r }));
+    show({ unstable: { passes: 14, devices } });
+    const html = await render(SimulationPanel);
+    expect(html).toContain("接点の状態が安定しません。");
+    expect(html).toContain("14 回目の計算結果を表示しています。");
+    expect(html).toContain("操作した状態にする");
+    expect(html).toContain("開路にする");
+    expect(html).toContain("ほか 2 個を表示");
+    expect(html).not.toContain("K4");
+  });
+
+  // ja: 計算していない部品は理由の見出しと対処を表示する
+  it("groups the parts not calculated by reason with what to do", async () => {
+    const skipped = { entity_id: "a", reference: "L1", symbol_id: "lamp", reason: "unreadable_supply" as const, supply: "PS3", message: null };
+    show({ not_calculated: [skipped] }, { tab: "skipped" });
+    const html = await render(SimulationPanel);
+    expect(html).toContain("電源の値を読み取れないため (1)");
+    expect(html).toContain("電源 PS3 の電圧を入力してください。");
+  });
+
+  // ja: 計算できる電源がないときは「計算していません」と表示し、「計算済み」と電源の電圧は表示しない
+  it("never says calculated without a usable supply", async () => {
+    show({ status: { state: "not_run", reason: "x", cause: "no_source" }, devices: [] }, { tab: "skipped" });
+    const html = await render(SimulationPanel);
+    expect(html).toContain("計算していません");
+    expect(html).not.toContain("計算済み");
+    expect(html).not.toContain("電源 24V");
+  });
+
+  // ja: 電圧降下は限度と判定を表示し、「電気の設定」の画面がない間はボタンを表示しない
+  it("shows the limit and the judgement of each load without a settings button", async () => {
+    const load = { entity_id: "a", reference: "L1", supply_volts: 24, load_volts: 23, drop: 1, percent: 4.2, over: true, three_phase: false, reason: null };
+    const other = { ...load, entity_id: "x", reference: "L9", load_volts: null, drop: null, percent: null, over: false, reason: "no_length" as const };
+    show({}, { tab: "drops", drops: { limit_percent: 3, loads: [load, other] } });
+    const html = await render(SimulationPanel);
+    expect(html).toContain("限度は電源電圧の 3 % です。");
+    expect(html).not.toContain("電気の設定");
+    expect(html).toContain("限度 3 % を超えています。");
+    expect(html).toContain("未評価: 電線の長さがありません。");
+    expect(html).toContain("限度超過 1");
+    expect(html).toContain("4.2 %");
+  });
+});
+
 describe("values taken from the drawing of the run", () => {
   // ja: 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す
   it("keeps the values after a later edit and rebuilds them for a new result", async () => {

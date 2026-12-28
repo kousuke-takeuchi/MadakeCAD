@@ -2086,7 +2086,13 @@
       "solvedBothText": "直流の動作点と交流の計算。シート「{sheet}」、{time}。",
       "solvedAcText": "交流の計算。シート「{sheet}」、{time}。",
       "notEvaluated": "評価していません",
-      "notEvaluatedAc": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。シート「{sheet}」、{time}。"
+      "notEvaluatedAc": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。シート「{sheet}」、{time}。",
+      "solvedTextProject": "直流の動作点。プロジェクト全体、{time}。",
+      "solvedBothTextProject": "直流の動作点と交流の計算。プロジェクト全体、{time}。",
+      "solvedAcTextProject": "交流の計算。プロジェクト全体、{time}。",
+      "notEvaluatedAcProject": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。プロジェクト全体、{time}。",
+      "notCalculated": "計算していません",
+      "noSource": "計算できる電源がありません。"
     },
     "noResult": "結果はありません。電圧と電流の値は表示しません。",
     "warnings": "注意 {count} 件",
@@ -2099,7 +2105,9 @@
       "reference": "参照記号",
       "part": "部品",
       "rating": "定格",
-      "judgement": "判定"
+      "judgement": "判定",
+      "sheet": "シート",
+      "action": "対処"
     },
     "none": "なし",
     "withinRating": "定格内",
@@ -2114,7 +2122,77 @@
       "open": "開いているため、電流は流れません。"
     },
     "caseGroup": "計算ケース",
-    "unknownLoads": "電流が分からない負荷が {count} 件あります。電源、ヒューズ、電線などの電流は、その負荷の分を含みません。"
+    "unknownLoads": "電流が分からない負荷が {count} 件あります。電源、ヒューズ、電線などの電流は、その負荷の分を含みません。",
+    "view": {
+      "label": "表示:",
+      "project": "プロジェクト全体"
+    },
+    "tabs": {
+      "ratings": "定格の確認",
+      "drops": "電圧降下",
+      "skipped": "計算していない部品"
+    },
+    "unstable": {
+      "title": "接点の状態が安定しません。",
+      "passes": "{count} 回目の計算結果を表示しています。",
+      "note": "コイルが自分の接点で切れる回路などで発生します。機器の状態を固定すると、安定した状態を計算できます。",
+      "more": "ほか {count} 個を表示",
+      "reveal": "図面で表示",
+      "row": "状態が安定しません。",
+      "separator": "、"
+    },
+    "skipped": {
+      "none": "計算していない部品はありません。",
+      "reasons": {
+        "no_current": "電流も消費電力も未入力のため",
+        "no_power_factor": "力率が未入力のため",
+        "not_fed": "計算できる電源につながっていないため",
+        "unreadable_supply": "電源の値を読み取れないため",
+        "alternating": "交流の電源につながっているため",
+        "open_contact": "開いている接点の先にあるため",
+        "other": "計算の条件を満たさないため"
+      },
+      "actions": {
+        "no_current": "電流か消費電力を入力してください。",
+        "no_power_factor": "力率を入力してください。",
+        "not_fed": "電源までの配線を確認してください。",
+        "unreadable_supply": "電源の電圧を入力してください。",
+        "alternating": "電源の電圧と周波数を確認してください。",
+        "open_contact": "接点の状態を確認してください。",
+        "other": "部品の値と配線を確認してください。",
+        "unreadableNamed": "電源 {supply} の電圧を入力してください。"
+      }
+    },
+    "drops": {
+      "limit": "限度は電源電圧の {limit} % です。",
+      "limitChange": "電気の設定で変更できます。",
+      "settings": "電気の設定...",
+      "supplyVolts": "電源電圧",
+      "loadVolts": "負荷の電圧",
+      "drop": "電圧降下",
+      "share": "割合",
+      "over": "限度 {limit} % を超えています。",
+      "within": "限度内",
+      "overBadge": "限度超過",
+      "none": "電圧降下を確認する負荷はありません。",
+      "section": "区間 (電源から負荷まで)",
+      "length": "長さ",
+      "range": "{from} から {to}",
+      "total": "合計 (往復)",
+      "totalLine": "合計 (線間)",
+      "reasons": {
+        "no_length": "電線の長さがありません。",
+        "no_size": "電線の太さがありません。",
+        "no_current": "電流の値が入力されていません。",
+        "no_supply": "給電する電源を 1 つに決められません。",
+        "not_energized": "この条件では電流が流れません。",
+        "unreadable_supply": "電源の電圧を読み取れません。",
+        "partial_current": "電流が分からない負荷がある電源につながっています。",
+        "shared_neutral": "中性線を複数の相で使うため、電圧降下を計算できません。",
+        "unbalanced": "三相の電線に単相の負荷があり、平衡していないため、電圧降下を計算できません。",
+        "transformer_capacity": "変圧器の定格容量の電流では、限度を超えます。"
+      }
+    }
   },
   "verification": {
     "title": "検証結果",
