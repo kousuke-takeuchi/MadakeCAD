@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7230仕様項目**。
+全6領域・**7254仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2576,6 +2576,7 @@
 - 追従を切ると部品だけが動く。 <sub>`following_can_be_turned_off`</sub>
 - 動かした配線の端がほかの配線の途中に乗ると接続点が足され、元に戻すと消え、やり直すと同じ接続点が戻る。 <sub>`a_junction_is_added_where_a_moved_end_lands_on_a_wire`</sub>
 - 追従して長さが無くなった配線は削除され、元に戻すと戻る。 <sub>`a_wire_dragged_down_to_nothing_is_removed`</sub>
+- 配線の端のネットラベルまでピンを寄せても、配線は消えずにネット名が残る。続けて動かすとラベルも一緒に動く。 <sub>`a_wire_to_a_net_label_is_kept_when_the_pin_reaches_the_label`</sub>
 - 無いidや無いシートを指定すると拒否され、図面は変わらない。 <sub>`unknown_ids_and_sheets_are_refused`</sub>
 - 動きがゼロのときや何も選ばないときは編集にならず、元に戻す段は増えない。 <sub>`doing_nothing_adds_no_undo_step`</sub>
 - DINレールを含む選択の回転は全体が拒否され、理由にレールの種類が示される。 <sub>`a_selection_with_a_rail_is_not_rotated_partially`</sub>
@@ -2595,6 +2596,12 @@
 - 全部の配線を分ける場所が無いときは、配線が重なったままになることがある。その場合も、ほかの配線のピンや端には触れないので、つながることはない。 <sub>`without_room_wires_overlap_but_never_connect`</sub>
 - 部品を上下に反転すると、配線は部品の図形の上を通らず、部品の外側を回ってピンに入る。 <sub>`wires_go_around_a_part_that_was_turned_over`</sub>
 - 追従した配線は、線番・長さ・線色・線径・端末処理を保つ。元に戻すと、図面は完全に元どおりになる。 <sub>`a_followed_bundle_keeps_its_data_and_undoes_exactly`</sub>
+- 動かす部品のピンだけを結ぶ分かれ目 (スター結線の中性点など) は、配線と接続点ごと一緒に動く。 <sub>`a_star_point_of_the_moved_parts_moves_with_them`</sub>
+- 分かれ目に動かさない部品もつながっているときと、一緒に動かすと別のネットに触れるときは、分かれ目は元の位置に残る。 <sub>`a_star_point_shared_with_other_things_stays`</sub>
+- 動かす2つの部品の間の配線は、動いた先にある動かない部品のピンを避けて曲がる。 <sub>`a_wire_between_moved_parts_avoids_other_pins`</sub>
+- 部品と一緒に選んだ配線は、動かない部品のピンから外れない。配線を追従させないときと、配線だけを選んだときは、そのままの形で動く。 <sub>`a_selected_wire_stays_on_a_part_that_stays`</sub>
+- 動かす2つの部品の間の配線の途中に載っている、動かない部品のピン (コネクタの接点など) は、つながったまま残る。 <sub>`a_staying_pin_on_the_middle_of_a_wire_stays_connected`</sub>
+- ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る。 <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
 
 ### 整えバリアント (シート複製 / 採用)
 
@@ -2627,6 +2634,7 @@
 - どこにも接続されていないワイヤ端点は指摘される(ジャンクション無しで他ワイヤの途中に乗る端点も含む)。 <sub>`dangling_wire_end_is_flagged_including_missing_junction`</sub>
 - 別々のネットの配線が同じ直線の上で重なっていると、重なっている配線をまとめて1件の警告になる。 <sub>`wires_of_different_nets_on_one_line_are_flagged_together`</sub>
 - 交差しているだけの配線、端が突き合っているだけの配線、並んでいる配線、同じネットの配線は、重なりとして指摘しない。 <sub>`crossing_and_parallel_wires_are_not_overlaps`</sub>
+- ネットラベルや端子台のジャンパで同じネットになっている配線の重なりと、ケーブルの線やハーネスの枠との重なりは指摘しない。 <sub>`overlaps_within_one_net_and_with_cables_or_harnesses_are_not_reported`</sub>
 - 健全な直列回路(電源・ヒューズ・スイッチ・ランプ)では電気検証の指摘は出ない。 <sub>`healthy_series_circuit_has_no_elec_findings`</sub>
 - 電源から切り離された負荷(断線・開路)は「到達不能」として報告される。 <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - 負荷電流がワイヤの許容電流を超えるとエラー、ヒューズ定格を超えると警告になる。 <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
@@ -7876,6 +7884,14 @@
 - 追従した配線は、近くにある別の部品のピンの上を通らない (つないでいない部品とつながらない) <sub>`following wires keep what was connected along them`</sub>
 - 選んだ2つの部品の間の配線は形を変えずに一緒に動き、その配線から分岐した配線と接続点も付いていく <sub>`following wires keep what was connected along them`</sub>
 - ピン同士が重なった位置に残っている長さの無い配線は、片方の部品を離すとその間をつなぐ配線に戻る <sub>`following wires keep what was connected along them`</sub>
+- 動かす部品のピンだけを結ぶ分かれ目 (スター結線の中性点など) は、配線と接続点ごと一緒に動く <sub>`what belongs to the moved parts and what stays`</sub>
+- 分かれ目に動かさない部品もつながっているときは、分かれ目は元の位置に残り、配線が伸びる <sub>`what belongs to the moved parts and what stays`</sub>
+- 分かれ目を一緒に動かすと別の配線の端に重なるときは、分かれ目は元の位置に残る (別のネットとつながらない) <sub>`what belongs to the moved parts and what stays`</sub>
+- 動かす2つの部品の間の配線が、動いた先で動かない部品のピンの上を通るときは、そのピンを避けて曲がる <sub>`what belongs to the moved parts and what stays`</sub>
+- 部品と一緒に選んだ配線でも、動かない部品につながっている端は外れない。配線を選んでいないときと同じ形になる <sub>`what belongs to the moved parts and what stays`</sub>
+- 配線を追従させない移動 (Alt) と、配線だけを選んだ移動では、選んだ配線はそのままの形で動く <sub>`what belongs to the moved parts and what stays`</sub>
+- ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る <sub>`what belongs to the moved parts and what stays`</sub>
+- 動かす2つの部品の間の配線の途中に、動かない部品のピン (コネクタの接点など) が載っているときは、そのピンとの接続が残る <sub>`what belongs to the moved parts and what stays`</sub>
 - 計画を当てたあとのシートでは、一緒に動かしたものは新しい位置に、形を変えた配線は新しい形になっている (元のシートは変わらない) <sub>`the sheet after a plan`</sub>
 - 変更後のピン位置には、動いた部品と動かない部品の両方のピンが含まれる <sub>`the result of a plan`</sub>
 - 定義が見つからない部品のピンは数えない <sub>`the result of a plan`</sub>
@@ -7924,6 +7940,7 @@
 - R を続けて2回押すと、部品は2回分 (180度) 回る <sub>`moving connected things again and again`</sub>
 - T字につながった2本の配線と接続点をまとめて動かしても、接続点は増えない <sub>`moving connected things again and again`</sub>
 - 配線でつないだ2つの部品を、ピンが重なる位置まで寄せても配線は消えない (長さの無い配線として残り、ピン同士はつながったまま)。離すと元の配線に戻る <sub>`moving connected things again and again`</sub>
+- 配線の端のネットラベルまでピンを寄せても、配線は消えない (ラベルのネット名が残る)。続けて動かすとラベルも一緒に動く <sub>`moving connected things again and again`</sub>
 - 配線ツールのままシートを切り替えると選択ツールへ戻り、その変化は画面 (リボンのボタンの強調など) にも伝わる <sub>`what the screen sees after a sheet switch`</sub>
 - マウスを動かさずに拡大してからクリックしても、配線の点は拡大後にカーソルが指している位置に置かれる <sub>`what the screen sees after a sheet switch`</sub>
 - 配置案の複製シートに部品を置くときは、そのシートにある番号も数える (同じシートで番号が重ならない) <sub>`reference numbering`</sub>
@@ -7954,6 +7971,16 @@
 - マウスのホイールを1段回すと1.15倍に拡大する <sub>`sheets and view`</sub>
 - トラックパッドのスクロールは表示位置を動かし、拡大率は変えない <sub>`sheets and view`</sub>
 - トラックパッドのピンチ操作で拡大する <sub>`sheets and view`</sub>
+
+### editOrder
+
+- 前の編集を待つ間に選択を変えても、キーを押した時点で選んでいた部品が動く <sub>`edits made before the previous one has arrived`</sub>
+- 前の編集を待つ間に別のシートを開いても、操作したシートの部品が動き、開いたシートは変わらない <sub>`edits made before the previous one has arrived`</sub>
+- 部品を離した後、その編集を待つ間に始めた次のドラッグは、取り消されずに続く <sub>`edits made before the previous one has arrived`</sub>
+- ドラッグ中に図面が変わると、マウスを動かさなくても、配線の追従する形は新しい図面で計算し直される <sub>`edits made before the previous one has arrived`</sub>
+- 元に戻す操作は、先に行った編集がすべて図面に反映されてから実行される <sub>`edits made before the previous one has arrived`</sub>
+- 移動を待つ間に部品を削除すると、移動の後に削除される。配線の形の更新が、削除した後の図面に届くことはない <sub>`edits made before the previous one has arrived`</sub>
+- 前の編集が失敗しても、次の編集は実行される <sub>`edits made before the previous one has arrived`</sub>
 
 ### editTools
 

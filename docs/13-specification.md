@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7230 specification clauses** across 6 areas.
+**7254 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2576,6 +2576,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With following turned off the part moves alone. <sub>`following_can_be_turned_off`</sub>
 - When a moved wire end lands on the middle of another wire a junction is added; undo removes it and redo brings back the same one. <sub>`a_junction_is_added_where_a_moved_end_lands_on_a_wire`</sub>
 - A dragged wire that shrinks to nothing is removed, and undo restores it. <sub>`a_wire_dragged_down_to_nothing_is_removed`</sub>
+- A wire between a pin and a net label is kept when the pin reaches the label, so the net name stays; the next step takes the label along. <sub>`a_wire_to_a_net_label_is_kept_when_the_pin_reaches_the_label`</sub>
 - An unknown id or sheet is refused and the drawing stays as it was. <sub>`unknown_ids_and_sheets_are_refused`</sub>
 - A movement of zero or an empty selection is not an edit, so no undo step appears. <sub>`doing_nothing_adds_no_undo_step`</sub>
 - Rotating a selection that contains a DIN rail is refused as a whole, naming the rail. <sub>`a_selection_with_a_rail_is_not_rotated_partially`</sub>
@@ -2595,6 +2596,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When there is no room for every wire, wires may stay on top of each other, but none of them touches a pin or an end of another wire, so nothing gets connected. <sub>`without_room_wires_overlap_but_never_connect`</sub>
 - When a part is turned over, its wires go around the part instead of running back through it. <sub>`wires_go_around_a_part_that_was_turned_over`</sub>
 - Following wires keep their wire number, length, color, size and terminations, and undo restores the drawing exactly. <sub>`a_followed_bundle_keeps_its_data_and_undoes_exactly`</sub>
+- A star point that joins only pins of the moved parts moves with them, together with its wires and its junction. <sub>`a_star_point_of_the_moved_parts_moves_with_them`</sub>
+- A star point stays where it is when a part that stays is joined to it, or when moving it would touch another net. <sub>`a_star_point_shared_with_other_things_stays`</sub>
+- A wire between two moved parts bends around a pin of a part that stays instead of touching it. <sub>`a_wire_between_moved_parts_avoids_other_pins`</sub>
+- A wire selected with a part stays on the pin of a part that is not moved; without following, or alone, it moves as it is. <sub>`a_selected_wire_stays_on_a_part_that_stays`</sub>
+- A pin that stays on the middle of a wire between two moved parts (a connector contact) keeps its connection. <sub>`a_staying_pin_on_the_middle_of_a_wire_stays_connected`</sub>
+- A net label placed directly on a pin moves with the part; with a wire on the same pin, the label stays on the wire. <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -2627,6 +2634,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Wire ends attached to nothing are flagged, including an endpoint resting mid-wire without a junction dot. <sub>`dangling_wire_end_is_flagged_including_missing_junction`</sub>
 - Wires of different nets lying on the same line are reported as one warning that marks all of them. <sub>`wires_of_different_nets_on_one_line_are_flagged_together`</sub>
 - Wires that only cross, meet at an end, run side by side or belong to the same net are not reported as overlapping. <sub>`crossing_and_parallel_wires_are_not_overlaps`</sub>
+- Overlapping wires that are one net through a net label or a jumper, and the lines of cables and harness frames, are not reported. <sub>`overlaps_within_one_net_and_with_cables_or_harnesses_are_not_reported`</sub>
 - A healthy series circuit (source, fuse, switch, lamp) raises no electrical findings. <sub>`healthy_series_circuit_has_no_elec_findings`</sub>
 - A load cut off from the power source (broken wire or open path) is reported as unreachable. <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - A load current exceeding the wire's ampacity is an error, and exceeding the fuse rating is a warning. <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
@@ -7876,6 +7884,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not run over a pin of a neighbouring part <sub>`following wires keep what was connected along them`</sub>
 - carries a wire between two moved parts together with the junction and the branch on it <sub>`following wires keep what was connected along them`</sub>
 - stretches a zero-length wire between two touching pins when one part moves away <sub>`following wires keep what was connected along them`</sub>
+- moves a star point that joins only pins of the moved parts, with its wires and its junction <sub>`what belongs to the moved parts and what stays`</sub>
+- leaves a star point where it is when a part that stays is joined to it too <sub>`what belongs to the moved parts and what stays`</sub>
+- leaves a star point where it is when moving it would touch another net <sub>`what belongs to the moved parts and what stays`</sub>
+- bends a wire between two moved parts around a pin of a part that stays <sub>`what belongs to the moved parts and what stays`</sub>
+- keeps a selected wire on the pin of a part that stays <sub>`what belongs to the moved parts and what stays`</sub>
+- moves a selected wire as it is without following or without a part <sub>`what belongs to the moved parts and what stays`</sub>
+- moves a net label placed directly on a pin with the part, unless a wire holds it <sub>`what belongs to the moved parts and what stays`</sub>
+- keeps a pin that stays on the middle of a wire between two moved parts connected <sub>`what belongs to the moved parts and what stays`</sub>
 - shows moved entities at their new place and reshaped wires in their new shape without changing the original <sub>`the sheet after a plan`</sub>
 - reports the pin places of every part after the edit <sub>`the result of a plan`</sub>
 - skips the pins of a part whose definition is unknown <sub>`the result of a plan`</sub>
@@ -7924,6 +7940,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - turns the part twice when R is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
 - adds no second junction when two joined wires are moved together with their junction <sub>`moving connected things again and again`</sub>
 - keeps the wire between two parts when one is moved until their pins touch, and stretches it again when moved away <sub>`moving connected things again and again`</sub>
+- keeps the wire between a pin and a net label when the pin reaches the label <sub>`moving connected things again and again`</sub>
 - tells the screen that the tool went back to select when the sheet changes <sub>`what the screen sees after a sheet switch`</sub>
 - places a wire point where the cursor points after zooming without moving the mouse <sub>`what the screen sees after a sheet switch`</sub>
 - counts the variant sheet itself when placing on it <sub>`reference numbering`</sub>
@@ -7954,6 +7971,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - zooms in by 1.15 with one notch of the mouse wheel <sub>`sheets and view`</sub>
 - pans without zooming on a trackpad scroll <sub>`sheets and view`</sub>
 - zooms with a pinch gesture <sub>`sheets and view`</sub>
+
+### editOrder
+
+- moves the part that was selected when the key was pressed <sub>`edits made before the previous one has arrived`</sub>
+- edits the sheet on which the key was pressed after a sheet switch <sub>`edits made before the previous one has arrived`</sub>
+- keeps a drag that starts while the previous drop is still being saved <sub>`edits made before the previous one has arrived`</sub>
+- recalculates the preview when the sheet changes during the drag <sub>`edits made before the previous one has arrived`</sub>
+- undoes only after the edits before it have arrived <sub>`edits made before the previous one has arrived`</sub>
+- deletes after a move that is still being saved <sub>`edits made before the previous one has arrived`</sub>
+- runs the next edit when the previous one fails <sub>`edits made before the previous one has arrived`</sub>
 
 ### editTools
 
