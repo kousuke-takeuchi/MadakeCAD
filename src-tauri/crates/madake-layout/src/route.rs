@@ -1669,6 +1669,8 @@ fn same_line(a: &[Point], b: &[Point]) -> bool {
 
 /// 交差が同じ数だけ増えるかたまりのうち、残して試す数の上限。
 const MAX_CROSSING_TRIES: usize = 4;
+/// かたまりを1つずつ残す回数の上限。超えたら、交差が増えるかたまりを全て残す (大きいシートで計画を何度も作り直さないため)。
+const MAX_SINGLE_HOLDS: usize = 8;
 
 /// 配線の交差の数と、配線ごとの数。別のネットの配線の途中に端が乗る所も、交差と同じく数える。
 fn crossings(sheet: &Sheet, defs: &[SymbolDef]) -> (usize, HashMap<EntityId, usize>) {
@@ -1721,6 +1723,7 @@ pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, pr
     let before = crossings(sheet, defs);
     let mut held: BTreeSet<EntityId> = BTreeSet::new();
     let mut planned = with_plan(&held);
+    let mut rounds = 0;
     loop {
         let (plan, replaced, now) = &mut planned;
         if now.0 > before.0 {
@@ -1730,6 +1733,12 @@ pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, pr
             let more: Vec<(i64, &Vec<EntityId>)> =
                 replaced.iter().map(|(old, new)| (sum(&now.1, new) - sum(&before.1, old), old)).filter(|(d, _)| *d > 0).collect();
             let most = more.iter().map(|(d, _)| *d).max().unwrap_or(0);
+            if rounds >= MAX_SINGLE_HOLDS && !more.is_empty() {
+                held.extend(more.iter().flat_map(|(_, old)| old.iter().copied()));
+                planned = with_plan(&held);
+                continue;
+            }
+            rounds += 1;
             let tries = more.iter().filter(|(d, _)| *d == most).take(MAX_CROSSING_TRIES).map(|(_, old)| {
                 let held: BTreeSet<EntityId> = held.iter().chain(old.iter()).copied().collect();
                 (with_plan(&held), held)
