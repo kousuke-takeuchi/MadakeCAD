@@ -55,7 +55,7 @@ pub fn project() -> Result<Project> {
 
     // ---- 制御回路 ----
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (290.0, 50.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let fuse = b.symbol("fuse", "F1", "SAMPLE-FU1A", (240.0, 50.0), 0, "")?;
     b.electrical(&fuse, &[(Field::RatedA, number(1.0))])?;
     let trip = b.symbol("thermal_overload_contact_nc", "F2", "", (220.0, 90.0), 0, "")?;
@@ -65,12 +65,14 @@ pub fn project() -> Result<Project> {
     let k2_interlock = b.symbol("relay_contact_nc", "K2", "", (325.0, 90.0), 0, "インターロック")?;
     let coil1 = b.symbol("relay_coil", "K1", "SAMPLE-MC-24", (360.0, 90.0), 0, "正転")?;
     b.electrical(&coil1, &coil_ratings())?;
+    b.fix_number(&coil1)?;
     let hold1 = b.symbol("relay_contact_no", "K1", "", (290.0, 115.0), 0, "自己保持")?;
 
     b.symbol("pushbutton_no", "PB3", "SAMPLE-PB-A", (290.0, 150.0), 0, "逆転")?;
     let k1_interlock = b.symbol("relay_contact_nc", "K1", "", (325.0, 150.0), 0, "インターロック")?;
     let coil2 = b.symbol("relay_coil", "K2", "SAMPLE-MC-24", (360.0, 150.0), 0, "逆転")?;
     b.electrical(&coil2, &coil_ratings())?;
+    b.fix_number(&coil2)?;
     let hold2 = b.symbol("relay_contact_no", "K2", "", (290.0, 175.0), 0, "自己保持")?;
 
     let run1 = b.symbol("relay_contact_no", "K1", "", (220.0, 200.0), 0, "")?;

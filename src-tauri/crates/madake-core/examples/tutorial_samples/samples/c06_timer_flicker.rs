@@ -6,7 +6,7 @@ use madake_core::device::FunctionKind;
 pub fn project() -> Result<Project> {
     let mut b = Builder::new(6, "タイマとフリッカ", "SMP-006", "限時動作タイマとフリッカの回路", &["タイマ回路"])?;
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (240.0, 50.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let fuse = b.symbol("fuse", "F1", "SAMPLE-FU1A", (130.0, 50.0), 0, "")?;
     b.electrical(&fuse, &[(Field::RatedA, number(1.0))])?;
 
@@ -82,8 +82,8 @@ pub fn project() -> Result<Project> {
     b.junctions(&[(60.0, 85.0), (60.0, 160.0), (150.0, 85.0), (360.0, 85.0), (360.0, 115.0), (360.0, 135.0)])?;
     b.junctions(&[(360.0, 160.0), (360.0, 195.0), (360.0, 220.0), (140.0, 195.0), (140.0, 220.0)])?;
 
-    b.note((80.0, 68.0), "SW1を閉じて5秒後に、K1の限時接点が切り替わる。瞬時接点はすぐに閉じる")?;
-    b.note((80.0, 178.0), "SW2を閉じている間、K2とK3が交互に動作して、L4が点滅する")?;
+    b.note((80.0, 67.5), "SW1を閉じて5秒後に、K1の限時接点が切り替わる。瞬時接点はすぐに閉じる")?;
+    b.note((80.0, 177.5), "SW2を閉じている間、K2とK3が交互に動作して、L4が点滅する")?;
 
     b.case("SW1を閉じる (経過前)", &["SW1"], Vec::new())?;
     b.case("SW1を閉じて時間が経過", &["SW1", "K1"], Vec::new())?;

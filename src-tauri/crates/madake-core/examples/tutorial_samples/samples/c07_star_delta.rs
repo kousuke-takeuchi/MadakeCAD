@@ -57,27 +57,27 @@ pub fn project() -> Result<Project> {
 
     // ---- 制御回路 ----
     let ps = b.symbol("battery", "PS1", "SAMPLE-PS24", (290.0, 50.0), 0, "制御電源")?;
-    b.electrical(&ps, &[(Field::NominalV, number(24.0))])?;
+    b.electrical(&ps, &[(Field::System, text("dc")), (Field::NominalV, number(24.0))])?;
     let fuse = b.symbol("fuse", "F2", "SAMPLE-FU1A", (240.0, 50.0), 0, "")?;
     b.electrical(&fuse, &[(Field::RatedA, number(1.0))])?;
     let trip = b.symbol("thermal_overload_contact_nc", "F1", "", (220.0, 90.0), 0, "")?;
     b.symbol("pushbutton_nc", "PB1", "SAMPLE-PB-B", (250.0, 90.0), 0, "停止")?;
     b.symbol("pushbutton_no", "PB2", "SAMPLE-PB-A", (290.0, 90.0), 0, "始動")?;
-    let coil1 = b.symbol("relay_coil", "K1", "SAMPLE-MC-24", (370.0, 90.0), 0, "主")?;
+    let coil1 = b.symbol("relay_coil", "K1", "SAMPLE-MC-24", (377.5, 90.0), 0, "主")?;
     b.electrical(&coil1, &coil_ratings())?;
     let hold = b.symbol("relay_contact_no", "K1", "", (290.0, 115.0), 0, "自己保持")?;
-    let timer = b.symbol("timer_on_coil", "K4", "SAMPLE-TM-24", (370.0, 145.0), 0, "10秒")?;
+    let timer = b.symbol("timer_on_coil", "K4", "SAMPLE-TM-24", (377.5, 145.0), 0, "10秒")?;
     b.electrical(&timer, &coil_ratings())?;
-    let t_break = b.symbol("timer_on_contact_nc", "K4", "", (320.0, 175.0), 0, "")?;
-    let delta_lock = b.symbol("relay_contact_nc", "K2", "", (345.0, 175.0), 0, "インターロック")?;
-    let coil3 = b.symbol("relay_coil", "K3", "SAMPLE-MC-24", (370.0, 175.0), 0, "スター")?;
+    let t_break = b.symbol("timer_on_contact_nc", "K4", "", (322.5, 175.0), 0, "")?;
+    let delta_lock = b.symbol("relay_contact_nc", "K2", "", (350.0, 175.0), 0, "インターロック")?;
+    let coil3 = b.symbol("relay_coil", "K3", "SAMPLE-MC-24", (377.5, 175.0), 0, "スター")?;
     b.electrical(&coil3, &coil_ratings())?;
-    let t_make = b.symbol("timer_on_contact_no", "K4", "", (320.0, 205.0), 0, "")?;
-    let star_lock = b.symbol("relay_contact_nc", "K3", "", (345.0, 205.0), 0, "インターロック")?;
-    let coil2 = b.symbol("relay_coil", "K2", "SAMPLE-MC-24", (370.0, 205.0), 0, "デルタ")?;
+    let t_make = b.symbol("timer_on_contact_no", "K4", "", (322.5, 205.0), 0, "")?;
+    let star_lock = b.symbol("relay_contact_nc", "K3", "", (350.0, 205.0), 0, "インターロック")?;
+    let coil2 = b.symbol("relay_coil", "K2", "SAMPLE-MC-24", (377.5, 205.0), 0, "デルタ")?;
     b.electrical(&coil2, &coil_ratings())?;
     b.symbol("thermal_overload_contact_no", "F1", "", (220.0, 235.0), 0, "")?;
-    let l1 = b.symbol("lamp", "L1", "SAMPLE-PL-24", (370.0, 235.0), 0, "過負荷")?;
+    let l1 = b.symbol("lamp", "L1", "SAMPLE-PL-24", (377.5, 235.0), 0, "過負荷")?;
     b.electrical(&l1, &lamp_ratings())?;
 
     b.relay_terminals(&coil1, &[
@@ -109,21 +109,21 @@ pub fn project() -> Result<Project> {
     b.wire(DC_P, &[pin(&trip, "96")?, (242.5, 90.0)])?;
     b.wire(DC_P, &[(257.5, 90.0), (282.5, 90.0)])?;
     b.wire(DC_P, &[(270.0, 90.0), (270.0, 115.0), (282.5, 115.0)])?;
-    b.wire(DC_P, &[(297.5, 90.0), (362.5, 90.0)])?;
+    b.wire(DC_P, &[(297.5, 90.0), (370.0, 90.0)])?;
     b.wire(DC_P, &[(297.5, 115.0), (305.0, 115.0), (305.0, 90.0)])?;
     // 自己保持の先が、タイマと2つの接触器の共通の線
-    b.wire(DC_P, &[(305.0, 115.0), (305.0, 205.0), (312.5, 205.0)])?;
-    b.wire(DC_P, &[(305.0, 145.0), (362.5, 145.0)])?;
-    b.wire(DC_P, &[(305.0, 175.0), (312.5, 175.0)])?;
+    b.wire(DC_P, &[(305.0, 115.0), (305.0, 205.0), (315.0, 205.0)])?;
+    b.wire(DC_P, &[(305.0, 145.0), (370.0, 145.0)])?;
+    b.wire(DC_P, &[(305.0, 175.0), (315.0, 175.0)])?;
     for y in [175.0, 205.0] {
-        b.wire(DC_P, &[(327.5, y), (337.5, y)])?;
-        b.wire(DC_P, &[(352.5, y), (362.5, y)])?;
+        b.wire(DC_P, &[(330.0, y), (342.5, y)])?;
+        b.wire(DC_P, &[(357.5, y), (370.0, y)])?;
     }
     for y in [90.0, 145.0, 175.0, 205.0, 235.0] {
-        b.wire(DC_N, &[(377.5, y), (400.0, y)])?;
+        b.wire(DC_N, &[(385.0, y), (400.0, y)])?;
     }
     b.wire(DC_P, &[(200.0, 235.0), (212.5, 235.0)])?;
-    b.wire(DC_P, &[(227.5, 235.0), (362.5, 235.0)])?;
+    b.wire(DC_P, &[(227.5, 235.0), (370.0, 235.0)])?;
     b.junctions(&[(200.0, 90.0), (270.0, 90.0), (305.0, 90.0), (305.0, 115.0), (305.0, 145.0), (305.0, 175.0)])?;
     b.junctions(&[(400.0, 90.0), (400.0, 145.0), (400.0, 175.0), (400.0, 205.0)])?;
 

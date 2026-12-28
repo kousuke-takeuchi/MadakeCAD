@@ -4,7 +4,7 @@
 #[path = "../examples/tutorial_samples/samples/mod.rs"]
 mod samples;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use madake_core::model::*;
 use madake_core::potential::{project_potentials, PotentialKind};
@@ -271,6 +271,91 @@ fn drawings_made_by_hand_give_the_same_results() {
         for case in &full.sim_cases {
             assert_eq!(energized(&p, Some(&case.name)), energized(&full, Some(&case.name)), "{} {}", sample.name, case.name);
         }
+    }
+}
+
+/// Every note is on the 2.5 mm grid, because the pointer snaps to it when a reader places the note from the page.
+/// 図面の文字は2.5mmのグリッドに乗る。画面ではカーソルがグリッドに吸着するので、ページの位置のとおりに配置できる。
+#[test]
+fn notes_are_on_the_grid() {
+    for sample in samples::SAMPLES {
+        for sheet in (sample.build)().unwrap().sheets {
+            for e in sheet.entities.values() {
+                let Entity::Text(t) = e else { continue };
+                // I/O図面の生成が作る見出し (アドレスと信号名) は、利用者が配置する文字ではない
+                if t.text.starts_with(['X', 'Y']) {
+                    continue;
+                }
+                for v in [t.at.x, t.at.y] {
+                    assert!((v / 2.5).fract().abs() < 1e-9, "{} {}: {} is at {v}", sample.name, sheet.name, t.text);
+                }
+            }
+        }
+    }
+}
+
+/// The control power supply PS1 is entered as a DC source of 24 V, as the pages tell the reader.
+/// 制御電源PS1には、ページの説明のとおりに直流24Vを入力してある。
+#[test]
+fn control_supplies_are_entered_as_direct_current() {
+    use madake_core::electrical_data::{Field, RatingValue};
+    for sample in samples::SAMPLES {
+        let p = (sample.build)().unwrap();
+        // 回路3の制御電源は、変圧器と整流器で作る
+        let Some(ps) = p.devices.values().find(|d| d.tag.product == "PS1") else {
+            assert_eq!(sample.name, "03-control-power-supply");
+            continue;
+        };
+        assert_eq!(ps.electrical.get(&Field::System), Some(&RatingValue::Text("dc".into())), "{}", sample.name);
+    }
+}
+
+/// Every lamp of circuit 10 has its rated current, so none of them is left out of the current calculation.
+/// 回路10のランプにはすべて定格電流を入力してあり、電流の計算から除外されない。
+#[test]
+fn every_lamp_of_the_conveyor_panel_has_a_rated_current() {
+    use madake_core::electrical_data::Field;
+    let p = build("10-conveyor-panel");
+    for name in ["L1", "L2", "L3", "L4"] {
+        let lamp = p.devices.values().find(|d| d.tag.product == name).unwrap();
+        assert!(lamp.electrical.contains_key(&Field::RatedA), "{name}");
+    }
+}
+
+/// Circuit 5: the numbers of the two contactors are fixed, so renumbering the references does not swap them.
+/// 回路5は、2台の電磁接触器の番号を確定してあるので、参照記号を振り直しても入れ替わらない。
+#[test]
+fn forward_and_reverse_contactors_keep_their_numbers() {
+    let p = build("05-forward-reverse");
+    let fixed: Vec<_> = p.devices.values().filter(|d| d.tag_fixed).map(|d| d.tag.product.as_str()).collect();
+    assert_eq!(BTreeSet::from_iter(fixed), BTreeSet::from(["K1", "K2"]));
+}
+
+/// Circuit 7: the straight control wires are at least 10 mm long, and at least 12.5 mm beside an interlock contact, so
+/// the size and colour of a wire do not run into its neighbours.
+/// 回路7のまっすぐな制御配線は10mm以上、インターロックの接点の隣では12.5mm以上あり、線径と線色の文字が隣の文字に重ならない。
+#[test]
+fn star_delta_control_wires_have_room_for_their_notes() {
+    let p = build("07-star-delta");
+    let sheet = &p.sheets[0];
+    let interlocks: Vec<_> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if s.attrs.get("function_label").is_some_and(|l| l == "インターロック") => Some(s.at),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(interlocks.len(), 2);
+    for e in sheet.entities.values() {
+        let Entity::Wire(w) = e else { continue };
+        let [a, b] = w.points[..] else { continue };
+        if w.sq != 0.75 || a.y != b.y {
+            continue;
+        }
+        let beside = interlocks.iter().any(|at| at.y == a.y && [a.x, b.x].iter().any(|x| (x - at.x).abs() == 7.5));
+        let needed = if beside { 12.5 } else { 10.0 };
+        assert!((a.x - b.x).abs() >= needed, "{a:?} {b:?}");
     }
 }
 

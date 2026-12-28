@@ -2032,6 +2032,7 @@
       "tag": {
         "product": "K1"
       },
+      "tag_fixed": true,
       "kind": "contactor",
       "parts": [
         {
@@ -2133,6 +2134,7 @@
       "tag": {
         "product": "K2"
       },
+      "tag_fixed": true,
       "kind": "contactor",
       "parts": [
         {
@@ -2277,6 +2279,7 @@
         }
       ],
       "electrical": {
+        "system": "dc",
         "nominal_v": 24.0
       }
     },

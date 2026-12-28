@@ -187,6 +187,20 @@ impl Builder {
         Ok(())
     }
 
+    /// 参照記号を確定する (振り直しで変わらない)。
+    pub fn fix_number(&mut self, symbol: &SymbolInstance) -> Result<()> {
+        let id = self.device_of(symbol.id)?;
+        self.engine.execute(Command::UpdateDevice {
+            id,
+            tag: None,
+            parts: None,
+            description: None,
+            attrs: None,
+            tag_fixed: Some(true),
+        })?;
+        Ok(())
+    }
+
     /// リレーの端子番号を登録する (コイルは A1、A2。接点は `contacts` の順)。
     /// 画面からは部品DBの部品を使う場合だけ指定できる。
     pub fn relay_terminals(
