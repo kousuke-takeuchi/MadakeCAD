@@ -1557,7 +1557,9 @@
     "boldHint": "Makes a heading note bold.",
     "functionRow": "Function label",
     "functionPlaceholder": "Emergency stop button",
-    "functionHint": "What this device does, printed under the symbol (the third text field after the designator and the type number)."
+    "functionHint": "What this device does, printed under the symbol (the third text field after the designator and the type number).",
+    "heightRow": "Height",
+    "rotationRow": "Rotation"
   },
   "relay": {
     "deviceBlockRow": "Physical device block",
@@ -3170,6 +3172,41 @@
       "reduction": "Introduzca un factor de reducción mayor que 0 y hasta 1.",
       "drop": "Introduzca un límite mayor que 0 y hasta 100.",
       "voltage": "Introduzca una tensión por defecto mayor que 0."
+    }
+  },
+  "placeTools": {
+    "ribbon": {
+      "junction": "Junction",
+      "net_label": "Net label",
+      "text": "Text"
+    },
+    "hint": {
+      "junction": "Junction: click a wire crossing or a wire. Esc to finish",
+      "net_label": "Net label: click a wire or a point and enter the net name. Enter confirms, Esc finishes",
+      "text": "Text: click a point and enter the text. Enter confirms, Esc finishes",
+      "wire_pick": "Pick from wire: click the wire whose colour and size you want. Esc to finish"
+    },
+    "placeholder": {
+      "net_label": "Net name",
+      "text": "Text"
+    },
+    "blank": {
+      "net_label": "Enter a net name.",
+      "text": "Enter some text."
+    },
+    "junction": {
+      "noWire": "Place a junction on a wire or a wire crossing",
+      "exists": "There is already a junction here"
+    },
+    "labelCrossing": "A net label cannot be placed where unconnected wires cross",
+    "danglingLog": "Net label {name} is not connected to a wire or a terminal",
+    "pickNoWire": "Click a wire",
+    "wireType": {
+      "title": "Current wire type",
+      "recent": "Recently used",
+      "color": "Colour",
+      "sq": "Size (sq)",
+      "pick": "Pick from wire"
     }
   }
 }

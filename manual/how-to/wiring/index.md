@@ -6,6 +6,7 @@
 :maxdepth: 1
 
 draw-wire
+net-label
 wire-attributes
 connection-data
 connection-order

@@ -240,3 +240,19 @@ export function wireColorScreen(color: string): string {
       return color.startsWith("#") ? color : "#e8eaec";
   }
 }
+
+/** 配線の線色の見本 (プロパティの見本と同じ値)。 */
+export const wireSwatchColors: Record<string, string> = {
+  red: "#c00000",
+  black: "#202020",
+  white: "#f0f0f0",
+  blue: "#0000c0",
+  yellow: "#c8a800",
+  green: "#008040",
+  orange: "#d07010",
+  purple: "#8020a0",
+  brown: "#805020",
+  gray: "#808080",
+  pink: "#d06090",
+  light_blue: "#2090c0",
+};
