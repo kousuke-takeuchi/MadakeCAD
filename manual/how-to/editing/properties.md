@@ -70,5 +70,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-EDIT-033 TC-EDIT-034
+```{testcase-links} TC-EDIT-034 TC-EDIT-040
 ```
