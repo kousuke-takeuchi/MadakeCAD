@@ -3388,6 +3388,70 @@ mod tests {
         assert!(overlapping(&sheet).is_empty(), "{:?}", run(&sheet));
     }
 
+    /// Overlapping wires that are one net through a net label or a jumper, and the lines of cables and harness frames, are not reported.
+    /// ネットラベルや端子台のジャンパで同じネットになっている配線の重なりと、ケーブルの線やハーネスの枠との重なりは指摘しない。
+    #[test]
+    fn overlaps_within_one_net_and_with_cables_or_harnesses_are_not_reported() {
+        let label = |x: f64, y: f64, name: &str| {
+            Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at: Point::new(x, y), name: name.into(), rotation: 0, attrs: Default::default() })
+        };
+        let labelled = |second: &str| {
+            sheet_with(vec![
+                wire(&[(50.0, 50.0), (90.0, 50.0)]),
+                wire(&[(70.0, 50.0), (110.0, 50.0)]),
+                label(50.0, 50.0, "P24"),
+                label(110.0, 50.0, second),
+            ])
+        };
+        assert!(overlapping(&labelled("P24")).is_empty());
+        assert_eq!(overlapping(&labelled("N24")), [2]);
+
+        // 端子台の1番と2番から出て、同じ直線へ寄る2本
+        let strip = |jumpers: &str| {
+            let mut e = symbol("terminal_block_2p", "X1", 100.0, 100.0);
+            let Entity::Symbol(tb) = &mut e else { unreachable!() };
+            if !jumpers.is_empty() {
+                tb.attrs.insert("jumpers".into(), jumpers.into());
+            }
+            let def = crate::symbol::resolve_symbol("terminal_block_2p").unwrap();
+            let left = |no: &str| {
+                pin_positions(tb, &def).into_iter().filter(|p| p.0 == no).map(|p| p.1).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap()
+            };
+            let (a, b) = (left("1"), left("2"));
+            let to_line = |p: Point, end: f64| wire(&[(p.x, p.y), (p.x - end / 5.0, p.y), (p.x - end / 5.0, 150.0), (p.x - end, 150.0)]);
+            sheet_with(vec![to_line(a, 50.0), to_line(b, 60.0), e])
+        };
+        assert_eq!(overlapping(&strip("")), [2]);
+        assert!(overlapping(&strip("1-2")).is_empty());
+
+        // 配線に重ねて描いたケーブルの1本線の区間、定義線、ハーネスの枠
+        let line = vec![Point::new(50.0, 200.0), Point::new(90.0, 200.0)];
+        let frame = [(50.0, 200.0), (90.0, 200.0), (90.0, 220.0), (50.0, 220.0)];
+        let sheet = sheet_with(vec![
+            wire(&[(50.0, 200.0), (90.0, 200.0)]),
+            Entity::Cable(crate::model::Cable {
+                id: Uuid::new_v4(),
+                reference: "W1".into(),
+                part_no: String::new(),
+                core_count: 2,
+                sq: 0.0,
+                points: line.clone(),
+                cores: Vec::new(),
+                shield: None,
+                length_m: None,
+                run: line,
+                device: None,
+            }),
+            Entity::Harness(crate::model::Harness {
+                id: Uuid::new_v4(),
+                points: frame.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+                name: "W2".into(),
+                note: String::new(),
+            }),
+        ]);
+        assert!(overlapping(&sheet).is_empty());
+    }
+
     /// battery→fuse→switch→lamp→(戻り)battery の直列回路。
     /// lamp_attrs/fuse_value/wire_sq/戻り以外のワイヤを差し替えて各検証を試す。
     fn series_circuit(
