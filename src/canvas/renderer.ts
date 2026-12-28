@@ -103,6 +103,7 @@ import {
   noteColor,
 } from "./textStyle";
 import { wireNumberFont, wireNumberLabels } from "./wireNumbers";
+import { JUMPER_DOT_R_MM, JUMPER_TEXT_HEIGHT_MM, type JumperMark } from "./jumperMarks";
 import { wireNoteFont, wireNoteLabels } from "./wireNotes";
 import { symbolWeightMm, vividWireColorScreen, WIRE_DASH, wireWeightMm, wireWeightOf } from "./wireStyle";
 import { captionLayoutOf, type CaptionLine } from "./caption";
@@ -197,6 +198,8 @@ export interface RenderOptions {
    * 省略時は描かない。表示クラスは「参照記号」に含める。
    */
   deviceXrefs?: ReadonlyMap<string, string>;
+  /** 端子台のジャンパの図形 (`jumperMarks()`の戻り)。 */
+  jumperMarks?: readonly JumperMark[];
   /**
    * このシート上で図面に破線を描くべき嵌合コネクタ対 (G14)。`mateLinks()` の戻りを
    * このシートで絞ったもの。省略時は描かない。表示クラスは「シンボル」に含める
@@ -1567,6 +1570,35 @@ export function canvasViewSize(ctx: CanvasRenderingContext2D): { w: number; h: n
   return { w: ctx.canvas.width / ratio, h: ctx.canvas.height / ratio };
 }
 
+/** 端子台のジャンパの図形 (SVG出力の render_jumper_marks と同じ)。 */
+function drawJumperMarks(ctx: CanvasRenderingContext2D, vp: Viewport, marks: readonly JumperMark[]): void {
+  ctx.strokeStyle = theme.line;
+  ctx.fillStyle = theme.line;
+  for (const mark of marks) {
+    if (mark.kind === "line") {
+      const a = vp.toScreen(mark.from);
+      const b = vp.toScreen(mark.to);
+      ctx.lineWidth = Math.max(1, mark.width * vp.scale);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    } else {
+      const p = vp.toScreen(mark.at);
+      if (mark.kind === "dot") {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, JUMPER_DOT_R_MM * vp.scale, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        setDrawingFont(ctx, JUMPER_TEXT_HEIGHT_MM, vp.scale, "monospace");
+        ctx.textAlign = mark.end ? "right" : "left";
+        ctx.textBaseline = "alphabetic";
+        drawingText(ctx, mark.text, p.x, p.y);
+      }
+    }
+  }
+}
+
 export function renderSheet(
   ctx: CanvasRenderingContext2D,
   sheet: Sheet,
@@ -1791,6 +1823,8 @@ export function renderSheet(
     drawWireLegend(ctx, vp, sheet, e, opts.wireParts, opts.selection.has(e.id));
   }
 
+  // 端子台の離れた端子・別のシンボルの端子のジャンパ (表示クラス "symbols")
+  if (!hidden.has("symbols")) drawJumperMarks(ctx, vp, opts.jumperMarks ?? []);
   // 線番 (表示クラス "wire_numbers")。SVG出力と同じ位置・等幅フォントで描く
   if (!hidden.has("wire_numbers")) drawWireNumbers(ctx, vp, sheet, opts.wireNumberGroups, opts.wireNumberEveryWire);
   // 配線注記 (表示クラス "wire_notes")。画面では消せるが、SVG/PDF出力には必ず出る

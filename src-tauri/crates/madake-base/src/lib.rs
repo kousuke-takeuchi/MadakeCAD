@@ -78,6 +78,7 @@ pub mod sim;
 pub mod spice;
 pub mod strip;
 pub mod strip_content;
+pub mod strip_drawing;
 pub mod supply_net;
 pub mod stroke_font;
 pub mod svg;
