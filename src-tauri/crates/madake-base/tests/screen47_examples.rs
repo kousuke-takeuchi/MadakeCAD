@@ -94,10 +94,22 @@ impl Drawing {
         &self.engine.project().sheets[0]
     }
 
+    /// 目で確認するためのSVG。画面の座標は図枠にかかるので、30mmずらして書き出す (接点表を含む)。
     fn export(&self, name: &str) {
         let Ok(dir) = std::env::var("SCREEN47_SVG_DIR") else { return };
-        let symbols = madake_base::symbol::sheet_symbol_defs(self.sheet());
-        let svg = madake_base::svg::sheet_to_svg(self.sheet(), &symbols, &[]);
+        let mut project = self.engine.project().clone();
+        let shift = |p: &mut madake_base::geometry::Point| (p.x, p.y) = (p.x + 30.0, p.y + 30.0);
+        for entity in project.sheets[0].entities.values_mut() {
+            match entity {
+                Entity::Symbol(s) => shift(&mut s.at),
+                Entity::Wire(w) => w.points.iter_mut().for_each(shift),
+                Entity::NetLabel(l) => shift(&mut l.at),
+                Entity::Junction(j) => shift(&mut j.at),
+                _ => {}
+            }
+        }
+        let symbols = madake_base::symbol::sheet_symbol_defs(&project.sheets[0]);
+        let svg = madake_base::svg::project_sheet_to_svg(&project, project.sheets[0].id, &symbols).unwrap();
         std::fs::write(format!("{dir}/{name}.svg"), svg).unwrap();
     }
 
