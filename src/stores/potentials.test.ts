@@ -19,7 +19,7 @@ const row = (name: string, over: Partial<PotentialRow> = {}): PotentialRow => ({
   origin: "entered",
   labels: [],
   sheet_ids: ["s1"],
-  wires: [],
+  wires: {},
   targets: [{ sheet_id: "s1", entity_id: `e-${name}` }],
   unnamed: false,
   first_pin: null,
@@ -165,7 +165,7 @@ describe("the potential list", () => {
 
   // ja: ラベル、印、配線から、それが載っているネットを引く
   it("finds the net of a label or a wire, and nothing for other entities", () => {
-    const rows = [row("P24", { labels: [{ sheet_id: "s1", entity_id: "l1" }], wires: [{ sheet_id: "s1", entity_id: "w1" }] })];
+    const rows = [row("P24", { labels: [{ sheet_id: "s1", entity_id: "l1" }], wires: { s1: ["w1"] } })];
     expect(rowOfEntity(rows, "s1", "l1")?.name).toBe("P24");
     expect(rowOfEntity(rows, "s1", "w1")?.name).toBe("P24");
     expect(rowOfEntity(rows, "s2", "w1")).toBeNull();

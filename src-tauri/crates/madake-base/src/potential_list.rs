@@ -1,6 +1,8 @@
 //! 画面の「電位の一覧」とプロパティの「電位」が使う内容。[`Potentials`](super::Potentials)に、
 //! 図面で選ぶための場所、名前のないネットの見分け、食い違っている指定の内訳を添える。
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use super::{is_earth, potentials_of, Fact, LabelRef, NetPotential, Pole, PotentialKind};
@@ -48,8 +50,8 @@ pub struct PotentialRow {
     #[serde(flatten)]
     pub net: NetPotential,
     pub sheet_ids: Vec<SheetId>,
-    /// このネットの配線。
-    pub wires: Vec<LabelRef>,
+    /// このネットの配線 (シートごと。大きな図面で答えが大きくならないよう、シートのidを繰り返さない)。
+    pub wires: BTreeMap<SheetId, Vec<EntityId>>,
     /// 行を選んだときに図面で選ぶもの。シートごとに1つ (指定のあるラベルと印、そのほかのラベルと印、配線、ピンの部品の順に優先)。
     pub targets: Vec<LabelRef>,
     /// ネットラベルも線番もないネット (`name`は自動の名前)。
@@ -113,7 +115,7 @@ pub fn potential_list(project: &Project) -> PotentialList {
         .zip(facts)
         .map(|((net, potential), facts)| {
             let mut sheet_ids = Vec::new();
-            let mut wires = Vec::new();
+            let mut wires: BTreeMap<SheetId, Vec<EntityId>> = BTreeMap::new();
             let mut first_pin = None;
             // (優先順位, シート, 要素)
             let mut candidates: Vec<(u8, LabelRef)> = Vec::new();
@@ -125,9 +127,9 @@ pub fn potential_list(project: &Project) -> PotentialList {
                     sheet_ids.push(sheet_id);
                 }
                 let at = |entity_id: EntityId| LabelRef { sheet_id, entity_id };
-                for id in &member.net.wire_ids {
-                    wires.push(at(*id));
-                    candidates.push((2, at(*id)));
+                if let Some(first) = member.net.wire_ids.first() {
+                    wires.entry(sheet_id).or_default().extend(&member.net.wire_ids);
+                    candidates.push((2, at(*first)));
                 }
                 for pin in &member.net.pins {
                     if first_pin.is_none() && !pin.reference.is_empty() {

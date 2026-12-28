@@ -557,7 +557,8 @@ fn a_row_points_at_the_label_with_the_entered_potential() {
     assert_eq!(r.sheet_ids, [p.sheets[0].id, p.sheets[1].id]);
     assert!(r.targets.contains(&crate::potential::LabelRef { sheet_id: p.sheets[1].id, entity_id: entered }), "{:?}", r.targets);
     assert_eq!(r.targets.len(), 2);
-    assert_eq!(r.wires.len(), 2);
+    assert_eq!(r.wires.values().map(Vec::len).sum::<usize>(), 2);
+    assert!(r.sheet_ids.iter().all(|id| r.wires.contains_key(id)));
     assert!(!r.unnamed && r.facts.is_empty());
 }
 

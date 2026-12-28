@@ -1122,7 +1122,8 @@ export interface PotentialRow {
   labels: EntityRef[];
   conflicted?: boolean;
   sheet_ids: string[];
-  wires: EntityRef[];
+  /** シートのid → このネットの配線のid。 */
+  wires: Record<string, string[]>;
   targets: EntityRef[];
   unnamed: boolean;
   first_pin: string | null;

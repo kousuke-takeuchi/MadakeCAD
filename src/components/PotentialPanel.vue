@@ -31,7 +31,41 @@ const hidden = computed(() => potentials.onSheet.length - potentials.visible.len
 const sheets = computed(() =>
   (store.project?.sheets ?? []).map((s, i) => ({ id: s.id, label: `${i + 1}. ${s.name}`, copy: !!s.variant_of })).filter((s) => !s.copy),
 );
-const separator = computed(() => t("potential.separator"));
+/**
+ * 行の文字。数千行になるので、同じ文言は1回だけ引き、行を選んだだけでは作り直さない。
+ */
+const lines = computed(() => {
+  const words = new Map<string, string>();
+  const word = (key: string, values?: Record<string, unknown>) => {
+    if (values) return t(key, values);
+    let text = words.get(key);
+    if (text === undefined) words.set(key, (text = t(key)));
+    return text;
+  };
+  return potentials.visible.map((r) => {
+    const conflict = isConflict(r);
+    const unset = isUnset(r);
+    const known = !conflict && !unset;
+    return {
+      r,
+      key: rowKey(r),
+      conflict,
+      unset,
+      name: netName(r, word),
+      kind: conflict ? word("potential.conflict") : unset ? word("potential.none") : kindLabel(r.kind, word),
+      pole: known && r.pole ? POLE_TEXT[r.pole] : "",
+      volts: known && r.nominal_v !== null ? voltsText(r.nominal_v) : "",
+      system: known && r.system ? word(`potential.system.${r.system}`) : "",
+      origin: conflict ? "" : word(`potential.origin.${unset ? "unknown" : r.origin}`),
+      tone: unset ? "warn" : r.origin === "entered" ? "plain" : "info",
+      supplies: suppliesText(r.supplies, word),
+      sheets: r.sheets.join(word("potential.separator")),
+    };
+  });
+});
+
+// 行ごとに読むと、その数だけ反応の記録が増える
+const openRow = computed(() => potentials.openRow);
 
 const body = ref<HTMLElement | null>(null);
 watch(
@@ -103,28 +137,24 @@ function onSheetSelect(e: Event) {
           <span>{{ t("potential.supplyRow") }}</span>
           <span>{{ t("potential.sheetRow") }}</span>
         </div>
-        <template v-for="r in potentials.visible" :key="rowKey(r)">
-          <button class="row line" :class="{ sel: potentials.selectedKey === rowKey(r) }" @click="pick(r)">
+        <template v-for="l in lines" :key="l.key">
+          <button class="row line" :class="{ sel: potentials.selectedKey === l.key }" @click="pick(l.r)">
             <span class="mark">
-              <CircleX v-if="isConflict(r)" class="err" :size="12" :aria-label="t('potential.conflict')" />
-              <CircleDashed v-else-if="isUnset(r)" class="off" :size="12" :aria-label="t('potential.unset')" />
+              <CircleX v-if="l.conflict" class="err" :size="12" :aria-label="l.kind" />
+              <CircleDashed v-else-if="l.unset" class="off" :size="12" :aria-label="l.origin" />
             </span>
-            <span class="mono cut" :title="netName(r, t)">{{ netName(r, t) }}</span>
-            <span v-if="isConflict(r)" class="err">{{ t("potential.conflict") }}</span>
-            <span v-else>{{ isUnset(r) ? t("potential.none") : kindLabel(r.kind, t) }}</span>
-            <span class="mono">{{ !isConflict(r) && !isUnset(r) && r.pole ? POLE_TEXT[r.pole] : "" }}</span>
-            <span class="num cut">{{ !isConflict(r) && !isUnset(r) && r.nominal_v !== null ? voltsText(r.nominal_v) : "" }}</span>
-            <span class="cut">{{ !isConflict(r) && !isUnset(r) && r.system ? t(`potential.system.${r.system}`) : "" }}</span>
-            <span>
-              <span v-if="isUnset(r)" class="tag warn">{{ t("potential.unset") }}</span>
-              <span v-else-if="!isConflict(r)" class="tag" :class="r.origin === 'entered' ? 'plain' : 'info'">{{ t(`potential.origin.${r.origin}`) }}</span>
-            </span>
-            <span class="mono cut" :title="suppliesText(r.supplies, t)">{{ suppliesText(r.supplies, t) }}</span>
-            <span class="cut" :title="r.sheets.join(separator)">{{ r.sheets.join(separator) }}</span>
+            <span class="mono cut" :title="l.name">{{ l.name }}</span>
+            <span :class="{ err: l.conflict }">{{ l.kind }}</span>
+            <span class="mono">{{ l.pole }}</span>
+            <span class="num cut">{{ l.volts }}</span>
+            <span class="cut">{{ l.system }}</span>
+            <span><span v-if="l.origin" class="tag" :class="l.tone">{{ l.origin }}</span></span>
+            <span class="mono cut" :title="l.supplies">{{ l.supplies }}</span>
+            <span class="cut" :title="l.sheets">{{ l.sheets }}</span>
           </button>
-          <div v-if="isConflict(r) && potentials.openRow === rowKey(r)" class="detail">
+          <div v-if="l.conflict && openRow === l.key" class="detail">
             <div class="err">{{ t("potential.conflictAction") }}</div>
-            <div v-for="(f, i) in r.facts" :key="i" class="fact">
+            <div v-for="(f, i) in l.r.facts" :key="i" class="fact">
               <span class="value">{{ potentialText(f, t) }}</span>
               <span class="where">
                 {{ t("potential.factAt", { sheet: f.sheet_name, zone: f.zone, place: factPlace(f, t) }) }}

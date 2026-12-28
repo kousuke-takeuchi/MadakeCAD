@@ -32,7 +32,7 @@ export const isUnset = (r: PotentialRow) => !r.conflicted && (r.origin === "unkn
  * 行の識別子。名前のないネットの自動の名前はシートごとに重なることがあるので、要素を添える。
  * `targets`の先頭は電位を指定すると変わるので、ラベルか配線があればそれを使う。
  */
-export const rowKey = (r: PotentialRow) => `${r.name}|${(r.labels[0] ?? r.wires[0] ?? r.targets[0])?.entity_id ?? ""}`;
+export const rowKey = (r: PotentialRow) => `${r.name}|${r.labels[0]?.entity_id ?? Object.values(r.wires)[0]?.[0] ?? r.targets[0]?.entity_id ?? ""}`;
 
 const rank = (r: PotentialRow) => (isConflict(r) ? 0 : !isUnset(r) ? 1 : r.unnamed ? 3 : 2);
 
@@ -46,7 +46,7 @@ export function sortRows(rows: PotentialRow[]): PotentialRow[] {
 /** その要素 (ラベル、印、配線) が載っているネット。 */
 export function rowOfEntity(rows: PotentialRow[], sheetId: string, entityId: string): PotentialRow | null {
   const same = (ref: { sheet_id: string; entity_id: string }) => ref.entity_id === entityId && ref.sheet_id === sheetId;
-  return rows.find((r) => r.labels.some(same) || r.wires.some(same)) ?? null;
+  return rows.find((r) => r.labels.some(same) || !!r.wires[sheetId]?.includes(entityId)) ?? null;
 }
 
 let pending: Promise<void> | null = null;

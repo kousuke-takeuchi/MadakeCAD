@@ -59,7 +59,7 @@ const row = (name: string, over: Partial<PotentialRow> = {}): PotentialRow => ({
   origin: "entered",
   labels: [at("l1")],
   sheet_ids: ["s1"],
-  wires: [at("w1")],
+  wires: { s1: ["w1"] },
   targets: [at("l1")],
   unnamed: false,
   first_pin: null,

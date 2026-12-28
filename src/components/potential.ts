@@ -14,9 +14,11 @@ export function polesOf(kind: PotentialKind | ""): Pole[] {
   return kind === "ac" ? ["l", "l1", "l2", "l3", "n"] : [];
 }
 
+const volts = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+
 /** 「−1,234.5 V」。 */
 export function voltsText(v: number): string {
-  return `${v.toLocaleString("en-US", { maximumFractionDigits: 3 }).replace("-", "−")} V`;
+  return `${volts.format(v).replace("-", "−")} V`;
 }
 
 /** 「直流 + 24 V」。 */

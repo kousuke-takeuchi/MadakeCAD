@@ -31,6 +31,6 @@ async fn the_potential_list_gives_what_the_screen_selects() {
     for net in nets {
         assert!(!net["sheet_ids"].as_array().unwrap().is_empty(), "{net}");
         assert!(!net["targets"].as_array().unwrap().is_empty(), "{net}");
-        assert!(net["kind"].is_string() && net["wires"].is_array() && net["unnamed"].is_boolean(), "{net}");
+        assert!(net["kind"].is_string() && net["wires"].is_object() && net["unnamed"].is_boolean(), "{net}");
     }
 }
