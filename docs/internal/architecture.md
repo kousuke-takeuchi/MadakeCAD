@@ -106,6 +106,8 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |
 | `sim.rs` | DC動作点のユーザー向け結果(`SimOpResult`) |
 | `svg.rs` | JIS図枠+全エンティティのSVG出力(印刷品質の正) |
+| `transform.rs` | 部品の移動・回転・反転と、つながった配線の追従の計画(`TransformEntities`)。画面側`tools/connectedTransform.ts`と同じ手順 |
+| `wire_lanes.rs` | 追従する配線に、別のネットの線・ピンに重ならない通り道を割り当てる規則。画面側`tools/wireLanes.ts`と同じ手順で、`madake-core`の`tests/fixtures/wire_follow_cases.json`を両方のテストが読む |
 | `label_place.rs` | 配線に横切られる文字(参照記号・型番・機能ラベル、線番、配線注記)の移し先。SVG・PDF・DXF・KiCadが共用 |
 | `pdf.rs`(`madake-output`) | SVG→PDF変換(svg2pdf、フォント埋め込み) |
 | `reports.rs` | BOM CSV・電線リストCSV |

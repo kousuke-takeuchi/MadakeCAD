@@ -10,6 +10,7 @@ import { useDocumentStore } from "../stores/document";
 import { useTextEntryStore } from "../stores/textEntry";
 import { loadPropertiesOpen, savePropertiesOpen, useUiStore } from "../stores/ui";
 import { EditorController } from "./controller";
+import type { TransformPlan } from "./connectedTransform";
 import { canTransform, scaleOfPercent, zoomPercentOf } from "./editActions";
 
 const emptyPatch: Patch = { revision: 1, ops: [] };
@@ -160,6 +161,32 @@ describe("edit and view tools of screens 01 and 02", () => {
     const { points } = c.entity as Extract<Entity, { kind: "wire" }>;
     expect(points[0]).toEqual({ x: 50, y: 55 });
     expect(points[points.length - 1]).toEqual({ x: 100, y: 45 });
+  });
+
+  // ja: 部品をドラッグしている間に見える配線の形は、離したあとの形と同じ。全部で1回の編集になる
+  it("shows the same wire shapes while dragging as after the drop", async () => {
+    const { doc, controller } = setup([
+      part("R1", 50, 50),
+      wire("w1", [55, 50], [90, 50]),
+      wire("w2", [45, 30], [45, 60]),
+    ]);
+    doc.selection = new Set(["R1"]);
+    const press = { button: 0, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false } as PointerEvent;
+    const at = (x: number, y: number) => controller.vp.toScreen({ x, y });
+    controller.onPointerDown(at(50, 50), press);
+    controller.onPointerMove(at(50, 70), press);
+    const shown = (controller as unknown as { movePlan: TransformPlan }).movePlan;
+    const preview = [...shown.changedWires, ...shown.links].map((w) => w.points);
+    await controller.onPointerUp();
+    expect(preview).toHaveLength(2);
+    expect(sent).toHaveLength(1);
+    const wires = sent[0].flatMap((c) =>
+      (c.type === "update_entity" || c.type === "add_entity") && c.entity.kind === "wire" ? [c.entity] : [],
+    );
+    expect(wires.map((w) => w.points)).toEqual(preview);
+    // 足した配線は新しいidを持ち、元の配線との分岐に接続点が付く
+    expect(new Set([...wires.map((w) => w.id), "w1", "w2"]).size).toBe(3);
+    expect(sent[0].some((c) => c.type === "add_entity" && c.entity.kind === "junction")).toBe(true);
   });
 
   // ja: すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない

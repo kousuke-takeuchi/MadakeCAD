@@ -923,3 +923,333 @@ fn a_wire_ending_on_one_moved_pin_and_passing_another_keeps_both() {
         assert_eq!(snapshot(&engine), before);
     }
 }
+
+// ---- 束になった配線 (`crate::wire_lanes`) ----
+
+/// 部品の`side`側に、5mm間隔で`count`本のピンが並ぶ部品。基準位置からピンまで10mm。
+fn comb(count: usize, side: PinDir) -> SymbolDef {
+    let mut d = def();
+    let pin = d.pins[0].clone();
+    d.pins = (0..count)
+        .map(|i| {
+            let along = i as f64 * 5.0;
+            let at = match side {
+                PinDir::Down => pt(along, 10.0),
+                PinDir::Up => pt(along, -10.0),
+                PinDir::Right => pt(10.0, along),
+                PinDir::Left => pt(-10.0, along),
+            };
+            PinDef { number: i.to_string(), at, dir: side, ..pin.clone() }
+        })
+        .collect();
+    d
+}
+
+/// ピンから部品の外へ向かう、単位の向き。
+fn away(side: PinDir) -> Point {
+    match side {
+        PinDir::Down => pt(0.0, 1.0),
+        PinDir::Up => pt(0.0, -1.0),
+        PinDir::Right => pt(1.0, 0.0),
+        PinDir::Left => pt(-1.0, 0.0),
+    }
+}
+
+/// (100,100) に置いた`comb`と、ピンから外へ`length`だけ伸びる配線の束。配線のidは`first`から`step`ずつ。
+fn bundle(d: &SymbolDef, length: f64, first: u128, step: i128) -> Sheet {
+    let mut all = vec![sym(1, 100.0, 100.0)];
+    for (i, pin) in d.pins.iter().enumerate() {
+        let (a, out) = (pt(100.0 + pin.at.x, 100.0 + pin.at.y), away(pin.dir));
+        let id = (first as i128 + step * i as i128) as u128;
+        all.push(wire(id, &[(a.x, a.y), (a.x + out.x * length, a.y + out.y * length)]));
+    }
+    sheet_of(all)
+}
+
+fn plan_def(d: &SymbolDef, sheet: &Sheet, ids: &[u128], t: Transform) -> TransformPlan {
+    let ids: Vec<Uuid> = ids.iter().map(|&n| id(n)).collect();
+    plan_transform(sheet, &[], &|_| Some(Cow::Borrowed(d)), &ids, &t, true).expect("plan")
+}
+
+/// 計画を当てたあとの図面 (次の操作の元にする)。
+fn planned(d: &SymbolDef, sheet: &Sheet, ids: &[u128], t: Transform) -> Sheet {
+    let plan = plan_def(d, sheet, ids, t);
+    let mut after = sheet.clone();
+    let Transform::Translate { dx, dy } = t else { panic!("平行移動だけ") };
+    for id in &plan.rigid_ids {
+        after.entities.get_mut(id).unwrap().translate(dx, dy);
+    }
+    for e in plan.updates {
+        after.entities.insert(e.id(), e);
+    }
+    for id in &plan.stale {
+        after.entities.remove(id);
+    }
+    after
+}
+
+fn shapes(sheet: &Sheet) -> Vec<Vec<Point>> {
+    sheet.entities.values().filter_map(|e| if let Entity::Wire(w) = e { Some(w.points.clone()) } else { None }).collect()
+}
+
+/// 2つの形の区間どうしの関係: 重なっている長さがあるか、近すぎる (グリッド1つ分より近く並ぶ) か、交差するか。
+fn relation(a: &[Point], b: &[Point]) -> (bool, bool, bool) {
+    let (mut on, mut close, mut cross) = (false, false, false);
+    for s in a.windows(2) {
+        for t in b.windows(2) {
+            let flat = |s: &[Point]| (s[0].y - s[1].y).abs() < 1e-6;
+            let span = |s: &[Point], x: bool| {
+                let (p, q) = if x { (s[0].x, s[1].x) } else { (s[0].y, s[1].y) };
+                (p.min(q), p.max(q))
+            };
+            if flat(s) == flat(t) {
+                let (p, q) = (span(s, flat(s)), span(t, flat(s)));
+                let gap = if flat(s) { (s[0].y - t[0].y).abs() } else { (s[0].x - t[0].x).abs() };
+                if p.1.min(q.1) - p.0.max(q.0) > 0.01 {
+                    on |= gap < 0.01;
+                    close |= gap < 2.49;
+                }
+            } else {
+                let (h, v) = if flat(s) { (s, t) } else { (t, s) };
+                let (x, y) = (v[0].x, h[0].y);
+                let (r, c) = (span(h, true), span(v, false));
+                cross |= x > r.0 - 0.01 && x < r.1 + 0.01 && y > c.0 - 0.01 && y < c.1 + 0.01;
+            }
+        }
+    }
+    (on, close, cross)
+}
+
+/// すべての組が、重ならず、グリッド1つ分以上離れ、交差も接触もしない。
+fn apart(paths: &[Vec<Point>]) {
+    for (i, a) in paths.iter().enumerate() {
+        assert!(orthogonal(a), "{a:?}");
+        for b in &paths[i + 1..] {
+            assert_eq!(relation(a, b), (false, false, false), "{a:?}\n{b:?}");
+        }
+    }
+}
+
+/// Wires that leave a part side by side stay apart when the part is moved sideways: each one turns at its own height, at least one grid pitch from the next, and none of them cross. This holds for wires on all four sides, for both directions of the move and for any order in which the wires were drawn.
+/// 部品から並んで出ている配線は、部品を横へ動かしても離れたままになる。1本ずつ違う高さで曲がり、間隔はグリッド1つ分以上で、交差もしない。部品の上下左右のどの側の配線でも、どちらへ動かしても、配線をどの順に描いても同じ。
+#[test]
+fn a_bundle_turns_as_a_staircase_in_all_directions() {
+    for side in [PinDir::Down, PinDir::Up, PinDir::Right, PinDir::Left] {
+        let d = comb(3, side);
+        for (first, step) in [(10, 1), (12, -1)] {
+            let sheet = bundle(&d, 60.0, first, step);
+            for by in [22.5, -22.5, 5.0, -5.0, 10.0, -7.5] {
+                for along in [0.0, 5.0, -5.0] {
+                    let out = away(side);
+                    let t = moved(out.y.abs() * by + out.x * along, out.x.abs() * by + out.y * along);
+                    let after = planned(&d, &sheet, &[1], t);
+                    let paths = shapes(&after);
+                    apart(&paths);
+                    assert!(paths.iter().all(|p| p.len() == 4), "{side:?} {t:?} {paths:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A bundle of forty wires still finds a separate place for every wire when there is room.
+/// 40本の束でも、場所があれば1本ずつ別の通り道になる。
+#[test]
+fn a_bundle_of_forty_wires_stays_apart() {
+    let d = comb(40, PinDir::Down);
+    let sheet = bundle(&d, 150.0, 10, 1);
+    apart(&shapes(&planned(&d, &sheet, &[1], moved(-30.0, 0.0))));
+}
+
+/// A bundle returns to straight wires when the part is moved away and back, and moving in several steps leaves no more bends than moving once.
+/// 部品を動かして元の位置へ戻すと、束はまっすぐな配線に戻る。何回かに分けて動かしても、1回で動かしたときより曲がりは増えない。
+#[test]
+fn a_bundle_comes_back_and_does_not_collect_bends() {
+    let d = comb(3, PinDir::Down);
+    let sheet = bundle(&d, 60.0, 10, 1);
+    let start = shapes(&sheet);
+    let away = planned(&d, &sheet, &[1], moved(22.5, 5.0));
+    assert_eq!(shapes(&planned(&d, &away, &[1], moved(-22.5, -5.0))), start);
+    let mut steps = sheet.clone();
+    for _ in 0..9 {
+        steps = planned(&d, &steps, &[1], moved(2.5, 0.0));
+        apart(&shapes(&steps));
+    }
+    assert!(shapes(&steps).iter().all(|p| p.len() == 4), "{:?}", shapes(&steps));
+    for _ in 0..9 {
+        steps = planned(&d, &steps, &[1], moved(-2.5, 0.0));
+    }
+    assert_eq!(shapes(&steps), start);
+}
+
+/// Wires that already have bends keep them and slide their corners; only a wire that would lie on another one gets a new place.
+/// すでに曲がっている配線は、その曲がりを保ったまま角が動く。ほかの配線に重なる配線だけが別の場所を通る。
+#[test]
+fn a_bundle_with_bends_keeps_its_bends() {
+    let d = comb(3, PinDir::Down);
+    // 入れ子のL字2本と、まっすぐな1本
+    let sheet = sheet_of(vec![
+        sym(1, 100.0, 100.0),
+        wire(10, &[(100.0, 110.0), (100.0, 170.0)]),
+        wire(11, &[(105.0, 110.0), (105.0, 140.0), (160.0, 140.0)]),
+        wire(12, &[(110.0, 110.0), (110.0, 130.0), (160.0, 130.0)]),
+    ]);
+    let after = planned(&d, &sheet, &[1], moved(15.0, 0.0));
+    let paths = shapes(&after);
+    assert_eq!(paths[1], pts(&[(120.0, 110.0), (120.0, 140.0), (160.0, 140.0)]));
+    assert_eq!(paths[2], pts(&[(125.0, 110.0), (125.0, 130.0), (160.0, 130.0)]));
+    for (i, a) in paths.iter().enumerate() {
+        for b in &paths[i + 1..] {
+            let (on, close, _) = relation(a, b);
+            assert!(!on && !close, "{paths:?}");
+        }
+    }
+}
+
+/// Followed wires keep passing under the dots of their branches, so the branches stay connected.
+/// 途中に分岐の接続点がある配線は、追従しても接続点の下を通り続け、分岐はつながったままになる。
+#[test]
+fn a_bundle_keeps_its_branch_dots() {
+    let d = comb(3, PinDir::Down);
+    let mut sheet = bundle(&d, 60.0, 10, 1);
+    for (i, x) in [100.0, 105.0, 110.0].into_iter().enumerate() {
+        let (n, y) = (i as u128, 150.0 + 5.0 * i as f64);
+        for e in [junction(20 + n, x, y), wire(30 + n, &[(x, y), (170.0, y)])] {
+            sheet.entities.insert(e.id(), e);
+        }
+    }
+    for t in [moved(22.5, 0.0), moved(-22.5, 0.0), moved(10.0, 5.0)] {
+        let after = planned(&d, &sheet, &[1], t);
+        for (n, x) in [100.0, 105.0, 110.0].into_iter().enumerate() {
+            let n = n as u128;
+            let Entity::Junction(dot) = &after.entities[&id(20 + n)] else { panic!() };
+            assert_eq!(dot.at, pt(x, 150.0 + 5.0 * n as f64));
+            let Entity::Wire(w) = &after.entities[&id(10 + n)] else { panic!() };
+            assert!(on_path(dot.at, &w.points), "{:?}", w.points);
+        }
+        let paths = shapes(&after);
+        apart(&paths[..3]);
+    }
+}
+
+/// A followed wire does not lie on, or run closer than one grid pitch beside, a wire that stays where it is, and it does not touch the end of that wire.
+/// 追従する配線は、動かない配線の上に重ならず、グリッド1つ分より近くにも並ばず、その端にも触れない。
+#[test]
+fn a_bundle_avoids_wires_that_stay() {
+    let d = comb(3, PinDir::Down);
+    let mut sheet = bundle(&d, 60.0, 10, 1);
+    // 曲がりの高さ (y=140) に、動かない配線が2本ある。片方は束の行き先の手前で終わる
+    for e in [wire(20, &[(115.0, 140.0), (180.0, 140.0)]), wire(21, &[(112.5, 137.5), (112.5, 130.0)])] {
+        sheet.entities.insert(e.id(), e);
+    }
+    let after = planned(&d, &sheet, &[1], moved(22.5, 0.0));
+    let paths = shapes(&after);
+    for a in &paths[..3] {
+        for b in &paths[3..] {
+            let (on, close, _) = relation(a, b);
+            assert!(!on && !close, "{a:?} {b:?}");
+        }
+        for end in [pt(115.0, 140.0), pt(112.5, 137.5), pt(112.5, 130.0)] {
+            assert!(!on_path(end, a), "{a:?}");
+        }
+    }
+    apart(&paths[..3]);
+}
+
+/// When there is no room for every wire, wires may stay on top of each other, but none of them touches a pin or an end of another wire, so nothing gets connected.
+/// 全部の配線を分ける場所が無いときは、配線が重なったままになることがある。その場合も、ほかの配線のピンや端には触れないので、つながることはない。
+#[test]
+fn without_room_wires_overlap_but_never_connect() {
+    let d = comb(3, PinDir::Down);
+    // 配線の長さは5mm。曲がれる高さは途中の1つだけ
+    let mut sheet = bundle(&d, 5.0, 10, 1);
+    // まわりを、別のネットの配線の端で囲む
+    for (i, x) in (0..=24).map(|i| (i, 80.0 + 2.5 * i as f64)) {
+        for (k, y) in [105.0, 120.0].into_iter().enumerate() {
+            if y < 110.0 && (87.5..=122.5).contains(&x) {
+                continue;
+            }
+            let out = if y < 110.0 { -40.0 } else { 40.0 };
+            let e = wire(100 + i + 100 * k as u128, &[(x, y), (x, y + out)]);
+            sheet.entities.insert(e.id(), e);
+        }
+    }
+    let after = planned(&d, &sheet, &[1], moved(10.0, 0.0));
+    let foreign: Vec<Point> = after
+        .entities
+        .iter()
+        .filter(|(&w, _)| w >= id(100))
+        .filter_map(|(_, e)| if let Entity::Wire(w) = e { Some([w.points[0], w.points[1]]) } else { None })
+        .flatten()
+        .collect();
+    for n in 0..3 {
+        let Entity::Wire(w) = &after.entities[&id(10 + n)] else { panic!() };
+        assert_eq!(w.points[0], pt(110.0 + 5.0 * n as f64, 110.0));
+        assert_eq!(*w.points.last().unwrap(), pt(100.0 + 5.0 * n as f64, 115.0));
+        assert!(foreign.iter().all(|&p| !on_path(p, &w.points)), "{:?}", w.points);
+        // 束の中でも、ほかの配線のピンと端には触れない
+        for m in (0..3).filter(|&m| m != n) {
+            for p in [pt(110.0 + 5.0 * m as f64, 110.0), pt(100.0 + 5.0 * m as f64, 115.0)] {
+                assert!(!on_path(p, &w.points), "{:?} {p:?}", w.points);
+            }
+        }
+    }
+}
+
+/// When a part is turned over, its wires go around the part instead of running back through it.
+/// 部品を上下に反転すると、配線は部品の図形の上を通らず、部品の外側を回ってピンに入る。
+#[test]
+fn wires_go_around_a_part_that_was_turned_over() {
+    let mut d = comb(3, PinDir::Down);
+    let top: Vec<PinDef> = comb(3, PinDir::Up).pins;
+    d.pins.extend(top);
+    // 下側のピンからの配線だけがある
+    let sheet = bundle(&comb(3, PinDir::Down), 60.0, 10, 1);
+    let plan = plan_def(&d, &sheet, &[1], Transform::MirrorY { pivot: None });
+    for (_, points) in &plan.changed_wires {
+        let last = points[0];
+        assert!((last.y - 90.0).abs() < 1e-6, "{points:?}");
+        assert!(points[1].y <= 90.0, "上のピンには上から入る: {points:?}");
+        // 部品の範囲 (x 100〜110、y 90〜110) の中を通らない
+        for s in points.windows(2) {
+            let mid = pt((s[0].x + s[1].x) / 2.0, (s[0].y + s[1].y) / 2.0);
+            assert!(!(mid.x > 100.0 && mid.x < 110.0 && mid.y > 90.0 && mid.y < 110.0), "{points:?}");
+        }
+    }
+}
+
+/// Following wires keep their wire number, length, color, size and terminations, and undo restores the drawing exactly.
+/// 追従した配線は、線番・長さ・線色・線径・端末処理を保つ。元に戻すと、図面は完全に元どおりになる。
+#[test]
+fn a_followed_bundle_keeps_its_data_and_undoes_exactly() {
+    let mut sheet = sheet_of(vec![
+        entity(json!({"kind":"symbol","id":id(1),"symbol_id":"contactor_3p","at":{"x":100.0,"y":100.0},"rotation":0,"mirror":false,"reference":"K1"})),
+    ]);
+    let defs = crate::symbol::builtin_symbols();
+    let contactor = defs.iter().find(|d| d.id == "contactor_3p").expect("contactor");
+    for (i, pin) in contactor.pins.iter().filter(|p| p.dir == PinDir::Down).enumerate() {
+        let (x, y) = (100.0 + pin.at.x, 100.0 + pin.at.y);
+        let e = entity(json!({"kind":"wire","id":id(10 + i as u128),"points":pts(&[(x, y), (x, y + 60.0)]),"color":"black","sq":5.5,
+            "length_m":1.5,"net":format!("U{i}"),"part_no":"SAMPLE-W"}));
+        sheet.entities.insert(e.id(), e);
+    }
+    let mut project = Project::new("p");
+    let sheet_id = sheet.id;
+    project.sheets.push(sheet);
+    let mut engine = Engine::new(project);
+    let before = serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap();
+    engine
+        .execute(Command::TransformEntities { sheet_id, ids: vec![id(1)], transform: moved(22.5, 0.0), follow_wires: true })
+        .expect("transform");
+    let after = engine.project().sheet(sheet_id).unwrap();
+    apart(&shapes(after));
+    for n in 10..13 {
+        let (Entity::Wire(w), old) = (&after.entities[&id(n)], &before["entities"][id(n).to_string()]) else { panic!() };
+        let mut new = serde_json::to_value(Entity::Wire(w.clone())).unwrap();
+        assert_ne!(new["points"], old["points"]);
+        new["points"] = old["points"].clone();
+        assert_eq!(&new, old);
+    }
+    engine.undo().unwrap();
+    assert_eq!(serde_json::to_value(engine.project().sheet(sheet_id).unwrap()).unwrap(), before);
+}

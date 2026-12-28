@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7105仕様項目**。
+全6領域・**7122仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2578,6 +2578,15 @@
 - まっすぐな配線の途中に載っているピンは、配線から離れると配線が足される。配線に沿って動くだけなら何も足されない。 <sub>`a_part_on_the_middle_of_a_wire_stays_connected`</sub>
 - 別の配線の途中にあるピンで終わる配線は、部品を動かすと伸び、元の位置に接続点が足されて3つともつながったままになる。 <sub>`a_tee_on_a_moved_pin_stays_connected`</sub>
 - 動かす部品のピンで終わり、途中で別の動かす部品のピンを通る配線は、両方のピンにつながったままになる。 <sub>`a_wire_ending_on_one_moved_pin_and_passing_another_keeps_both`</sub>
+- 部品から並んで出ている配線は、部品を横へ動かしても離れたままになる。1本ずつ違う高さで曲がり、間隔はグリッド1つ分以上で、交差もしない。部品の上下左右のどの側の配線でも、どちらへ動かしても、配線をどの順に描いても同じ。 <sub>`a_bundle_turns_as_a_staircase_in_all_directions`</sub>
+- 40本の束でも、場所があれば1本ずつ別の通り道になる。 <sub>`a_bundle_of_forty_wires_stays_apart`</sub>
+- 部品を動かして元の位置へ戻すと、束はまっすぐな配線に戻る。何回かに分けて動かしても、1回で動かしたときより曲がりは増えない。 <sub>`a_bundle_comes_back_and_does_not_collect_bends`</sub>
+- すでに曲がっている配線は、その曲がりを保ったまま角が動く。ほかの配線に重なる配線だけが別の場所を通る。 <sub>`a_bundle_with_bends_keeps_its_bends`</sub>
+- 途中に分岐の接続点がある配線は、追従しても接続点の下を通り続け、分岐はつながったままになる。 <sub>`a_bundle_keeps_its_branch_dots`</sub>
+- 追従する配線は、動かない配線の上に重ならず、グリッド1つ分より近くにも並ばず、その端にも触れない。 <sub>`a_bundle_avoids_wires_that_stay`</sub>
+- 全部の配線を分ける場所が無いときは、配線が重なったままになることがある。その場合も、ほかの配線のピンや端には触れないので、つながることはない。 <sub>`without_room_wires_overlap_but_never_connect`</sub>
+- 部品を上下に反転すると、配線は部品の図形の上を通らず、部品の外側を回ってピンに入る。 <sub>`wires_go_around_a_part_that_was_turned_over`</sub>
+- 追従した配線は、線番・長さ・線色・線径・端末処理を保つ。元に戻すと、図面は完全に元どおりになる。 <sub>`a_followed_bundle_keeps_its_data_and_undoes_exactly`</sub>
 
 ### 整えバリアント (シート複製 / 採用)
 
@@ -2608,6 +2617,8 @@
 - 実機ブロック表示のコイルにはピングループ括弧を描けないので、黙って消えるのではなくERCエラーとして理由が報告される。 <sub>`pin_groups_on_a_device_block_coil_are_reported_instead_of_silently_dropped`</sub>
 - 引き出し先を後から削除された注記は指摘される。行き先の無い引き出し先を黙って抱えたままにしない。 <sub>`a_note_whose_leader_target_was_deleted_is_reported`</sub>
 - どこにも接続されていないワイヤ端点は指摘される(ジャンクション無しで他ワイヤの途中に乗る端点も含む)。 <sub>`dangling_wire_end_is_flagged_including_missing_junction`</sub>
+- 別々のネットの配線が同じ直線の上で重なっていると、重なっている配線をまとめて1件の警告になる。 <sub>`wires_of_different_nets_on_one_line_are_flagged_together`</sub>
+- 交差しているだけの配線、端が突き合っているだけの配線、並んでいる配線、同じネットの配線は、重なりとして指摘しない。 <sub>`crossing_and_parallel_wires_are_not_overlaps`</sub>
 - 健全な直列回路(電源・ヒューズ・スイッチ・ランプ)では電気検証の指摘は出ない。 <sub>`healthy_series_circuit_has_no_elec_findings`</sub>
 - 電源から切り離された負荷(断線・開路)は「到達不能」として報告される。 <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - 負荷電流がワイヤの許容電流を超えるとエラー、ヒューズ定格を超えると警告になる。 <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
@@ -7745,6 +7756,10 @@
 - 計画を立てても元の図面は書き換わらない <sub>`the result of a plan`</sub>
 - 移動の命令は、まとめて移動する命令の後に配線の書き換えが続く <sub>`the result of a plan`</sub>
 - 回転の命令は書き換えだけで、移動の命令は出ない <sub>`the result of a plan`</sub>
+- 部品から並んで出ている配線は、部品を横へ動かすと1本ずつ違う位置で曲がり、互いに重ならず、交差もしない。上下左右のどの側でも同じ <sub>`a bundle of wires following a part`</sub>
+- 向きをそろえる操作で2つの部品がそれぞれの位置で回っても、つながった配線は互いに重ならない <sub>`a bundle of wires following a part`</sub>
+- 40本のピンを持つ部品を、1,000本の配線がある図面で動かしても、追従する40本は重ならない <sub>`a bundle of wires following a part`</sub>
+- 配線の途中に載っていたピンを離すと、元の位置からピンまでの配線が足され、つながったままになる <sub>`a bundle of wires following a part`</sub>
 
 ### drawOps
 
@@ -7822,6 +7837,7 @@
 - 180度回す途中の向きでピンが重なる位置に別の部品の配線があっても、その配線はつながらず、動かない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 近くに並ぶ部品の向きを同時にそろえても、それぞれの配線は自分の部品のピンにだけつながる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 2つの部品を結ぶ配線は、両方の部品の向きを変えると、両端がそれぞれの部品のピンに追従する <sub>`edit and view tools of screens 01 and 02`</sub>
+- 部品をドラッグしている間に見える配線の形は、離したあとの形と同じ。全部で1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 盤の部品の向きは、中心を保ったまま90度になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 倍率100%は1mmあたり4pxで、盤レイアウトでは尺度の分母を掛けた割合になる <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -8014,6 +8030,10 @@
 - シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
 - Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
 - 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### wireFollowCases
+
+- 画面で部品を動かしたときの配線の形は、MCPやmadakeコマンドで動かしたときと同じになる <sub>`the same wire shapes on the screen and in commands`</sub>
 
 ### wireLegendPlacement
 

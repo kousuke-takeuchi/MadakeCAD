@@ -268,6 +268,8 @@ export class EditorController {
   private altHeld = false;
   /** 移動ドラッグ中の計画 (追従する配線のプレビュー用)。 */
   private movePlan: TransformPlan | null = null;
+  /** `movePlan`を計算したときに、Altキー (配線を追従させない) を押していたか。 */
+  private movePlanAlt = false;
   /** シートごとの表示位置 (シートを切り替えても拡大率と位置を覚えておく)。 */
   private views = new Map<string, { scale: number; originX: number; originY: number }>();
   private wheel = new WheelClassifier();
@@ -1171,8 +1173,12 @@ export class EditorController {
           x: world.x - this.dragStartWorld.x,
           y: world.y - this.dragStartWorld.y,
         });
-        this.moveDelta = this.railSnappedDelta(snapped);
-        this.movePlan = this.planMove();
+        const delta = this.railSnappedDelta(snapped);
+        // 位置がグリッド1つ分動いたときだけ計算し直す
+        const still = this.movePlan && delta.x === this.moveDelta.x && delta.y === this.moveDelta.y;
+        this.moveDelta = delta;
+        if (!still || this.altHeld !== this.movePlanAlt) this.movePlan = this.planMove();
+        this.movePlanAlt = this.altHeld;
         break;
       }
       case "rubber":
@@ -1687,9 +1693,22 @@ export class EditorController {
       entities: Object.fromEntries(Object.entries(after.entities).filter(([id]) => !dead.has(id))),
     };
     const changed = plan.changedWires.filter((w) => !dead.has(w.id));
-    for (const at of missingJunctions(remaining, changed, plan.pinsAfter)) {
-      commands.push(this.junctionCommand(sheet.id, at));
+    if (plan.stale.length) {
+      commands.push({ type: "delete_entities", sheet_id: sheet.id, ids: plan.stale });
+      for (const id of plan.stale) delete remaining.entities[id];
     }
+    // 配線の途中に載っていたピンが離れたら、元の位置からつなぐ配線を足す
+    for (const link of plan.links) {
+      const entity: Entity = { ...link, kind: "wire", id: crypto.randomUUID() };
+      changed.push({ id: entity.id, points: entity.points });
+      commands.push({ type: "add_entity", sheet_id: sheet.id, entity });
+    }
+    const spots = missingJunctions(remaining, changed, plan.pinsAfter);
+    const marked = Object.values(remaining.entities).flatMap((e) => (e.kind === "junction" ? [e.at] : []));
+    for (const at of plan.ties) {
+      if (![...marked, ...plan.pinsAfter, ...spots].some((q) => samePoint(q, at))) spots.push(at);
+    }
+    for (const at of spots) commands.push(this.junctionCommand(sheet.id, at));
     await this.run(commands);
     this.requestRedraw();
   }
@@ -2057,6 +2076,7 @@ export class EditorController {
         for (const w of this.movePlan?.changedWires ?? []) {
           if (!this.store.selection.has(w.id)) stroke(w.points);
         }
+        for (const w of this.movePlan?.links ?? []) stroke(w.points);
         ctx.setLineDash([]);
       }
     }

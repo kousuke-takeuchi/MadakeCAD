@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7105 specification clauses** across 6 areas.
+**7122 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2578,6 +2578,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A pin on the middle of a straight wire gets a wire when it moves off the wire, and nothing is added while it only slides along the wire. <sub>`a_part_on_the_middle_of_a_wire_stays_connected`</sub>
 - When a wire ends on a pin in the middle of another wire, moving the part stretches the ending wire and keeps all three connected with a junction. <sub>`a_tee_on_a_moved_pin_stays_connected`</sub>
 - A wire that ends on one moved pin and passes another moved pin on the way keeps both pins connected. <sub>`a_wire_ending_on_one_moved_pin_and_passing_another_keeps_both`</sub>
+- Wires that leave a part side by side stay apart when the part is moved sideways: each one turns at its own height, at least one grid pitch from the next, and none of them cross. This holds for wires on all four sides, for both directions of the move and for any order in which the wires were drawn. <sub>`a_bundle_turns_as_a_staircase_in_all_directions`</sub>
+- A bundle of forty wires still finds a separate place for every wire when there is room. <sub>`a_bundle_of_forty_wires_stays_apart`</sub>
+- A bundle returns to straight wires when the part is moved away and back, and moving in several steps leaves no more bends than moving once. <sub>`a_bundle_comes_back_and_does_not_collect_bends`</sub>
+- Wires that already have bends keep them and slide their corners; only a wire that would lie on another one gets a new place. <sub>`a_bundle_with_bends_keeps_its_bends`</sub>
+- Followed wires keep passing under the dots of their branches, so the branches stay connected. <sub>`a_bundle_keeps_its_branch_dots`</sub>
+- A followed wire does not lie on, or run closer than one grid pitch beside, a wire that stays where it is, and it does not touch the end of that wire. <sub>`a_bundle_avoids_wires_that_stay`</sub>
+- When there is no room for every wire, wires may stay on top of each other, but none of them touches a pin or an end of another wire, so nothing gets connected. <sub>`without_room_wires_overlap_but_never_connect`</sub>
+- When a part is turned over, its wires go around the part instead of running back through it. <sub>`wires_go_around_a_part_that_was_turned_over`</sub>
+- Following wires keep their wire number, length, color, size and terminations, and undo restores the drawing exactly. <sub>`a_followed_bundle_keeps_its_data_and_undoes_exactly`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -2608,6 +2617,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A coil drawn as a device block cannot carry pin group brackets, and says so as an ERC error instead of dropping them without a word. <sub>`pin_groups_on_a_device_block_coil_are_reported_instead_of_silently_dropped`</sub>
 - A note whose leader target was deleted afterwards is reported, so the drawing never keeps a leader pointing at nothing without saying so. <sub>`a_note_whose_leader_target_was_deleted_is_reported`</sub>
 - Wire ends attached to nothing are flagged, including an endpoint resting mid-wire without a junction dot. <sub>`dangling_wire_end_is_flagged_including_missing_junction`</sub>
+- Wires of different nets lying on the same line are reported as one warning that marks all of them. <sub>`wires_of_different_nets_on_one_line_are_flagged_together`</sub>
+- Wires that only cross, meet at an end, run side by side or belong to the same net are not reported as overlapping. <sub>`crossing_and_parallel_wires_are_not_overlaps`</sub>
 - A healthy series circuit (source, fuse, switch, lamp) raises no electrical findings. <sub>`healthy_series_circuit_has_no_elec_findings`</sub>
 - A load cut off from the power source (broken wire or open path) is reported as unreachable. <sub>`load_cut_off_from_source_is_unreachable`</sub>
 - A load current exceeding the wire's ampacity is an error, and exceeding the fuse rating is a warning. <sub>`overloaded_wire_and_fuse_are_flagged`</sub>
@@ -7745,6 +7756,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not modify the sheet <sub>`the result of a plan`</sub>
 - emits one move command followed by the wire updates <sub>`the result of a plan`</sub>
 - emits only update commands for a rotation <sub>`the result of a plan`</sub>
+- turns the wires of a bundle at different places on all four sides, without overlaps or crossings <sub>`a bundle of wires following a part`</sub>
+- keeps the wires apart when two parts are each turned in place <sub>`a bundle of wires following a part`</sub>
+- keeps forty following wires apart on a sheet with a thousand wires <sub>`a bundle of wires following a part`</sub>
+- adds a wire from the old place when a pin leaves the middle of a wire <sub>`a bundle of wires following a part`</sub>
 
 ### drawOps
 
@@ -7822,6 +7837,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
 - keeps the wires of neighbouring parts apart when both are turned <sub>`edit and view tools of screens 01 and 02`</sub>
 - follows both ends of a wire between two turned parts <sub>`edit and view tools of screens 01 and 02`</sub>
+- shows the same wire shapes while dragging as after the drop <sub>`edit and view tools of screens 01 and 02`</sub>
 - sends nothing when the rotation does not change <sub>`edit and view tools of screens 01 and 02`</sub>
 - turns a footprint about its centre <sub>`edit and view tools of screens 01 and 02`</sub>
 - converts between the zoom percentage and the view scale <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -8014,6 +8030,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
 - sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
 - shows the reason over the drawing and keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### wireFollowCases
+
+- gives wires the same shape when a part is moved on the screen and through MCP or the madake command <sub>`the same wire shapes on the screen and in commands`</sub>
 
 ### wireLegendPlacement
 
