@@ -4,7 +4,7 @@
 // (「マクロ」カテゴリ: 左カテゴリツリー + タイル(バリアント数バッジ) + 右プレビュー/バリアント行)。
 // 文字列はすべてi18nカタログ経由 (docs/internal/specs/i18n.md)。
 import { Minus, Plus, Search, X } from "lucide-vue-next";
-import { computed, inject, ref, watch } from "vue";
+import { computed, inject, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   BLOCK_SYMBOL_ID,
@@ -48,6 +48,7 @@ const macros = useMacrosStore();
 const controller = inject<EditorController>("controller")!;
 const { t, locale } = useI18n();
 const query = ref("");
+const searchInput = ref<HTMLInputElement | null>(null);
 
 /** ダイアログ上部のカテゴリタブ。 */
 type PickerTab = "parts" | "macros";
@@ -147,6 +148,8 @@ watch(
       macros.query = query.value;
       void parts.search(query.value);
       void macros.load();
+      // 開いたら検索欄に入力できるようにする (`autofocus`は、後から追加した要素には効かない)
+      void nextTick(() => searchInput.value?.focus());
     }
   },
 );
@@ -245,6 +248,7 @@ useModal(
         <input
           v-model="query"
           :placeholder="tab === 'macros' ? t('macros.searchPlaceholder') : t('symbolPicker.search')"
+          ref="searchInput"
           autofocus
         />
       </div>
