@@ -715,6 +715,20 @@ fn a_wire_dragged_down_to_nothing_is_removed() {
     assert_eq!(snapshot(&engine), before);
 }
 
+/// A wire between a pin and a net label is kept when the pin reaches the label, so the net name stays; the next step takes the label along.
+/// 配線の端のネットラベルまでピンを寄せても、配線は消えずにネット名が残る。続けて動かすとラベルも一緒に動く。
+#[test]
+fn a_wire_to_a_net_label_is_kept_when_the_pin_reaches_the_label() {
+    let (mut engine, sheet) =
+        engine_with(SheetKind::Schematic, vec![sym(1, 20.0, 20.0), wire(2, &[(27.5, 20.0), (30.0, 20.0)]), label(3, 30.0, 20.0, 0)]);
+    for _ in 0..2 {
+        engine.execute(command(sheet, &[1], moved(2.5, 0.0), true)).unwrap();
+    }
+    assert_eq!(wire_points(&engine, 2), pts(&[(32.5, 20.0), (32.5, 20.0)]));
+    let Entity::NetLabel(l) = &engine.project().sheets[0].entities[&id(3)] else { panic!() };
+    assert_eq!(l.at, pt(32.5, 20.0));
+}
+
 /// An unknown id or sheet is refused and the drawing stays as it was.
 /// 無いidや無いシートを指定すると拒否され、図面は変わらない。
 #[test]

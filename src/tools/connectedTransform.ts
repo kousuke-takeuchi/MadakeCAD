@@ -876,7 +876,7 @@ interface PinSide {
 }
 
 /** 点`p`が点列の上にあるか (端を含む)。 */
-const onPath = (p: Point, points: Point[]) =>
+export const onPath = (p: Point, points: Point[]) =>
   points.some((b, i) => same(b, p) || (i > 0 && onSegment(p, points[i - 1], b)));
 
 /** 点`p`が、点列の端ではない場所 (途中の曲がり角を含む) にあるか。 */

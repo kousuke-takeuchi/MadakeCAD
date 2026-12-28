@@ -1398,8 +1398,29 @@ pub fn transform_commands(
     let sheet_id = sheet.id;
 
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
-    // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
-    let joins_pins = |p: Point| plan.pins_after.iter().filter(|&&q| same_point(q, p)).count() >= 2;
+    // ただし、配線を消すとつながりが無くなる位置なら残す: 2つのピンが重なった位置と、ほかの配線が通らない
+    // ネットラベルの位置
+    let labels: Vec<Point> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::NetLabel(l) => Some(match plan.updates.iter().find(|u| u.id() == l.id) {
+                Some(Entity::NetLabel(moved)) => moved.at,
+                _ if plan.rigid_ids.contains(&l.id) => transform_point(l.at, t),
+                _ => l.at,
+            }),
+            _ => None,
+        })
+        .collect();
+    let only_label = |p: Point| {
+        let passes = |id: &EntityId, points: &[Point]| {
+            let points = plan.changed_wires.iter().find(|w| w.0 == *id).map_or(points, |w| &w.1);
+            !points.iter().all(|&q| same_point(q, points[0])) && on_path(p, points)
+        };
+        labels.iter().any(|&l| same_point(l, p))
+            && !sheet.entities.iter().any(|(id, e)| matches!(e, Entity::Wire(w) if w.points.len() >= 2 && passes(id, &w.points)))
+    };
+    let joins_pins = |p: Point| plan.pins_after.iter().filter(|&&q| same_point(q, p)).count() >= 2 || only_label(p);
     let dead: Vec<EntityId> = plan
         .updates
         .iter()

@@ -56,6 +56,7 @@ import { toRaw, watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
 import {
   applyPlan,
+  onPath,
   planCommands,
   planTransform,
   selectionPivot,
@@ -1717,8 +1718,14 @@ export class EditorController {
   /** 計画を、配線の後始末と接続点を含めた1回の編集にして送る。 */
   private async commitPlan(sheet: Sheet, plan: TransformPlan, t: Transform) {
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
-    // ただし2つのピンが重なった位置なら残す (配線を消すとピン同士のつながりが無くなるため)
-    const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2;
+    // ただし、配線を消すとつながりが無くなる位置なら残す: 2つのピンが重なった位置と、ほかの配線が通らない
+    // ネットラベルの位置
+    const after = applyPlan(sheet, plan, t);
+    const others = Object.values(after.entities);
+    const onlyLabel = (p: Point) =>
+      others.some((e) => e.kind === "net_label" && samePoint(e.at, p)) &&
+      !others.some((e) => e.kind === "wire" && !e.points.every((q) => samePoint(q, e.points[0])) && onPath(p, e.points));
+    const joinsPins = (p: Point) => plan.pinsAfter.filter((q) => samePoint(q, p)).length >= 2 || onlyLabel(p);
     const dead = new Set(
       plan.updates
         .filter(
@@ -1729,7 +1736,6 @@ export class EditorController {
     const commands = planCommands(sheet.id, { ...plan, updates: plan.updates.filter((e) => !dead.has(e.id)) }, t);
     if (dead.size) commands.push({ type: "delete_entities", sheet_id: sheet.id, ids: [...dead] });
     // 接続点の過不足は、編集後の図面で調べる (一緒に動かした接続点は動いた先にある)
-    const after = applyPlan(sheet, plan, t);
     const remaining = {
       ...after,
       entities: Object.fromEntries(Object.entries(after.entities).filter(([id]) => !dead.has(id))),
