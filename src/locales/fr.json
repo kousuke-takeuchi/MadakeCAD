@@ -3344,6 +3344,7 @@
     "layoutHint": "Colonnes de gauche à droite, appareils de haut en bas. 8 colonnes au maximum. Chaque appareil une seule fois.",
     "refused": "{reference} ne figure pas dans la nomenclature ou n'a pas de données de broches.",
     "refusedSeveral": "{reference} est dessiné avec plusieurs symboles dans la source et ne peut pas être placé.",
+    "refusedContact": "{reference} est un contact de connecteur dessiné sur un fil et ne peut pas être placé. La connexion à travers le contact est conservée.",
     "draftReason": {
       "tooTall": "La colonne {column} ne tient pas sur le papier. Retirez un appareil ou déplacez-le dans une autre colonne.",
       "tooWide": "Les colonnes ne tiennent pas dans la largeur du papier. Retirez une colonne ou choisissez un papier plus grand.",

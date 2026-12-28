@@ -70,7 +70,7 @@ Link APIの薄いターミナルクライアント: `status`・`project`・`netl
 
 大きな配線図は、機能ごとに1枚へ分けると紙で読みやすい。下書きは、全ての配線を持つ**元の図**のファイルから、開いているプロジェクトへ機能シートを1枚作る。**何を**載せるか(どの機器を、左から何列目に置くか)は呼び出し側が決め、**どう**描くか(箱の中身・ピンの辺と順・配線・札・電源と接地の印・間隔)は MadakeCAD が決める。元のファイルは読むだけで書き換えず、開いているプロジェクトであってはならない。
 
-入口: MCPツール`draft_function_sheet`・`check_function_sheets`、Link API `POST /api/v1/draft/function-sheet`・`POST /api/v1/draft/check`、ダイアログ用に`POST /api/v1/draft/source`(`{source_path}`。`path`・`is_open_file`・`devices`(`[{reference, pins, placeable}]`)・`nets`・`marked_nets`を返す)と`POST /api/v1/draft/check-sheet`(`{source_path, sheet_id}`。下書きした1枚だけを照らし、`units`と`check`を返す)、CLI `madake draft <request.json>`・`madake draft-check <source.mdkproj> [--ignore REF]...`。下書きは1回の編集で、undo一発でシートごと消える。先頭が`~/`(Windowsでは`~\`も)の`source_path`は、アプリを実行しているユーザーのホームフォルダとして読む。
+入口: MCPツール`draft_function_sheet`・`check_function_sheets`、Link API `POST /api/v1/draft/function-sheet`・`POST /api/v1/draft/check`、ダイアログ用に`POST /api/v1/draft/source`(`{source_path}`。`path`・`is_open_file`・`devices`(`[{reference, pins, placeable, reason?}]`。`reason`は`placeable`が false のときだけ付く: `no_pins`、`several_symbols`、配線の途中に描いたコネクタの接点は`contact`で、`pins`は極の数)・`nets`・`marked_nets`を返す)と`POST /api/v1/draft/check-sheet`(`{source_path, sheet_id}`。下書きした1枚だけを照らし、`units`と`check`を返す)、CLI `madake draft <request.json>`・`madake draft-check <source.mdkproj> [--ignore REF]...`。下書きは1回の編集で、undo一発でシートごと消える。先頭が`~/`(Windowsでは`~\`も)の`source_path`は、アプリを実行しているユーザーのホームフォルダとして読む。
 
 依頼(Link APIの本文とMCPの入力。CLIは同じ形のJSONファイルを読み、相対の`source_path`はそのファイルの場所から探す):
 

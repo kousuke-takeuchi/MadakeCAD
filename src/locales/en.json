@@ -3344,6 +3344,7 @@
     "layoutHint": "Columns run left to right, devices top to bottom. Up to 8 columns. Each device can be placed once.",
     "refused": "{reference} cannot be placed because it is not in the parts list or has no pin data.",
     "refusedSeveral": "{reference} cannot be placed because the source draws it with several symbols.",
+    "refusedContact": "{reference} cannot be placed because it is a connector contact drawn on a wire. The connection through the contact is kept.",
     "draftReason": {
       "tooTall": "Column {column} does not fit on the paper. Remove a device or move it to another column.",
       "tooWide": "The columns do not fit the width of the paper. Remove a column or choose a larger paper.",

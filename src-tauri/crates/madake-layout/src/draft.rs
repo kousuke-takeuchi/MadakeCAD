@@ -345,6 +345,8 @@ pub(crate) struct DraftUnit {
     pub pins: Vec<DraftPin>,
     /// この機器の前に入れる隙間 (mm。`columns` の `{"gap_mm": n}` の和)。この列の1つ前の機器との普通の間隔に足される。
     pub gap_before_mm: f64,
+    /// 端子台のジャンパがつなぐピンの組 (ピンの鍵)。シンボルと一緒に新しいシートへ移るので、その分の配線は引かない。
+    pub jumpers: Vec<(String, String)>,
 }
 
 /// このシートが触れる元のネット1本。
@@ -403,6 +405,8 @@ struct Source {
     instances: BTreeMap<String, Vec<SymbolInstance>>,
     /// 参照記号 → ピン (鍵, 名前, ポートか)。定義の並び、同じ鍵は最初のもの。
     unit_pins: BTreeMap<String, Vec<(String, String, bool)>>,
+    /// 配線の途中に置いた貫通のシンボル (コネクタの接点) だけで描いた参照記号 → 接点の鍵。機器としては置けない。
+    contacts: BTreeMap<String, BTreeSet<String>>,
 }
 
 fn is_plain_device(def: &SymbolDef) -> bool {
@@ -414,12 +418,16 @@ fn analyse(source: &Project) -> Source {
 
     let mut instances: BTreeMap<String, Vec<SymbolInstance>> = BTreeMap::new();
     let mut unit_pins: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
+    let mut contacts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (sheet, sheet_defs) in source.sheets.iter().zip(&defs) {
         let index = DefIndex::new(sheet_defs);
         for entity in sheet.entities.values() {
             let Entity::Symbol(s) = entity else { continue };
             let Some(def) = index.get(s) else { continue };
             let reference = s.reference.trim();
+            if def.through && !def.is_net_mark() && !reference.is_empty() {
+                contacts.entry(reference.to_string()).or_default().extend(def.pins.iter().map(|p| p.number.clone()));
+            }
             if !is_plain_device(&def) || reference.is_empty() {
                 continue;
             }
@@ -432,6 +440,8 @@ fn analyse(source: &Project) -> Source {
             }
         }
     }
+
+    contacts.retain(|r, _| !instances.contains_key(r));
 
     let netlist = madake_base::xref::extract_netlist_project(source);
     let mut nets: Vec<SrcNet> = Vec::new();
@@ -482,7 +492,7 @@ fn analyse(source: &Project) -> Source {
     for (i, n) in nets.iter().enumerate() {
         by_name.entry(n.name.clone()).or_insert(i);
     }
-    Source { nets, pin_net, by_name, instances, unit_pins }
+    Source { nets, pin_net, by_name, instances, unit_pins, contacts }
 }
 
 /// プロジェクトのネットリストを、機器のピンだけの組にしたもの ([`device_nets`])。
@@ -643,6 +653,12 @@ pub(crate) fn build_model(source: &Project, open: &Project, req: &DraftRequest) 
     // 列の中の参照記号が元の図にあるか
     for column in &req.columns {
         for r in column.iter().filter_map(ColumnEntry::unit) {
+            if src.contacts.contains_key(r.trim()) {
+                return Err(format!(
+                    "The reference {} is a contact drawn on a wire, not a unit; a function sheet keeps the connection without the contact",
+                    r.trim()
+                ));
+            }
             if !src.instances.contains_key(r.trim()) {
                 return Err(format!("The reference {} does not exist in the source", r.trim()));
             }
@@ -824,6 +840,7 @@ pub(crate) fn build_model(source: &Project, open: &Project, req: &DraftRequest) 
             column: c.column,
             row: *row,
             is_block: source_inst.symbol_id == BLOCK_SYMBOL_ID,
+            jumpers: strip_jumpers(&source_inst),
             source: source_inst,
             pins,
             gap_before_mm,
@@ -832,6 +849,14 @@ pub(crate) fn build_model(source: &Project, open: &Project, req: &DraftRequest) 
     }
     let planned = planned_carries(&src, req, &power, &ground)?;
     Ok(DraftModel { units, nets, skipped, planned })
+}
+
+/// 端子台のシンボルが持つジャンパの、ピンの鍵の組。端子台でなければ空。
+fn strip_jumpers(inst: &SymbolInstance) -> Vec<(String, String)> {
+    let mut sheet = Sheet::new("jumpers", PaperSize::A4, Orientation::Landscape);
+    sheet.entities.insert(inst.id, Entity::Symbol(inst.clone()));
+    let defs = sheet_symbol_defs(&sheet);
+    madake_base::netlist::terminal_jumper_links(&sheet, &defs).into_iter().map(|j| (j.pin_a, j.pin_b)).collect()
 }
 
 /// `planned_sheets` の項目ごとに、載せるピンを持つ元のネットの名前を求める (この依頼自身の項目は除く)。
@@ -1364,6 +1389,7 @@ mod model_tests {
                 DraftPin { key: "A".into(), name: "Y".into(), net: 1 },
             ],
             gap_before_mm: 0.0,
+            jumpers: Vec::new(),
         };
         let msg = view_spec(&unit, &[Row::Pin(0), Row::Pin(1)], &[], 5.0).expect_err("a repeated key is refused");
         assert!(msg.contains("U9") && msg.contains("A"), "{msg}");
@@ -1670,6 +1696,12 @@ use madake_base::tidy::{symbol_bounds, text_width, Rect};
 pub(crate) const STUB_MM: f64 = 5.0;
 /// 配線もある出ていくネットで、ピンの短い線の先からさらに札を離す枝の長さ (mm)。配線は枝の途中から相手へ向かう。
 pub(crate) const TAG_BRANCH_MM: f64 = 5.0;
+/// 上下のピンの札を、短い線の先から右へ離す長さ (mm)。
+pub(crate) const TAG_TURN_MM: f64 = 2.5;
+/// ライブラリのシンボルの短い線・旗・印を、隣のピンのものから離す最小のすき間 (mm)。
+const HUNG_GAP_MM: f64 = 0.9;
+/// ライブラリのシンボルの短い線を延ばす上限 (mm)。どの用紙の高さよりも長い。
+const MAX_LIBRARY_STUB_MM: f64 = 400.0;
 /// 札の中に後から書かれる他のシートの名前のために、少なくとも確保する文字数。
 pub(crate) const RESERVED_DEST_CHARS: usize = 10;
 /// 隣り合う列のあいだにあける、配線の通り道の幅 (mm) の最小。
@@ -1776,6 +1808,12 @@ struct UnitPlan {
     side: Vec<Side>,
     /// ピンごとの、箱から離れる向き (スタブの向き)。
     stub: Vec<Dir>,
+    /// ライブラリのシンボルのピンごとの、定義のピンの添字 (同じ番号のピンが2つある端子台などで、線を引く側)。箱は空。
+    pin_at: Vec<usize>,
+    /// ライブラリのシンボルのピンごとの、短い線の長さ (mm)。箱は空。[`library_stub_lengths`] が決める。
+    pin_len: Vec<f64>,
+    /// ライブラリのシンボルの左右のピンの印を、上下へ曲げずにピンと同じ高さに置く。
+    flat_marks: bool,
     /// 辺ごとの短い線の長さ (mm): [左, 右]。その辺のいちばん広い番号に合わせる。ライブラリのシンボルは [`STUB_MM`]。
     len: [f64; 2],
     /// 電源の組 (左辺の先頭)・信号の組・接地の組 (左辺の末尾)。箱の機器だけ。
@@ -1868,8 +1906,13 @@ fn origin() -> Point {
     Point::new(0.0, 0.0)
 }
 
-/// ライブラリのシンボルのピンの (辺, 箱から離れる向き)。置き場所は原点で、元の回転・反転のまま。
-fn library_pin_geometry(unit: &DraftUnit, defs: &[SymbolDef]) -> Result<Vec<(Side, Dir)>, String> {
+/// ライブラリのシンボルのピンの (辺, 箱から離れる向き, 定義のピンの添字)。置き場所は原点で、元の回転・反転のまま。
+///
+/// 端子台のように同じ番号のピンが2つあるときは、どちらも同じ節点なので、相手に近い側の1つに線を引く: 左右に並ぶなら
+/// 箱と同じ決め方 ([`net_side`]。電源・接地は左)、上下に並ぶなら電源は上、接地は下、ほかは同じ列の相手の多い側
+/// (相手がいなければ定義で先のもの)。
+fn library_pin_geometry(model: &DraftModel, ui: usize, defs: &[SymbolDef]) -> Result<Vec<(Side, Dir, usize)>, String> {
+    let unit = &model.units[ui];
     let index = DefIndex::new(defs);
     let mut inst = unit.source.clone();
     inst.at = origin();
@@ -1880,22 +1923,49 @@ fn library_pin_geometry(unit: &DraftUnit, defs: &[SymbolDef]) -> Result<Vec<(Sid
     unit.pins
         .iter()
         .map(|p| {
-            let i = positions
-                .iter()
-                .position(|(k, _)| *k == p.key)
-                .ok_or_else(|| format!("The symbol {} has no pin {}", unit.reference, p.key))?;
-            let dir = world_dir(def.pins[i].dir, &inst);
-            let x = positions[i].1.x;
-            let side = if x < -1e-9 {
-                Side::Left
-            } else if x > 1e-9 {
-                Side::Right
-            } else if matches!(dir, PinDir::Left | PinDir::Up) {
-                Side::Left
-            } else {
-                Side::Right
+            let found: Vec<(Side, Dir, usize)> = (0..positions.len())
+                .filter(|&i| positions[i].0 == p.key)
+                .map(|i| {
+                    let dir = world_dir(def.pins[i].dir, &inst);
+                    let x = positions[i].1.x;
+                    let side = if x < -1e-9 {
+                        Side::Left
+                    } else if x > 1e-9 {
+                        Side::Right
+                    } else if matches!(dir, PinDir::Left | PinDir::Up) {
+                        Side::Left
+                    } else {
+                        Side::Right
+                    };
+                    (side, dir_of_pin(dir), i)
+                })
+                .collect();
+            let first = *found.first().ok_or_else(|| format!("The symbol {} has no pin {}", unit.reference, p.key))?;
+            if found.len() < 2 {
+                return Ok(first);
+            }
+            let class = model.nets[p.net].class;
+            let across = match class {
+                NetClass::Power | NetClass::Ground => Dir::W,
+                _ if net_side(model, ui, p.net) == Side::Left => Dir::W,
+                _ => Dir::E,
             };
-            Ok((side, dir_of_pin(dir)))
+            let along = match class {
+                NetClass::Power => Some(Dir::N),
+                NetClass::Ground => Some(Dir::S),
+                _ => {
+                    // 機器は列の中で上から下の順に並んでいる
+                    let peers = |range: std::ops::Range<usize>| {
+                        range.filter(|&u| model.units[u].column == unit.column && model.units[u].pins.iter().any(|q| q.net == p.net)).count()
+                    };
+                    match peers(0..ui).cmp(&peers(ui + 1..model.units.len())) {
+                        Ordering::Greater => Some(Dir::N),
+                        Ordering::Less => Some(Dir::S),
+                        Ordering::Equal => None,
+                    }
+                }
+            };
+            Ok(found.iter().copied().find(|(_, d, _)| *d == across || Some(*d) == along).unwrap_or(first))
         })
         .collect()
 }
@@ -1959,6 +2029,9 @@ fn plan_units(model: &DraftModel, defs: &[SymbolDef], pitch: f64, mark_gap: &[us
         let mut plan = UnitPlan {
             side: vec![Side::Left; unit.pins.len()],
             stub: vec![Dir::W; unit.pins.len()],
+            pin_at: Vec::new(),
+            pin_len: Vec::new(),
+            flat_marks: false,
             len: [STUB_MM, STUB_MM],
             power: Vec::new(),
             left: Vec::new(),
@@ -1967,10 +2040,12 @@ fn plan_units(model: &DraftModel, defs: &[SymbolDef], pitch: f64, mark_gap: &[us
             mark_gap: mark_gap.to_vec(),
         };
         if !unit.is_block {
-            for (p, (side, dir)) in library_pin_geometry(unit, defs)?.into_iter().enumerate() {
+            for (p, (side, dir, at)) in library_pin_geometry(model, ui, defs)?.into_iter().enumerate() {
                 plan.side[p] = side;
                 plan.stub[p] = dir;
+                plan.pin_at.push(at);
             }
+            plan.pin_len = vec![STUB_MM; unit.pins.len()];
             plans.push(plan);
             continue;
         }
@@ -2229,7 +2304,20 @@ struct PlacedGroup {
     net: usize,
 }
 
-/// 全ての組を、機器の順 (列 → 列の中の行)、箱の中の上から下の順に並べる。
+/// 端子台のジャンパでつながった、ライブラリのシンボルのピンの組。ピンごとに、組の最初のピンの添字を返す。
+fn jumper_heads(unit: &DraftUnit) -> Vec<usize> {
+    let mut head: Vec<usize> = (0..unit.pins.len()).collect();
+    let find = |key: &str| unit.pins.iter().position(|p| p.key == key);
+    for (a, b) in &unit.jumpers {
+        let (Some(a), Some(b)) = (find(a), find(b)) else { continue };
+        let (lo, hi) = (head[a].min(head[b]), head[a].max(head[b]));
+        head.iter_mut().filter(|h| **h == hi).for_each(|h| *h = lo);
+    }
+    head
+}
+
+/// 全ての組を、機器の順 (列 → 列の中の行)、箱の中の上から下の順に並べる。端子台のジャンパでつながったピンは、
+/// 最初の1本だけが線を持つ (残りはジャンパがつなぐ)。ジャンパだけでつながるネットには線が要らない。
 fn placed_groups(model: &DraftModel, plans: &[UnitPlan]) -> Vec<PlacedGroup> {
     let mut out = Vec::new();
     for (u, unit) in model.units.iter().enumerate() {
@@ -2246,8 +2334,14 @@ fn placed_groups(model: &DraftModel, plans: &[UnitPlan]) -> Vec<PlacedGroup> {
                 }
             }
         } else {
+            let head = jumper_heads(unit);
             for (p, pin) in unit.pins.iter().enumerate() {
-                out.push(PlacedGroup { u, dir: plans[u].stub[p], len: STUB_MM, pins: vec![p], net: pin.net });
+                let jumpered = head.iter().filter(|h| **h == head[p]).count();
+                let on_net: usize = model.units.iter().map(|o| o.pins.iter().filter(|q| q.net == pin.net).count()).sum();
+                let closed = jumpered > 1 && jumpered == on_net && model.nets[pin.net].class == NetClass::Internal;
+                if head[p] == p && !closed {
+                    out.push(PlacedGroup { u, dir: plans[u].stub[p], len: plans[u].pin_len[p], pins: vec![p], net: pin.net });
+                }
             }
         }
     }
@@ -2255,9 +2349,9 @@ fn placed_groups(model: &DraftModel, plans: &[UnitPlan]) -> Vec<PlacedGroup> {
 }
 
 /// 札のネットラベル: 旗の本体は箱から離れる側へ伸びる。左辺 (向き W) のピンは「右」(本体が基準点の左)、
-/// 右辺 (向き E) のピンは「左」+外向き。行き先は与えたときだけ付ける。
+/// 右辺 (向き E) のピンと、上下のピンは「左」+外向き。行き先は与えたときだけ付ける。
 fn tag_label(name: &str, at: Point, dir: Dir, dest: Option<&String>) -> NetLabel {
-    let right_side = dir == Dir::E;
+    let right_side = dir != Dir::W;
     let mut attrs = BTreeMap::new();
     attrs.insert(madake_base::net_tag::TAG_ATTR.to_string(), if right_side { "left" } else { "right" }.to_string());
     if right_side {
@@ -2267,6 +2361,174 @@ fn tag_label(name: &str, at: Point, dir: Dir, dest: Option<&String>) -> NetLabel
         attrs.insert(madake_base::net_tag::DEST_ATTR.to_string(), dest.clone());
     }
     NetLabel { id: uuid::Uuid::new_v4(), at, name: name.to_string(), rotation: 0, attrs }
+}
+
+/// 札を短い線の先からどれだけ離すか。左右のピンは線の向きのまま、上下のピンは右へ曲げる (旗が縦の線に重ならない)。
+/// 配線もあるネットは枝の長さぶん、無ければ左右のピンは線の先そのもの、上下のピンは [`TAG_TURN_MM`]。
+fn tag_offset(dir: Dir, wired: bool) -> (f64, f64) {
+    let (dx, dy) = unit_vec(dir);
+    match (dir, wired) {
+        (Dir::N | Dir::S, true) => (TAG_BRANCH_MM, 0.0),
+        (Dir::N | Dir::S, false) => (TAG_TURN_MM, 0.0),
+        (_, true) => (dx * TAG_BRANCH_MM, dy * TAG_BRANCH_MM),
+        (_, false) => (0.0, 0.0),
+    }
+}
+
+/// ネットごとの組の数と、出ていくネットの札を付ける組 (列 → 列の中の行 → 箱の中の並びで最初の組)。
+fn group_roles(model: &DraftModel, groups: &[PlacedGroup]) -> (Vec<usize>, BTreeMap<usize, usize>) {
+    let mut count = vec![0usize; model.nets.len()];
+    let mut tag_group: BTreeMap<usize, usize> = BTreeMap::new();
+    for (i, g) in groups.iter().enumerate() {
+        count[g.net] += 1;
+        if model.nets[g.net].class == NetClass::Leaving {
+            tag_group.entry(g.net).or_insert(i);
+        }
+    }
+    (count, tag_group)
+}
+
+/// 札の旗を測るのに使う、シートの決まり。
+struct FlagStyle<'a> {
+    font: f64,
+    xref: XrefStyle,
+    reserve: &'a Reserve,
+}
+
+/// 2つの矩形が `gap` より近いか。
+fn closer(a: &Rect, b: &Rect, gap: f64) -> bool {
+    a.min.x < b.max.x + gap - 1e-6 && b.min.x < a.max.x + gap - 1e-6 && a.min.y < b.max.y + gap - 1e-6 && b.min.y < a.max.y + gap - 1e-6
+}
+
+fn line_rect(points: &[Point]) -> Rect {
+    let mut r = Rect::from_corners(points[0], points[0]);
+    points.iter().for_each(|p| r.extend(*p));
+    r
+}
+
+/// ライブラリのシンボルの、ピンごとの短い線の長さを決める。
+///
+/// 旗は水平に描くので、間隔の狭い上下のピンの旗を同じ高さに並べると重なる。そこで右のピンから順に、旗 (と印) が、
+/// すでに決めた隣の線・旗・印とシンボルの外形に当たらなくなるまで短い線を2.5mmずつ延ばす。旗は右へ伸びるので、左のピンほど
+/// 高い (下向きなら低い) 段に並ぶ。場所があれば長さは変わらず [`STUB_MM`]。配線するピンも、引けずに札でつなぐ場合の旗の場所を取る。
+///
+/// 左右のピンの長さは変えない。ただし電源・接地の印の引き出し線が隣のピンの行へ伸びて、その線や旗に当たる (そのままでは
+/// 別のネットとつながる) 機器では、印の引き出し線を曲げず、ピンと同じ高さに置く ([`UnitPlan::flat_marks`])。それでも印どうしや
+/// 旗に近いときと、端子台の旗が型番の文字に掛かるときだけ、外へ延ばす。
+fn library_stub_lengths(model: &DraftModel, plans: &mut [UnitPlan], defs: &[SymbolDef], pitch: f64, style: &FlagStyle) -> Result<(), String> {
+    let groups = placed_groups(model, plans);
+    let (count, tag_group) = group_roles(model, &groups);
+    let index = DefIndex::new(defs);
+    for (u, unit) in model.units.iter().enumerate().filter(|(_, unit)| !unit.is_block) {
+        let mut inst = unit.source.clone();
+        inst.at = origin();
+        let def = index.get(&inst).ok_or_else(|| format!("The symbol of {} has no definition", unit.reference))?;
+        let positions = pin_positions(&inst, &def);
+        let pin_at = plans[u].pin_at.clone();
+        let root = |g: &PlacedGroup| positions[pin_at[g.pins[0]]].1;
+        let end = |g: &PlacedGroup, len: f64| {
+            let (r, (dx, dy)) = (root(g), unit_vec(g.dir));
+            Point::new(r.x + dx * len, r.y + dy * len)
+        };
+        let is_tag = |i: usize| tag_group.get(&groups[i].net) == Some(&i);
+        let is_mark = |i: usize| matches!(model.nets[groups[i].net].class, NetClass::Power | NetClass::Ground);
+        let upright = |i: usize| matches!(groups[i].dir, Dir::N | Dir::S);
+        for flat in [false, true] {
+            let mut turned = false;
+            // 短い線の先に付くもの (引き出し線と、印か旗)
+            let hung = |i: usize, len: f64| -> Result<Vec<Rect>, String> {
+                let (g, net) = (&groups[i], &model.nets[groups[i].net]);
+                let from = end(g, len);
+                if is_mark(i) {
+                    let (lead, at) = mark_lead(&index, net, from, g.dir, if flat && !upright(i) { 0.0 } else { pitch })?;
+                    let mut out: Vec<Rect> = lead.windows(2).map(line_rect).collect();
+                    let (mark, def) = (mark_instance(&index, net, at)?, mark_def(&index, net)?);
+                    let mut rect = mark_rect(&mark, def);
+                    if flat && !upright(i) {
+                        // 印の文字は上にだけ書かれる。すぐ下の行の線は通れる
+                        rect.max.y = symbol_bounds(&mark, def).map_or(at.y, |b| b.max.y);
+                    }
+                    out.push(rect);
+                    return Ok(out);
+                }
+                let (ox, oy) = tag_offset(g.dir, count[g.net] >= 2 && is_tag(i));
+                let at = Point::new(from.x + ox, from.y + oy);
+                let label = tag_label(&net.name, at, g.dir, net.dest.as_ref());
+                Ok(std::iter::once(line_rect(&[from, at])).chain(flag_rect(&label, style.font, style.xref, style.reserve.text(&net.name))).collect())
+            };
+            let stub = |i: usize, len: f64| line_rect(&[root(&groups[i]), end(&groups[i], len)]);
+            let mut own: Vec<usize> = (0..groups.len()).filter(|&i| groups[i].u == u).collect();
+            // 左右のピン (信号、印の順に上から)、上下のピン (右から) の順に決める
+            own.sort_by(|&a, &b| {
+                let key = |i: usize| (upright(i), !upright(i) && is_mark(i));
+                let (ra, rb) = (root(&groups[a]), root(&groups[b]));
+                key(a).cmp(&key(b)).then(if upright(a) { rb.x.total_cmp(&ra.x) } else { ra.y.total_cmp(&rb.y) })
+            });
+            let body = symbol_bounds(&inst, &def);
+            let texts: Vec<Rect> = {
+                let mut alone = Sheet::new("texts", PaperSize::A3, Orientation::Landscape);
+                alone.entities.insert(inst.id, Entity::Symbol(inst.clone()));
+                madake_base::tidy::home_text_boxes(&alone, defs).into_iter().map(|t| t.rect).collect()
+            };
+            // 決めたもの: 短い線と、その先に付くもの
+            let mut placed: Vec<Rect> = Vec::new();
+            // 左右のピンの、いまの長さで実際に描くもの (引けないときだけの旗は含めない)
+            let level: Vec<(usize, Vec<Rect>)> = own
+                .iter()
+                .filter(|&&i| !upright(i))
+                .map(|&i| Ok((i, if is_mark(i) || is_tag(i) { hung(i, STUB_MM)? } else { Vec::new() })))
+                .collect::<Result<_, String>>()?;
+            let mut lengths: Vec<(usize, f64)> = Vec::new();
+            for &i in &own {
+                let mut len = STUB_MM;
+                let grows = if upright(i) {
+                    true
+                } else if is_tag(i) {
+                    // 端子台は番号の両側にピンがあり、上に長い型番が書かれる。旗がその文字に掛かるときは外へ離す
+                    let g = &groups[i];
+                    let key = &unit.pins[g.pins[0]].key;
+                    let two_sided = positions.iter().filter(|(k, _)| k == key).count() > 1;
+                    two_sided && hung(i, STUB_MM)?.iter().any(|m| texts.iter().any(|t| closer(m, t, 0.0)))
+                } else if !is_mark(i) {
+                    false
+                } else {
+                    let mine = hung(i, STUB_MM)?;
+                    let touches = level.iter().filter(|(j, _)| *j != i).any(|(j, theirs)| {
+                        // 配線するピンの線は、同じ高さのまま外へ続く
+                        let row = stub(*j, if count[groups[*j].net] >= 2 && !is_mark(*j) { MAX_LIBRARY_STUB_MM } else { STUB_MM });
+                        mine.iter().any(|m| closer(m, &row, 0.1) || theirs.iter().any(|t| closer(m, t, 0.0)))
+                    });
+                    turned |= touches;
+                    touches
+                };
+                if grows {
+                    while len < MAX_LIBRARY_STUB_MM {
+                        let (line, mine) = (stub(i, len), hung(i, len)?);
+                        let blocked = placed.iter().any(|r| closer(&line, r, HUNG_GAP_MM) || mine.iter().any(|m| closer(m, r, HUNG_GAP_MM)))
+                            || mine.iter().any(|m| body.as_ref().is_some_and(|b| closer(m, b, 0.0)))
+                            || ((is_mark(i) || is_tag(i)) && mine.iter().any(|m| texts.iter().any(|t| closer(m, t, 0.0))))
+                            // まだ決めていない左右の印とも、いまの長さの線には触れない
+                            || (!upright(i) && level.iter().any(|(j, _)| *j != i && mine.iter().any(|m| closer(m, &stub(*j, STUB_MM), HUNG_GAP_MM))));
+                        if !blocked {
+                            break;
+                        }
+                        len += GRID_MM;
+                    }
+                }
+                placed.push(stub(i, len));
+                placed.extend(hung(i, len)?);
+                lengths.push((groups[i].pins[0], len));
+            }
+            for (p, len) in lengths {
+                plans[u].pin_len[p] = len;
+            }
+            plans[u].flat_marks = flat;
+            if !turned {
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// 印のシンボルの定義: 接地は元の図の印、無ければ (電源も) 同梱の電源の印。
@@ -2296,12 +2558,12 @@ fn mark_instance(index: &DefIndex, net: &DraftNet, at: Point) -> Result<SymbolIn
     })
 }
 
-/// 印の引き出し: 組の端 `anchor` (電源は棒の上の端、接地は下の端) から、ピン間隔ぶん棒の向き (接地は下・電源は上) へ延ばし、
+/// 印の引き出し: 組の端 `anchor` (電源は棒の上の端、接地は下の端) から、`drop` (ピン間隔) だけ棒の向き (接地は下・電源は上) へ延ばし、
 /// 箱から離れる向き (短い線の向き `dir`) へ曲がった先に印を置く。短い線が縦 (ライブラリのシンボルの上下のピン) なら、
 /// 短い線の向きへ延ばしてから右へ曲がる。曲がった先までの長さは、印の文字と図形の半分の幅 + 1.25mm を
 /// 2.5mmへ切り上げたもの。印の文字 (印の上に中央揃え) は縦の線から離れ、棒・短い線・番号にかからない。
-/// 返り値は引き出しの線の点 (端, 角, 印) と印の位置。
-fn mark_lead(index: &DefIndex, net: &DraftNet, anchor: Point, dir: Dir, pitch: f64) -> Result<(Vec<Point>, Point), String> {
+/// `drop` が0なら曲げず、短い線をそのまま延ばした先に置く。返り値は引き出しの線の点 (端, 角, 印) と印の位置。
+fn mark_lead(index: &DefIndex, net: &DraftNet, anchor: Point, dir: Dir, drop: f64) -> Result<(Vec<Point>, Point), String> {
     let def = mark_def(index, net)?;
     let probe = mark_instance(index, net, origin())?;
     let fig = symbol_bounds(&probe, def).unwrap_or_else(|| Rect::from_corners(origin(), origin()));
@@ -2311,9 +2573,9 @@ fn mark_lead(index: &DefIndex, net: &DraftNet, anchor: Point, dir: Dir, pitch: f
         Dir::E | Dir::W => ((0.0, if net.class == NetClass::Ground { 1.0 } else { -1.0 }), unit_vec(dir)),
         Dir::N | Dir::S => (unit_vec(dir), (1.0, 0.0)),
     };
-    let corner = Point::new(anchor.x + first.0 * pitch, anchor.y + first.1 * pitch);
+    let corner = Point::new(anchor.x + first.0 * drop, anchor.y + first.1 * drop);
     let at = Point::new(corner.x + second.0 * reach, corner.y + second.1 * reach);
-    Ok((vec![anchor, corner, at], at))
+    Ok((if drop > 0.0 { vec![anchor, corner, at] } else { vec![anchor, at] }, at))
 }
 
 /// 印の図形と値の文字が占める矩形。値は印の外形の上下に書かれる。
@@ -2358,35 +2620,30 @@ fn decorate(
     defs: &[SymbolDef],
     pitch: f64,
 ) -> Result<Deco, String> {
-    let points: BTreeMap<(madake_base::model::EntityId, String), Point> = pin_points(sheet, defs)
-        .into_iter()
-        .map(|p| ((p.entity, p.number), p.pos))
-        .collect();
+    // 機器ごとの、ピンの番号と位置 (定義の並び)
+    let mut points: BTreeMap<madake_base::model::EntityId, Vec<(String, Point)>> = BTreeMap::new();
+    for p in pin_points(sheet, defs) {
+        points.entry(p.entity).or_default().push((p.number, p.pos));
+    }
     let index = DefIndex::new(defs);
     let groups = placed_groups(model, plans);
     let pin_pos = |u: usize, p: usize| -> Result<Point, String> {
         let unit = &model.units[u];
         points
-            .get(&(ids[u], unit.pins[p].key.clone()))
-            .copied()
+            .get(&ids[u])
+            .and_then(|list| match plans[u].pin_at.get(p) {
+                Some(&i) => list.get(i),
+                None => list.iter().rev().find(|(k, _)| *k == unit.pins[p].key),
+            })
+            .map(|(_, at)| *at)
             .ok_or_else(|| format!("The unit {} has no pin {} on the new sheet", unit.reference, unit.pins[p].key))
     };
-    // ネットごとの、このシートの組の数とピンの数
-    let mut group_count = vec![0usize; model.nets.len()];
-    for g in &groups {
-        group_count[g.net] += 1;
-    }
+    // ネットごとの、このシートの組の数・札を付ける組・ピンの数
+    let (group_count, tag_group) = group_roles(model, &groups);
     let mut pin_count = vec![0usize; model.nets.len()];
     for unit in &model.units {
         for pin in &unit.pins {
             pin_count[pin.net] += 1;
-        }
-    }
-    // 出ていくネットのタグは、列 → 列の中の行 → 箱の中の並びで最初の組に付ける
-    let mut tag_group: BTreeMap<usize, usize> = BTreeMap::new();
-    for (i, g) in groups.iter().enumerate() {
-        if model.nets[g.net].class == NetClass::Leaving {
-            tag_group.entry(g.net).or_insert(i);
         }
     }
     let mut out = Deco { items: Vec::new(), terminals: Vec::new(), tagged: Vec::new(), power: 0, ground: 0 };
@@ -2414,8 +2671,17 @@ fn decorate(
             NetClass::Power | NetClass::Ground => {
                 let ground = net.class == NetClass::Ground;
                 let anchor = if ground { last } else { first };
-                let (lead, at) = mark_lead(&index, net, anchor, g.dir, pitch)?;
-                items.push(Entity::Wire(default_wire(lead)));
+                let (lead, at) = mark_lead(&index, net, anchor, g.dir, if plans[u].flat_marks && matches!(g.dir, Dir::E | Dir::W) { 0.0 } else { pitch })?;
+                if ends.len() == 1 && (matches!(g.dir, Dir::N | Dir::S) || plans[u].flat_marks) {
+                    // 引き出し線は短い線のまっすぐな続き。1本の配線にする。途中に配線の端があると、
+                    // そこを直角に横切る別のネットの配線とつながってしまう
+                    items.clear();
+                    let mut points = vec![roots[0]];
+                    points.extend(&lead[1..]);
+                    items.push(Entity::Wire(default_wire(points)));
+                } else {
+                    items.push(Entity::Wire(default_wire(lead)));
+                }
                 if ends.len() >= 2 {
                     // 棒の端・短い線・引き出しの3本が会う
                     items.push(junction_at(anchor));
@@ -2454,14 +2720,17 @@ fn decorate(
                 let is_tag = tag_group.get(&g.net) == Some(&gi);
                 if is_tag {
                     // 配線もあるネットの札は、棒の端の先 (枝の端) に下げる。配線は端から出て、札の手前で相手へ曲がるので、
-                    // 旗の上も脇も通らない。配線の無いネットの札は端そのもの
-                    let reach = if wired { TAG_BRANCH_MM } else { 0.0 };
-                    let tag_at = Point::new(t.x + dx * reach, t.y + dy * reach);
+                    // 旗の上も脇も通らない。配線の無いネットの札は端そのもの (上下のピンは右へ曲がった先)
+                    let (ox, oy) = tag_offset(g.dir, wired);
+                    let tag_at = Point::new(t.x + ox, t.y + oy);
+                    if !wired && tag_at != t {
+                        items.push(stub_wire(t, tag_at));
+                    }
                     items.push(Entity::NetLabel(tag_label(&net.name, tag_at, g.dir, net.dest.as_ref())));
                     out.tagged.push((net.name.clone(), pin_count[g.net]));
                     if wired {
                         out.terminals.push(Terminal { net: g.net, u, at: t, dir: g.dir, tag_at: Some(tag_at), is_tag: false, top: first });
-                        out.terminals.push(Terminal { net: g.net, u, at: tag_at, dir: g.dir.opp(), tag_at: None, is_tag: true, top: tag_at });
+                        out.terminals.push(Terminal { net: g.net, u, at: tag_at, dir: if g.dir == Dir::W { Dir::E } else { Dir::W }, tag_at: None, is_tag: true, top: tag_at });
                     }
                 } else if wired {
                     out.terminals.push(Terminal { net: g.net, u, at: t, dir: g.dir, tag_at: None, is_tag: false, top: first });
@@ -2711,6 +2980,7 @@ pub(crate) fn lay_out_excluding(
 
     let mark_gap = mark_gaps(model, &defs, pitch)?;
     let mut plans = plan_units(model, &defs, pitch, &mark_gap)?;
+    library_stub_lengths(model, &mut plans, &defs, pitch, &FlagStyle { font: label_font, xref: probe.xref_style, reserve: &reserve })?;
 
     // 機器の高さ (箱の高さ、またはシンボルの外形) と、列ごとに積んだときの上端 (並べ替えの目安)
     let heights: Vec<f64> = units
@@ -2920,7 +3190,7 @@ pub(crate) fn lay_out_excluding(
 
 #[path = "draft_summary.rs"]
 mod summary;
-pub use summary::{source_summary, DraftSource, DraftSourceDevice};
+pub use summary::{source_summary, DraftRefusal, DraftSource, DraftSourceDevice};
 #[path = "draft_channel.rs"]
 mod channel;
 
@@ -2935,6 +3205,10 @@ mod span_tests;
 #[cfg(test)]
 #[path = "draft_channel_tests.rs"]
 mod channel_tests;
+
+#[cfg(test)]
+#[path = "draft_vertical_tests.rs"]
+mod vertical_tests;
 
 #[cfg(test)]
 mod layout_tests {
@@ -4229,7 +4503,13 @@ fn route_wires_try(
             let own = tag_lines_of(i);
             let mut es: Vec<Entity> = own.iter().cloned().map(|l| Entity::Wire(default_wire(l))).collect();
             for t in terms_of[i].iter().filter(|t| !t.is_tag && t.tag.is_none()) {
-                let tag = tag_label(&units[i].net, t.top, t.dir, None);
+                let (ox, oy) = tag_offset(t.dir, false);
+                let at = Point::new(t.top.x + ox, t.top.y + oy);
+                if at != t.top {
+                    es.push(stub_wire(t.top, at));
+                    extra_lines.push(vec![t.top, at]);
+                }
+                let tag = tag_label(&units[i].net, at, t.dir, None);
                 if let Some(r) = flag_of(&tag) {
                     fallback_blocks.push(r);
                     fallback_flags.push((r, tag.at, tag.name.clone()));
