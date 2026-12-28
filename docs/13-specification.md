@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6709 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1332,6 +1332,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Joining the two poles of one source, a DC and an AC supply, or two phases is an error. <sub>`joining_different_supply_potentials_is_an_error`</sub>
 - Batteries in series or in parallel with the same polarity, and a protective earth on the 0 V side, are not errors. <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
 - Voltages entered on both sides of a source must differ by its voltage. <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- When both sides of a source are given the same voltage, the error names the source voltage, the entered difference and both sides, and selects all three. <sub>`the_same_voltage_on_both_sides_of_a_source_names_what_conflicts`</sub>
 - A phase follows a breaker to the net behind it, and two supplies that could reach one net through switches are not an error. <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
 - A rectifier or a transformer in a drawing never raises a conflict by itself. <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
 - A potential whose fields do not fit its kind is refused. <sub>`a_potential_definition_is_checked`</sub>
@@ -1541,7 +1542,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Using more poles than the part has is still an error, and the message names the changeover contact. <sub>`using_more_changeover_contacts_than_the_part_has_is_an_error`</sub>
 - A make contact cannot borrow a changeover pole that a changeover contact already uses. <sub>`a_make_contact_cannot_borrow_a_pole_already_in_use`</sub>
 - The contact map table is centred under the coil and grows downwards, one row per contact. <sub>`contact_map_table_is_centred_under_the_coil`</sub>
-- The contact map hangs below the coil symbol's outline, and the coil location text sits to the right of the contact symbol. <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- The contact map hangs below the coil symbol's outline, and the coil location text of a horizontal contact sits just above the outline, because its wire leaves to the right. <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- The coil location never touches a wire on the contact's pins or the contact's own designator, value and function label, for every contact symbol, turned and mirrored. <sub>`coil_location_keeps_off_the_wires_and_the_contacts_own_labels`</sub>
+- A wire that passes above the contact moves the coil location below it, and a wire that only passes far away does not. <sub>`coil_location_keeps_off_other_wires_of_the_sheet`</sub>
+- A coil with a function label prints the label at its usual place and hangs the contact map below it; without a label the map stays at 2.5 mm under the outline. <sub>`the_contact_map_hangs_below_the_function_label`</sub>
 - A changeover contact's coil location moves off the wire note above it, reproducing the collision described in G22. <sub>`coil_location_moves_off_a_colliding_wire_note`</sub>
 - When even the space above is occupied, the coil location falls back to below the outline. <sub>`coil_location_falls_back_below_when_above_is_also_occupied`</sub>
 - When the contact carries a part number of its own, the coil location does not escape onto that text: it goes on past it, to the other side of the outline. <sub>`coil_location_does_not_escape_onto_the_instances_own_value_label`</sub>
@@ -2024,7 +2028,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net label with no counterpart on another sheet gets no cross-reference text. <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - Exporting a single sheet on its own (no project context) never draws cross-references. <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - The sheet holding the coil shows a contact map under it: one row per contact with its terminal pair and its address. <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
-- The sheet holding the contact shows the coil's address in parentheses beside it. <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- The sheet holding the contact shows the coil's address in parentheses above it, clear of the wire that leaves the contact to the right. <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- The function label of a coil is printed between the coil and its contact map, and the map does not overlap it. <sub>`svg_prints_the_coil_function_label_above_the_contact_map`</sub>
 - Exporting a single sheet on its own draws no contact map, because the counterpart sheets are unknown. <sub>`svg_of_a_lone_sheet_has_no_contact_map`</sub>
 - A symbol whose "hide_reference" attribute is "true" keeps its designator in the data but does not print it, so one half of a mated plug/socket pair does not draw the same designator twice. <sub>`svg_does_not_print_a_hidden_designator`</sub>
 - A coil whose "device_block" attribute is "true" is drawn as one outline with its designator, part number and contact image, instead of the small coil symbol and the separate hanging contact map. <sub>`svg_draws_a_device_block_for_a_flagged_coil`</sub>
@@ -2259,6 +2264,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every bundled template passes verification with zero errors and zero ERC warnings: they are fully wired starting points, not sketches with loose pins. <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
 - The motor starter draws both rails from the battery on and the motor circuit at 2 sq, because both carry the motor current, and every control wire at 0.75 sq. <sub>`the_motor_starter_rails_are_two_square_on_both_sides`</sub>
 - On the 0 V side of the motor starter the motor is wired to the battery at 2 sq throughout, and the contactor coil is a separate connection at 0.75 sq. <sub>`the_motor_starter_return_has_one_size_per_connection`</sub>
+- The emergency stop template draws the emergency stop with its own break-contact symbol, wired between the 24 V side and the reset button; operating it drops the relay. <sub>`the_emergency_stop_template_uses_the_emergency_stop_symbol`</sub>
 - The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first. <sub>`the_same_template_can_be_applied_twice`</sub>
 - A template lands on the sheet it was asked for, even when the project has several sheets. <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - An unknown template id is refused with an error naming the id, and the drawing is left untouched. <sub>`an_unknown_template_id_is_refused`</sub>
@@ -4925,6 +4931,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns the exact place of an off-grid pin near the cursor <sub>`snapping the wire tool to off-grid pins`</sub>
 - returns nothing when no off-grid pin is near, for a pin on the grid, or without a sheet <sub>`snapping the wire tool to off-grid pins`</sub>
 - picks the nearer of two off-grid pins <sub>`snapping the wire tool to off-grid pins`</sub>
+
+### relayMarks
+
+- keeps the coil location off the wires of the contact in every orientation <sub>`relayMarks`</sub>
+- keeps the coil location at the right of a vertical contact <sub>`relayMarks`</sub>
+- moves the coil location below when another wire passes above the contact <sub>`relayMarks`</sub>
+- prefers a wire note over a wire when every place is taken <sub>`relayMarks`</sub>
+- hangs the contact map below the function label of the coil <sub>`relayMarks`</sub>
 
 ### relayXref
 
