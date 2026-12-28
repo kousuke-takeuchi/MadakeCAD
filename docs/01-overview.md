@@ -24,8 +24,8 @@ MadakeCAD is an electrical CAD for **industrial equipment wiring diagrams** — 
 
 - **Verification grounded in a real solver**: electrical checks (voltage drop, ampacity, fuse ratings) are judged from an actual ngspice DC solution of your drawing, not just heuristics
 - **One command engine, many entry points**: UI, AI chat, CLI, and REST API all perform the same undoable commands with live updates everywhere
-- **Local-first**: your drawings are pretty-printed JSON on your disk; the parts database is a local SQLite file; nothing leaves your machine
+- **Local-first**: your drawings are pretty-printed JSON on your disk; the parts database is a local SQLite file; the AI assistant is optional, and only a cloud provider you choose receives the contents of the drawing (a local Ollama keeps everything on your machine)
 
 ## Current status
 
-Milestone M1 (foundation) is essentially complete: editor, JIS frame, PDF/BOM/wire-list output, ERC + electrical verification, DC simulation, KiCad import, and AI chat all work. See the [roadmap](12-roadmap.md) for what's next.
+**Alpha.** Milestones M1 (foundation), M2 (industrial drawing parity), M3 (AI-first drafting), M4 (industrial CAD core: terminal charts, reports, macros, cross-references, PLC I/O, frame templates, symbol editor, 2D panel layout) and M5 (FreeCAD integration) are implemented, and the preparation for the open-source release (M6) is done. The user interface has six languages: English and Japanese are complete, Chinese, Spanish, French and German are partly translated. See the [roadmap](12-roadmap.md) for the details and for what is planned.

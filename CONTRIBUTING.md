@@ -46,6 +46,10 @@ Thanks for your interest. MadakeCAD is an industrial electrical-drawing CAD (Tau
 
 Use the issue templates. For security issues see [SECURITY.md](SECURITY.md). Please do not attach confidential drawings; a minimal `.mdkproj` that reproduces the problem is ideal.
 
+## Translating the user interface
+
+The catalogs are in `src/locales/`. English and Japanese are complete. In the Chinese, Spanish, French and German catalogs about 70 % of the entries are translated; the others still hold the English string, so those parts of the screen appear in English. Filling them in is a good first contribution. See the [guide for translators](docs/internal/specs/i18n.md#6-for-translators).
+
 ## License
 
 By contributing you agree that your contribution is licensed under MIT OR Apache-2.0, like the rest of the project (see [README](README.md#license)).
