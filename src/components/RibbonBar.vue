@@ -1262,7 +1262,7 @@ const activeGroups = computed<RibbonGroup[]>(() => {
   font-size: 10px;
   color: var(--ui-text);
   white-space: nowrap;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border-radius: 4px;
   cursor: pointer;
 }

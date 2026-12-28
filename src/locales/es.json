@@ -2433,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z: deshacer / F: ajustar hoja",
-    "wireHint": "Cable: haga clic para añadir puntos. Intro o clic derecho termina, Esc cancela, / cambia el sentido del codo",
+    "wireHint": "Cable: haga clic para añadir puntos. Intro termina, clic derecho abre el menú, Esc cancela, / cambia el sentido del codo",
     "transformSkippedLog": "{count} elementos seleccionados no se modificaron: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente"
   },
   "cable": {

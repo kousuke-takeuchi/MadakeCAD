@@ -2433,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",
-    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude",
+    "wireHint": "Fil : cliquez pour ajouter des points. Entrée termine, clic droit ouvre le menu, Échap annule, / inverse le sens du coude",
     "transformSkippedLog": "{count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
   },
   "cable": {

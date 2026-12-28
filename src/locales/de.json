@@ -2433,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W: Leitung / Entf: Löschen / Cmd+Z: Rückgängig / F: Blatt einpassen",
-    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe oder Rechtsklick beendet, Esc bricht ab, / wechselt die Knickrichtung",
+    "wireHint": "Leitung: Klicken setzt Punkte. Eingabe beendet, Rechtsklick öffnet das Menü, Esc bricht ab, / wechselt die Knickrichtung",
     "transformSkippedLog": "{count} ausgewählte Elemente wurden nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil"
   },
   "cable": {

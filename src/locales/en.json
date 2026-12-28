@@ -2433,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",
-    "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction",
+    "wireHint": "Wire: click to add points. Enter finishes, right-click opens the menu, Esc cancels, / flips the bend direction",
     "transformSkippedLog": "{count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
   },
   "cable": {

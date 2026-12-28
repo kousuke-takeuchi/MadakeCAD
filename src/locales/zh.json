@@ -2433,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W: 导线 / Delete: 删除 / Cmd+Z: 撤销 / F: 显示整张图纸",
-    "wireHint": "导线: 点击添加点。回车或右键完成,Esc 取消,/ 切换折弯方向",
+    "wireHint": "导线: 点击添加点。回车完成,右键打开菜单,Esc 取消,/ 切换折弯方向",
     "transformSkippedLog": "所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动"
   },
   "cable": {
