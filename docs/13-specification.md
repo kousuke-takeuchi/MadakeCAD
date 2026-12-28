@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7213 specification clauses** across 6 areas.
+**7229 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3347,6 +3347,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A device drawn with two library symbols cannot be placed on a function sheet. <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
 - A device block without any pin is listed but cannot be placed, because the draft would have nothing to draw for it. <sub>`a_device_without_pins_is_not_placeable`</sub>
 - An empty drawing gives empty lists. <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
+### draft_vertical_tests
+
+- The names at the pins of a three-pole breaker (pins 5 mm apart, pointing up and down) can all be read: no flag lies on another flag, a wire or a symbol, on A3 and A4, at both pitches and in every rotation. <sub>`flags_of_close_vertical_pins_never_overlap`</sub>
+- The lines of close pins end at stepped heights: the rightmost is 5 mm long and each one to its left is one step longer, then turns right to its flag. <sub>`lines_of_close_vertical_pins_are_stepped`</sub>
+- A single pin that points up or down keeps the short 5 mm line, because no other flag is in the way. <sub>`a_lone_vertical_pin_keeps_the_short_line`</sub>
+- When the pins are wired on the same sheet and one name also continues elsewhere, the wires and the flags still keep apart. <sub>`wired_vertical_pins_keep_clear_of_the_flags`</sub>
+- When no wire can be routed, every vertical pin gets its name instead, and those names do not lie on each other either. <sub>`names_used_instead_of_wires_do_not_overlap`</sub>
+- Power and ground marks between the flags of close vertical pins join no other net and lie on no flag. <sub>`marks_on_vertical_pins_join_no_other_net`</sub>
+- A strip is drawn whole, with its reference and every terminal, and its connections equal the source in every rotation. <sub>`a_terminal_strip_is_drafted_with_the_same_connections`</sub>
+- The line of a terminal leaves the strip on the side of its partners and never runs through the strip itself. <sub>`the_line_of_a_terminal_leaves_on_the_side_of_its_partners`</sub>
+- The jumpers and the changed terminal numbers of a strip move to the new sheet, and terminals joined by a jumper get one line, not a second connection beside the jumper. <sub>`jumpers_and_terminal_numbers_are_kept`</sub>
+- Terminals that only a jumper connects need no line at all, and the check still finds them connected. <sub>`terminals_joined_only_by_a_jumper_get_no_line`</sub>
+- Power and ground on neighbouring terminals of a strip stay separate nets: a mark whose line would touch the next terminal is moved outward. <sub>`power_and_ground_on_neighbouring_terminals_stay_apart`</sub>
+- A connector with ground on pin 1 and power on pin 2, 5 mm apart, gets both marks level with the pins, because leads that turn toward each other could never pass. <sub>`ground_above_power_on_a_connector_gets_level_marks`</sub>
+- The ground mark of a proximity switch, whose pins are 5 mm apart on one side, does not touch the next pin. <sub>`a_ground_mark_does_not_touch_the_next_pin_of_a_sensor`</sub>
+- A strip that the source draws as two symbols is refused like any device drawn with several symbols. <sub>`a_strip_drawn_as_two_symbols_is_refused`</sub>
+- A connector contact named in the columns is refused with a message that says it is part of a wire. <sub>`a_connector_contact_cannot_be_placed`</sub>
+- Two devices joined through a connector contact stay joined on the drafted sheet, which has no contact. <sub>`a_connection_through_a_contact_is_kept_without_the_contact`</sub>
 
 ### route
 

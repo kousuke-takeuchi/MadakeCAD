@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7213仕様項目**。
+全6領域・**7229仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3347,6 +3347,25 @@
 - 2個のライブラリのシンボルで描いた機器は、機能シートに置けない。 <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
 - ピンのない機器ブロックは一覧に出るが、描くものがないので置けない。 <sub>`a_device_without_pins_is_not_placeable`</sub>
 - 空の図面の一覧は空である。 <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
+### draft_vertical_tests
+
+- 3極の遮断器 (間隔5mmの上向きと下向きのピン) の名前は、全て読める。A3とA4、2つのピン間隔、どの向きでも、旗はほかの旗・配線・シンボルに重ならない。 <sub>`flags_of_close_vertical_pins_never_overlap`</sub>
+- 間隔の狭いピンの線は、段をつけた高さで終わる。いちばん右は5mmで、左へ行くほど1段ずつ長く、先は右へ曲がって旗につながる。 <sub>`lines_of_close_vertical_pins_are_stepped`</sub>
+- 上向き・下向きのピンが1本だけなら、線は短い5mmのまま。ほかの旗が邪魔をしないため。 <sub>`a_lone_vertical_pin_keeps_the_short_line`</sub>
+- ピンを同じシートの中で配線し、そのうえ名前がほかのシートへ続くときも、配線と旗は重ならない。 <sub>`wired_vertical_pins_keep_clear_of_the_flags`</sub>
+- 配線を引けないときは、上下のピンそれぞれに名前が付く。その名前どうしも重ならない。 <sub>`names_used_instead_of_wires_do_not_overlap`</sub>
+- 間隔の狭い上下のピンに電源と接地の印が混ざっても、ほかのネットとつながらず、旗とも重ならない。 <sub>`marks_on_vertical_pins_join_no_other_net`</sub>
+- 端子台は、参照記号と全ての端子を持ったまま1つで描かれる。どの向きでも、つながりは元の図と同じになる。 <sub>`a_terminal_strip_is_drafted_with_the_same_connections`</sub>
+- 端子の線は、相手のある側から端子台の外へ出る。端子台の中は通らない。 <sub>`the_line_of_a_terminal_leaves_on_the_side_of_its_partners`</sub>
+- 端子台のジャンパと変更した端子番号は、新しいシートに移る。ジャンパでつないだ端子の線は1本で、ジャンパと並ぶ余分な配線は引かれない。 <sub>`jumpers_and_terminal_numbers_are_kept`</sub>
+- ジャンパだけでつながる端子には線を引かない。それでも照合では、つながっていると判定される。 <sub>`terminals_joined_only_by_a_jumper_get_no_line`</sub>
+- 端子台の隣り合う端子が電源と接地でも、別のネットのまま。印の線が隣の端子に触れるときは、印を外側へ離す。 <sub>`power_and_ground_on_neighbouring_terminals_stay_apart`</sub>
+- 1番が接地、2番が電源のコネクタ (間隔5mm) では、2つの印をピンと同じ高さに置く。互いの行へ曲げた線は、すれ違えないため。 <sub>`ground_above_power_on_a_connector_gets_level_marks`</sub>
+- 片側に5mm間隔でピンが並ぶ近接スイッチの接地の印は、隣のピンに触れない。 <sub>`a_ground_mark_does_not_touch_the_next_pin_of_a_sensor`</sub>
+- 元の図で2つのシンボルに分けて描いた端子台は、複数のシンボルで描いたほかの機器と同じように断る。 <sub>`a_strip_drawn_as_two_symbols_is_refused`</sub>
+- 列にコネクタの接点を指定すると、配線の一部であることを伝える文で断る。 <sub>`a_connector_contact_cannot_be_placed`</sub>
+- コネクタの接点を通ってつながる2つの機器は、下書きしたシートでもつながる。シートに接点は描かれない。 <sub>`a_connection_through_a_contact_is_kept_without_the_contact`</sub>
 
 ### route
 
