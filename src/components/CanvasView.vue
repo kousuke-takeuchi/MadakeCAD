@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { inTitleBlock } from "../canvas/titleBlockHit";
 import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { renderSheet } from "../canvas/renderer";
@@ -303,15 +302,8 @@ function onGesture(e: Event, phase: "start" | "change") {
 /** 選択ツールで表題欄の何もない所をダブルクリックすると、シートのプロパティを開く。 */
 function onDoubleClick(ev: MouseEvent) {
   const sheet = store.activeSheet;
-  const frame = store.frameOptions?.frame;
-  if (sheet && frame && controller.tool === "select") {
-    const world = controller.vp.toWorld(toLocal(ev));
-    if (!controller.hitTest(world) && inTitleBlock(sheet, frame, world)) {
-      useSheetPropertiesStore().openFor(sheet.id);
-      return;
-    }
-  }
-  controller.onDoubleClick();
+  if (sheet && controller.onEmptyTitleBlock(controller.vp.toWorld(toLocal(ev)))) useSheetPropertiesStore().openFor(sheet.id);
+  else controller.onDoubleClick();
 }
 
 function toLocal(ev: PointerEvent | WheelEvent | MouseEvent) {

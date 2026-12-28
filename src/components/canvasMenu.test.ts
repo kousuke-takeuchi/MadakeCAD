@@ -44,9 +44,9 @@ describe("drawing area context menu", () => {
     expect(ids({ kind: "drawing" })).toEqual([["confirm", "backOne", "cancel"]]);
   });
 
-  // ja: 何も選んでいないときは貼り付け、すべて選択、全体表示を出し、貼るものが無い図面や空の図面では無効にする
+  // ja: 何も選んでいないときは貼り付け、すべて選択、全体表示、シートのプロパティを出し、貼るものが無い図面や空の図面では無効にする
   it("disables paste and select all when there is nothing for them", () => {
-    expect(ids({ kind: "empty", canPaste: true, hasEntities: true })).toEqual([["paste", "selectAll"], ["fitAll"]]);
+    expect(ids({ kind: "empty", canPaste: true, hasEntities: true })).toEqual([["paste", "selectAll"], ["fitAll", "sheetProperties"]]);
     expect(disabled({ kind: "empty", canPaste: true, hasEntities: true })).toEqual([]);
     expect(disabled({ kind: "empty", canPaste: false, hasEntities: false })).toEqual(["paste", "selectAll"]);
   });

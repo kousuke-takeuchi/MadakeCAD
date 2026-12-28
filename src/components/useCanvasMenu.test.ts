@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import type { Entity, Project, Sheet } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { EditorController } from "../tools/controller";
 import { useCanvasMenu } from "./useCanvasMenu";
 
@@ -52,7 +53,15 @@ describe("right click on the drawing area", () => {
     expect(api.menu.value).toBeNull();
     store.selection = new Set();
     api.open(10, 10, null);
-    expect(ids()).toEqual(["paste", "selectAll", "fitAll"]);
+    expect(ids()).toEqual(["paste", "selectAll", "fitAll", "sheetProperties"]);
+  });
+
+  // ja: 何も選んでいないときの［シートのプロパティ］は、表示中のシートの画面を開く
+  it("opens the properties of the sheet on screen from the empty menu", async () => {
+    const { api } = setup();
+    api.open(10, 10, null);
+    await api.pick(api.menu.value!.groups.flat().find((i) => i.id === "sheetProperties")!);
+    expect(useSheetPropertiesStore().sheetId).toBe("s1");
   });
 
   // ja: 配線と部品を一緒に選んで配線を右クリックすると、線番と接続の項目も出し、線番の編集は配線1本だけのときに使える

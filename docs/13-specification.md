@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7159 specification clauses** across 6 areas.
+**7163 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6405,6 +6405,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - selects an unselected part before showing its menu <sub>`right click on the drawing area`</sub>
 - keeps the selection and shows the empty menu without one <sub>`right click on the drawing area`</sub>
+- opens the properties of the sheet on screen from the empty menu <sub>`right click on the drawing area`</sub>
 - keeps the wire items when a wire is clicked in a mixed selection <sub>`right click on the drawing area`</sub>
 - does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
 - ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
@@ -8086,6 +8087,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
 - sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
 - shows the reason over the drawing and keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### titleBlockClick
+
+- applies to an empty place of the title block with the select tool <sub>`double click on the title block`</sub>
+- does not apply during a zoom window or while the frame is hidden <sub>`double click on the title block`</sub>
+- leaves a text or a net label on the title block to its own editor <sub>`double click on the title block`</sub>
 
 ### wireLegendPlacement
 

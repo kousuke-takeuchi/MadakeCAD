@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7159仕様項目**。
+全6領域・**7163仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5753,7 +5753,7 @@
 - 回転できない選択では回転を無効にし、盤レイアウトシートでは切り取り、コピー、複製を無効にする <sub>`drawing area context menu`</sub>
 - 配線だけを選んでいるときは、線番と接続の項目を先に出す <sub>`drawing area context menu`</sub>
 - 配線の作図中は、確定、1点戻す、キャンセルだけを出す <sub>`drawing area context menu`</sub>
-- 何も選んでいないときは貼り付け、すべて選択、全体表示を出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
+- 何も選んでいないときは貼り付け、すべて選択、全体表示、シートのプロパティを出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
 - 画面の右と下の端では反対側へ開き、画面より大きいメニューも左上からはみ出さない <sub>`drawing area context menu`</sub>
 - 上下の矢印キーとTabキーは使える項目の間を移り、Escはメニューだけを閉じ、ほかのキーはメニューを閉じて図面の操作になる <sub>`drawing area context menu`</sub>
 - 項目の移動は端で反対側へ戻り、まだ選んでいないときは最初か最後の項目から始まる <sub>`drawing area context menu`</sub>
@@ -6405,6 +6405,7 @@
 
 - 選んでいない部品を右クリックすると、その部品だけを選んでから選択中のメニューを出す <sub>`right click on the drawing area`</sub>
 - 選択中の要素を右クリックすると選択を変えず、何も選んでいないときは空白のメニューを出す <sub>`right click on the drawing area`</sub>
+- 何も選んでいないときの［シートのプロパティ］は、表示中のシートの画面を開く <sub>`right click on the drawing area`</sub>
 - 配線と部品を一緒に選んで配線を右クリックすると、線番と接続の項目も出し、線番の編集は配線1本だけのときに使える <sub>`right click on the drawing area`</sub>
 - 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す <sub>`right click on the drawing area`</sub>
 - メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない <sub>`right click on the drawing area`</sub>
@@ -8086,6 +8087,12 @@
 - シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
 - Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
 - 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### titleBlockClick
+
+- 選択ツールで表題欄の何もない場所をダブルクリックしたときだけ、シートのプロパティを開く <sub>`double click on the title block`</sub>
+- 窓ズームの間と、図枠を表示していないときは開かない <sub>`double click on the title block`</sub>
+- 表題欄に重なる文字とネットラベルの上では、その内容の編集を優先する <sub>`double click on the title block`</sub>
 
 ### wireLegendPlacement
 

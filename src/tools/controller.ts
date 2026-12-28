@@ -50,6 +50,7 @@ import { MIN_SCALE, GRID_PITCH, Viewport, type Pt } from "../canvas/viewport";
 import { WheelClassifier, type PinchInput, type WheelInput } from "../canvas/wheel";
 import { panelMisfit, paperInSheetMm } from "../canvas/sheetFit";
 import { inSheetSize, scaleFactor } from "../canvas/sheets";
+import { inTitleBlock } from "../canvas/titleBlockHit";
 import { watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
 import {
@@ -1386,6 +1387,18 @@ export class EditorController {
     if (this.tool === "wire") void this.commitWire();
     // 折れ線はダブルクリックで確定する (最後のクリックは点として数えない)
     if (this.tool === "shape_polyline") void this.commitPolyline();
+  }
+
+  /**
+   * 選択ツールで表題欄の何もない場所か (ダブルクリックでシートのプロパティを開く)。
+   * 図枠を表示していないとき、窓ズームの間、要素やネットラベルの文字の上では開かない。
+   */
+  onEmptyTitleBlock(world: Pt): boolean {
+    const sheet = this.store.activeSheet;
+    const frame = this.store.frameOptions?.frame;
+    if (!sheet || !frame || this.tool !== "select" || this.zoomWindow) return false;
+    if (useUiStore().hiddenViewClasses.has("frame")) return false;
+    return inTitleBlock(sheet, frame, world) && !this.hitTest(world) && !netLabelAt(this.placeContext(sheet), world);
   }
 
   private editTextAt(world: Pt) {
