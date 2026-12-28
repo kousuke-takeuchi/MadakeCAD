@@ -9,6 +9,7 @@ autotests = false
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+dirs = "6"
 futures = "0.3.34"
 madake-agent = { path = "../madake-agent" }
 madake-core = { path = "../madake-core" }

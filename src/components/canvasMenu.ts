@@ -16,7 +16,8 @@ export type CanvasMenuId =
   | "cancel"
   | "paste"
   | "selectAll"
-  | "fitAll";
+  | "fitAll"
+  | "sheetProperties";
 
 export interface CanvasMenuItem {
   /** 選んだときに呼び出し側が見る値。線番の項目 (画面33) は`wire`を持つ。 */
@@ -60,7 +61,7 @@ export function canvasMenuGroups(state: CanvasMenuState): CanvasMenuItem[][] {
   if (state.kind === "empty") {
     return [
       [item("paste", { key: "Cmd+V", disabled: !state.canPaste }), item("selectAll", { key: "Cmd+A", disabled: !state.hasEntities })],
-      [item("fitAll", { key: "F" })],
+      [item("fitAll", { key: "F" }), { id: "sheetProperties", label: "sheetOps.propertiesRibbon" }],
     ];
   }
   const { transform, panelSheet } = state;

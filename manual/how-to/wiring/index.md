@@ -6,6 +6,7 @@
 :maxdepth: 1
 
 draw-wire
+reroute
 net-label
 wire-attributes
 connection-data

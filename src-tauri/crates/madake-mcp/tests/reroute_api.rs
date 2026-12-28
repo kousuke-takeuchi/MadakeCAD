@@ -52,7 +52,7 @@ fn first_sheet(doc: &SharedDoc) -> Uuid {
     doc.engine.lock().unwrap().project().sheets[0].id
 }
 
-/// Two parts joined by one wire; returns the sheet id.
+/// Two parts joined by one wire that makes a long detour; returns the sheet id.
 async fn two_parts_one_wire(doc: &SharedDoc, bridge: &McpToolBridge) -> Uuid {
     let sheet = first_sheet(doc);
     for (reference, x, y, pins) in [("U1", 60.0, 60.0, RIGHT_PIN_BLOCK), ("U2", 140.0, 100.0, LEFT_PIN_BLOCK)] {
@@ -70,6 +70,16 @@ async fn two_parts_one_wire(doc: &SharedDoc, bridge: &McpToolBridge) -> Uuid {
         json!({"sheet_id": sheet, "connections": [{"from": "U1.1", "to": "U2.1"}]}),
     )
     .await;
+    let mut engine = doc.engine.lock().unwrap();
+    let mut wire = engine.project().sheets[0]
+        .entities
+        .values()
+        .find_map(|e| if let madake_core::Entity::Wire(w) = e { Some(w.clone()) } else { None })
+        .expect("a wire");
+    let (a, b) = (wire.points[0], *wire.points.last().unwrap());
+    let p = madake_core::Point::new;
+    wire.points = vec![a, p(a.x + 5.0, a.y), p(a.x + 5.0, 150.0), p(b.x - 5.0, 150.0), p(b.x - 5.0, b.y), b];
+    engine.execute(madake_core::Command::UpdateEntity { sheet_id: sheet, entity: madake_core::Entity::Wire(wire) }).unwrap();
     sheet
 }
 

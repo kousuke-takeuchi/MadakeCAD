@@ -1,0 +1,32 @@
+/* シートのプロパティ (画面03) と自動の作図 (画面05) のダイアログ。クラス名は design/opendesign/app.css に合わせる。 */
+.overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--scrim); }
+.dialog { display: flex; flex-direction: column; max-height: 92vh; overflow: hidden; background: var(--ribbon-bg); border: 1px solid var(--ribbon-line); border-radius: 8px; box-shadow: var(--shadow-panel-lg); color: var(--ui-text); }
+.dhead { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--palette-head); font-size: 12px; font-weight: 600; }
+.dtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog .close { display: flex; flex: none; border: none; background: transparent; padding: 0; color: var(--ui-muted); cursor: pointer; }
+.dbody { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 14px 16px; }
+.gbox { display: flex; flex-direction: column; gap: 7px; min-width: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--ribbon-line); border-radius: 4px; }
+.gbox legend { padding: 0 4px; font-size: 11px; font-weight: 600; color: var(--ui-muted); }
+.frow { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+.flabel { flex: none; width: 130px; overflow-wrap: anywhere; }
+.flabel.second { width: auto; margin-left: 8px; }
+.dialog .input { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--ribbon-line); border-radius: 4px; background: var(--card-bg); color: var(--ui-text); font-size: 12px; }
+.dialog .input.short { flex: none; width: 90px; }
+.dialog .input.mid { flex: none; width: 120px; }
+.dialog .input.bad { border-color: var(--err-fg); }
+.dialog .input:focus { border-color: var(--acad-blue); outline: none; }
+.dialog .mono { font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; }
+.fhint { margin: 0; font-size: 10px; line-height: 1.5; color: var(--ui-muted); }
+.muted { color: var(--ui-muted); }
+.msgbox { display: flex; align-items: flex-start; gap: 6px; padding: 6px 9px; border-radius: 4px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.msgbox svg { flex: none; margin-top: 2px; }
+.msgbox.err { background: var(--err-bg); color: var(--err-fg); }
+.msgbox.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.msgbox.info { background: var(--info-bg); color: var(--info-fg); }
+.dfoot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--ribbon-line); }
+.dialog .btn { height: 26px; padding: 0 14px; border: 1px solid var(--ribbon-line); border-radius: 4px; background: var(--card-bg); color: var(--ui-text); font-size: 11px; cursor: pointer; }
+.dialog .btn.primary { border-color: var(--acad-blue); background: var(--acad-blue); color: var(--card-bg); }
+.dialog .btn.link { border-color: transparent; background: transparent; color: var(--acad-blue); }
+.dialog .btn.left { margin-right: auto; }
+.dialog .btn.small { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; }
+.dialog .btn:disabled { opacity: 0.5; cursor: default; }

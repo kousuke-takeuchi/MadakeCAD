@@ -459,6 +459,71 @@ export type SheetKind = "schematic" | "panel";
 /** "none" はこのシートに自動の相互参照を描かない (タグ付きラベル自身の tag_dest だけは出す)。 */
 export type XrefStyle = "zone" | "sheet_name" | "none";
 
+/** 配線の引き直しの返事。図面を変えたときは適用後の`revision`がある。 */
+export interface RerouteReply {
+  rerouted: string[];
+  unchanged: { net: string; reason: string }[];
+  wires: { target: number; changed: number };
+  no_route_wires: string[];
+  kept_wires: string[];
+  revision?: number;
+}
+
+export interface ArrangeReply {
+  moved: number;
+  routed: string[];
+  labelled: { net: string; label: string }[];
+  revision?: number;
+}
+
+export interface DraftSourceDevice {
+  reference: string;
+  pins: number;
+  placeable: boolean;
+}
+
+/** 機能シートの下書きで読んだ元の図。 */
+export interface DraftSourceInfo {
+  path: string;
+  is_open_file: boolean;
+  devices: DraftSourceDevice[];
+  nets: string[];
+  marked_nets: string[];
+}
+
+export interface DraftRequest {
+  name: string;
+  columns: string[][];
+  power_nets: string[];
+  ground_nets?: string[];
+  paper: "A3" | "A4";
+  pitch_mm: number;
+}
+
+export interface DraftReply {
+  sheet_id: string;
+  units: number;
+  labelled: string[];
+  skipped_pins: { reference: string; pin: string; reason: string }[];
+  revision?: number;
+}
+
+export interface DraftCheckResult {
+  ok: boolean;
+  source_nets: number;
+  matched: number;
+  missing_pins: { reference: string; pin: string; source_net: string }[];
+  extra_pins: { reference: string; pin: string }[];
+  split: { source_net: string; parts: string[][] }[];
+  merged: { source_nets: string[]; pins: string[] }[];
+}
+
+/** 作った1枚のシートだけの照合。 */
+export interface SheetCheck {
+  units: number;
+  check: DraftCheckResult;
+}
+
 export interface Sheet {
   id: string;
   name: string;
@@ -2230,6 +2295,16 @@ interface Ipc extends RecoveryIpc {
    * 列は 線色・線径sq・電線品番 (+備考)。読めないCSVは理由つきで失敗し、表は変わらない。
    */
   importWirePartsCsv(csv: string): Promise<Patch>;
+  /** 配線の引き直し (1回の編集)。`nets`と`wires`が両方空ならシートの全ての配線。 */
+  rerouteWires(sheetId: string, nets: string[], wires: string[]): Promise<RerouteReply>;
+  /** 部品の並べ直し (1回の編集)。 */
+  arrangeSheet(sheetId: string, channelMm: number): Promise<ArrangeReply>;
+  /** 下書きの元の図を読む (図面は変えない)。 */
+  draftSource(sourcePath: string): Promise<DraftSourceInfo>;
+  /** 機能シートの下書き (1回の編集)。 */
+  draftFunctionSheet(sourcePath: string, request: DraftRequest): Promise<DraftReply>;
+  /** 作った1枚のシートと元の図の照合 (図面は変えない)。 */
+  checkDraftSheet(sourcePath: string, sheetId: string): Promise<SheetCheck>;
   /** 電線品番表のCSVを読むだけ (適用しない)。読めないCSVは行番号つきの理由で失敗する。 */
   parseWirePartsCsv(csv: string): Promise<WirePart[]>;
   /** 渡した行を電線品番表のCSVに書き出す (図面は変えない)。 */
@@ -2376,6 +2451,11 @@ const tauriIpc: Ipc = {
   importPlcAssignmentsCsv: (moduleRef: string, csv: string) =>
     invoke<Patch>("import_plc_assignments_csv", { moduleRef, csv }),
   importWirePartsCsv: (csv: string) => invoke<Patch>("import_wire_parts_csv", { csv }),
+  rerouteWires: (sheetId, nets, wires) => invoke<RerouteReply>("reroute_wires", { sheetId, nets, wires }),
+  arrangeSheet: (sheetId, channelMm) => invoke<ArrangeReply>("arrange_sheet", { sheetId, channelMm }),
+  draftSource: (sourcePath) => invoke<DraftSourceInfo>("draft_source", { sourcePath }),
+  draftFunctionSheet: (sourcePath, request) => invoke<DraftReply>("draft_function_sheet", { sourcePath, request }),
+  checkDraftSheet: (sourcePath, sheetId) => invoke<SheetCheck>("check_draft_sheet", { sourcePath, sheetId }),
   parseWirePartsCsv: (csv: string) => invoke<WirePart[]>("parse_wire_parts_csv", { csv }),
   exportWirePartsCsv: (wireParts: WirePart[], path: string) =>
     invoke<void>("export_wire_parts_csv", { wireParts, path }),
@@ -2682,6 +2762,20 @@ const httpIpc: Ipc = {
       body: JSON.stringify({ path, wire_parts: wireParts }),
     });
   },
+  rerouteWires: (sheetId, nets, wires) =>
+    http<RerouteReply>("/route/reroute", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, nets, wires }) }),
+  arrangeSheet: (sheetId, channelMm) =>
+    http<ArrangeReply>("/route/arrange", {
+      method: "POST",
+      // 空きの上限 (既定20mm) は通り道の幅より狭くできない
+      body: JSON.stringify({ sheet_id: sheetId, options: { channel_mm: channelMm, max_gap_mm: Math.max(20, channelMm) } }),
+    }),
+  draftSource: (sourcePath) =>
+    http<DraftSourceInfo>("/draft/source", { method: "POST", body: JSON.stringify({ source_path: sourcePath }) }),
+  draftFunctionSheet: (sourcePath, request) =>
+    http<DraftReply>("/draft/function-sheet", { method: "POST", body: JSON.stringify({ source_path: sourcePath, ...request }) }),
+  checkDraftSheet: (sourcePath, sheetId) =>
+    http<SheetCheck>("/draft/check-sheet", { method: "POST", body: JSON.stringify({ source_path: sourcePath, sheet_id: sheetId }) }),
   importPlcAssignmentsCsv: (moduleRef, csv) =>
     http<Patch>("/plc/assignments/import", {
       method: "POST",

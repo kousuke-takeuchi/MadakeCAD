@@ -7,6 +7,8 @@
 
 add-delete-sheet
 organize-sheets
+sheet-properties
+draft-sheet
 paper-size
 project-info
 frame-template

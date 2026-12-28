@@ -6,11 +6,14 @@
 //! patchブロードキャスト経由でUIにリアルタイム反映される。
 
 pub mod agent;
+mod auto_draw;
 pub mod derived;
+mod kept_records;
 mod operations;
 pub mod link_api;
 mod session;
 pub mod tool_bridge;
+pub use auto_draw::DraftSourceInfo;
 
 pub use operations::sheet_of;
 use derived::Snapshot;
@@ -233,7 +236,8 @@ impl SharedDoc {
     /// 変わっていなければ消す配線と新しい配線を **1回の編集** (undo一発) として実行する。変わっていれば
     /// (計画中に部品が動くと端がピンから外れるので) 計画を作り直す。3回続けて変わったらエラー。
     /// FreeCADと対応付けた配線 ([`madake_core::Project::mech_links`]) を含むかたまりは動かさない。
-    /// 返すJSONは `{ rerouted, unchanged: [{net, reason}], before, after, wire_length_mm: {before, after} }`。
+    /// 返すJSONは `{ rerouted, unchanged: [{net, reason}], wires: {target, changed}, no_route_wires, kept_wires,
+    /// before, after, wire_length_mm: {before, after} }` (図面を変えたときは適用後の`revision`も)。
     /// `after`の整えメトリクスは計画を当てた写しのシートで測る (本物の変更はコマンドだけが行う)。
     /// 変えるものが無い (消す配線も足す配線も無い) ときは空のバッチを実行せず、`rerouted`は空で返す。
     pub fn reroute_wires(
@@ -246,28 +250,39 @@ impl SharedDoc {
         // 最初に計画した図面。途中で置き換わったら、別の図面へは適用しない
         let mut drawing = None;
         for _ in 0..3 {
-            let (planned_on, project, sheet, protected) = {
+            let (planned_on, project, sheet, mut protected) = {
                 let Snapshot { project, revision, drawing: now } = self.snapshot();
                 let planned_on = (revision, *drawing.get_or_insert(now));
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?
                     .clone();
-                let protected: Vec<Uuid> = project.mech_links.iter().map(|l| l.entity_id).collect();
+                let protected = kept_records::pointed_from_outside(&project);
                 (planned_on, project, sheet, protected)
             };
             let defs = sheet_symbol_defs(&sheet);
-            let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
+            let records = kept_records::Records::of(&project);
+            // 接続に記録した内容が当たらなくなるかたまりは残し、計画を作り直す (残すかたまりは毎回増えるので終わる)
+            let (plan, after_sheet) = loop {
+                let plan = madake_core::route::plan_reroute(&sheet, &defs, options, &protected)?;
+                let mut after_sheet = sheet.clone();
+                for id in &plan.remove {
+                    after_sheet.entities.remove(id);
+                }
+                for e in &plan.add {
+                    after_sheet.entities.insert(e.id(), e.clone());
+                }
+                let lost = records.lost(&project, &after_sheet);
+                let wires = lost.iter().flat_map(|r| &r.wires).map(|(_, wire)| *wire);
+                let more: Vec<Uuid> = wires.filter(|id| plan.remove.contains(id)).collect();
+                if more.is_empty() {
+                    break (plan, after_sheet);
+                }
+                protected.extend(more);
+            };
             let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let nothing = plan.remove.is_empty() && plan.add.is_empty();
-            let mut after_sheet = sheet.clone();
-            for id in &plan.remove {
-                after_sheet.entities.remove(id);
-            }
-            for e in &plan.add {
-                after_sheet.entities.insert(e.id(), e.clone());
-            }
             let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
             // 写しを持ったまま適用すると、図面全体の複製が要る
             drop(project);
@@ -282,7 +297,10 @@ impl SharedDoc {
                 }
                 unchanged.push(serde_json::json!({ "net": net, "reason": reason }));
             }
-            let reply = serde_json::json!({
+            let mut reply = serde_json::json!({
+                "wires": { "target": plan.target_wires, "changed": plan.changed_wires },
+                "no_route_wires": plan.no_route_wires,
+                "kept_wires": plan.kept_wires,
                 "rerouted": if nothing { Vec::new() } else { plan.rerouted.clone() },
                 "unchanged": unchanged,
                 "before": before,
@@ -301,7 +319,8 @@ impl SharedDoc {
             if commands.is_empty() {
                 return Ok(reply);
             }
-            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, commands, origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }
@@ -385,7 +404,16 @@ impl SharedDoc {
             let before = madake_core::tidy::tidy_metrics(&printed_plan(&project, &sheet), &defs);
             let length_before = total_wire_length_mm(&sheet);
             let after_sheet = plan.after.clone().unwrap_or_else(|| sheet.clone());
+            let records = kept_records::Records::of(&project);
+            let lost: Vec<String> = records.lost(&project, &after_sheet).iter().map(|r| format!("{} - {}", r.from, r.to)).collect();
+            if !lost.is_empty() {
+                return Err(format!(
+                    "長さや端末処理を記録した接続の両端の組み合わせが変わるため、並べ直せません: {}",
+                    lost.join(", ")
+                ));
+            }
             let after = madake_core::tidy::tidy_metrics(&printed_plan(&project, &after_sheet), &defs);
+            let faults = kept_records::carry_faults(&project, &sheet, &after_sheet)?;
             // 写しを持ったまま適用すると、図面全体の複製が要る
             drop(project);
             let length_after = total_wire_length_mm(&after_sheet);
@@ -394,7 +422,7 @@ impl SharedDoc {
                 .iter()
                 .map(|(net, label)| serde_json::json!({ "net": net, "label": label }))
                 .collect();
-            let reply = serde_json::json!({
+            let mut reply = serde_json::json!({
                 "moved": plan.moved,
                 "columns": plan.columns,
                 "rows": plan.rows,
@@ -422,11 +450,13 @@ impl SharedDoc {
             for entity in &plan.add {
                 commands.push(Command::AddEntity { sheet_id, entity: entity.clone() });
             }
+            commands.extend(faults);
             if commands.is_empty() {
                 return Ok(reply);
             }
             between();
-            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, commands, origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }
@@ -435,8 +465,8 @@ impl SharedDoc {
 
     /// 元の図のファイルを読む。ファイルは読むだけで書き換えない。読めないときは場所を入れた文で断る。
     fn load_draft_source(source_path: &str) -> Result<madake_core::model::Project, String> {
-        madake_core::io::load_project(std::path::Path::new(source_path))
-            .map_err(|e| format!("cannot read the source file {source_path}: {e}"))
+        let path = auto_draw::expand_home(source_path);
+        madake_core::io::load_project(&path).map_err(|e| format!("cannot read the source file {}: {e}", path.display()))
     }
 
     /// 機能シートの下書き。元の図 (`source_path`) を読み、開いているプロジェクトの写しと版番号を取ってロックを放し、
@@ -482,7 +512,8 @@ impl SharedDoc {
             }
             between();
             let command = Command::RestoreSheet { index, sheet: Box::new(plan.sheet) };
-            if self.apply_plan(planned_on, vec![command], origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, vec![command], origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }

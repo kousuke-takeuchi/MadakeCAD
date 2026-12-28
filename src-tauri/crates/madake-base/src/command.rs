@@ -1629,6 +1629,7 @@ impl Engine {
                     return Err(CoreError::InvalidCommand(format!("sheet already exists: {}", sheet.id)));
                 }
                 sheet.name = crate::sheet_names::checked(&self.project, None, name)?;
+                sheet.title_block = shared_title_block(&self.project.sheets);
                 let inverse = vec![Command::RemoveSheet { sheet_id: sheet.id }];
                 let index = self.project.sheets.len();
                 self.project.sheets.push(sheet.clone());
@@ -3589,21 +3590,31 @@ impl Engine {
 
 /// プロジェクトの共通の図番: 空でない図番のうち、使っているシートが最も多いもの
 /// (同数なら前のシートの図番)。2枚以上で使われているか、シートが1枚だけのときに限る。
-pub(crate) fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
+fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
     most_used(sheets, |s| s.title_block.drawing_no.as_str())
-        .filter(|&(_, n)| n >= 2 || sheets.len() == 1)
+        .filter(|&(_, n)| n >= 2 || sheets.iter().filter(|s| !s.is_variant()).count() == 1)
         .map(|(no, _)| no.to_string())
 }
 
-/// 空でない値のうち、使っているシートが最も多いものと、その枚数 (同数なら前のシートの値)。
-pub(crate) fn most_used<'a>(sheets: &'a [Sheet], value: impl Fn(&'a Sheet) -> &'a str) -> Option<(&'a str, usize)> {
+/// 新しいシートの表題欄の初めの値: プロジェクトのほかのシートの会社名と共通の図番。
+/// シートごとに違う欄 (品名、日付、担当者など) は空にする。
+pub fn shared_title_block(sheets: &[Sheet]) -> crate::model::TitleBlock {
+    crate::model::TitleBlock {
+        company: most_used(sheets, |s| s.title_block.company.as_str()).map(|(name, _)| name.to_string()).unwrap_or_default(),
+        drawing_no: common_drawing_no(sheets).unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+/// 空でない値のうち、使っているシートが最も多いものと、その枚数 (同数なら前のシートの値)。整えの案は数えない。
+fn most_used<'a>(sheets: &'a [Sheet], value: impl Fn(&'a Sheet) -> &'a str) -> Option<(&'a str, usize)> {
     let mut best: Option<(&str, usize)> = None;
     for sheet in sheets {
         let no = value(sheet);
-        if no.is_empty() {
+        if no.is_empty() || sheet.is_variant() {
             continue;
         }
-        let count = sheets.iter().filter(|s| value(s) == no).count();
+        let count = sheets.iter().filter(|s| !s.is_variant() && value(s) == no).count();
         if best.map_or(true, |(_, n)| count > n) {
             best = Some((no, count));
         }
@@ -3993,6 +4004,56 @@ mod tests {
         let project = Project::new("test");
         let sheet_id = project.sheets[0].id;
         (Engine::new(project), sheet_id)
+    }
+
+    fn add_sheet(name: &str, kind: crate::model::SheetKind) -> Command {
+        Command::AddSheet { id: None, name: name.into(), size: PaperSize::A3, orientation: Orientation::Landscape, kind }
+    }
+
+    /// A new sheet of either kind starts with the company name and the common drawing number of the project, the sheet-specific fields stay empty, and one undo removes it.
+    /// 追加したシートの表題欄は、回路図でも盤レイアウトでも、プロジェクトの会社名と共通の図番で始まる。シートごとの欄は空のままで、元に戻す1回でシートごと消える。
+    #[test]
+    fn a_new_sheet_starts_with_the_project_wide_title_block_values() {
+        let json = |tb: &crate::model::TitleBlock| serde_json::to_value(tb).unwrap();
+        for kind in [crate::model::SheetKind::Schematic, crate::model::SheetKind::Panel] {
+            let (mut engine, sheet_id) = test_engine();
+            let first = crate::model::TitleBlock {
+                company: "サンプル電機".into(),
+                drawing_no: "SMP-900".into(),
+                title: "主回路".into(),
+                drawn: "試験".into(),
+                date: "2026-01-02".into(),
+                ..Default::default()
+            };
+            engine.execute(Command::SetTitleBlock { sheet_id, title_block: first }).unwrap();
+            engine.execute(add_sheet("追加", kind)).unwrap();
+            let expected = crate::model::TitleBlock {
+                company: "サンプル電機".into(),
+                drawing_no: "SMP-900".into(),
+                ..Default::default()
+            };
+            assert_eq!(json(&engine.project().sheets[1].title_block), json(&expected));
+            engine.undo().unwrap();
+            assert_eq!(engine.project().sheets.len(), 1);
+            engine.redo().unwrap();
+            assert_eq!(json(&engine.project().sheets[1].title_block), json(&expected));
+        }
+    }
+
+    /// When every sheet has its own drawing number, a new sheet leaves the number empty, even while variants of one sheet repeat its number.
+    /// シートごとに図番が違うときは、追加したシートの図番は空になる。整えの案が同じ図番を持っていても、共通の図番とは数えない。
+    #[test]
+    fn a_new_sheet_does_not_repeat_a_sheet_specific_drawing_number() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        for (sheet, no) in project.sheets.iter_mut().zip(["SMP-901", "SMP-902"]) {
+            sheet.title_block.drawing_no = no.into();
+        }
+        let (commands, _) = crate::variants::start_commands(&project.sheets[0], 2, 2).unwrap();
+        let mut engine = Engine::new(project);
+        engine.execute_batch(commands, EditOrigin::User).unwrap();
+        engine.execute(add_sheet("追加", crate::model::SheetKind::Schematic)).unwrap();
+        assert_eq!(engine.project().sheets.last().unwrap().title_block.drawing_no, "");
     }
 
     fn sample_wire() -> Entity {

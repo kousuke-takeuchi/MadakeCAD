@@ -219,6 +219,15 @@ shots:
       - {css: ".search-bar input", n: 2}
       - {css: ".center-col .panel button.row", n: 4}
 
+  - id: editing-arrange
+    role: none
+    url: /
+    page: how-to/editing/arrange
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "部品の並べ直し", within: ".ribbon-body"}}
+    marks:
+      - {role: "button", name: "並べ直す", within: ".dialog", n: 4}
   # ---- export ----
   - id: export-svg-ribbon
     role: none
@@ -896,6 +905,26 @@ shots:
       - {click: {role: "button", name: "プロジェクト情報", within: ".ribbon-body"}}
     marks:
       - {role: "button", name: "保存", within: ".dialog", n: 4}
+  - id: sheets-properties
+    role: none
+    url: /
+    page: how-to/sheets/sheet-properties
+    steps:
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "シートのプロパティ", within: ".ribbon-body"}}
+    marks:
+      - {role: "button", name: "OK", within: ".dialog", n: 3}
+  - id: sheets-draft
+    role: none
+    url: /
+    page: how-to/sheets/draft-sheet
+    manual: "元の図を指定し、機器を列に追加した状態にする。［下書きを作成］はクリックしない"
+    steps:
+      - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "機能シートの下書き...", within: ".ribbon-body"}}
+    marks:
+      - {role: "button", name: "参照...", within: ".dialog", n: 2}
+      - {role: "button", name: "下書きを作成", within: ".dialog", n: 6}
   - id: sheets-frame-template
     role: none
     url: /
@@ -1303,6 +1332,15 @@ shots:
     url: /
     page: how-to/wiring/cross-reference
     manual: "コイルを Option+クリックして所在の一覧を表示する"
+  - id: wiring-reroute
+    role: none
+    url: /
+    page: how-to/wiring/reroute
+    steps:
+      - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+      - {click: {role: "button", name: "配線の引き直し", within: ".ribbon-body"}}
+    marks:
+      - {role: "button", name: "引き直す", within: ".dialog", n: 4}
   # ---- tutorials ----
   - id: tutorials-push-button-wired
     role: none

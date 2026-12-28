@@ -911,11 +911,7 @@ pub fn generate_plc_sheet(
     // 新しいページは先に作る (続き参照が、後ろのページのidを使う)
     let new_count = chunks.iter().filter(|c| matches!(c.page, ChunkPage::New(_))).count();
     // 表題欄の会社名と図番は、プロジェクトのほかのシートに合わせる
-    let project_sheets = &engine.project().sheets;
-    let company = crate::command::most_used(project_sheets, |s| s.title_block.company.as_str())
-        .map(|(name, _)| name.to_string())
-        .unwrap_or_default();
-    let drawing_no = crate::command::common_drawing_no(project_sheets).unwrap_or_default();
+    let title_block = crate::command::shared_title_block(&engine.project().sheets);
     let mut new_sheets: Vec<Sheet> = (0..new_count)
         .map(|n| {
             let suffix = if new_count > 1 {
@@ -928,9 +924,8 @@ pub fn generate_plc_sheet(
                 PaperSize::A3,
                 Orientation::Landscape,
             );
+            sheet.title_block = title_block.clone();
             sheet.title_block.title = format!("PLC I/O {module_ref}{suffix}");
-            sheet.title_block.company = company.clone();
-            sheet.title_block.drawing_no = drawing_no.clone();
             sheet
         })
         .collect();

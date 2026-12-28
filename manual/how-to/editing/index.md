@@ -6,6 +6,7 @@
 :maxdepth: 1
 
 select-move-delete
+arrange
 context-menu
 copy-paste
 undo-redo
