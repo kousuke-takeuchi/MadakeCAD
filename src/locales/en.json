@@ -1933,8 +1933,7 @@
   "statusBar": {
     "grid": "Show grid",
     "snap": "Grid snap",
-    "ortho": "Ortho mode",
-    "zoom": "Zoom {percent}%"
+    "ortho": "Ortho mode"
   },
   "projectPanel": {
     "title": "Project Manager",
@@ -3171,5 +3170,52 @@
       "drop": "Enter a voltage drop limit more than 0 and up to 100.",
       "voltage": "Enter a default source voltage greater than 0."
     }
+  },
+  "editTools": {
+    "rotate": "Rotate",
+    "mirrorX": "Flip horizontal",
+    "mirrorY": "Flip vertical",
+    "cut": "Cut",
+    "copy": "Copy",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "revealSelection": "Zoom to selection",
+    "properties": "Properties",
+    "confirm": "Finish",
+    "backOne": "Remove last point",
+    "cancel": "Cancel",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "fitAll": "Zoom to fit",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "Select items that can be rotated or flipped",
+    "zoomGroup": "Zoom",
+    "windowZoom": "Zoom window",
+    "windowZoomHint": "Zoom window: drag to set the area to show. Press Esc to cancel",
+    "actualSize": "100%",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomLevel": "Zoom level {percent}%",
+    "panelsGroup": "Panels",
+    "panelProject": "Project",
+    "panelProperties": "Properties",
+    "panelAgent": "Agent",
+    "target": "Apply to",
+    "all": "All ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "Parts",
+    "selectedMixed": "{n} selected",
+    "selectedKind": "{kind}: {n} selected",
+    "selectedWires": "Wires: {n} selected",
+    "common": "Common",
+    "kind": "Type",
+    "rotation": "Rotation",
+    "varies": "*Varies*",
+    "partNo": "Part number",
+    "maker": "Manufacturer",
+    "color": "Wire color",
+    "applyNote": "A value you enter is set on all the selected items. One undo restores them.",
+    "applyFailedLog": "The change could not be applied: {message}"
   }
 }

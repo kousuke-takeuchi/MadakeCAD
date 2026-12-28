@@ -20,7 +20,9 @@ import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
 import StripSymbolSection from "./StripSymbolSection.vue";
 import DeviceAspectRows from "./DeviceAspectRows.vue";
-import MultiDeviceAspects from "./MultiDeviceAspects.vue";
+import MultiProperties from "./MultiProperties.vue";
+import { selectedEntities, targetGroups } from "./multiProperties";
+import { selectionBadge } from "./multiText";
 import { invalidAspect, productOf } from "./deviceReference";
 import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
@@ -29,7 +31,7 @@ import DeviceUsageRow from "./DeviceUsageRow.vue";
 import { referenceState, type ReferenceScope } from "./deviceReference";
 import WireNumberPanel from "./WireNumberPanel.vue";
 import { ipc } from "../ipc";
-import type { Command, CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
+import type { Command, CoreEnd, Entity, TextAnchor, TextColorToken } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
 import { isDeviceBlock, relayRole } from "../canvas/relayXref";
@@ -70,6 +72,12 @@ const selected = computed<Entity | null>(() => {
   if (!sheet || store.selection.size !== 1) return null;
   const [id] = [...store.selection];
   return sheet.entities[id] ?? null;
+});
+
+/** 複数選択の見出し (「3 個を選択」「配線 5 本」)。2個以上を選んでいなければnull。 */
+const multiBadge = computed(() => {
+  const list = selectedEntities(store.activeSheet, store.selection);
+  return list.length > 1 ? selectionBadge(targetGroups(list), t) : null;
 });
 
 /** 「電気特性」を調べるシンボル (シンボルだけを選んでいるとき)。 */
@@ -226,14 +234,6 @@ const harnessWires = computed(() => {
 });
 
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
-/** 2本以上の配線だけを選んでいるときの配線 (線番の状態をまとめて変えられる)。 */
-const selectedWires = computed<Wire[]>(() => {
-  const sheet = store.activeSheet;
-  if (!sheet || store.selection.size < 2) return [];
-  const picked = [...store.selection].map((id) => sheet.entities[id]);
-  return picked.every((e) => e?.kind === "wire") ? (picked as (Entity & { kind: "wire" })[]) : [];
-});
-
 watch(
   selected,
   (e) => {
@@ -568,16 +568,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   <aside class="panel">
     <div class="panel-head">
       <span>{{ t("properties.title") }}</span>
-      <Pin :size="11" class="muted" />
+      <span v-if="multiBadge" class="badge">{{ multiBadge }}</span>
+      <Pin v-else :size="11" class="muted" />
     </div>
-    <div class="type-row">
+    <MultiProperties v-if="multiBadge" />
+    <div v-else class="type-row">
       <span v-if="selected">{{ mark ? t(mark.kind) : kindLabel[selected.kind] }} (1)</span>
-      <span v-else-if="store.selection.size > 1">{{ t("properties.selectedCount", { count: store.selection.size }) }}</span>
       <span v-else class="muted">{{ t("properties.none") }}</span>
       <ChevronDown :size="11" class="muted" />
     </div>
-
-    <MultiDeviceAspects v-if="store.selection.size > 1 && !selectedWires.length" />
 
     <template v-if="selected?.kind === 'wire'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.general") }}</div>
@@ -1067,8 +1066,6 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       </div>
     </template>
 
-    <WireNumberPanel v-if="selectedWires.length" :wires="selectedWires" />
-
     <!-- 選択が無いときはシート全体の設定 (図面規格) を出す -->
     <template v-if="!selected && store.selection.size === 0">
       <div class="sec"><ChevronDown :size="10" /> {{ t("annotationText.section") }}</div>
@@ -1122,6 +1119,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   </aside>
 </template>
 
+<style scoped src="./wireSwatch.css"></style>
 <style scoped>
 .panel {
   width: 240px;
@@ -1224,24 +1222,6 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   cursor: pointer;
 }
 .xref-link:hover { text-decoration: underline; }
-.swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  flex: none;
-  background: #c00000;
-}
-.swatch[data-color="black"] { background: #202020; }
-.swatch[data-color="white"] { background: #f0f0f0; border: 1px solid #ccc; }
-.swatch[data-color="blue"] { background: #0000c0; }
-.swatch[data-color="yellow"] { background: #c8a800; }
-.swatch[data-color="green"] { background: #008040; }
-.swatch[data-color="orange"] { background: #d07010; }
-.swatch[data-color="purple"] { background: #8020a0; }
-.swatch[data-color="brown"] { background: #805020; }
-.swatch[data-color="gray"] { background: #808080; }
-.swatch[data-color="pink"] { background: #d06090; }
-.swatch[data-color="light_blue"] { background: #2090c0; }
 /* 注記色トークンの見本 (印刷色。画面のキャンバスは canvas/theme.ts の textColors) */
 .swatch[data-note-color="default"] { background: var(--note-default); }
 .swatch[data-note-color="accent"] { background: var(--note-accent); }

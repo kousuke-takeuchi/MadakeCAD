@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6976仕様項目**。
+全6領域・**7007仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5242,6 +5242,7 @@
 - シンボルに役割の指定があれば、id や分類より指定を使う <sub>`simulation case view helpers`</sub>
 - 計算ケースの「図面の値」は、計算と同じ順に、属性、入力値、部品DBの値から読む <sub>`the value of the drawing beside a case value`</sub>
 - タイマのコイルと電磁弁は負荷、6端子の電動機は計算しないので負荷の値を編集しない <sub>`roles of the tutorial symbols`</sub>
+- 値の欄は、属性の名前ではなくプロパティパネルと同じ項目名を、どの言語でも表示する <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5709,6 +5710,15 @@
 - 型番を変え、その部品に芯の表があると、型番の変更と芯の表の設定を1回の編集にする <sub>`applying a cable edit`</sub>
 - 芯の表の無い部品の型番は、型番の変更だけになる <sub>`applying a cable edit`</sub>
 
+### canvasMenu
+
+- 部品を選択中は、回転と反転、切り取りから削除、選択範囲を表示とプロパティを順に出し、削除は危険の色にする <sub>`drawing area context menu`</sub>
+- 回転できない選択では回転を無効にし、盤レイアウトシートでは切り取り、コピー、複製を無効にする <sub>`drawing area context menu`</sub>
+- 配線だけを選んでいるときは、線番と接続の項目を先に出す <sub>`drawing area context menu`</sub>
+- 配線の作図中は、確定、1点戻す、キャンセルだけを出す <sub>`drawing area context menu`</sub>
+- 何も選んでいないときは貼り付け、すべて選択、全体表示を出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
+- 画面の右と下の端では反対側へ開き、画面より大きいメニューも左上からはみ出さない <sub>`drawing area context menu`</sub>
+
 ### chatDelete
 
 - 会話の行には「会話を削除」のごみ箱を置き、一覧の下に「すべての会話を削除...」を表示する <sub>`chat history popup`</sub>
@@ -5758,7 +5768,7 @@
 
 - プロジェクトマネージャーのツールバーは「シートを追加」と「プロジェクトを開く」だけを表示する <sub>`controls without a function`</sub>
 - タイトルバーに印刷ボタンは表示しない <sub>`controls without a function`</sub>
-- ステータスバーの切り替えボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の4つだけになる <sub>`controls without a function`</sub>
+- ステータスバーのボタンは、グリッド表示・グリッドスナップ・直交モード・メッセージを表示の切り替えと、ズームの全体表示・選択範囲を表示・縮小・拡大になる <sub>`controls without a function`</sub>
 - ステータスバーに固定表示の「MCP 9310」「モデル」「▾」は出さない <sub>`controls without a function`</sub>
 - 設定ダイアログのカテゴリは「一般」と「エージェント」の2つだけになる <sub>`controls without a function`</sub>
 - デバイスの右クリックメニューに「未配置をまとめて配置」は表示しない <sub>`controls without a function`</sub>
@@ -5904,6 +5914,21 @@
 - 画面全体を覆うダイアログは、すべて台帳へ登録する (登録が無いと、開いている間も Delete や ⌘Z が下の図面に効く) <sub>`every dialog registers itself`</sub>
 - テンプレートのダイアログと図枠テンプレートのダイアログも、登録の検査の対象に入っている <sub>`every dialog registers itself`</sub>
 - 図面側のキー処理は、ダイアログの一覧を持たず、台帳だけを見る <sub>`every dialog registers itself`</sub>
+
+### multiPanel
+
+- 部品と配線を選ぶと、合計の個数、対象と件数、共通の欄、部品と配線の欄を表示し、異なる値は*各種*にする <sub>`properties panel for several items`</sub>
+- 配線だけを選ぶと本数を見出しに表示し、部品の欄は表示しない <sub>`properties panel for several items`</sub>
+- 1つだけを選んでいるときは、複数選択の欄を表示しない <sub>`properties panel for several items`</sub>
+
+### multiProperties
+
+- 対象は部品、配線、ほかの種類の順に種類ごとにまとめ、削除された要素は数えない <sub>`properties of several selected items`</sub>
+- 見出しは、配線だけなら本数、1種類なら種類と個数、2種類以上なら合計の個数を書く <sub>`properties of several selected items`</sub>
+- 値が全部同じならその値、違うときと対象が無いときは値なし (*各種*) になる <sub>`properties of several selected items`</sub>
+- 向きは部品、ネットラベル、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる <sub>`properties of several selected items`</sub>
+- 線色と線径は、値が変わる配線だけを変更する <sub>`properties of several selected items`</sub>
+- 型番は対象の全部の部品に設定し、部品DBの定格も反映し、通知はあとで出す <sub>`properties of several selected items`</sub>
 
 ### numberingRule
 
@@ -6287,6 +6312,11 @@
 - 失敗は理由つきで赤く出す <sub>`update status line`</sub>
 - 開発ビルドとブラウザ検証モードでは、確認しないことを淡く出す <sub>`update status line`</sub>
 - リリースノートは空行を除いた先頭3行を抜粋し、公開日は日付の部分だけを使う <sub>`update status line`</sub>
+
+### useCanvasMenu
+
+- 選んでいない部品を右クリックすると、その部品だけを選んでから選択中のメニューを出す <sub>`right click on the drawing area`</sub>
+- 選択中の要素を右クリックすると選択を変えず、何も選んでいないときは空白のメニューを出す <sub>`right click on the drawing area`</sub>
 
 ### wireCellText
 
@@ -7711,6 +7741,22 @@
 - マウスのホイールを1段回すと1.15倍に拡大する <sub>`sheets and view`</sub>
 - トラックパッドのスクロールは表示位置を動かし、拡大率は変えない <sub>`sheets and view`</sub>
 - トラックパッドのピンチ操作で拡大する <sub>`sheets and view`</sub>
+
+### editTools
+
+- 回転と反転は、何も選んでいないときと、変換を受け付けない要素だけを選んでいるときは、できない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る <sub>`edit and view tools of screens 01 and 02`</sub>
+- 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
+- すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 盤の部品の向きは、中心を保ったまま90度になる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 倍率100%は1mmあたり4pxで、盤レイアウトでは尺度の分母を掛けた割合になる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 倍率を指定すると画面の中央の位置を保ち、上限と下限を超える指定は上限と下限になる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームでドラッグした範囲が画面いっぱいになり、作図ツールは変わらず、窓ズームは終わる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームでクリックしただけのときは表示を変えず、Escキーで取り消せる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 作図中の配線は、1点戻す、キャンセル、確定ができ、点が1つだけの確定は配線を作らない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 表示タブの「プロジェクト」と「エージェント」は、左ドックの表示中の内容を切り替え、表示中のものは閉じるか戻す <sub>`edit and view tools of screens 01 and 02`</sub>
+- プロパティパネルの表示は次の起動でも保ち、保存を読めないときは表示する <sub>`edit and view tools of screens 01 and 02`</sub>
 
 ### junctions
 

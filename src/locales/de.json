@@ -1933,8 +1933,7 @@
   "statusBar": {
     "grid": "Raster anzeigen",
     "snap": "Rasterfang",
-    "ortho": "Orthomodus",
-    "zoom": "Zoom {percent}%"
+    "ortho": "Orthomodus"
   },
   "projectPanel": {
     "title": "Projektverwaltung",
@@ -3171,5 +3170,52 @@
       "drop": "Geben Sie eine Grenze größer als 0 und höchstens 100 ein.",
       "voltage": "Geben Sie eine Standardspannung größer als 0 ein."
     }
+  },
+  "editTools": {
+    "rotate": "Drehen",
+    "mirrorX": "Horizontal spiegeln",
+    "mirrorY": "Vertikal spiegeln",
+    "cut": "Ausschneiden",
+    "copy": "Kopieren",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen",
+    "revealSelection": "Auswahl anzeigen",
+    "properties": "Eigenschaften",
+    "confirm": "Abschließen",
+    "backOne": "Letzten Punkt entfernen",
+    "cancel": "Abbrechen",
+    "paste": "Einfügen",
+    "selectAll": "Alles auswählen",
+    "fitAll": "Alles anzeigen",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "Wählen Sie Elemente aus, die gedreht oder gespiegelt werden können",
+    "zoomGroup": "Zoom",
+    "windowZoom": "Fensterzoom",
+    "windowZoomHint": "Fensterzoom: Ziehen Sie den anzuzeigenden Bereich auf. Esc bricht ab",
+    "actualSize": "100%",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomLevel": "Zoomstufe {percent}%",
+    "panelsGroup": "Bereiche",
+    "panelProject": "Projekt",
+    "panelProperties": "Eigenschaften",
+    "panelAgent": "Agent",
+    "target": "Ziel",
+    "all": "Alle ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "Bauteile",
+    "selectedMixed": "{n} ausgewählt",
+    "selectedKind": "{kind}: {n} ausgewählt",
+    "selectedWires": "Leitungen: {n} ausgewählt",
+    "common": "Allgemein",
+    "kind": "Art",
+    "rotation": "Drehung",
+    "varies": "*Verschieden*",
+    "partNo": "Teilenummer",
+    "maker": "Hersteller",
+    "color": "Leitungsfarbe",
+    "applyNote": "Ein eingegebener Wert gilt für alle ausgewählten Elemente. Ein Rückgängig stellt sie wieder her.",
+    "applyFailedLog": "Die Änderung konnte nicht übernommen werden: {message}"
   }
 }

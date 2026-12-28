@@ -1933,8 +1933,7 @@
   "statusBar": {
     "grid": "グリッド表示",
     "snap": "グリッドスナップ",
-    "ortho": "直交モード",
-    "zoom": "ズーム {percent}%"
+    "ortho": "直交モード"
   },
   "projectPanel": {
     "title": "プロジェクト マネージャー",
@@ -3171,5 +3170,52 @@
       "drop": "電圧降下の限度は 0 より大きく 100 以下の数値を入力してください。",
       "voltage": "既定の電源電圧は 0 より大きい数値を入力してください。"
     }
+  },
+  "editTools": {
+    "rotate": "回転",
+    "mirrorX": "左右反転",
+    "mirrorY": "上下反転",
+    "cut": "切り取り",
+    "copy": "コピー",
+    "duplicate": "複製",
+    "delete": "削除",
+    "revealSelection": "選択範囲を表示",
+    "properties": "プロパティ",
+    "confirm": "確定",
+    "backOne": "1 点戻す",
+    "cancel": "キャンセル",
+    "paste": "貼り付け",
+    "selectAll": "すべて選択",
+    "fitAll": "全体表示",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "回転や反転ができる要素を選択してください",
+    "zoomGroup": "ズーム",
+    "windowZoom": "窓ズーム",
+    "windowZoomHint": "窓ズーム: ドラッグで表示する範囲を指定します。Esc でキャンセルします",
+    "actualSize": "100%",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "zoomLevel": "表示倍率 {percent}%",
+    "panelsGroup": "パネル",
+    "panelProject": "プロジェクト",
+    "panelProperties": "プロパティ",
+    "panelAgent": "エージェント",
+    "target": "対象",
+    "all": "すべて ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "部品",
+    "selectedMixed": "{n} 個を選択",
+    "selectedKind": "{kind} {n} 個",
+    "selectedWires": "配線 {n} 本",
+    "common": "共通",
+    "kind": "種別",
+    "rotation": "回転",
+    "varies": "*各種*",
+    "partNo": "型番",
+    "maker": "メーカー",
+    "color": "線色",
+    "applyNote": "値を入力すると、選択した対象のすべてに設定します。元に戻す操作 1 回で戻ります。",
+    "applyFailedLog": "変更を適用できませんでした: {message}"
   }
 }

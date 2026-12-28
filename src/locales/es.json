@@ -1933,8 +1933,7 @@
   "statusBar": {
     "grid": "Mostrar cuadrícula",
     "snap": "Ajuste a cuadrícula",
-    "ortho": "Modo orto",
-    "zoom": "Zoom {percent}%"
+    "ortho": "Modo orto"
   },
   "projectPanel": {
     "title": "Gestor de proyectos",
@@ -3171,5 +3170,52 @@
       "drop": "Introduzca un límite mayor que 0 y hasta 100.",
       "voltage": "Introduzca una tensión por defecto mayor que 0."
     }
+  },
+  "editTools": {
+    "rotate": "Girar",
+    "mirrorX": "Voltear horizontalmente",
+    "mirrorY": "Voltear verticalmente",
+    "cut": "Cortar",
+    "copy": "Copiar",
+    "duplicate": "Duplicar",
+    "delete": "Eliminar",
+    "revealSelection": "Ver la selección",
+    "properties": "Propiedades",
+    "confirm": "Terminar",
+    "backOne": "Quitar el último punto",
+    "cancel": "Cancelar",
+    "paste": "Pegar",
+    "selectAll": "Seleccionar todo",
+    "fitAll": "Ver todo",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "Seleccione elementos que se puedan girar o voltear",
+    "zoomGroup": "Zoom",
+    "windowZoom": "Zoom ventana",
+    "windowZoomHint": "Zoom ventana: arrastre para indicar el área. Pulse Esc para cancelar",
+    "actualSize": "100%",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomLevel": "Nivel de zoom {percent}%",
+    "panelsGroup": "Paneles",
+    "panelProject": "Proyecto",
+    "panelProperties": "Propiedades",
+    "panelAgent": "Agente",
+    "target": "Aplicar a",
+    "all": "Todo ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "Componentes",
+    "selectedMixed": "{n} seleccionados",
+    "selectedKind": "{kind}: {n} seleccionados",
+    "selectedWires": "Cables: {n} seleccionados",
+    "common": "Común",
+    "kind": "Tipo",
+    "rotation": "Rotación",
+    "varies": "*Varios*",
+    "partNo": "Referencia de pieza",
+    "maker": "Fabricante",
+    "color": "Color del cable",
+    "applyNote": "El valor que introduzca se aplica a todos los elementos seleccionados. Con un solo deshacer se restauran.",
+    "applyFailedLog": "No se pudo aplicar el cambio: {message}"
   }
 }

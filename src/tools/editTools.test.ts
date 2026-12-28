@@ -1,0 +1,229 @@
+// 画面01と02の編集と表示の操作: 回転と反転の可否と実行、向きをそろえる、倍率、窓ズーム、作図中の配線の操作、パネルの表示。
+import { createPinia, setActivePinia } from "pinia";
+import { reactive } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+import { ipc, type Command, type Entity, type Patch, type Project, type Sheet, type SymbolDef } from "../ipc";
+import { useDocumentStore } from "../stores/document";
+import { loadPropertiesOpen, savePropertiesOpen, useUiStore } from "../stores/ui";
+import { EditorController } from "./controller";
+import { canTransform, scaleOfPercent, zoomPercentOf } from "./editActions";
+
+const emptyPatch: Patch = { revision: 1, ops: [] };
+
+const resistor: SymbolDef = {
+  id: "res",
+  name: "Resistor",
+  name_ja: "抵抗",
+  category: "passive",
+  ref_prefix: "R",
+  primitives: [],
+  pins: [
+    { number: "1", name: "1", at: { x: -5, y: 0 }, dir: "left" },
+    { number: "2", name: "2", at: { x: 5, y: 0 }, dir: "right" },
+  ],
+};
+
+const part = (id: string, x: number, y: number, rotation = 0): Entity => ({
+  kind: "symbol", id, symbol_id: "res", at: { x, y }, rotation, mirror: false, reference: id, value: "", attrs: {},
+});
+const wire = (id: string, ...points: [number, number][]): Entity => ({
+  kind: "wire", id, points: points.map(([x, y]) => ({ x, y })), color: "red", sq: 0.75, length_m: null, part_no: null, net: null,
+});
+const rail: Entity = { kind: "din_rail", id: "rail", x1: 10, x2: 100, y: 50 };
+const footprint: Entity = {
+  kind: "footprint", id: "fp", reference: "K1", part_no: "", at: { x: 10, y: 10 }, w: 20, h: 40, rotation: 0, item_no: null,
+} as Entity;
+
+function sheetOf(entities: Entity[], extra: Partial<Sheet> = {}): Sheet {
+  return {
+    id: "s1", name: "s1", kind: "schematic", size: "A3", orientation: "Landscape", zone_cols: 4, zone_rows: 6,
+    title_block: {}, revisions: [], entities: Object.fromEntries(entities.map((e) => [e.id, e])), ...extra,
+  };
+}
+
+function setup(entities: Entity[], extra: Partial<Sheet> = {}) {
+  const doc = useDocumentStore();
+  doc.symbols = [resistor];
+  doc.project = { format_version: 1, name: "p", title_block: {}, sheets: [sheetOf(entities, extra)] } as unknown as Project;
+  doc.activeSheetId = "s1";
+  const controller = reactive(new EditorController(doc)) as EditorController;
+  controller.viewSize = { w: 800, h: 600 };
+  return { doc, controller };
+}
+
+describe("edit and view tools of screens 01 and 02", () => {
+  let sent: Command[][] = [];
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    sent = [];
+    vi.spyOn(ipc, "executeCommand").mockImplementation(async (c) => (sent.push([c]), emptyPatch));
+    vi.spyOn(ipc, "executeBatch").mockImplementation(async (cs) => (sent.push(cs), emptyPatch));
+  });
+
+  // ja: 回転と反転は、何も選んでいないときと、変換を受け付けない要素だけを選んでいるときは、できない
+  it("offers no transform without a selection or with only unsuitable items", () => {
+    const sheet = sheetOf([part("R1", 0, 0), rail]);
+    expect(canTransform("select", sheet, new Set(), "rotate")).toBe(false);
+    expect(canTransform("select", sheet, new Set(["rail"]), "rotate")).toBe(false);
+    expect(canTransform("select", sheet, new Set(["rail"]), "mirror_x")).toBe(true);
+    expect(canTransform("select", sheet, new Set(["rail", "R1"]), "rotate")).toBe(true);
+    expect(canTransform("select", sheet, new Set(["gone"]), "rotate")).toBe(false);
+    expect(canTransform("select", null, new Set(["R1"]), "rotate")).toBe(false);
+  });
+
+  // ja: 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない
+  it("offers transforms while placing and none while drawing a wire", () => {
+    expect(canTransform("place", null, new Set(), "mirror_y")).toBe(true);
+    expect(canTransform("macro", null, new Set(), "rotate")).toBe(true);
+    expect(canTransform("footprint", null, new Set(), "rotate")).toBe(true);
+    expect(canTransform("footprint", null, new Set(), "mirror_x")).toBe(false);
+    expect(canTransform("wire", sheetOf([part("R1", 0, 0)]), new Set(["R1"]), "rotate")).toBe(false);
+  });
+
+  // ja: 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る
+  it("rotates the selection with its wires as one edit", async () => {
+    const { doc, controller } = setup([part("R1", 50, 50), wire("w1", [55, 50], [70, 50])]);
+    doc.selection = new Set(["R1"]);
+    await controller.transformAction("rotate")!();
+    expect(sent).toHaveLength(1);
+    const entities = sent[0].flatMap((c) => (c.type === "update_entity" ? [c.entity] : []));
+    expect(entities.find((e) => e.id === "R1")).toMatchObject({ rotation: 90 });
+    const moved = entities.find((e) => e.id === "w1") as Extract<Entity, { kind: "wire" }>;
+    expect(moved.points[0]).toEqual({ x: 50, y: 55 });
+  });
+
+  // ja: 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる
+  it("sets one rotation on several parts in one edit", async () => {
+    const { controller } = setup([part("R1", 50, 50), part("R2", 100, 50, 270), wire("w1", [55, 50], [70, 50])]);
+    await controller.setRotation(["R1", "R2"], 180);
+    expect(sent).toHaveLength(1);
+    const entities = sent[0].flatMap((c) => (c.type === "update_entity" ? [c.entity] : []));
+    expect(entities.find((e) => e.id === "R1")).toMatchObject({ rotation: 180, at: { x: 50, y: 50 } });
+    expect(entities.find((e) => e.id === "R2")).toMatchObject({ rotation: 180, at: { x: 100, y: 50 } });
+    const moved = entities.find((e) => e.id === "w1") as Extract<Entity, { kind: "wire" }>;
+    expect(moved.points[0]).toEqual({ x: 45, y: 50 });
+  });
+
+  // ja: すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない
+  it("sends nothing when the rotation does not change", async () => {
+    const { controller } = setup([part("R1", 50, 50, 90)]);
+    await controller.setRotation(["R1"], 90);
+    await controller.setRotation(["gone"], 90);
+    await controller.setRotation([], 90);
+    expect(sent).toHaveLength(0);
+  });
+
+  // ja: 盤の部品の向きは、中心を保ったまま90度になる
+  it("turns a footprint about its centre", async () => {
+    const { controller } = setup([footprint], { kind: "panel" });
+    await controller.setRotation(["fp"], 90);
+    const [command] = sent[0];
+    expect(command).toMatchObject({ type: "update_entity", entity: { rotation: 90, at: { x: 0, y: 20 } } });
+  });
+
+  // ja: 倍率100%は1mmあたり4pxで、盤レイアウトでは尺度の分母を掛けた割合になる
+  it("converts between the zoom percentage and the view scale", () => {
+    expect(zoomPercentOf(4, 1)).toBe(100);
+    expect(zoomPercentOf(0.8, 5)).toBe(100);
+    expect(scaleOfPercent(200, 1)).toBe(8);
+    expect(scaleOfPercent(100, 5)).toBe(0.8);
+  });
+
+  // ja: 倍率を指定すると画面の中央の位置を保ち、上限と下限を超える指定は上限と下限になる
+  it("sets the zoom around the centre within the limits", () => {
+    const { controller } = setup([]);
+    const centre = controller.vp.toWorld({ x: 400, y: 300 });
+    controller.setZoomPercent(200);
+    expect(controller.vp.scale).toBe(8);
+    expect(controller.vp.toWorld({ x: 400, y: 300 })).toEqual(centre);
+    controller.setZoomPercent(1_000_000);
+    expect(controller.vp.scale).toBe(200);
+    controller.setZoomPercent(0.0001);
+    expect(controller.vp.scale).toBe(controller.vp.minScale);
+  });
+
+  // ja: 窓ズームでドラッグした範囲が画面いっぱいになり、作図ツールは変わらず、窓ズームは終わる
+  it("zooms to the dragged window and keeps the tool", async () => {
+    const { controller } = setup([]);
+    controller.setTool("wire");
+    controller.toggleZoomWindow();
+    const from = controller.vp.toScreen({ x: 100, y: 100 });
+    const to = controller.vp.toScreen({ x: 140, y: 130 });
+    controller.onPointerDown(from, { button: 0 } as PointerEvent);
+    controller.onPointerMove(to);
+    await controller.onPointerUp();
+    expect(controller.zoomWindow).toBe(false);
+    expect(controller.tool).toBe("wire");
+    expect(controller.vp.scale).toBe(20);
+    expect(controller.vp.toWorld({ x: 400, y: 300 })).toEqual({ x: 120, y: 115 });
+    expect(sent).toHaveLength(0);
+  });
+
+  // ja: 窓ズームでクリックしただけのときは表示を変えず、Escキーで取り消せる
+  it("ignores a click in window zoom and cancels it with Escape", async () => {
+    const { controller } = setup([]);
+    controller.toggleZoomWindow();
+    controller.onPointerDown({ x: 10, y: 10 }, { button: 0 } as PointerEvent);
+    await controller.onPointerUp();
+    expect(controller.zoomWindow).toBe(true);
+    expect(controller.vp.scale).toBe(4);
+    await controller.onKeyDown({ key: "Escape", code: "Escape" } as KeyboardEvent);
+    expect(controller.zoomWindow).toBe(false);
+  });
+
+  // ja: 作図中の配線は、1点戻す、キャンセル、確定ができ、点が1つだけの確定は配線を作らない
+  it("steps back, cancels and finishes a wire being drawn", async () => {
+    const { controller } = setup([]);
+    controller.setTool("wire");
+    const click = (x: number, y: number) => controller.onPointerDown(controller.vp.toScreen({ x, y }), { button: 0 } as PointerEvent);
+    expect(controller.drawingWire).toBe(false);
+    click(10, 10);
+    expect(controller.drawingWire).toBe(true);
+    controller.backWirePoint();
+    expect(controller.drawingWire).toBe(false);
+    click(10, 10);
+    controller.cancelWire();
+    expect(controller.drawingWire).toBe(false);
+    click(10, 10);
+    await controller.confirmWire();
+    expect(sent).toHaveLength(0);
+    click(10, 10);
+    click(30, 10);
+    await controller.confirmWire();
+    expect(sent).toHaveLength(1);
+    expect(sent[0][0]).toMatchObject({ type: "add_entity", entity: { kind: "wire" } });
+  });
+
+  // ja: 表示タブの「プロジェクト」と「エージェント」は、左ドックの表示中の内容を切り替え、表示中のものは閉じるか戻す
+  it("toggles the project and agent panels of the left dock", () => {
+    const ui = useUiStore();
+    expect([ui.projectPanelShown, ui.agentPanelShown]).toEqual([true, false]);
+    ui.toggleProjectPanel();
+    expect(ui.leftPanelCollapseRequest).toBe(1);
+    ui.leftPanelCollapsed = true;
+    expect([ui.projectPanelShown, ui.agentPanelShown]).toEqual([false, false]);
+    const before = ui.leftPanelRevealRequest;
+    ui.toggleProjectPanel();
+    expect(ui.leftPanelRevealRequest).toBeGreaterThan(before);
+    ui.leftPanelCollapsed = false;
+    ui.toggleAgentPanel();
+    expect([ui.projectPanelShown, ui.agentPanelShown]).toEqual([false, true]);
+    ui.toggleAgentPanel();
+    expect([ui.leftPanelTab, ui.agentPanelShown]).toEqual(["project", false]);
+  });
+
+  // ja: プロパティパネルの表示は次の起動でも保ち、保存を読めないときは表示する
+  it("remembers whether the properties panel is shown", () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v) });
+    expect(loadPropertiesOpen()).toBe(true);
+    savePropertiesOpen(false);
+    expect(loadPropertiesOpen()).toBe(false);
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
+    expect(loadPropertiesOpen()).toBe(true);
+    expect(() => savePropertiesOpen(true)).not.toThrow();
+    vi.unstubAllGlobals();
+  });
+});
