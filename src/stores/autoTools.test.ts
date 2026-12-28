@@ -152,6 +152,17 @@ describe("reroute dialog", () => {
     expect(tools.running).toBe(false);
   });
 
+  // ja: 失敗の理由が日本語の文なら表示し、内部の英語の文は表示しない
+  it.each([
+    ["Link API 400: 計算中に別の図面へ置き換わったため、何も変更しませんでした。", "計算中に別の図面へ置き換わったため、何も変更しませんでした。"],
+    ["lock poisoned", undefined],
+  ])("shows only a reason the user can read: %s", async (raw, body) => {
+    vi.spyOn(ipc, "rerouteWires").mockRejectedValue(new Error(raw));
+    const tools = await openReroute();
+    await tools.reroute();
+    expect(useToastsStore().items[0].body).toBe(body);
+  });
+
   // ja: 盤レイアウトシートでは、引き直しと並べ直しを開かない
   it("does not open on a panel layout sheet", () => {
     useDocumentStore().activeSheetId = "p1";

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FRAME_TEMPLATE, type FrameTemplate } from "../canvas/frameTemplate";
 import type { Sheet } from "../ipc";
-import { currentValue, freeFieldNames, sheetCommands } from "./sheetProperties";
+import { currentValue, freeFieldLabel, freeFieldNames, sheetCommands } from "./sheetProperties";
 
 const sheet = (extra: Partial<Sheet> = {}): Sheet => ({
   id: "s1", name: "制御回路", size: "A3", orientation: "Landscape", zone_cols: 8, zone_rows: 6,
@@ -67,6 +67,24 @@ describe("sheet property values", () => {
   it("lists the free fields of a frame once and skips unusable names", () => {
     expect(freeFieldNames(template("{field.line} {field.plant_1}", "{field.line}", "{field.装置名}", "{title_block.title}")))
       .toEqual(["line", "plant_1"]);
+  });
+
+  // ja: 追加の欄の見出しは、図枠に印字される文字から決める。文字がなければ差し込みの書き方のまま表示する
+  it("labels a free field with the text printed next to it", () => {
+    const cell = { w: 20, h: 5, size: 3 };
+    const frame: FrameTemplate = {
+      ...DEFAULT_FRAME_TEMPLATE,
+      title_block: {
+        ...DEFAULT_FRAME_TEMPLATE.title_block,
+        cells: [
+          { ...cell, x: 0, y: 0, text: "装置名:" },
+          { ...cell, x: 20, y: 0, bind: "{field.machine}" },
+          { ...cell, x: 0, y: 8, bind: "{date} ライン {field.line}" },
+          { ...cell, x: 0, y: 16, bind: "{field.plant}" },
+        ],
+      },
+    };
+    expect(["machine", "line", "plant"].map((name) => freeFieldLabel(frame, name))).toEqual(["装置名", "ライン", "{field.plant}"]);
   });
 
   // ja: 追加の欄のない図枠では、欄を出さない

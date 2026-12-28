@@ -3342,6 +3342,15 @@
     "addColumn": "Añadir columna",
     "layoutHint": "Columnas de izquierda a derecha, aparatos de arriba abajo. 8 columnas como máximo. Cada aparato una sola vez.",
     "refused": "{reference} no está en la lista de materiales o no tiene datos de pines.",
+    "refusedSeveral": "{reference} está dibujado con varios símbolos en el origen y no se puede colocar.",
+    "draftReason": {
+      "tooTall": "La columna {column} no cabe en el papel. Quite un dispositivo o muévalo a otra columna.",
+      "tooWide": "Las columnas no caben en el ancho del papel. Quite una columna o elija un papel más grande.",
+      "port": "{pin} es un puerto con contactos y no se puede colocar.",
+      "core": "{pin} está conectado a un hilo de cable y no se puede colocar.",
+      "already": "{item} ya está en la hoja «{sheet}».",
+      "noPins": "Ningún dispositivo tiene pines conectados."
+    },
     "checkAfter": "Comparar después las conexiones con el origen",
     "draftRun": "Crear borrador",
     "widthError": {

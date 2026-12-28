@@ -465,8 +465,8 @@ impl SharedDoc {
 
     /// 元の図のファイルを読む。ファイルは読むだけで書き換えない。読めないときは場所を入れた文で断る。
     fn load_draft_source(source_path: &str) -> Result<madake_core::model::Project, String> {
-        madake_core::io::load_project(std::path::Path::new(source_path))
-            .map_err(|e| format!("cannot read the source file {source_path}: {e}"))
+        let path = auto_draw::expand_home(source_path);
+        madake_core::io::load_project(&path).map_err(|e| format!("cannot read the source file {}: {e}", path.display()))
     }
 
     /// 機能シートの下書き。元の図 (`source_path`) を読み、開いているプロジェクトの写しと版番号を取ってロックを放し、

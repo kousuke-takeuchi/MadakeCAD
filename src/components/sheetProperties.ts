@@ -1,7 +1,7 @@
 // シートのプロパティ (画面03) の値の扱い。画面の入力は「変えた項目」だけを持ち、
 // それ以外は図面の今の値を表示する (開いている間にほかの利用側が変えても、上書きしない)。
 
-import type { FrameTemplate } from "../canvas/frameTemplate";
+import type { FrameCell, FrameTemplate } from "../canvas/frameTemplate";
 import { isPanelSheet, scaleFactor } from "../canvas/sheets";
 import type { Command, Sheet, TitleBlock } from "../ipc";
 
@@ -44,6 +44,27 @@ export function freeFieldNames(template: FrameTemplate): string[] {
     for (const match of (cell.bind ?? "").matchAll(/\{field\.([a-z0-9_]{1,32})\}/g)) names.add(match[1]);
   }
   return [...names];
+}
+
+/**
+ * 自由な欄の見出し。図枠に印字される文字から決める: 差し込みの前に書かれた文字、
+ * なければ同じ行ですぐ左にある固定の文字。どちらもなければ差し込みの書き方のまま。
+ */
+export function freeFieldLabel(template: FrameTemplate, name: string): string {
+  const bind = `{field.${name}}`;
+  const cells = template.title_block.cells;
+  const tidy = (text: string) => text.replace(/[::\s]+$/, "").trim();
+  const isLeft = (cell: FrameCell, of: FrameCell) => cell.x < of.x && Math.abs(cell.y - of.y) < (of.h ?? template.title_block.row_h) / 2;
+  for (const cell of cells) {
+    const at = (cell.bind ?? "").indexOf(bind);
+    if (at < 0) continue;
+    const own = tidy((cell.bind ?? "").slice(0, at).replace(/^.*\}/s, ""));
+    if (own) return own;
+    const left = cells.filter((c) => isLeft(c, cell)).sort((a, b) => b.x - a.x)[0];
+    const text = tidy(left?.text ?? "");
+    if (text) return text;
+  }
+  return bind;
 }
 
 /** 変えた項目を反映するコマンド。1回の「適用」はこの列をまとめて実行する (元に戻す1回)。 */

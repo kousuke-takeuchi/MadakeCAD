@@ -3342,6 +3342,15 @@
     "addColumn": "Spalte hinzufügen",
     "layoutHint": "Spalten von links nach rechts, Geräte von oben nach unten. Höchstens 8 Spalten. Jedes Gerät nur einmal.",
     "refused": "{reference} steht nicht in der Stückliste oder hat keine Pindaten und kann nicht platziert werden.",
+    "refusedSeveral": "{reference} ist in der Quelle mit mehreren Symbolen gezeichnet und kann nicht platziert werden.",
+    "draftReason": {
+      "tooTall": "Spalte {column} passt nicht auf das Papier. Entfernen Sie ein Gerät oder verschieben Sie es in eine andere Spalte.",
+      "tooWide": "Die Spalten passen nicht auf die Papierbreite. Entfernen Sie eine Spalte oder wählen Sie ein größeres Papier.",
+      "port": "{pin} ist ein Port mit Kontakten und kann nicht platziert werden.",
+      "core": "{pin} ist mit einer Kabelader verbunden und kann nicht platziert werden.",
+      "already": "{item} ist bereits auf dem Blatt „{sheet}“ vorhanden.",
+      "noPins": "Kein Gerät hat einen verbundenen Pin."
+    },
     "checkAfter": "Danach Verbindungen mit der Quelle vergleichen",
     "draftRun": "Entwurf erstellen",
     "widthError": {

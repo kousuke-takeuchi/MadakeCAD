@@ -126,3 +126,22 @@ async fn rerouting_selected_wires_reports_the_counts() {
     assert!(reply["wires"]["target"].as_u64().unwrap() >= 1, "{reply}");
     assert!(reply["wires"]["changed"].as_u64().unwrap() <= reply["wires"]["target"].as_u64().unwrap());
 }
+
+/// A source path that starts with ~/ means the home folder in every entry point: the list, the draft and the check.
+/// 元の図の場所の先頭の ~/ は、一覧、下書き、照合のどの入口でもホームフォルダとして読む。
+#[tokio::test]
+async fn a_tilde_in_the_source_path_means_the_home_folder() {
+    let (_, router) = fixture();
+    let missing = format!("~/madake-missing-{}.mdkproj", Uuid::new_v4());
+    let expanded = missing.replacen('~', &dirs::home_dir().unwrap().to_string_lossy(), 1);
+    for (uri, body) in [
+        ("/api/v1/draft/source", json!({"source_path": missing})),
+        ("/api/v1/draft/check", json!({"source_path": missing})),
+        ("/api/v1/draft/check-sheet", json!({"source_path": missing, "sheet_id": Uuid::new_v4()})),
+        ("/api/v1/draft/function-sheet", json!({"source_path": missing, "name": "A", "columns": [["U1"]]})),
+    ] {
+        let (status, reply) = post(&router, uri, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert!(reply.to_string().contains(&expanded), "{uri}: {reply}");
+    }
+}

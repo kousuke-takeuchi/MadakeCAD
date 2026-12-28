@@ -98,7 +98,59 @@ describe("draft dialog", () => {
     const draft = await ready();
     draft.choose("TB1");
     expect(draft.picked).toBeNull();
-    expect(draft.refused).toBe("TB1");
+    expect([draft.refused, draft.refusedKey]).toEqual(["TB1", "refused"]);
+  });
+
+  // ja: リレーのように複数の図記号で描いた機器は、そのことを理由として表示する
+  it("tells that a device is drawn with several symbols", async () => {
+    const draft = await ready();
+    draft.source = { ...source, devices: [{ reference: "K3", pins: 6, placeable: false }] };
+    draft.choose("K3");
+    expect([draft.refused, draft.refusedKey]).toEqual(["K3", "refusedSeveral"]);
+  });
+
+  // ja: 変更の通知が返事よりあとに届いても、作ったシートを表示する
+  it("shows the new sheet even when the change arrives after the reply", async () => {
+    const draft = await ready();
+    const doc = useDocumentStore();
+    const added = doc.project!.sheets.pop()!;
+    vi.spyOn(ipc, "draftFunctionSheet").mockResolvedValue({ sheet_id: "new", units: 1, labelled: [], skipped_pins: [], revision: 1 });
+    vi.spyOn(ipc, "checkDraftSheet").mockResolvedValue({ units: 1, check: passed });
+    const created = draft.create();
+    await new Promise((r) => setTimeout(r));
+    expect(doc.activeSheetId).toBe("s1");
+    doc.project!.sheets.push(added);
+    await created;
+    expect(doc.activeSheetId).toBe("new");
+  });
+
+  // ja: 場所を消すと、読み込みの途中でも「読み込み中」のままにならない
+  it("stops loading when the path is cleared", async () => {
+    vi.spyOn(ipc, "draftSource").mockReturnValue(new Promise(() => {}));
+    const draft = useDraftSheetStore();
+    draft.openDialog();
+    void draft.load("/x");
+    expect(draft.loading).toBe(true);
+    await draft.load("");
+    expect(draft.loading).toBe(false);
+  });
+
+  // ja: 作成できなかった理由は、機器と列の名前を使った文で表示する
+  it.each([
+    ["Column 2 is 12.5 mm taller than the drawing area: move a unit to another sheet", "2 列目が用紙に収まりません。"],
+    ["Column 3 does not fit the width: the columns need 4.0 mm more", "列が用紙の幅に収まりません。"],
+    ["The pin K1.13 is a port with contacts, which a function sheet cannot draw", "K1.13 は接点を持つポート"],
+    ["The net 'P24' of the pin K1.1 runs through the cable core W1.2, which a function sheet cannot draw", "K1.1 はケーブルの芯"],
+    ["The pin K1.1 is already shown by a view on the sheet 'A' of the open project", "K1.1 は、シート「A」にすでにあります。"],
+    ["The library symbol K1 is already on the sheet 'A' of the open project, and may appear on one function sheet only", "K1 は、シート「A」にすでにあります。"],
+    ["No pin is left to draw: every pin of the listed units is unused or not connected", "接続のあるピンがない"],
+    ["cannot read the source file /x: No such file or directory (os error 2)", "ファイルが見つかりません。"],
+    ["計算中に別の図面へ置き換わったため、何も変更しませんでした。", "別の図面へ置き換わった"],
+  ])("explains why the draft failed: %s", async (raw, text) => {
+    const draft = await ready();
+    vi.spyOn(ipc, "draftFunctionSheet").mockRejectedValue(raw);
+    await draft.create();
+    expect(useToastsStore().items[0].body).toContain(text);
   });
 
   // ja: 同じ名前、元の図にないネット、開いている図面を元の図にすると作成できない

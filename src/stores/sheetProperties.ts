@@ -2,8 +2,10 @@
 
 import { defineStore } from "pinia";
 import { currentValue, sheetCommands, type SheetEdits, type SheetKey } from "../components/sheetProperties";
+import { inlineErrorText } from "../composables/errorText";
 import { i18n } from "../i18n";
 import type { Sheet } from "../ipc";
+import { errorBody } from "./autoTools";
 import { useDocumentStore } from "./document";
 
 export const useSheetPropertiesStore = defineStore("sheetProperties", {
@@ -15,6 +17,8 @@ export const useSheetPropertiesStore = defineStore("sheetProperties", {
     openedName: "",
     saving: false,
     error: "",
+    /** 開くたびに増える番号。反映の返事を、閉じて開き直したダイアログに適用しないために使う。 */
+    session: 0,
   }),
   getters: {
     open: (state) => state.sheetId !== null,
@@ -42,7 +46,7 @@ export const useSheetPropertiesStore = defineStore("sheetProperties", {
     openFor(sheetId: string) {
       const sheet = useDocumentStore().project?.sheets.find((s) => s.id === sheetId);
       if (!sheet) return;
-      this.$patch({ sheetId, openedName: sheet.name, saving: false, error: "" });
+      this.$patch({ sheetId, openedName: sheet.name, saving: false, error: "", session: this.session + 1 });
       this.edits = {};
     },
     set(key: SheetKey, value: string) {
@@ -53,29 +57,32 @@ export const useSheetPropertiesStore = defineStore("sheetProperties", {
       else this.edits[key] = value;
     },
     close() {
-      this.sheetId = null;
+      this.$patch({ sheetId: null, saving: false, error: "", session: this.session + 1 });
       this.edits = {};
-      this.error = "";
     },
     /** 変えた項目を反映する (ダイアログは閉じない)。反映できなければfalse。 */
     async apply(): Promise<boolean> {
       if (!this.canApply || !this.sheet) return false;
-      const commands = sheetCommands(this.sheet, this.edits);
+      const session = this.session;
+      const sent = { ...this.edits };
+      const commands = sheetCommands(this.sheet, sent);
       this.saving = true;
       this.error = "";
       try {
         await useDocumentStore().executeBatch(commands);
-        this.edits = {};
+        if (this.session !== session) return false;
+        // 反映している間に入力した内容は残す
+        for (const key of Object.keys(sent) as SheetKey[]) if (this.edits[key] === sent[key]) delete this.edits[key];
         return true;
       } catch (e) {
-        this.error = String(e);
+        if (this.session === session) this.error = inlineErrorText(errorBody(e), "write");
         return false;
       } finally {
-        this.saving = false;
+        if (this.session === session) this.saving = false;
       }
     },
     async ok() {
-      if (await this.apply()) this.close();
+      if ((await this.apply()) && !Object.keys(this.edits).length) this.close();
     },
   },
 });

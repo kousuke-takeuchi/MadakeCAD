@@ -3342,6 +3342,15 @@
     "addColumn": "Add column",
     "layoutHint": "Columns run left to right, devices top to bottom. Up to 8 columns. Each device can be placed once.",
     "refused": "{reference} cannot be placed because it is not in the parts list or has no pin data.",
+    "refusedSeveral": "{reference} cannot be placed because the source draws it with several symbols.",
+    "draftReason": {
+      "tooTall": "Column {column} does not fit on the paper. Remove a device or move it to another column.",
+      "tooWide": "The columns do not fit the width of the paper. Remove a column or choose a larger paper.",
+      "port": "{pin} is a port with contacts and cannot be placed.",
+      "core": "{pin} is connected to a cable core and cannot be placed.",
+      "already": "{item} is already on the sheet \"{sheet}\".",
+      "noPins": "No device has a connected pin, so there is nothing to draw."
+    },
     "checkAfter": "Check the connections against the source afterwards",
     "draftRun": "Create draft",
     "widthError": {

@@ -91,13 +91,56 @@ describe("sheet properties store", () => {
     expect(props.open).toBe(true);
   });
 
+  // ja: 反映している間に入力した内容は、反映が終わっても残り、OKでも閉じない
+  it("keeps what is typed while the changes are being saved", async () => {
+    const { props, batch } = open();
+    let finish!: () => void;
+    batch.mockReturnValue(new Promise<void>((r) => (finish = r)));
+    props.set("name", "操作回路");
+    props.set("tb.drawn", "試験");
+    const saved = props.ok();
+    props.set("tb.drawn", "試験2");
+    finish();
+    await saved;
+    expect(props.edits).toEqual({ "tb.drawn": "試験2" });
+    expect(props.open).toBe(true);
+  });
+
+  // ja: 反映している間に閉じて別のシートで開き直すと、前の結果は新しいダイアログに影響しない
+  it("does not let an earlier save touch a dialog opened for another sheet", async () => {
+    const { props, batch } = open();
+    let fail!: (e: string) => void;
+    batch.mockReturnValue(new Promise<void>((_, r) => (fail = r)));
+    props.set("name", "操作回路");
+    const saved = props.ok();
+    props.close();
+    props.openFor("s1");
+    props.set("tb.drawn", "試験");
+    fail("refused");
+    await saved;
+    expect([props.sheetId, props.error, props.value("tb.drawn")]).toEqual(["s1", "", "試験"]);
+    expect(props.canApply).toBe(true);
+  });
+
+  // ja: 断られた理由は日本語の文で表示し、内部の英語の文は表示しない
+  it.each([
+    ["invalid command: 同じ名前のシートがあります。", "同じ名前のシートがあります。"],
+    ["sheet not found: 1234", i18n.global.t("failure.generic", {}, { locale: "ja" })],
+  ])("shows a reason the user can read: %s", async (raw, shown) => {
+    const { props, batch } = open();
+    batch.mockRejectedValue(raw);
+    props.set("name", "操作回路");
+    await props.apply();
+    expect(props.error).toBe(shown);
+  });
+
   // ja: 断られた編集は理由を表示し、入力を残して開いたままにする
   it("keeps the input and shows the reason when the edit is refused", async () => {
     const { props, batch } = open();
     batch.mockRejectedValue("refused");
     props.set("name", "操作回路");
     await props.ok();
-    expect(props.error).toBe("refused");
+    expect(props.error).toBe(i18n.global.t("failure.generic"));
     expect(props.open).toBe(true);
     expect(props.value("name")).toBe("操作回路");
   });

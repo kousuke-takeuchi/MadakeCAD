@@ -18,10 +18,12 @@ pub struct DraftSourceInfo {
     pub summary: DraftSource,
 }
 
-/// 先頭の `~/` をホームフォルダに置き換える。
-fn expand_home(path: &str) -> PathBuf {
-    match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
-        (Some(rest), Some(home)) => Path::new(&home).join(rest),
+/// 先頭の `~/` (Windowsでは `~\` も) をホームフォルダに置き換える。
+pub(crate) fn expand_home(path: &str) -> PathBuf {
+    let path = path.trim();
+    let rest = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\").filter(|_| cfg!(windows)));
+    match (rest, dirs::home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(path),
     }
 }
@@ -36,7 +38,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 impl SharedDoc {
     /// 下書きの画面に出す元の図の一覧。ファイルは読むだけで書き換えない。
     pub fn draft_source(&self, source_path: &str) -> Result<DraftSourceInfo, String> {
-        let path = expand_home(source_path.trim());
+        let path = expand_home(source_path);
         let source = madake_core::io::load_project(&path)
             .map_err(|e| format!("cannot read the source file {}: {e}", path.display()))?;
         let is_open_file = self.file_state().path.is_some_and(|open| same_file(&path, Path::new(&open)));

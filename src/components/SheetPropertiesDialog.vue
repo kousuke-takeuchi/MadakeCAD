@@ -13,7 +13,7 @@ import { useRevisionsStore } from "../stores/revisions";
 import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { keepImeEscape } from "./autoTools";
 import { useModal } from "./modalRegistry";
-import { freeFieldNames, type SheetKey } from "./sheetProperties";
+import { freeFieldLabel, freeFieldNames, type SheetKey } from "./sheetProperties";
 
 const props = useSheetPropertiesStore();
 const doc = useDocumentStore();
@@ -38,7 +38,7 @@ const missingFrame = computed(() => {
   const id = props.value("frame");
   return id && !byId(id) ? id : "";
 });
-const fields = computed(() => freeFieldNames(template.value));
+const fields = computed(() => freeFieldNames(template.value).map((name) => ({ name, label: freeFieldLabel(template.value, name) })));
 
 /** 下書きの用紙と尺度で盤が図枠に収まらないときの警告 (適用は止めない)。 */
 const warning = computed(() => {
@@ -140,8 +140,8 @@ useModal(() => props.open, () => props.close());
 
           <fieldset v-if="fields.length" class="gbox">
             <legend>{{ t("sheetProps.fieldGroup") }}</legend>
-            <label v-for="name in fields" :key="name" class="frow">
-              <span class="flabel mono">{{ "{field." + name + "}:" }}</span>
+            <label v-for="{ name, label } in fields" :key="name" class="frow" :title="`{field.${name}}`">
+              <span class="flabel">{{ label }}</span>
               <input class="input" :value="props.value(`field.${name}`)" @input="input(`field.${name}`, $event)" />
             </label>
             <p class="fhint">{{ t("sheetProps.fieldHint") }}</p>

@@ -2,11 +2,13 @@
 // 下書きは1回の編集で、照合は作ったシートだけを対象にする。
 
 import { defineStore } from "pinia";
+import { watch } from "vue";
 import {
   addDevice,
   autoGroundNets,
   draftFindings,
   draftProblems,
+  draftReason,
   MAX_COLUMNS,
   mismatchCount,
   movePick,
@@ -18,12 +20,40 @@ import { parseNets } from "../components/autoTools";
 import { errorKindOf } from "../composables/errorText";
 import { i18n } from "../i18n";
 import { ipc, type DraftReply, type DraftSourceInfo } from "../ipc";
-import { errorBody, undoAction } from "./autoTools";
+import { errorBody, shownReason, undoAction } from "./autoTools";
 import { useDocumentStore } from "./document";
 import { useToastsStore, type ToastAction } from "./toasts";
 import { useVerificationStore } from "./verification";
 
 const t = (key: string, params: Record<string, unknown> = {}) => i18n.global.t(`autoTools.${key}`, params);
+
+/** 作ったシートが図面に現れるのを待つ上限 (ミリ秒)。 */
+const SHEET_WAIT_MS = 5000;
+
+/** 作ったシートが図面に現れるまで待つ。変更の通知は、作成の返事よりあとに届くことがある。 */
+function sheetArrives(id: string): Promise<boolean> {
+  const doc = useDocumentStore();
+  const present = () => !!doc.project?.sheets.some((s) => s.id === id);
+  if (present()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (found: boolean) => {
+      stop();
+      clearTimeout(timer);
+      resolve(found);
+    };
+    const stop = watch(present, (found) => found && finish(true), { flush: "sync" });
+    const timer = setTimeout(() => finish(false), SHEET_WAIT_MS);
+  });
+}
+
+/** 作成できなかった理由の文 (分からなければundefined)。 */
+function failureBody(detail: string): string | undefined {
+  const reason = draftReason(detail);
+  if (reason) return t(`draftReason.${reason.key}`, reason.params);
+  const kind = errorKindOf(detail);
+  if (["notFound", "permission", "newerFormat"].includes(kind)) return t(`sourceError.${kind}`);
+  return shownReason(detail);
+}
 
 export const useDraftSheetStore = defineStore("draftSheet", {
   state: () => ({
@@ -48,6 +78,8 @@ export const useDraftSheetStore = defineStore("draftSheet", {
     check: true,
     /** 載せられない機器をクリックしたときの参照記号。 */
     refused: "",
+    /** 載せられない理由の文 (i18nの鍵)。 */
+    refusedKey: "refused" as "refused" | "refusedSeveral",
   }),
   getters: {
     /** 左の表 (どの列にも載せていない機器)。 */
@@ -79,7 +111,7 @@ export const useDraftSheetStore = defineStore("draftSheet", {
     async load(path: string) {
       this.sourcePath = path;
       const target = path.trim();
-      this.$patch({ source: null, sourceError: "", sourceDetail: "", columns: [[]], picked: null, refused: "" });
+      this.$patch({ source: null, loading: false, sourceError: "", sourceDetail: "", columns: [[]], picked: null, refused: "" });
       this.pick = { column: 0, reference: null };
       if (!target) return;
       this.loading = true;
@@ -106,6 +138,7 @@ export const useDraftSheetStore = defineStore("draftSheet", {
       const device = this.source?.devices.find((d) => d.reference === reference);
       if (!device) return;
       this.refused = device.placeable ? "" : reference;
+      this.refusedKey = device.pins > 0 ? "refusedSeveral" : "refused";
       this.picked = device.placeable ? reference : null;
     },
     remove() {
@@ -141,14 +174,13 @@ export const useDraftSheetStore = defineStore("draftSheet", {
           pitch_mm: Number(this.pitch),
         });
       } catch (e) {
-        toasts.push({ kind: "err", title: t("result.draftFailed"), detail: errorBody(e) });
+        toasts.push({ kind: "err", title: t("result.draftFailed"), body: failureBody(errorBody(e)), detail: errorBody(e) });
         return;
       } finally {
         this.running = false;
       }
       this.open = false;
-      // 返事より先に変更の通知が届かないことがあるので、シートが現れてから切り替える
-      if (doc.project?.sheets.some((s) => s.id === reply.sheet_id)) doc.activeSheetId = reply.sheet_id;
+      if (await sheetArrives(reply.sheet_id)) doc.activeSheetId = reply.sheet_id;
       await this.report(path, name, reply);
     },
     /** 作成の知らせ。照合する設定なら、結果も知らせる。 */
@@ -159,8 +191,7 @@ export const useDraftSheetStore = defineStore("draftSheet", {
         reply.labelled.length ? t("result.draftLabelled", { count: reply.labelled.length }) : "",
         reply.skipped_pins.length ? t("result.draftSkipped", { count: reply.skipped_pins.length }) : "",
       ].join("");
-      const detail =
-        reply.skipped_pins.map((p) => `${p.reference}:${p.pin} ${p.reason}`).join("\n") || undefined;
+      const detail = reply.skipped_pins.map((p) => `${p.reference}:${p.pin}`).join(", ") || undefined;
       const created = { title: t("result.draftTitle", { name }), detail };
       const undo = undoAction(reply.revision);
       if (!this.check) {

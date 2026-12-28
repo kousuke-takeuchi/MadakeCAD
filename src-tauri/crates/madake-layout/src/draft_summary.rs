@@ -36,8 +36,9 @@ pub fn source_summary(source: &Project) -> DraftSource {
         .map(|(reference, list)| DraftSourceDevice {
             reference: reference.clone(),
             pins: src.unit_pins.get(reference).map_or(0, Vec::len),
-            // 下書き (`build_model`) が断る条件と同じ
-            placeable: list.len() < 2 || list.iter().all(|s| s.symbol_id == BLOCK_SYMBOL_ID),
+            // 下書き (`build_model`) が断る条件と、描くピンがない機器
+            placeable: src.unit_pins.get(reference).is_some_and(|p| !p.is_empty())
+                && (list.len() < 2 || list.iter().all(|s| s.symbol_id == BLOCK_SYMBOL_ID)),
         })
         .collect();
     devices.sort_by(|a, b| natural_cmp(&a.reference, &b.reference));
@@ -97,6 +98,29 @@ mod tests {
         let summary = source_summary(&source);
         let r1 = summary.devices.iter().find(|d| d.reference == "R1").expect("R1 is listed");
         assert!(!r1.placeable);
+    }
+
+    /// A device block without any pin is listed but cannot be placed, because the draft would have nothing to draw for it.
+    /// ピンのない機器ブロックは一覧に出るが、描くものがないので置けない。
+    #[test]
+    fn a_device_without_pins_is_not_placeable() {
+        let mut source = fixture_source();
+        let sheet = &mut source.sheets[0];
+        let mut bare = sheet
+            .entities
+            .values()
+            .find_map(|e| match e {
+                Entity::Symbol(s) if s.symbol_id == BLOCK_SYMBOL_ID => Some(s.clone()),
+                _ => None,
+            })
+            .expect("a device block is in the fixture");
+        bare.id = uuid::Uuid::new_v4();
+        bare.reference = "U9".into();
+        bare.attrs.clear();
+        sheet.entities.insert(bare.id, Entity::Symbol(bare));
+        let summary = source_summary(&source);
+        let u9 = summary.devices.iter().find(|d| d.reference == "U9").expect("U9 is listed");
+        assert_eq!((u9.pins, u9.placeable), (0, false));
     }
 
     /// An empty drawing gives empty lists.

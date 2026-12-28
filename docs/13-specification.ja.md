@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7174仕様項目**。
+全6領域・**7182仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3336,6 +3336,7 @@
 - 元の図の一覧は、機器を自然順に並べ、ピンの数を持つ。 <sub>`the_summary_lists_devices_in_natural_order`</sub>
 - 一覧はネットの名前を持ち、印のあるネットはその一部である。 <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
 - 2個のライブラリのシンボルで描いた機器は、機能シートに置けない。 <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- ピンのない機器ブロックは一覧に出るが、描くものがないので置けない。 <sub>`a_device_without_pins_is_not_placeable`</sub>
 - 空の図面の一覧は空である。 <sub>`an_empty_drawing_gives_empty_lists`</sub>
 
 ### route
@@ -3682,6 +3683,7 @@
 - 無いファイルや壊れたファイルは、400で断る。 <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
 - 作ったシートだけの照合は、元の図にほかの機器があっても一致し、何も変えない。 <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
 - 配線を指定した引き直しは、対象の本数と変えた本数を返す。 <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+- 元の図の場所の先頭の ~/ は、一覧、下書き、照合のどの入口でもホームフォルダとして読む。 <sub>`a_tilde_in_the_source_path_means_the_home_folder`</sub>
 
 ### auto_draw_samples
 
@@ -6299,12 +6301,15 @@
 - 追加の欄を空にすると、その欄の値を取り除く <sub>`sheet property values`</sub>
 - とても長い入力も、そのまま保存する <sub>`sheet property values`</sub>
 - 追加の欄は図枠の差し込みから順に読み、同じ名前は1回で、名前に使えない差し込みは除く <sub>`sheet property values`</sub>
+- 追加の欄の見出しは、図枠に印字される文字から決める。文字がなければ差し込みの書き方のまま表示する <sub>`sheet property values`</sub>
 - 追加の欄のない図枠では、欄を出さない <sub>`sheet property values`</sub>
 - 適用は変えた項目を1回の編集として実行し、ダイアログを開いたままにする <sub>`sheet properties store`</sub>
 - OKは反映して閉じ、閉じる (キャンセル) は何も送らない <sub>`sheet properties store`</sub>
 - 空の名前と、ほかのシートと同じ名前は、理由を表示して反映しない <sub>`sheet properties store`</sub>
 - 開いている間にほかの利用側が名前を変えると、触っていない欄は新しい値を表示し、上書きしない <sub>`sheet properties store`</sub>
 - 開いている間にシートが削除されると、OKと適用は使えない <sub>`sheet properties store`</sub>
+- 反映している間に入力した内容は、反映が終わっても残り、OKでも閉じない <sub>`sheet properties store`</sub>
+- 反映している間に閉じて別のシートで開き直すと、前の結果は新しいダイアログに影響しない <sub>`sheet properties store`</sub>
 - 断られた編集は理由を表示し、入力を残して開いたままにする <sub>`sheet properties store`</sub>
 
 ### simPanel
@@ -6960,6 +6965,9 @@
 - 機器を選んでいれば列の中で、列を選んでいれば列の順を入れ替え、端では何もしない <sub>`draft columns`</sub>
 - 元の図を指定するまで作成できず、指定と名前と機器がそろうと作成できる <sub>`draft dialog`</sub>
 - ピンの情報がない機器は列に載せられず、理由を表示する <sub>`draft dialog`</sub>
+- リレーのように複数の図記号で描いた機器は、そのことを理由として表示する <sub>`draft dialog`</sub>
+- 変更の通知が返事よりあとに届いても、作ったシートを表示する <sub>`draft dialog`</sub>
+- 場所を消すと、読み込みの途中でも「読み込み中」のままにならない <sub>`draft dialog`</sub>
 - 同じ名前、元の図にないネット、開いている図面を元の図にすると作成できない <sub>`draft dialog`</sub>
 - 作成すると空の列を除いて依頼し、作ったシートを表示して、一致を知らせる <sub>`draft dialog`</sub>
 - 一致しないときは本数を知らせ、検証結果パネルに行を表示できる <sub>`draft dialog`</sub>

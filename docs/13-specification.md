@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7174 specification clauses** across 6 areas.
+**7182 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3336,6 +3336,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The list of the source drawing holds its devices in natural order with their pin counts. <sub>`the_summary_lists_devices_in_natural_order`</sub>
 - The list holds the net names, and the nets with a ground or power mark are a part of them. <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
 - A device drawn with two library symbols cannot be placed on a function sheet. <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- A device block without any pin is listed but cannot be placed, because the draft would have nothing to draw for it. <sub>`a_device_without_pins_is_not_placeable`</sub>
 - An empty drawing gives empty lists. <sub>`an_empty_drawing_gives_empty_lists`</sub>
 
 ### route
@@ -3682,6 +3683,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A missing or broken source file is refused with status 400. <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
 - Checking the drafted sheet alone succeeds although the source has more devices, and changes nothing. <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
 - Rerouting with a list of wires reports how many wires were in scope and how many changed. <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+- A source path that starts with ~/ means the home folder in every entry point: the list, the draft and the check. <sub>`a_tilde_in_the_source_path_means_the_home_folder`</sub>
 
 ### auto_draw_samples
 
@@ -6299,12 +6301,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - removes a free field that is cleared <sub>`sheet property values`</sub>
 - keeps a very long text as entered <sub>`sheet property values`</sub>
 - lists the free fields of a frame once and skips unusable names <sub>`sheet property values`</sub>
+- labels a free field with the text printed next to it <sub>`sheet property values`</sub>
 - finds no free field in a frame without any <sub>`sheet property values`</sub>
 - applies the changes as one edit and stays open <sub>`sheet properties store`</sub>
 - closes after OK and sends nothing on cancel <sub>`sheet properties store`</sub>
 - refuses an empty or duplicate name <sub>`sheet properties store`</sub>
 - follows a rename made elsewhere for an untouched field <sub>`sheet properties store`</sub>
 - cannot apply after the sheet is deleted <sub>`sheet properties store`</sub>
+- keeps what is typed while the changes are being saved <sub>`sheet properties store`</sub>
+- does not let an earlier save touch a dialog opened for another sheet <sub>`sheet properties store`</sub>
 - keeps the input and shows the reason when the edit is refused <sub>`sheet properties store`</sub>
 
 ### simPanel
@@ -6960,6 +6965,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - moves the chosen device or column <sub>`draft columns`</sub>
 - needs a source, a name and a device <sub>`draft dialog`</sub>
 - refuses a device that cannot be placed <sub>`draft dialog`</sub>
+- tells that a device is drawn with several symbols <sub>`draft dialog`</sub>
+- shows the new sheet even when the change arrives after the reply <sub>`draft dialog`</sub>
+- stops loading when the path is cleared <sub>`draft dialog`</sub>
 - lists what keeps the draft from being created <sub>`draft dialog`</sub>
 - creates the sheet, shows it and reports a matching check <sub>`draft dialog`</sub>
 - shows a mismatch as findings <sub>`draft dialog`</sub>

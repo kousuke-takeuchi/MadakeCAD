@@ -30,13 +30,12 @@ export function undoAction(revision: number | undefined): ToastAction[] {
   ];
 }
 
-function push(outcome: Outcome, actions: ToastAction[], detail?: string) {
+function push(outcome: Outcome, actions: ToastAction[]) {
   useToastsStore().push({
     kind: outcome.kind,
     title: t(`result.${outcome.title}`),
     body: outcome.body.map((b) => t(`result.${b.key}`, { count: b.count, total: b.total })).join(""),
     actions,
-    detail,
   });
 }
 
@@ -45,13 +44,18 @@ export function errorBody(e: unknown): string {
   return String(e instanceof Error ? e.message : e).replace(/^Link API \d+: /, "");
 }
 
-function fail(title: string, sheetId: string, e: unknown, japanese: boolean) {
+/** 利用者に見せられる理由。バックエンドの日本語の文だけを使い、英語の内部の文は見せない。 */
+export function shownReason(detail: string): string | undefined {
+  return /[ぁ-んァ-ヶ]/.test(detail) ? detail : undefined;
+}
+
+function fail(title: string, sheetId: string, e: unknown) {
   const deleted = !sheetById(sheetId);
   const detail = errorBody(e);
   useToastsStore().push({
     kind: "err",
     title: t(`result.${title}`),
-    body: deleted ? t("sheetDeleted") : japanese ? detail : undefined,
+    body: deleted ? t("sheetDeleted") : shownReason(detail),
     detail,
   });
 }
@@ -136,11 +140,10 @@ export const useAutoToolsStore = defineStore("autoTools", {
             doc.selection = new Set(left.filter((id) => id in sheet.entities));
           },
         };
-        const detail = reply.unchanged.filter((u) => u.reason !== "not selected").map((u) => `${u.net}: ${u.reason}`).join("\n");
-        push(rerouteOutcome(reply), [...(left.length ? [select] : []), ...undoAction(reply.revision)], detail || undefined);
+        push(rerouteOutcome(reply), [...(left.length ? [select] : []), ...undoAction(reply.revision)]);
         this.open = null;
       } catch (e) {
-        fail("rerouteFailed", sheetId, e, false);
+        fail("rerouteFailed", sheetId, e);
       } finally {
         this.running = false;
       }
@@ -155,8 +158,7 @@ export const useAutoToolsStore = defineStore("autoTools", {
         push(arrangeOutcome(reply), undoAction(reply.revision));
         this.open = null;
       } catch (e) {
-        // 並べ直しを断る理由は日本語の文なので、そのまま表示する
-        fail("arrangeFailed", sheetId, e, true);
+        fail("arrangeFailed", sheetId, e);
       } finally {
         this.running = false;
       }

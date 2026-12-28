@@ -142,7 +142,7 @@ const pathChanged = (event: Event) => void draft.load((event.target as HTMLInput
               </div>
             </div>
             <p class="fhint">{{ t("autoTools.layoutHint") }}</p>
-            <div v-if="draft.refused" class="msgbox info"><Info :size="12" />{{ t("autoTools.refused", { reference: draft.refused }) }}</div>
+            <div v-if="draft.refused" class="msgbox info"><Info :size="12" />{{ t(`autoTools.${draft.refusedKey}`, { reference: draft.refused }) }}</div>
           </fieldset>
           <div v-for="p in shown" :key="p.key" class="msgbox err">
             <CircleAlert :size="12" />{{ t(`autoTools.draftError.${p.key}`, { nets: p.nets }) }}

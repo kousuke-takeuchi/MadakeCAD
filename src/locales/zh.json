@@ -3342,6 +3342,15 @@
     "addColumn": "添加列",
     "layoutHint": "列从左到右，设备从上到下。最多 8 列。同一设备只能放置一次。",
     "refused": "{reference} 不在元件表中或没有引脚信息，无法放置。",
+    "refusedSeveral": "{reference} 在源图中由多个符号绘制，无法放置。",
+    "draftReason": {
+      "tooTall": "第 {column} 列超出图纸。请减少设备或移到其他列。",
+      "tooWide": "各列超出图纸宽度。请减少列数或选择更大的图纸。",
+      "port": "{pin} 是带触点的端口，无法放置。",
+      "core": "{pin} 连接到电缆芯线，无法放置。",
+      "already": "{item} 已在图纸“{sheet}”中。",
+      "noPins": "没有已连接的引脚，无法创建。"
+    },
     "checkAfter": "创建后与源图核对连接",
     "draftRun": "创建草稿",
     "widthError": {

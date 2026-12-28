@@ -85,6 +85,23 @@ export function autoGroundNets(marked: readonly string[], powerText: string): st
   return marked.filter((n) => !power.includes(n));
 }
 
+/** 下書きを断られた理由 (文言は`autoTools.draftReason.<key>`)。元は madake-layout `draft` の英語の文。 */
+export function draftReason(detail: string): { key: string; params: Record<string, string> } | null {
+  const patterns: [string, RegExp][] = [
+    ["tooTall", /^Column (?<column>\d+) is [\d.]+ mm taller/],
+    ["tooWide", /^Column \d+ does not fit the width/],
+    ["port", /^The pin (?<pin>.+) is a port with contacts/],
+    ["core", /^The net '.*' of the pin (?<pin>.+) runs through the cable core/],
+    ["already", /^The (?:pin|library symbol) (?<item>.+) is already (?:shown by a view )?on the sheet '(?<sheet>.*)' of the open project/],
+    ["noPins", /^No pin is left to draw/],
+  ];
+  for (const [key, pattern] of patterns) {
+    const match = pattern.exec(detail);
+    if (match) return { key, params: { ...match.groups } };
+  }
+  return null;
+}
+
 /** 一致しないネットの本数。 */
 export function mismatchCount(check: DraftCheckResult): number {
   const nets = new Set<string>();
