@@ -2153,10 +2153,13 @@ impl Engine {
             Command::SplitStripSymbol { sheet_id, entity_id, poles, to_sheet_id, at } => {
                 let split = crate::strip_split::plan(&self.project, *sheet_id, *entity_id, poles, *to_sheet_id, *at)?;
                 let (mut ops, mut inverse) = self.apply_all(&split.commands)?;
-                let (data_ops, data_inverse) =
-                    crate::connection_data::move_pins(&mut self.project, *entity_id, &split.pins);
-                ops.extend(data_ops);
-                inverse.extend(data_inverse);
+                for (more, back) in [
+                    crate::net_sequence::move_pins(&mut self.project, *entity_id, &split.pins),
+                    crate::connection_data::move_pins(&mut self.project, *entity_id, &split.pins),
+                ] {
+                    ops.extend(more);
+                    inverse.extend(back);
+                }
                 Ok((ops, inverse))
             }
             Command::SetWireParts { wire_parts } => {
