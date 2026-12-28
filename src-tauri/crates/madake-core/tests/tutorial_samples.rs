@@ -49,6 +49,14 @@ fn intended_warnings(name: &str) -> &'static [&'static str] {
             "L1: 電源から到達できません (断線または開路)",
             "L2: 電源から到達できません (断線または開路)",
         ],
+        // 回路4と9の警告と同じ理由
+        "10-conveyor-panel" => &[
+            "G1: 未接続のピン: N",
+            "PLC1: 未接続のピン: 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16",
+            "PLC2: 未接続のピン: 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16",
+            "SV1: 電源から到達できません (断線または開路)",
+            "L4: 電源から到達できません (断線または開路)",
+        ],
         _ => &[],
     }
 }
@@ -181,6 +189,7 @@ fn samples_reopen_with_title_block() {
         ("07-star-delta", "SAMPLE-07", "SMP-007", "三相電動機のスターデルタ始動回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
         ("09-plc-io", "SAMPLE-09", "SMP-009", "PLCの入出力回路"),
+        ("10-conveyor-panel", "SAMPLE-10", "SMP-010", "コンベヤ制御盤"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
     for (name, no, drawing_no, title) in expected {
@@ -1220,4 +1229,209 @@ fn plc_assignment_table_matches_the_csv_files() {
         used("PLC2"),
         ["Y0 シリンダ前進 SV1:2", "Y2 シリンダ後退 SV2:2", "Y4 運転表示 L1:2", "Y6 異常表示 L2:2"]
     );
+}
+
+/// Circuit 10: the netlist, the wire list and the parts list of the conveyor panel, with a 24V control supply.
+/// 回路10は、コンベヤ制御盤の接続、電線一覧、部品表が想定のとおりで、制御電源はDC24Vである。
+#[test]
+fn conveyor_panel_connections() {
+    let p = build("10-conveyor-panel");
+    assert_only_warnings(&p, intended_warnings("10-conveyor-panel"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:CB1.1 1:G1.L1",
+            "10 1:F1.5 1:K1.6",
+            "11 1:F1.2 1:M1.U 1:X1.1",
+            "12 1:F1.4 1:M1.V 1:X1.2",
+            "13 1:F1.6 1:M1.W 1:X1.3",
+            "14 2:CB2.3 2:G2.1",
+            "15 2:CB2.4 2:X2.1",
+            "16 2:CB2.1 2:G2.2",
+            "17 2:CB2.2 2:X2.2",
+            "18 2:F2.2 2:PS1.1",
+            "19 3:ES1.2 3:K2.1 3:PB1.1",
+            "2 1:CB1.3 1:G1.L2",
+            "20 3:K2.2 3:K2.A1 3:PB1.2",
+            "21 3:F1.95 3:K2.2",
+            "22 3:F1.96 3:PB2.1",
+            "23 3:K1.1 3:PB2.2 3:PB3.1",
+            "24 3:K1.2 3:K1.A1 3:PB3.2",
+            "25 3:K2.2 3:L1.1",
+            "26 3:K1.2 3:L2.1",
+            "27 3:F1.98 3:L3.1",
+            "28 4:K2.2 4:PLC1.1",
+            "29 4:K1.2 4:PLC1.3",
+            "3 1:CB1.5 1:G1.L3",
+            "30 4:PLC1.5 4:PX1.4",
+            "31 5:PLC2.1 5:SV1.2",
+            "32 5:L4.2 5:PLC2.3",
+            "4 1:G1.PE 1:PE1.1 1:PE2.1 1:X1.4",
+            "5 1:CB1.2 1:K1.1",
+            "6 1:CB1.4 1:K1.3",
+            "7 1:CB1.6 1:K1.5",
+            "8 1:F1.1 1:K1.2",
+            "9 1:F1.3 1:K1.4",
+            "N24 2:PS1.2 3:K1.A2 3:K2.A2 3:L1.2 3:L2.2 3:L3.2 4:PX1.3",
+            "P24 2:F2.1 3:ES1.1 3:F1.97 3:K1.1 3:K2.1 3:K2.1 4:K1.1 4:K2.1 4:PX1.1 5:L4.1 5:SV1.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "CB1:1 G1:L1 1 黒 2",
+            "CB1:2 K1:1 5 黒 2",
+            "CB1:3 G1:L2 2 黒 2",
+            "CB1:4 K1:3 6 黒 2",
+            "CB1:5 G1:L3 3 黒 2",
+            "CB1:6 K1:5 7 黒 2",
+            "F1:1 K1:2 8 黒 2",
+            "F1:2 X1:1 11 黒 2",
+            "F1:3 K1:4 9 黒 2",
+            "F1:4 X1:2 12 黒 2",
+            "F1:5 K1:6 10 黒 2",
+            "F1:6 X1:3 13 黒 2",
+            "G1:PE X1:4 4 緑 2",
+            "M1:U X1:1 11 黒 2",
+            "M1:V X1:2 12 黒 2",
+            "M1:W X1:3 13 黒 2",
+            "PE1:1 X1:4 4 緑 2",
+            "PE2:1 X1:4 4 緑 2",
+            "CB2:1 G2:2 16 黒 2",
+            "CB2:2 X2:2 17 黒 2",
+            "CB2:3 G2:1 14 黒 2",
+            "CB2:4 X2:1 15 黒 2",
+            "F1:97 F2:1 P24 赤 0.75",
+            "F2:2 PS1:1 18 赤 0.75",
+            "L3:2 PS1:2 N24 青 0.75",
+            "ES1:1 K1:33 P24 赤 0.75",
+            "ES1:1 K2:23 P24 赤 0.75",
+            "ES1:2 PB1:1 19 赤 0.75",
+            "F1:95 K2:24 21 赤 0.75",
+            "F1:96 PB2:1 22 赤 0.75",
+            "F1:97 K1:23 P24 赤 0.75",
+            "F1:98 L3:1 27 赤 0.75",
+            "K1:13 PB3:1 23 赤 0.75",
+            "K1:14 K1:A1 24 赤 0.75",
+            "K1:23 K2:33 P24 赤 0.75",
+            "K1:24 L2:1 26 赤 0.75",
+            "K1:A1 PB3:2 24 赤 0.75",
+            "K1:A2 K2:A2 N24 青 0.75",
+            "K1:A2 L1:2 N24 青 0.75",
+            "K2:13 PB1:1 19 赤 0.75",
+            "K2:14 K2:A1 20 赤 0.75",
+            "K2:23 K2:33 P24 赤 0.75",
+            "K2:34 L1:1 25 赤 0.75",
+            "K2:A1 PB1:2 20 赤 0.75",
+            "K2:A2 PX1:3 N24 青 0.75",
+            "L1:2 L2:2 N24 青 0.75",
+            "L2:2 L3:2 N24 青 0.75",
+            "PB2:2 PB3:1 23 赤 0.75",
+            "K1:33 K2:43 P24 赤 0.75",
+            "K1:34 PLC1:3 29 赤 0.75",
+            "K2:43 PX1:1 P24 赤 0.75",
+            "K2:44 PLC1:1 28 赤 0.75",
+            "L4:1 PX1:1 P24 赤 0.75",
+            "PLC1:5 PX1:4 30 赤 0.75",
+            "L4:1 SV1:1 P24 赤 0.75",
+            "L4:2 PLC2:3 32 赤 0.75",
+            "PLC2:1 SV1:2 31 赤 0.75",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "CB1 / SAMPLE-CB3P / 配線用遮断器(3極) / 1",
+            "CB2 / SAMPLE-CB2P / 配線用遮断器(2極) / 1",
+            "ES1 / SAMPLE-ES-B / 非常停止(きのこ形) / 1",
+            "F1 / SAMPLE-THR / サーマルリレー ヒータ(3極) / 1",
+            "F2 / SAMPLE-FU2A / ヒューズ / 1",
+            "G1 / SAMPLE-AC200 / 三相交流電源 / 1",
+            "G2 / SAMPLE-AC / 交流電源 / 1",
+            "K1 / SAMPLE-MC-24 / 電磁接触器 主接点(3極) / 1",
+            "K2 / SAMPLE-RY-24 / リレーコイル / 1",
+            "L1, L2, L3, L4 / SAMPLE-PL-24 / ランプ / 4",
+            "M1 / SAMPLE-MT075 / 三相電動機 / 1",
+            "PB1, PB3 / SAMPLE-PB-A / 押しボタン(a接点) / 2",
+            "PB2 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
+            "PE1, PE2 /  / 保護接地 / 2",
+            "PLC1 /  / PLC入力モジュール(16点) / 1",
+            "PLC2 /  / PLC出力モジュール(16点) / 1",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+            "PX1 / SAMPLE-PX-PNP / 近接スイッチ(直流3線式 PNP) / 1",
+            "SV1 / SAMPLE-SV-24 / 電磁弁(ソレノイドコイル) / 1",
+            "X1 / SAMPLE-TB-4P / 端子台(4極) / 1",
+            "X2 / SAMPLE-TB-2P / 端子台(2極) / 1",
+            "W1 / SAMPLE-CV4C / ケーブル / 1",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+}
+
+/// Circuit 10: start works only after reset, the conveyor holds itself, and stop, emergency stop and overload stop it.
+/// 回路10は、リセットの後だけ起動でき、運転を自己保持して、停止、非常停止、過負荷で停止する。
+#[test]
+fn conveyor_starts_only_after_reset_and_stops() {
+    let p = build("10-conveyor-panel");
+    let lamps = |k2: bool, k1: bool, run: bool, ready: bool, trip: bool| {
+        state(&[("K1", k1), ("K2", k2), ("L1", ready), ("L2", run), ("L3", trip), ("L4", false)])
+    };
+    assert_eq!(energized(&p, None), lamps(false, false, false, false, false));
+    // リセットの前は起動できない
+    assert_eq!(energized_with(&p, &["PB3"]), lamps(false, false, false, false, false));
+    assert_eq!(energized(&p, Some("リセットを押す")), lamps(true, false, false, true, false));
+    assert_eq!(energized(&p, Some("運転準備中に起動を押す")), lamps(true, true, true, true, false));
+    assert_eq!(energized(&p, Some("運転中")), lamps(true, true, true, true, false));
+    // 停止ボタンを押すと、K1の接点を操作した状態でもコイルは通電しない
+    assert_eq!(energized(&p, Some("停止を押す")), lamps(true, false, true, true, false));
+    assert_eq!(energized(&p, Some("非常停止")), lamps(false, false, false, false, false));
+    assert_eq!(energized(&p, Some("過負荷")), lamps(true, false, true, true, true));
+}
+
+/// Circuit 10: the assignment table equals the two CSV files and shows what is connected to each used point.
+/// 回路10の割付表は、2つのCSVの内容と同じで、使っている点には接続した機器が表示される。
+#[test]
+fn conveyor_assignment_table_matches_the_csv_files() {
+    let p = build("10-conveyor-panel");
+    let mut used = Vec::new();
+    for module in ["PLC1", "PLC2"] {
+        let path = samples::default_dir().join(format!("10-conveyor-panel-{module}.csv"));
+        let csv = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(madake_core::plc::assignments_csv(&p, module), csv, "{module}");
+        used.extend(
+            madake_core::plc::plc_points(&p, module)
+                .into_iter()
+                .filter(|point| !point.target.is_empty())
+                .map(|point| format!("{} {} {}", point.address, point.signal_name, point.target)),
+        );
+    }
+    assert_eq!(
+        used,
+        [
+            "X0 運転準備 K2:44",
+            "X2 コンベヤ運転中 K1:34",
+            "X4 ワーク検出 PX1:4",
+            "Y0 ストッパ下降 SV1:2",
+            "Y2 ワーク到着表示 L4:2",
+        ]
+    );
+}
+
+/// Circuit 10: every part of the panel and the door is on the layout sheet, no footprints overlap, and only the field
+/// devices are left unplaced.
+/// 回路10は、盤と扉の部品がすべて盤レイアウトにあり、外形は重ならず、未配置は現場の機器だけである。
+#[test]
+fn conveyor_panel_layout_holds_every_panel_part() {
+    let p = build("10-conveyor-panel");
+    let unplaced: Vec<String> = madake_core::panel::unplaced_components(&p, &Default::default())
+        .into_iter()
+        .map(|c| c.reference)
+        .collect();
+    assert_eq!(unplaced, ["G1", "G2", "M1", "PE1", "PE2", "PX1", "SV1"]);
+    let panel: Vec<String> = madake_core::panel::panel_diagnostics(&p)
+        .into_iter()
+        .filter(|d| d.severity != madake_core::verify::Severity::Info)
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(panel, [""; 0]);
 }

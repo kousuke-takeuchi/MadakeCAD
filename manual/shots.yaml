@@ -1416,6 +1416,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/09-plc-io.mdkproj を開いてPLC PLC2のシートを表示した状態で撮る"
+  - id: tutorials-conveyor-control
+    role: none
+    url: /
+    page: tutorials/conveyor-panel
+    steps: []
+    marks: []
+    manual: "manual/samples/10-conveyor-panel.mdkproj を開いて制御回路のシートを表示した状態で撮る"
+  - id: tutorials-conveyor-layout
+    role: none
+    url: /
+    page: tutorials/conveyor-panel
+    steps: []
+    marks: []
+    manual: "manual/samples/10-conveyor-panel.mdkproj を開いて盤レイアウトのシートを表示した状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /

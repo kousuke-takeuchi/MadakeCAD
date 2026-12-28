@@ -11,4 +11,5 @@ timer-flicker
 star-delta
 emergency-stop
 plc-io
+conveyor-panel
 ```

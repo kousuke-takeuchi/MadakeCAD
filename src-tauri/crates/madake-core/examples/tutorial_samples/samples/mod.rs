@@ -24,6 +24,7 @@ mod c06_timer_flicker;
 mod c07_star_delta;
 mod c08_emergency_stop;
 mod c09_plc_io;
+mod c10_conveyor;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -43,6 +44,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "07-star-delta", build: c07_star_delta::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
     Sample { name: "09-plc-io", build: c09_plc_io::project },
+    Sample { name: "10-conveyor-panel", build: c10_conveyor::project },
 ];
 
 /// 見本のファイルを置くフォルダ (リポジトリの `manual/samples/`)。
@@ -204,7 +206,9 @@ impl Builder {
         let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, madake_core::timer::delay_of(&s.symbol_id), t))).collect();
         self.engine.execute(Command::SetDeviceFunctions { id, functions: list.iter().map(|(_, f)| f.clone()).collect() })?;
         for (entity_id, f) in list {
-            self.engine.execute(Command::PlaceFunction { sheet_id: self.sheet, entity_id, function: Some(f.key) })?;
+            let sheets = &self.engine.project().sheets;
+            let sheet_id = sheets.iter().find(|s| s.entities.contains_key(&entity_id)).ok_or("no sheet")?.id;
+            self.engine.execute(Command::PlaceFunction { sheet_id, entity_id, function: Some(f.key) })?;
         }
         Ok(())
     }

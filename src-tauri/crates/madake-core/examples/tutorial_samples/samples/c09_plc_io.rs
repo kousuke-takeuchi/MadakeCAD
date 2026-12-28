@@ -11,7 +11,7 @@ const INPUTS: &str = include_str!("../../../../../../manual/samples/09-plc-io-PL
 const OUTPUTS: &str = include_str!("../../../../../../manual/samples/09-plc-io-PLC2.csv");
 
 /// I/O図面のラング間隔 (mm)。
-const SPACING: f64 = 12.5;
+pub(super) const SPACING: f64 = 12.5;
 /// I/O図面の母線の位置 (mm) と1段目の高さ (生成する図面の決まり)。
 const BUS: f64 = 40.0;
 const TOP: f64 = 40.0;
@@ -80,7 +80,7 @@ pub fn project() -> Result<Project> {
 }
 
 /// 画面の操作と同じ順 (モジュールを置く、CSVを読み込む、I/O図面を生成する) で作ったシートを取り込む。
-fn add_io_sheet(b: &mut Builder, reference: &str, symbol_id: &str, value: &str, csv: &str, spec: &PlcModuleSpec) -> Result<()> {
+pub(super) fn add_io_sheet(b: &mut Builder, reference: &str, symbol_id: &str, value: &str, csv: &str, spec: &PlcModuleSpec) -> Result<()> {
     let mut scratch = Builder::new(9, "scratch", "SMP-009", "scratch", &["scratch"])?;
     scratch.symbol(symbol_id, reference, value, (200.0, 150.0), 0, "")?;
     import_assignments_csv(&mut scratch.engine, reference, csv, EditOrigin::User)?;
@@ -146,7 +146,7 @@ fn rung(b: &Builder, row: usize) -> Result<Wire> {
 }
 
 /// 段の配線を消して、母線と点の間に部品を入れる。
-fn in_line(b: &mut Builder, row: usize, symbol_id: &str, reference: &str, value: &str) -> Result<SymbolInstance> {
+pub(super) fn in_line(b: &mut Builder, row: usize, symbol_id: &str, reference: &str, value: &str) -> Result<SymbolInstance> {
     let wire = rung(b, row)?;
     b.engine.execute(Command::DeleteEntities { sheet_id: b.sheet, ids: vec![wire.id] })?;
     let symbol = b.symbol(symbol_id, reference, value, (DEVICE, height(row)), 0, "")?;
@@ -160,7 +160,7 @@ fn in_line(b: &mut Builder, row: usize, symbol_id: &str, reference: &str, value:
 }
 
 /// 段の配線を消して、直流3線式の近接スイッチを置く。出力は点へ、電源の2本は電源の印へ接続する。
-fn sensor(b: &mut Builder, row: usize, reference: &str) -> Result<()> {
+pub(super) fn sensor(b: &mut Builder, row: usize, reference: &str) -> Result<()> {
     let wire = rung(b, row)?;
     // 母線の接続点は、この段では使わない
     delete_junction(b, row)?;
@@ -212,7 +212,7 @@ fn delete_heading(b: &mut Builder, row: usize) -> Result<()> {
 
 /// 予備の点は配線しない。母線と点が直接つながると、入力は常にONになる。
 /// 母線は、母線に接続する最後の段 `last` で終える。
-fn spare(b: &mut Builder, rows: &[usize], last: usize) -> Result<()> {
+pub(super) fn spare(b: &mut Builder, rows: &[usize], last: usize) -> Result<()> {
     for &row in rows {
         let wire = rung(b, row)?;
         delete_junction(b, row)?;
