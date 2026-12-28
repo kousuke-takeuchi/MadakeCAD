@@ -97,6 +97,7 @@ pub mod transform;
 pub mod variants;
 pub mod verify;
 pub mod voltage_drop;
+mod wire_lanes;
 pub mod wire_legend;
 pub mod wire_no;
 pub mod wire_number;

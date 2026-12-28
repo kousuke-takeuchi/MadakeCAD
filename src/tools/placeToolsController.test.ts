@@ -70,7 +70,7 @@ describe("junction tool", () => {
     controller.setTool("junction");
     click(60, 50);
     click(70, 50);
-    await Promise.resolve();
+    await new Promise((done) => setTimeout(done));
     expect(sent).toMatchObject([{ entity: { at: { x: 60, y: 50 } } }, { entity: { at: { x: 70, y: 50 } } }]);
   });
 

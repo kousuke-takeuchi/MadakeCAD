@@ -2334,7 +2334,8 @@
         "unconnected_pin": "Un pin no está conectado.",
         "view_part_mismatch": "Las referencias de pieza de las vistas parciales difieren.",
         "view_pin_repeated": "Un pin aparece en varias vistas parciales.",
-        "pin_on_wire": "Un pin está sobre el tramo de un cable."
+        "pin_on_wire": "Un pin está sobre el tramo de un cable.",
+        "wire_overlap": "Cables de redes distintas están superpuestos."
       },
       "elec": {
         "approximate_mode": "Las corrientes y tensiones son aproximadas.",

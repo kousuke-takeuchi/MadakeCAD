@@ -680,6 +680,19 @@ describe("moving connected things again and again", () => {
       { x: 27.5, y: 20 },
     ]);
   });
+
+  // ja: 配線の端のネットラベルまでピンを寄せても、配線は消えない (ラベルのネット名が残る)。続けて動かすとラベルも一緒に動く
+  it("keeps the wire between a pin and a net label when the pin reaches the label", async () => {
+    const label = { kind: "net_label", id: "n", at: { x: 27.5, y: 20 }, name: "P24", rotation: 0, attrs: {} } as Entity;
+    const { doc, controller } = setup(part("q", 20, 20), wire("w", [25, 20], [27.5, 20]), label);
+    const edits = liveBackend(doc);
+    doc.selection = new Set(["q"]);
+    await controller.onKeyDown(key("ArrowRight"));
+    await controller.onKeyDown(key("ArrowRight"));
+    expect(edits.flat().some((c) => c.type === "delete_entities")).toBe(false);
+    expect(pointsOf(doc, "w").every((p) => p.x === 30 && p.y === 20)).toBe(true);
+    expect(doc.project!.sheets[0].entities.n).toMatchObject({ at: { x: 30, y: 20 } });
+  });
 });
 
 describe("what the screen sees after a sheet switch", () => {

@@ -11,7 +11,7 @@ pub use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::cable_cross::CrossCores;
-use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist};
+use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist, CONNECT_EPS};
 use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
@@ -111,6 +111,7 @@ const SHEET_CHECKS: &[&str] = &[
     "erc.unconnected_pin",
     "erc.view_part_mismatch",
     "erc.view_pin_repeated",
+    "erc.wire_overlap",
     "wireno.duplicate_text",
     "wireno.net_has_two",
     "wireno.shared_by_nets",
@@ -1287,6 +1288,9 @@ pub const VIEW_PART_MISMATCH: &str = "erc.view_part_mismatch";
 
 /// 浮きネットラベル (配線にもピンにも載っていない) の診断コード。
 pub const DANGLING_LABEL: &str = "erc.dangling_label";
+
+/// 別々のネットの配線が同じ直線の上で重なっている、の診断コード。
+pub const WIRE_OVERLAP: &str = "erc.wire_overlap";
 
 /// ngspiceによるDC動作点の解。
 pub(crate) struct SimResult {
@@ -2629,6 +2633,63 @@ fn connected_pins(nets: &[Net]) -> BTreeSet<(EntityId, &str)> {
     nets.iter().flat_map(|n| n.pins.iter().map(|p| (p.entity_id, p.pin.as_str()))).collect()
 }
 
+/// 別々のネットの配線が、同じ直線の上で重なっている組 (重なりでつながる配線を1組にまとめる)。
+/// 交差と、端や角で触れているだけのものは数えない。
+fn wire_overlaps(wires: &[&crate::model::Wire], nets: &[Net]) -> Vec<Vec<EntityId>> {
+    let net_of: BTreeMap<EntityId, usize> =
+        nets.iter().enumerate().flat_map(|(i, n)| n.wire_ids.iter().map(move |&w| (w, i))).collect();
+    /// 区間を、向き (100万分の1ラジアン単位) と、原点からの距離と、直線に沿った範囲で表したもの。
+    struct Seg {
+        angle: i64,
+        offset: f64,
+        lo: f64,
+        hi: f64,
+        wire: usize,
+    }
+    let mut segs: Vec<Seg> = Vec::new();
+    for (wire, w) in wires.iter().enumerate() {
+        for s in w.points.windows(2) {
+            let (mut dx, mut dy) = (s[1].x - s[0].x, s[1].y - s[0].y);
+            let len = dx.hypot(dy);
+            if len <= CONNECT_EPS {
+                continue;
+            }
+            if dx < -1e-9 * len || (dx.abs() <= 1e-9 * len && dy < 0.0) {
+                (dx, dy) = (-dx, -dy);
+            }
+            let (ux, uy) = (dx / len, dy / len);
+            let along = |p: &Point| p.x * ux + p.y * uy;
+            let (a, b) = (along(&s[0]), along(&s[1]));
+            segs.push(Seg { angle: (uy.atan2(ux) * 1e6).round() as i64, offset: s[0].y * ux - s[0].x * uy, lo: a.min(b), hi: a.max(b), wire });
+        }
+    }
+    segs.sort_by(|a, b| a.angle.cmp(&b.angle).then(a.offset.total_cmp(&b.offset)));
+    let mut group: Vec<usize> = (0..wires.len()).collect();
+    fn root(group: &[usize], mut i: usize) -> usize {
+        while group[i] != i {
+            i = group[i];
+        }
+        i
+    }
+    for (i, a) in segs.iter().enumerate() {
+        for b in &segs[i + 1..] {
+            if b.angle != a.angle || b.offset - a.offset > CONNECT_EPS {
+                break;
+            }
+            let (m, n) = (wires[a.wire].id, wires[b.wire].id);
+            if a.hi.min(b.hi) - a.lo.max(b.lo) > CONNECT_EPS && net_of.get(&m) != net_of.get(&n) {
+                let (p, q) = (root(&group, a.wire), root(&group, b.wire));
+                group[p.max(q)] = p.min(q);
+            }
+        }
+    }
+    let mut found: BTreeMap<usize, Vec<EntityId>> = BTreeMap::new();
+    for i in 0..wires.len() {
+        found.entry(root(&group, i)).or_default().push(wires[i].id);
+    }
+    found.into_values().filter(|ids| ids.len() > 1).collect()
+}
+
 /// 図面の規則の検査 (ERC)。`netlist` は `sheet` のネットリスト、`connected` は接続済みの端子
 /// (プロジェクトの検証では、ラベルで別のシートとつながる端子も入る)。
 fn erc(
@@ -2837,6 +2898,16 @@ fn erc(
                 vec![w.id],
             ));
         }
+    }
+
+    // 別々のネットの配線が重なっている: つながってはいないが、図面では1本の線か、短絡に見える
+    for ids in wire_overlaps(&wires, nets) {
+        diags.push(diag(
+            Severity::Warning,
+            WIRE_OVERLAP,
+            format!("別々のネットの配線が、同じ直線の上で重なっています ({}本)。つながっていませんが、図面では1本の線に見えます", ids.len()),
+            ids,
+        ));
     }
 
     // 配線がピンの上を通り抜けている: ネットリストは線の途中のピンもつなぐので、意図しない接続になりうる。
@@ -3275,6 +3346,110 @@ mod tests {
             .collect();
         // w1右端 / w2両端(40,60側は完全に浮き) / w3左端 + w3右端(ジャンクション無しでw2の途中) 相当
         assert!(dangling.len() >= 3, "{dangling:?}");
+    }
+
+    fn overlapping(sheet: &Sheet) -> Vec<usize> {
+        run(sheet).iter().filter(|d| d.code == WIRE_OVERLAP).map(|d| d.entity_ids.len()).collect()
+    }
+
+    /// Wires of different nets lying on the same line are reported as one warning that marks all of them.
+    /// 別々のネットの配線が同じ直線の上で重なっていると、重なっている配線をまとめて1件の警告になる。
+    #[test]
+    fn wires_of_different_nets_on_one_line_are_flagged_together() {
+        // 3本の縦線が、同じ高さ (y=70) で横へ曲がっている
+        let phase = |x: f64| wire(&[(x, 50.0), (x, 70.0), (x + 22.5, 70.0), (x + 22.5, 90.0)]);
+        let sheet = sheet_with(vec![phase(100.0), phase(105.0), phase(110.0)]);
+        assert_eq!(overlapping(&sheet), [3]);
+        let found = run(&sheet).into_iter().find(|d| d.code == WIRE_OVERLAP).expect("警告");
+        assert_eq!(found.severity, Severity::Warning);
+        assert!(found.message.contains("3本"), "{}", found.message);
+        // 線を引いた向きは関係ない
+        let reversed = sheet_with(vec![wire(&[(100.0, 70.0), (130.0, 70.0)]), wire(&[(140.0, 70.0), (110.0, 70.0)])]);
+        assert_eq!(overlapping(&reversed), [2]);
+        // 斜めの線どうしの重なりも同じ
+        let slanted = sheet_with(vec![wire(&[(50.0, 50.0), (80.0, 80.0)]), wire(&[(70.0, 70.0), (100.0, 100.0)])]);
+        assert_eq!(overlapping(&slanted), [2]);
+    }
+
+    /// Wires that only cross, meet at an end, run side by side or belong to the same net are not reported as overlapping.
+    /// 交差しているだけの配線、端が突き合っているだけの配線、並んでいる配線、同じネットの配線は、重なりとして指摘しない。
+    #[test]
+    fn crossing_and_parallel_wires_are_not_overlaps() {
+        let sheet = sheet_with(vec![
+            wire(&[(100.0, 50.0), (100.0, 90.0)]),
+            wire(&[(80.0, 70.0), (120.0, 70.0)]),
+            wire(&[(102.5, 50.0), (102.5, 90.0)]),
+            // 同じネット: 同じ端から出て途中まで重なる
+            wire(&[(200.0, 50.0), (230.0, 50.0)]),
+            wire(&[(200.0, 50.0), (220.0, 50.0), (220.0, 80.0)]),
+            // 同じ直線の上で、離れている
+            wire(&[(100.0, 100.0), (100.0, 120.0)]),
+        ]);
+        assert!(overlapping(&sheet).is_empty(), "{:?}", run(&sheet));
+    }
+
+    /// Overlapping wires that are one net through a net label or a jumper, and the lines of cables and harness frames, are not reported.
+    /// ネットラベルや端子台のジャンパで同じネットになっている配線の重なりと、ケーブルの線やハーネスの枠との重なりは指摘しない。
+    #[test]
+    fn overlaps_within_one_net_and_with_cables_or_harnesses_are_not_reported() {
+        let label = |x: f64, y: f64, name: &str| {
+            Entity::NetLabel(NetLabel { id: Uuid::new_v4(), at: Point::new(x, y), name: name.into(), rotation: 0, attrs: Default::default() })
+        };
+        let labelled = |second: &str| {
+            sheet_with(vec![
+                wire(&[(50.0, 50.0), (90.0, 50.0)]),
+                wire(&[(70.0, 50.0), (110.0, 50.0)]),
+                label(50.0, 50.0, "P24"),
+                label(110.0, 50.0, second),
+            ])
+        };
+        assert!(overlapping(&labelled("P24")).is_empty());
+        assert_eq!(overlapping(&labelled("N24")), [2]);
+
+        // 端子台の1番と2番から出て、同じ直線へ寄る2本
+        let strip = |jumpers: &str| {
+            let mut e = symbol("terminal_block_2p", "X1", 100.0, 100.0);
+            let Entity::Symbol(tb) = &mut e else { unreachable!() };
+            if !jumpers.is_empty() {
+                tb.attrs.insert("jumpers".into(), jumpers.into());
+            }
+            let def = crate::symbol::resolve_symbol("terminal_block_2p").unwrap();
+            let left = |no: &str| {
+                pin_positions(tb, &def).into_iter().filter(|p| p.0 == no).map(|p| p.1).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap()
+            };
+            let (a, b) = (left("1"), left("2"));
+            let to_line = |p: Point, end: f64| wire(&[(p.x, p.y), (p.x - end / 5.0, p.y), (p.x - end / 5.0, 150.0), (p.x - end, 150.0)]);
+            sheet_with(vec![to_line(a, 50.0), to_line(b, 60.0), e])
+        };
+        assert_eq!(overlapping(&strip("")), [2]);
+        assert!(overlapping(&strip("1-2")).is_empty());
+
+        // 配線に重ねて描いたケーブルの1本線の区間、定義線、ハーネスの枠
+        let line = vec![Point::new(50.0, 200.0), Point::new(90.0, 200.0)];
+        let frame = [(50.0, 200.0), (90.0, 200.0), (90.0, 220.0), (50.0, 220.0)];
+        let sheet = sheet_with(vec![
+            wire(&[(50.0, 200.0), (90.0, 200.0)]),
+            Entity::Cable(crate::model::Cable {
+                id: Uuid::new_v4(),
+                reference: "W1".into(),
+                part_no: String::new(),
+                core_count: 2,
+                sq: 0.0,
+                points: line.clone(),
+                cores: Vec::new(),
+                shield: None,
+                length_m: None,
+                run: line,
+                device: None,
+            }),
+            Entity::Harness(crate::model::Harness {
+                id: Uuid::new_v4(),
+                points: frame.iter().map(|&(x, y)| Point::new(x, y)).collect(),
+                name: "W2".into(),
+                note: String::new(),
+            }),
+        ]);
+        assert!(overlapping(&sheet).is_empty());
     }
 
     /// battery→fuse→switch→lamp→(戻り)battery の直列回路。

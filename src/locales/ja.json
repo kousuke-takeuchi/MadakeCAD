@@ -2334,7 +2334,8 @@
         "unconnected_pin": "未接続のピンがあります。",
         "view_part_mismatch": "部分表示の型番が一致していません。",
         "view_pin_repeated": "同じピンが複数の部分表示にあります。",
-        "pin_on_wire": "ピンが配線の途中に重なっています。"
+        "pin_on_wire": "ピンが配線の途中に重なっています。",
+        "wire_overlap": "別々のネットの配線が重なっています。"
       },
       "elec": {
         "approximate_mode": "電流と電圧は近似値で判定しています。",
