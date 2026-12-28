@@ -1,6 +1,6 @@
 {
   "format_version": 45,
-  "name": "自己保持回路",
+  "name": "リレーの自己保持回路",
   "sheets": [
     {
       "id": "5a3c0000-0000-4000-8000-0000001e8481",
@@ -88,7 +88,9 @@
           "mirror": false,
           "reference": "K1",
           "value": "SAMPLE-RY-24",
-          "attrs": {},
+          "attrs": {
+            "function_label": "運転"
+          },
           "device": "37586b64-6576-2963-e500-0000001e84e9",
           "function": "tA1"
         },

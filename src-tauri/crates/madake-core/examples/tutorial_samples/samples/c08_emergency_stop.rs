@@ -10,7 +10,7 @@ pub fn project() -> Result<Project> {
 
     b.symbol("emergency_stop", "ES1", "SAMPLE-ES-B", (130.0, 90.0), 0, "非常停止")?;
     b.symbol("pushbutton_no", "PB1", "SAMPLE-PB-A", (180.0, 90.0), 0, "リセット")?;
-    let coil = b.symbol("relay_coil", "K1", "SAMPLE-RY-24", (250.0, 90.0), 0, "")?;
+    let coil = b.symbol("relay_coil", "K1", "SAMPLE-RY-24", (250.0, 90.0), 0, "運転準備")?;
     b.electrical(&coil, &coil_ratings())?;
     let hold = b.symbol("relay_contact_no", "K1", "", (180.0, 115.0), 0, "自己保持")?;
     let ready = b.symbol("relay_contact_no", "K1", "", (130.0, 160.0), 0, "")?;

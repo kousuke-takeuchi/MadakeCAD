@@ -95,7 +95,9 @@
           "mirror": false,
           "reference": "K1",
           "value": "SAMPLE-RY-24",
-          "attrs": {},
+          "attrs": {
+            "function_label": "運転準備"
+          },
           "device": "37586b64-6576-2963-e500-0000007a1269",
           "function": "tA1"
         },

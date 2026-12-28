@@ -56,7 +56,8 @@ pub fn write_all(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for sample in SAMPLES {
         let path = dir.join(format!("{}.mdkproj", sample.name));
-        madake_core::io::save_project_text(&path, &text_of(sample)?)?;
+        // 利用者の保存と違い、前の版 (.bak) は残さない
+        std::fs::write(&path, text_of(sample)?)?;
         written.push(path);
     }
     Ok(written)
@@ -75,7 +76,7 @@ fn fixed(circuit: u32, n: u32) -> Uuid {
 #[derive(Clone, Copy)]
 pub struct Line(pub &'static str, pub f64);
 
-/// 直流の制御回路の+側と信号 (赤 0.75sq)、0V側 (青 0.75sq)。
+/// 見本で使う色の例。直流の制御回路の+側と信号 (赤 0.75sq)、0V側 (青 0.75sq)。
 pub const DC_P: Line = Line("red", 0.75);
 pub const DC_N: Line = Line("blue", 0.75);
 
