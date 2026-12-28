@@ -235,7 +235,7 @@ pub struct DeckOptions {
     pub contacts: ContactMode,
     /// 操作した状態にする機器の参照記号。
     pub operated: Vec<String>,
-    /// コイルに電圧がかかって動作した機器の参照記号 ([`crate::timer::switched`])。
+    /// コイルに電圧がかかって動作した機器の参照記号 ([`crate::relay_xref::switched`])。
     pub energized: Vec<String>,
     /// 直流の電圧でコイルを判定するタイマの参照記号。遅延のない接点はコイルだけで切り替わる。
     pub instant_by_coil: Vec<String>,
@@ -253,12 +253,12 @@ impl DeckOptions {
     /// シンボル`s`の接点を操作した状態にするか。`manual`は利用者の操作 (操作指定か属性 sim_state)。
     pub(crate) fn switched(&self, s: &SymbolInstance, manual: bool) -> bool {
         let has = |list: &[String]| list.iter().any(|r| !r.is_empty() && *r == s.reference);
-        let state = crate::timer::Operation {
+        let state = crate::relay_xref::Operation {
             operated: manual,
             energized: has(&self.energized),
             instant_by_coil: has(&self.instant_by_coil),
         };
-        crate::timer::switched(&s.symbol_id, state)
+        crate::relay_xref::switched(&s.symbol_id, state)
     }
 
     /// 部品の属性 (置き換えがあればそちら)。

@@ -44,6 +44,7 @@ MODEL_LAYER = {
     "connection_content",
     "stroke_font",
     "text_color",
+    "timer",
     "wire_number",
 }
 # Items `lib.rs` itself defines, usable from any layer.
