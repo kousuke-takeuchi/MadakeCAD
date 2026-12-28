@@ -39,10 +39,11 @@ describe("properties of several selected items", () => {
     expect(commonValue([0, 0])).toBe(0);
   });
 
-  // ja: 向きは部品、ネットラベル、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる
+  // ja: 向きは部品、ネットラベル、文字、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる
   it("limits the rotation choices", () => {
     const fp = { kind: "footprint", id: "f" } as Entity;
-    expect(rotatable([wire("w"), symbol("R1"), fp]).map((e) => e.id)).toEqual(["R1", "f"]);
+    const text = { kind: "text", id: "t" } as Entity;
+    expect(rotatable([wire("w"), symbol("R1"), text, fp]).map((e) => e.id)).toEqual(["R1", "t", "f"]);
     expect(rotationChoices(rotatable([symbol("R1")]))).toEqual([0, 90, 180, 270]);
     expect(rotationChoices(rotatable([symbol("R1"), fp]))).toEqual([0, 90]);
   });

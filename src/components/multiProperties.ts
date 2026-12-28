@@ -60,11 +60,11 @@ export function useTypedText(shown: () => string, selection: () => string) {
   return { text: computed(() => typed.value ?? shown()), type: (value: string) => void (typed.value = value), clear };
 }
 
-type Rotatable = Extract<Entity, { kind: "symbol" | "net_label" | "footprint" }>;
+type Rotatable = Extract<Entity, { kind: "symbol" | "net_label" | "text" | "footprint" }>;
 
 /** 向きを指定できる要素。 */
 export function rotatable(entities: Entity[]): Rotatable[] {
-  return entities.filter((e): e is Rotatable => e.kind === "symbol" || e.kind === "net_label" || e.kind === "footprint");
+  return entities.filter((e): e is Rotatable => ["symbol", "net_label", "text", "footprint"].includes(e.kind));
 }
 
 /** 選べる向き。盤の部品を含むときは0度と90度だけ。 */

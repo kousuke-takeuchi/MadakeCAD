@@ -9,6 +9,7 @@ import { ipc, type Command } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
+import { WIRE_SQ_CHOICES } from "../stores/wireType";
 import type { EditorController } from "../tools/controller";
 import MultiDeviceAspects from "./MultiDeviceAspects.vue";
 import {
@@ -30,7 +31,7 @@ import type { SymbolEntity } from "./symbolApply";
 import WireNumberPanel from "./WireNumberPanel.vue";
 import { entriesOf } from "./wireNumberStates";
 
-const SQ_VALUES = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
+const SQ_VALUES = [0.2, ...WIRE_SQ_CHOICES];
 
 const store = useDocumentStore();
 const ui = useUiStore();

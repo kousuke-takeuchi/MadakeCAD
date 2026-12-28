@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type Command, type Entity, type Patch, type Project, type Sheet, type SymbolDef } from "../ipc";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
+import { useTextEntryStore } from "../stores/textEntry";
 import { loadPropertiesOpen, savePropertiesOpen, useUiStore } from "../stores/ui";
 import { EditorController } from "./controller";
 import { canTransform, scaleOfPercent, zoomPercentOf } from "./editActions";
@@ -32,6 +33,7 @@ const part = (id: string, x: number, y: number, rotation = 0): Entity => ({
 const wire = (id: string, ...points: [number, number][]): Entity => ({
   kind: "wire", id, points: points.map(([x, y]) => ({ x, y })), color: "red", sq: 0.75, length_m: null, part_no: null, net: null,
 });
+const text: Entity = { kind: "text", id: "t1", at: { x: 20, y: 20 }, text: "NOTE", height: 3.5, rotation: 0 };
 const rail: Entity = { kind: "din_rail", id: "rail", x1: 10, x2: 100, y: 50 };
 const footprint: Entity = {
   kind: "footprint", id: "fp", reference: "K1", part_no: "", at: { x: 10, y: 10 }, w: 20, h: 40, rotation: 0, item_no: null,
@@ -72,6 +74,25 @@ describe("edit and view tools of screens 01 and 02", () => {
     expect(canTransform("select", sheet, new Set(["rail", "R1"]), "rotate")).toBe(true);
     expect(canTransform("select", sheet, new Set(["gone"]), "rotate")).toBe(false);
     expect(canTransform("select", null, new Set(["R1"]), "rotate")).toBe(false);
+  });
+
+  // ja: 文字を1つだけ選んだときは、回転しても見た目が変わらないので、回転と反転はできない。ほかの要素と一緒ならできる
+  it("offers no transform for a single text", () => {
+    const sheet = sheetOf([part("R1", 0, 0), text]);
+    expect(canTransform("select", sheet, new Set(["t1"]), "rotate")).toBe(false);
+    expect(canTransform("select", sheet, new Set(["t1", "R1"]), "rotate")).toBe(true);
+  });
+
+  // ja: 部品、ネットラベル、文字を一緒に選んで向きを指定すると、どれも位置を変えずにその向きになり、1回の編集になる
+  it("sets one rotation on parts, net labels and texts together", async () => {
+    const label = { kind: "net_label", id: "n1", at: { x: 80, y: 80 }, name: "P24", rotation: 0, attrs: {} } as Entity;
+    const { controller } = setup([part("R1", 50, 50), label, text]);
+    await controller.setRotation(["R1", "n1", "t1"], 270);
+    expect(sent).toHaveLength(1);
+    const entities = sent[0].flatMap((c) => (c.type === "update_entity" ? [c.entity] : []));
+    expect(entities.map((e) => [e.id, "rotation" in e && e.rotation, "at" in e && e.at])).toEqual([
+      ["R1", 270, { x: 50, y: 50 }], ["n1", 270, { x: 80, y: 80 }], ["t1", 270, { x: 20, y: 20 }],
+    ]);
   });
 
   // ja: 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない
@@ -229,6 +250,35 @@ describe("edit and view tools of screens 01 and 02", () => {
     controller.onDoubleClick();
     expect(controller.drawingWire).toBe(true);
     expect(sent).toHaveLength(0);
+  });
+
+  // ja: 文字の配置中に窓ズームを使うと、クリックしても入力欄は開かず、終わると配置の案内に戻る
+  it("keeps the text tool and its hint through window zoom", async () => {
+    const { controller } = setup([]);
+    controller.setTool("text");
+    const hint = useUiStore().status;
+    expect(hint).toBeTruthy();
+    controller.toggleZoomWindow();
+    controller.onPointerDown({ x: 10, y: 10 }, { button: 0 } as PointerEvent);
+    expect(useTextEntryStore().session).toBeNull();
+    controller.onPointerMove({ x: 200, y: 200 });
+    await controller.onPointerUp();
+    expect(controller.tool).toBe("text");
+    expect(useUiStore().status).toBe(hint);
+  });
+
+  // ja: 窓ズームの間に文字をダブルクリックしても、文字の入力欄は開かない
+  it("does not open a text on a double click in window zoom", () => {
+    const { controller } = setup([text]);
+    const at = controller.vp.toScreen({ x: 21, y: 19 });
+    const click = () => controller.onPointerDown(at, { button: 0 } as PointerEvent);
+    click();
+    controller.toggleZoomWindow();
+    controller.onDoubleClick();
+    expect(useTextEntryStore().session).toBeNull();
+    controller.toggleZoomWindow();
+    controller.onDoubleClick();
+    expect(useTextEntryStore().session).not.toBeNull();
   });
 
   // ja: 窓ズームの途中でツールを選び直すと、窓ズームの案内がステータスバーから消える

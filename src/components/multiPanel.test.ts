@@ -64,6 +64,11 @@ describe("properties panel for several items", () => {
     expect(html).not.toContain("型番");
   });
 
+  // ja: 配線の線径は、1本のときと同じ値 (100 sqまで) から選べる
+  it("offers the same wire sizes as for one wire", async () => {
+    expect(await render([wire("w1", "red"), wire("w2", "red")])).toContain("100sq");
+  });
+
   // ja: 1つだけを選んでいるときは、複数選択の欄を表示しない
   it("keeps the single item panel for one item", async () => {
     const html = await render([part("R1", "A")]);

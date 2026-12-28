@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7023仕様項目**。
+全6領域・**7094仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5922,6 +5922,7 @@
 - 部品と配線を選ぶと、合計の個数、対象と件数、共通の欄、部品と配線の欄を表示し、異なる値は*各種*にする <sub>`properties panel for several items`</sub>
 - 配線だけを選ぶと本数を見出しに表示し、部品の欄は表示しない <sub>`properties panel for several items`</sub>
 - 電源の記号だけを2つ以上選ぶと、値がネットの名前なので、型番の欄を表示しない <sub>`properties panel for several items`</sub>
+- 配線の線径は、1本のときと同じ値 (100 sqまで) から選べる <sub>`properties panel for several items`</sub>
 - 1つだけを選んでいるときは、複数選択の欄を表示しない <sub>`properties panel for several items`</sub>
 
 ### multiProperties
@@ -5929,7 +5930,7 @@
 - 対象は部品、配線、ほかの種類の順に種類ごとにまとめ、削除された要素は数えない <sub>`properties of several selected items`</sub>
 - 見出しは、配線だけなら本数、1種類なら種類と個数、2種類以上なら合計の個数を書く <sub>`properties of several selected items`</sub>
 - 値が全部同じならその値、違うときと対象が無いときは値なし (*各種*) になる <sub>`properties of several selected items`</sub>
-- 向きは部品、ネットラベル、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる <sub>`properties of several selected items`</sub>
+- 向きは部品、ネットラベル、文字、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる <sub>`properties of several selected items`</sub>
 - 線色と線径は、値が変わる配線だけを変更する <sub>`properties of several selected items`</sub>
 - 型番は対象の全部の部品に設定し、部品DBの定格も反映し、通知はあとで出す <sub>`properties of several selected items`</sub>
 - 部品DBを調べている間にほかの利用者が部品を変更しても、その変更を残したまま型番だけを変える <sub>`properties of several selected items`</sub>
@@ -6019,6 +6020,25 @@
 - 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
+
+### placeEditing
+
+- 文字の内容が図面に反映されても、入力中の文字高は残る <sub>`text properties while editing`</sub>
+- 続けて変更した2つの項目は、どちらも図面に残る <sub>`text properties while editing`</sub>
+- 文字高が正の数でないときは元の値に戻し、同時に変えた文字の内容は反映する <sub>`text properties while editing`</sub>
+- 図面に反映できなかったときは、欄を図面にある値に戻す <sub>`text properties while editing`</sub>
+- 入力欄を離れる前に選択が変わっても、入力した内容を反映する <sub>`text properties while editing`</sub>
+- 変換を確定する Enter と変換を取り消す Esc では、入力欄を閉じない <sub>`entry field on the canvas`</sub>
+- 複数行の文字では、Shift+Enter で改行し、Enter で確定する <sub>`entry field on the canvas`</sub>
+- 作図領域の端に近い位置でも、入力欄の全体が見える <sub>`entry field on the canvas`</sub>
+- プロパティでネットラベルの名前を空白にしても反映せず、元の名前に戻して理由を表示する <sub>`net label properties`</sub>
+
+### placeScreens
+
+- 文字を1個選ぶと、文字、文字高、色、回転の順に欄を表示し、色の既定は「標準」と表示する <sub>`placement screens`</sub>
+- 電線種別のメニューは、最近使った電線、線色、線径、配線から取得の順に並ぶ <sub>`placement screens`</sub>
+- 作図領域の入力欄は、日本語入力の変換中の Enter と Esc では確定も取り消しもしない <sub>`placement screens`</sub>
+- 入力欄は、入力を始めるまで表示しない <sub>`placement screens`</sub>
 
 ### potential
 
@@ -6309,6 +6329,12 @@
 - 段数を2段にすると2段の端子台 (terminal_block_8p_2l) が置かれる <sub>`dynamicSymbolId`</sub>
 - コネクタは段数を上げても段は付かない (コネクタに段は無い) <sub>`dynamicSymbolId`</sub>
 - 段数ステッパーのラベルと範囲ヒントは英語カタログにも日本語カタログにも入っている <sub>`段数ステッパーの表示文字列`</sub>
+
+### textEdit
+
+- 文字高や回転の変更は、1回の更新になる <sub>`text property edits`</sub>
+- 値が変わらなければ、編集しない <sub>`text property edits`</sub>
+- 色を標準に戻すと、色の指定なしで保存する <sub>`text property edits`</sub>
 
 ### updateStatus
 
@@ -7467,6 +7493,18 @@
 - 保存に失敗したら、ダイアログを開いたまま理由を表示する <sub>`termination rule dialog store`</sub>
 - 保存中はキャンセルできず、保存できたら画面が閉じる <sub>`termination rule dialog store`</sub>
 
+### textEntry
+
+- 空白だけの名前は確定せず、入力を求める案内を出して入力欄を開いたままにする <sub>`text entry on the canvas`</sub>
+- 空のまま入力欄を離れたときは、何も置かずに閉じる <sub>`text entry on the canvas`</sub>
+- 取り消すと図面は変わらない <sub>`text entry on the canvas`</sub>
+- 名前の変更はほかの属性を残して1回の編集になり、同じ名前なら編集しない <sub>`text entry on the canvas`</sub>
+- 名前を変えずに閉じたときは、開いている間にほかの操作で変わった名前を元に戻さない <sub>`text entry on the canvas`</sub>
+- 入力中にラベルが削除されたときは、入力した内容を反映できなかったことを知らせる <sub>`text entry on the canvas`</sub>
+- 改行のある文字は、改行を残したまま変更できる複数行の入力になる <sub>`text entry on the canvas`</sub>
+- 古い入力欄の確定は、あとから開いた入力欄に影響しない <sub>`text entry on the canvas`</sub>
+- どこにもつながらないラベルを置いたときは、接続されていないことを知らせる <sub>`text entry on the canvas`</sub>
+
 ### toasts
 
 - 追加したトーストは、古い順に並び、最新が下に来る <sub>`toasts`</sub>
@@ -7574,6 +7612,14 @@
 - 番号の無い配線だけのシートでも、ほかのシートがある番号付きの図面では問い合わせる <sub>`線番のまとまりの問い合わせ`</sub>
 - 線番がある図面では、ラベルのある1枚のシートでも番号の無い配線のまとまりを問い合わせる (電源の名前を描くため) <sub>`電源・接地の名前の問い合わせ`</sub>
 - 接続ごとの線番があれば、書式の単位をネットに戻したあとも問い合わせる <sub>`電源・接地の名前の問い合わせ`</sub>
+
+### wireType
+
+- 何も保存していないときは、赤の 0.75 sq で始まる <sub>`current wire type`</sub>
+- 選んだ線色と線径は、アプリを開き直しても残る <sub>`current wire type`</sub>
+- 壊れた保存内容は使わずに、既定値で始まる <sub>`current wire type`</sub>
+- 最近使った電線は新しい順に3件までで、同じ組み合わせは1件にまとめる <sub>`current wire type`</sub>
+- 配線からの取得では日本語の色名を一覧の線色にそろえ、線径のない配線では線径を変えない <sub>`current wire type`</sub>
 
 ### blockPlacement
 
@@ -7754,6 +7800,8 @@
 ### editTools
 
 - 回転と反転は、何も選んでいないときと、変換を受け付けない要素だけを選んでいるときは、できない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 文字を1つだけ選んだときは、回転しても見た目が変わらないので、回転と反転はできない。ほかの要素と一緒ならできる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 部品、ネットラベル、文字を一緒に選んで向きを指定すると、どれも位置を変えずにその向きになり、1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る <sub>`edit and view tools of screens 01 and 02`</sub>
 - 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -7768,6 +7816,8 @@
 - 窓ズームでクリックしただけのときは表示を変えず、Escキーで取り消せる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 窓ズームの範囲をドラッグしている途中でEscキーを使うと、ボタンを離しても表示は変わらない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 窓ズームの間のダブルクリックは、描きかけの配線を確定しない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 文字の配置中に窓ズームを使うと、クリックしても入力欄は開かず、終わると配置の案内に戻る <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームの間に文字をダブルクリックしても、文字の入力欄は開かない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 窓ズームの途中でツールを選び直すと、窓ズームの案内がステータスバーから消える <sub>`edit and view tools of screens 01 and 02`</sub>
 - プロパティパネルを非表示にしていても、参照記号の欄へ移る操作でパネルが表示される <sub>`edit and view tools of screens 01 and 02`</sub>
 - 作図中の配線は、1点戻す、キャンセル、確定ができ、点が1つだけの確定は配線を作らない <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -7834,6 +7884,48 @@
 - 回路図シートでは盤のツール(盤枠・レール・ダクト)へ切り替わらない。 <sub>`tools that do not belong to the sheet`</sub>
 - 回路図シートでは未配置部品の配置も始まらない (置き場所が無い)。 <sub>`tools that do not belong to the sheet`</sub>
 - 盤シートでも選択・移動・削除はこれまでどおり使える。 <sub>`tools that do not belong to the sheet`</sub>
+
+### placeTools
+
+- 配線の交差部分の近くをクリックすると、交差の点に接続点を置く <sub>`junction placement`</sub>
+- 配線の上をクリックすると、配線の上のグリッドに合わせた点に接続点を置く <sub>`junction placement`</sub>
+- グリッドから外れた高さの配線でも、接続点は配線の上に置く <sub>`junction placement`</sub>
+- グリッドスナップが無効なら、クリックにいちばん近い配線上の点に置く <sub>`junction placement`</sub>
+- 配線のない所には接続点を置かない <sub>`junction placement`</sub>
+- すでに接続点がある位置には、重ねて置かない <sub>`junction placement`</sub>
+- 表示していない配線には接続点を置かない <sub>`junction placement`</sub>
+- 配線の端の近くをクリックすると、端の点にラベルを置く <sub>`net label placement`</sub>
+- 端子の近くをクリックすると、端子の点にラベルを置く <sub>`net label placement`</sub>
+- 配線も端子もない所にもラベルを置けるが、接続のないラベルとして扱う <sub>`net label placement`</sub>
+- 接続されていない配線の交差部分には、両方がつながってしまうのでラベルを置かない <sub>`net label placement`</sub>
+- 接続点のある交差部分には、ラベルを置ける <sub>`net label placement`</sub>
+- 端子の上で配線が交わる所は、接続点がなくても端子でつながっているので、ラベルを置ける <sub>`net label placement`</sub>
+- 配線を非表示にしていても、配線の上に置いたラベルは接続ありとして扱い、つながっていない交差には置かない <sub>`net label placement`</sub>
+- すでにラベルがある位置をクリックすると、そのラベルを返す <sub>`net label placement`</sub>
+- ラベルの文字の上をクリックすると、そのラベルを掴む。文字から離れた配線の上は掴まない <sub>`net label placement`</sub>
+- 注記文字高を小さくしたシートでは、小さく描かれた文字の範囲だけでラベルを掴む <sub>`net label placement`</sub>
+- 2本の配線が近いときは、クリックに近い方の配線を選ぶ <sub>`wire lookup`</sub>
+
+### placeToolsController
+
+- 配線の交差部分をクリックすると接続点を1回の編集で置き、ツールは続く <sub>`junction tool`</sub>
+- 図面に反映する前に続けてクリックしても、接続点は重ならない <sub>`junction tool`</sub>
+- 前の接続点が図面に反映される前でも、別の位置のクリックは接続点になる <sub>`junction tool`</sub>
+- 非表示にした配線は、接続点のツールを選んだ時点で表示に戻る。ネットラベルと文字も同じ <sub>`junction tool`</sub>
+- 配線のない所をクリックすると、何も置かずに理由を表示する <sub>`junction tool`</sub>
+- 盤レイアウトシートでは、接続点、ネットラベル、文字のツールに切り替わらない <sub>`junction tool`</sub>
+- Esc で選択ツールへ戻る <sub>`junction tool`</sub>
+- 配線をクリックして名前を入力すると、前後の空白を除いたネットラベルを1回の編集で置き、続けて置ける <sub>`net label and text tools`</sub>
+- 位置をクリックして文字を入力すると、文字高 3.5 mm の文字を1回の編集で置く <sub>`net label and text tools`</sub>
+- 文字ツールで既存の文字をクリックすると、その文字の変更になる <sub>`net label and text tools`</sub>
+- 選択ツールでは、ダブルクリックで文字とネットラベルを変更できる <sub>`net label and text tools`</sub>
+- ツールを替えると、入力中の内容を確定してから替える <sub>`net label and text tools`</sub>
+- 新しく引く配線は、現在の電線種別の線色と線径になり、最近使った電線に残る <sub>`current wire type`</sub>
+- 配線から取得は、クリックした配線の線色と線径を設定して、元のツールへ戻る <sub>`current wire type`</sub>
+- 接続点やほかの要素と重なる所でも、クリックした配線の線色と線径を取得する <sub>`current wire type`</sub>
+- 配線を図面に反映できなかったときは、最近使った電線に残さない <sub>`current wire type`</sub>
+- 配線を反映している間に線色を変えても、最近使った電線には引いた配線の線色が残る <sub>`current wire type`</sub>
+- 配線のない所をクリックすると、設定を変えずに取得を続ける <sub>`current wire type`</sub>
 
 ### reference
 

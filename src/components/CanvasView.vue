@@ -19,6 +19,7 @@ import SearchBar from "./SearchBar.vue";
 import SurferPopup from "./SurferPopup.vue";
 import CanvasContextMenu from "./CanvasContextMenu.vue";
 import { useCanvasMenu } from "./useCanvasMenu";
+import CanvasTextEntry from "./CanvasTextEntry.vue";
 import SimContextMenu from "./SimContextMenu.vue";
 import { shownReference } from "../canvas/deviceTag";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
@@ -415,6 +416,7 @@ watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDr
     </div>
     <CanvasContextMenu v-if="openMenu" v-bind="openMenu" @pick="canvasMenu.pick" @close="canvasMenu.close()" />
     <SimContextMenu v-if="simMenu" :x="simMenu.x" :y="simMenu.y" :items="simMenu.items" @pick="onSimMenuPick" @close="simMenu = null" />
+    <CanvasTextEntry />
     <SearchBar />
     <SurferPopup />
     <ChatPanel v-if="!dockChatOpen" />

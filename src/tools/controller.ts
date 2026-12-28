@@ -33,7 +33,7 @@ import {
   schematicToolsAllowed,
   type PanelToolId,
 } from "../canvas/panelTools";
-import { drawHarness, drawShape, drawSymbol, symbolBounds, transformLocal } from "../canvas/renderer";
+import { drawHarness, drawShape, drawSymbol, junctionDotRMm, symbolBounds, transformLocal } from "../canvas/renderer";
 import { deviceBlockBounds } from "../canvas/relayXref";
 import {
   SHAPE_TOOLS,
@@ -65,6 +65,9 @@ import { scaleOfPercent, type TransformKind } from "./editActions";
 import { mirrorMacro } from "./macroMirror";
 import { missingJunctions } from "./junctions";
 import { nextReference as nextProjectReference } from "./reference";
+import { junctionTarget, labelTarget, netLabelAt, wireAt, type PlaceContext } from "./placeTools";
+import { useTextEntryStore } from "../stores/textEntry";
+import { useWireTypeStore } from "../stores/wireType";
 import { prefixFor } from "../canvas/deviceTag";
 import { expandAnchors, samePoint, type WireAnchor } from "./wireRoute";
 import { i18n } from "../i18n";
@@ -85,8 +88,16 @@ import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
 import { useToastsStore } from "../stores/toasts";
 import { inlineErrorText } from "../composables/errorText";
-import { entityViewClass } from "../canvas/viewClasses";
+import { entityViewClass, type ViewClass } from "../canvas/viewClasses";
 import { drawingText, setDrawingFont } from "../canvas/textSize";
+
+/** 接続点、ネットラベル、文字を置くツールと、配線の線色と線径を取得するツール。 */
+export type PlaceToolId = "junction" | "net_label" | "text" | "wire_pick";
+const PLACE_TOOLS: ToolId[] = ["junction", "net_label", "text", "wire_pick"];
+/** 非表示なら、ツールを選んだときに表示へ戻す表示クラス (見えないものの上に置かない)。 */
+const PLACE_VIEW_CLASS: Partial<Record<ToolId, ViewClass>> = {
+  junction: "wires", net_label: "net_labels", text: "texts", wire_pick: "wires",
+};
 
 /**
  * 対話ツール。回路図のツール (配線・部品挿入・ハーネス・マクロ) と
@@ -101,6 +112,7 @@ export type ToolId =
   | "cable"
   | "macro"
   | "wire_legend"
+  | PlaceToolId
   | ShapeToolId
   | PanelToolId;
 
@@ -112,6 +124,10 @@ const SCHEMATIC_TOOLS: ToolId[] = [
   "cable",
   "macro",
   "wire_legend",
+  "junction",
+  "net_label",
+  "text",
+  "wire_pick",
   "shape_rect",
   "shape_line",
   "shape_circle",
@@ -224,9 +240,10 @@ export class EditorController {
   placeFootprint: UnplacedComponent | null = null;
   /** 配置中のバリアント (Tabで巡回する`macroVariantKeys`の添字)。 */
   macroVariantIndex = 0;
-  /** 配線ツールの既定属性。 */
-  wireColor = "red";
-  wireSq = 0.75;
+  /** 図面に反映する前の接続点の位置 (連打で同じ位置に重ねて置かない)。 */
+  private placingJunctions: Point[] = [];
+  /** 「配線から取得」のあとに戻るツール。 */
+  private pickReturn: ToolId = "select";
   snapEnabled = true;
   orthoEnabled = true;
 
@@ -275,6 +292,15 @@ export class EditorController {
   private spaceHeld = false;
 
   constructor(private store: DocumentStore) {}
+
+  /** 次に引く配線の線色と線径 (利用者ごとの設定)。 */
+  get wireColor(): string {
+    return useWireTypeStore().color;
+  }
+
+  get wireSq(): number {
+    return useWireTypeStore().sq;
+  }
 
   /**
    * シートの切り替えを受け取り始める。切り替えはどこから起きても (タブ・ツリー・検証結果のジャンプ) ここで受ける。
@@ -360,6 +386,8 @@ export class EditorController {
     this.dragMode = "none";
     this.moveDelta = { x: 0, y: 0 };
     this.movePlan = null;
+    // 入力中の名前や文字は、入力を始めたシートへ確定する
+    void useTextEntryStore().commit();
     if (this.tool !== "select" && !this.placeSplit) this.setTool("select");
     this.store.selection = new Set();
     const saved = next ? this.views.get(next) : undefined;
@@ -446,6 +474,13 @@ export class EditorController {
     this.zoomWindow = false;
     if (this.dragMode === "zoom_window") this.dragMode = "none";
     useUiStore().clearMessage();
+    this.showToolHint();
+  }
+
+  /** 使っているツールの案内をステータスバーに出す。 */
+  private showToolHint() {
+    if (this.tool === "wire") useUiStore().hint(i18n.global.t("ui.wireHint"));
+    if (PLACE_TOOLS.includes(this.tool)) useUiStore().hint(i18n.global.t(`placeTools.hint.${this.tool}`));
   }
 
   /**
@@ -520,15 +555,17 @@ export class EditorController {
 
   /**
    * コマンドを実行する。2つ以上なら1回の編集としてまとめる (元に戻す1回で全体が戻る)。
-   * 失敗したら理由をステータスバーへ出す (図面は変わらない)。
+   * 失敗したら理由をステータスバーへ出し、falseを返す (図面は変わらない)。
    */
-  private async run(commands: Command[]) {
-    if (!commands.length) return;
+  private async run(commands: Command[]): Promise<boolean> {
+    if (!commands.length) return true;
     try {
       if (commands.length === 1) await this.store.execute(commands[0]);
       else await this.store.executeBatch(commands);
+      return true;
     } catch (e) {
       useUiStore().log(String(e), "error");
+      return false;
     }
   }
 
@@ -567,6 +604,8 @@ export class EditorController {
       return;
     }
     const changed = this.tool !== tool;
+    void useTextEntryStore().commit();
+    if (tool === "wire_pick" && changed) this.pickReturn = this.tool === "wire" ? "wire" : "select";
     this.tool = tool;
     this.endZoomWindow();
     this.placeMirror = false;
@@ -585,12 +624,14 @@ export class EditorController {
     this.wireAnchors = [];
     this.shapePoints = [];
     this.dragMode = "none";
+    const viewClass = PLACE_VIEW_CLASS[tool];
+    if (viewClass) useUiStore().showViewClass(viewClass);
     if (changed) {
       // 前のツールで選んでいたものを、次のツールのキー操作 (削除など) に巻き込まない
       this.store.selection = new Set();
       // ツールを替えたら、前のツールの案内をステータスバーから消す (次のツールの案内はこの後に出る)
       useUiStore().clearMessage();
-      if (tool === "wire") useUiStore().hint(i18n.global.t("ui.wireHint"));
+      this.showToolHint();
     }
     this.requestRedraw();
   }
@@ -1031,8 +1072,79 @@ export class EditorController {
       case "wire_legend":
         void this.commitWireLegend(this.snap(world));
         break;
+      case "junction":
+        void this.commitJunction(world);
+        break;
+      case "net_label":
+        this.clickNetLabel(world);
+        break;
+      case "text":
+        this.clickText(world);
+        break;
+      case "wire_pick":
+        this.pickWireType(world);
+        break;
     }
     this.requestRedraw();
+  }
+
+  /** 接続点とネットラベルの位置を判定する材料。 */
+  private placeContext(sheet: Sheet): PlaceContext {
+    // グリッドスナップ中は、グリッドの半分まで離れた配線も掴む
+    const tolerance = Math.max(HIT_TOLERANCE_PX / this.vp.scale, this.snapEnabled ? GRID_PITCH / 2 : 0);
+    return { sheet, visible: this.isVisible, tolerance, snap: this.snapEnabled };
+  }
+
+  private async commitJunction(world: Pt) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    useUiStore().showViewClass("wires");
+    const target = junctionTarget(this.placeContext(sheet), world);
+    if ("error" in target) {
+      useUiStore().log(i18n.global.t(`placeTools.junction.${target.error}`), "warning");
+      return;
+    }
+    if (this.placingJunctions.some((p) => samePoint(p, target.at))) return;
+    this.placingJunctions.push(target.at);
+    try {
+      await this.run([this.junctionCommand(sheet.id, target.at)]);
+    } finally {
+      this.placingJunctions = this.placingJunctions.filter((p) => !samePoint(p, target.at));
+    }
+    this.requestRedraw();
+  }
+
+  private clickNetLabel(world: Pt) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    useUiStore().showViewClass("net_labels");
+    const target = labelTarget(this.placeContext(sheet), world, this.allPins(), this.snap(world));
+    if ("error" in target) useUiStore().log(i18n.global.t("placeTools.labelCrossing"), "warning");
+    else if ("existing" in target) useTextEntryStore().openExisting(sheet.id, target.existing);
+    else useTextEntryStore().openNew("net_label", sheet.id, target.at, !target.attached);
+  }
+
+  private clickText(world: Pt) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    useUiStore().showViewClass("texts");
+    const id = this.hitTest(world);
+    const hit = id ? sheet.entities[id] : undefined;
+    if (hit?.kind === "text") useTextEntryStore().openExisting(sheet.id, hit);
+    else useTextEntryStore().openNew("text", sheet.id, this.snap(world));
+  }
+
+  /** クリックした配線の線色と線径を現在の設定にして、元のツールへ戻る。 */
+  private pickWireType(world: Pt) {
+    const sheet = this.store.activeSheet;
+    // 部品の外形や接続点と重なる所でも配線を取る
+    const hit = sheet ? wireAt({ ...this.placeContext(sheet), tolerance: HIT_TOLERANCE_PX / this.vp.scale }, world) : null;
+    if (!hit) {
+      useUiStore().log(i18n.global.t("placeTools.pickNoWire"), "warning");
+      return;
+    }
+    useWireTypeStore().takeFrom(hit);
+    this.setTool(this.pickReturn);
   }
 
   /** 表示位置や倍率を変えたあと、カーソルが指す図面上の位置を合わせ直す (プレビューと確定がずれないように)。 */
@@ -1269,9 +1381,20 @@ export class EditorController {
   onDoubleClick() {
     // 窓ズームの間のクリックは作図に使わないので、描きかけの線も確定しない
     if (this.zoomWindow) return;
+    // 選択ツールでは、ネットラベルの名前と文字の内容をその場で変更する
+    if (this.tool === "select") this.editTextAt(this.dragStartWorld);
     if (this.tool === "wire") void this.commitWire();
     // 折れ線はダブルクリックで確定する (最後のクリックは点として数えない)
     if (this.tool === "shape_polyline") void this.commitPolyline();
+  }
+
+  private editTextAt(world: Pt) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    const id = this.hitTest(world);
+    const hit = id ? sheet.entities[id] : undefined;
+    const target = hit?.kind === "text" || hit?.kind === "net_label" ? hit : netLabelAt(this.placeContext(sheet), world);
+    if (target) useTextEntryStore().openExisting(sheet.id, target);
   }
 
   /** キー入力を処理する。処理したらtrue (テストと、待ってから結果を見たい呼び出し用)。 */
@@ -1526,17 +1649,20 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
     const turns = new Map<string, Transform>();
+    const texts: Entity[] = [];
     for (const id of ids) {
       const e = sheet.entities[id];
+      // 文字は配線とつながらないので、向きだけを書き換える
+      if (e?.kind === "text" && (e.rotation ?? 0) !== degrees) texts.push({ ...e, rotation: degrees });
       if (e?.kind !== "symbol" && e?.kind !== "net_label" && e?.kind !== "footprint") continue;
       const quarters = ((((degrees - (e.rotation ?? 0)) % 360) + 360) % 360) / 90;
       // 盤の部品の向きは0度と90度だけなので、180度の違いは同じ向き
       const count = e.kind === "footprint" ? quarters % 2 : quarters;
       if (count) turns.set(id, { kind: "rotate", pivot: e.kind === "footprint" ? selectionPivot(sheet, [id]) : e.at, turns: count });
     }
-    if (!turns.size) return;
+    if (!turns.size && !texts.length) return;
     const plan = planTransform(sheet, this.store.resolveInstance, [...turns.keys()], turns, { follow: true, boxOf: this.boxOf });
-    await this.commitPlan(sheet, plan, { kind: "rotate", pivot: { x: 0, y: 0 } });
+    await this.commitPlan(sheet, { ...plan, updates: [...plan.updates, ...texts] }, { kind: "rotate", pivot: { x: 0, y: 0 } });
   }
 
   /** 計画を、配線の後始末と接続点を含めた1回の編集にして送る。 */
@@ -1768,7 +1894,7 @@ export class EditorController {
     for (const at of missingJunctions(sheet, [{ id: entity.id, points: pts }], this.allPins())) {
       commands.push(this.junctionCommand(sheet.id, at));
     }
-    await this.run(commands);
+    if (await this.run(commands)) useWireTypeStore().used({ color: entity.color, sq: entity.sq });
     this.requestRedraw();
   }
 
@@ -1792,6 +1918,24 @@ export class EditorController {
       }
     }
     this.requestRedraw();
+  }
+
+  private renderPlacePreview(ctx: CanvasRenderingContext2D) {
+    const sheet = this.store.activeSheet;
+    // 入力中と、カーソルが作図領域の外にあるときは表示しない
+    if (!sheet || !this.cursorScreen || useTextEntryStore().session) return;
+    const world = this.vp.toWorld(this.cursorScreen);
+    if (this.tool === "junction") {
+      const target = junctionTarget(this.placeContext(sheet), world);
+      if ("at" in target) {
+        drawPlaceMark(ctx, this.vp.toScreen(target.at), Math.max(2, junctionDotRMm(sheet) * this.vp.scale));
+      }
+    } else if (this.tool === "net_label") {
+      const target = labelTarget(this.placeContext(sheet), world, this.allPins(), this.cursorWorld);
+      if ("at" in target) drawPlaceMark(ctx, this.vp.toScreen(target.at), null);
+    } else if (this.tool === "text") {
+      drawPlaceMark(ctx, this.vp.toScreen(this.cursorWorld), null);
+    }
   }
 
   /** ツールのプレビューを描く (renderSheetの後に呼ぶ)。 */
@@ -1822,6 +1966,7 @@ export class EditorController {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    this.renderPlacePreview(ctx);
     // 配置ゴースト (ブロックはピン表の属性どおりの形で出す)
     const ghost = this.ghostInstance();
     if (ghost) {
@@ -1992,7 +2137,7 @@ export class EditorController {
     }
     // ピンスナップマーカー: カーソル近傍のピンに菱形
     const sheet = this.store.activeSheet;
-    if (sheet && (this.tool === "wire" || this.tool === "place" || this.tool === "macro")) {
+    if (sheet && ["wire", "place", "macro", "net_label"].includes(this.tool)) {
       for (const e of Object.values(sheet.entities)) {
         if (e.kind !== "symbol") continue;
         const def = this.store.resolveInstance(e);
@@ -2014,6 +2159,25 @@ export class EditorController {
         }
       }
     }
+  }
+}
+
+/**
+ * 接続点は置ける位置に丸を、ネットラベルと文字は置く位置に下線を表示する。
+ */
+function drawPlaceMark(ctx: CanvasRenderingContext2D, at: Pt, dot: number | null) {
+  ctx.strokeStyle = theme.selection;
+  ctx.fillStyle = theme.selection;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (dot !== null) {
+    ctx.arc(at.x, at.y, dot, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.moveTo(at.x, at.y - 10);
+    ctx.lineTo(at.x, at.y);
+    ctx.lineTo(at.x + 24, at.y);
+    ctx.stroke();
   }
 }
 

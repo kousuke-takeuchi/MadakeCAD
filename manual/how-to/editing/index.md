@@ -16,4 +16,5 @@ search
 messages
 view-classes
 shapes
+text
 ```
