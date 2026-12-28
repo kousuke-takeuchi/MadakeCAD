@@ -1160,11 +1160,11 @@ impl Calc<'_> {
             }
             let contacts = || self.raw.values().filter(|c| !coil(c) && c.reference == s.reference);
             // 限時動作の接点は、交流でも経過前の状態で計算する
-            let on_delay = crate::timer::delay_of(&s.symbol_id) == crate::timer::Delay::On;
-            if on_delay && contacts().any(|c| !crate::timer::delay_of(&c.symbol_id).is_none()) {
+            let on_delay = |c: &SymbolInstance| crate::timer::delay_of(&c.symbol_id) == crate::timer::Delay::On;
+            if contacts().any(|c| on_delay(c)) {
                 notices.push((sink.entity_id, "限時接点は、設定時間の経過前の状態で計算しています"));
             }
-            if contacts().any(|c| !on_delay || crate::timer::delay_of(&c.symbol_id).is_none()) {
+            if contacts().any(|c| !on_delay(c)) {
                 notices.push((sink.entity_id, "交流のコイルによる接点の動作は計算していないため、接点は図面の状態で計算しています"));
             }
         }

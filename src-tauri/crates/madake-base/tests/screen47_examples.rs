@@ -35,6 +35,10 @@ impl Drawing {
 
     /// 配線。`paths`は画面の図と同じ「x,y x,y;x,y x,y」の書き方。
     fn wires(&mut self, paths: &str) {
+        self.wires_sized(paths, 0.75);
+    }
+
+    fn wires_sized(&mut self, paths: &str, sq: f64) {
         for path in paths.split(';') {
             let points: Vec<Value> = path
                 .split_whitespace()
@@ -43,8 +47,19 @@ impl Drawing {
                     json!({"x": x.parse::<f64>().unwrap(), "y": y.parse::<f64>().unwrap()})
                 })
                 .collect();
-            self.add(json!({"kind": "wire", "id": Uuid::new_v4(), "points": points, "sq": 0.75}));
+            self.add(json!({"kind": "wire", "id": Uuid::new_v4(), "points": points, "sq": sq}));
         }
+    }
+
+    /// 主回路の配線。5mm間隔で並ぶので、太さの注記が重ならないように太さを書かない。
+    fn main_wires(&mut self, paths: &str) {
+        self.wires_sized(paths, 0.0);
+    }
+
+    /// 主回路の縦向きの機器。参照記号を配線の左に置く。
+    fn main_symbol(&mut self, symbol_id: &str, reference: &str, x: f64, y: f64) {
+        let layout = json!({"ref": {"x": -10.0, "y": 1.0, "anchor": "end"}}).to_string();
+        self.symbol_with(symbol_id, reference, x, y, 0, json!({"caption_layout": layout}), "");
     }
 
     fn label(&mut self, name: &str, x: f64, y: f64) {
@@ -135,14 +150,14 @@ fn on(d: &Drawing, result: &SimOpResult, reference: &str) -> bool {
 fn lamp_circuit() -> Drawing {
     let mut d = Drawing::new("timer lamp");
     d.source(10.0, 105.0);
-    d.wires("10,5 10,72.5;105,5 105,72.5;10,17.5 30,17.5;45,17.5 72.5,17.5;87.5,17.5 105,17.5");
-    d.wires("10,40 30,40;45,40 72.5,40;87.5,40 105,40;10,60 30,60;45,60 72.5,60;87.5,60 105,60");
+    d.wires("10,5 10,77.5;105,5 105,77.5;10,17.5 30,17.5;45,17.5 72.5,17.5;87.5,17.5 105,17.5");
+    d.wires("10,45 30,45;45,45 72.5,45;87.5,45 105,45;10,65 30,65;45,65 72.5,65;87.5,65 105,65");
     d.symbol("switch_spst", "SW1", 37.5, 17.5);
     d.symbol_with("timer_on_coil", "K1", 80.0, 17.5, 0, json!({}), "DC24V 1W");
-    d.symbol("timer_on_contact_no", "K1", 37.5, 40.0);
-    d.lamp("L1", 80.0, 40.0);
-    d.symbol("timer_on_contact_nc", "K1", 37.5, 60.0);
-    d.lamp("L2", 80.0, 60.0);
+    d.symbol("timer_on_contact_no", "K1", 37.5, 45.0);
+    d.lamp("L1", 80.0, 45.0);
+    d.symbol("timer_on_contact_nc", "K1", 37.5, 65.0);
+    d.lamp("L2", 80.0, 65.0);
     d.label("P24", 12.5, 5.0);
     d.label("N24", 102.5, 5.0);
     d.junctions();
@@ -237,13 +252,13 @@ fn starter() -> Drawing {
     for (name, dx) in [("R", 20.0), ("S", 25.0), ("T", 30.0)] {
         d.label(name, x + dx, 7.5);
     }
-    d.wires("170,7.5 170,12.5;170,27.5 170,32.5;170,47.5 170,52.5;175,7.5 175,12.5;175,27.5 175,32.5;175,47.5 175,52.5");
-    d.wires("180,7.5 180,12.5;180,27.5 180,32.5;180,47.5 180,52.5;170,67.5 170,72.5 172.5,72.5 172.5,77.5");
-    d.wires("175,67.5 175,77.5;180,67.5 180,72.5 177.5,72.5 177.5,77.5");
-    d.symbol("breaker_3p", "CB1", x + 25.0, 20.0);
-    d.symbol("contactor_3p", "K1", x + 25.0, 40.0);
-    d.symbol("thermal_overload_3p", "F1", x + 25.0, 60.0);
-    d.symbol("motor_3ph", "M1", x + 25.0, 87.5);
+    d.main_wires("170,7.5 170,12.5;170,27.5 170,32.5;170,47.5 170,52.5;175,7.5 175,12.5;175,27.5 175,32.5;175,47.5 175,52.5");
+    d.main_wires("180,7.5 180,12.5;180,27.5 180,32.5;180,47.5 180,52.5;170,67.5 170,72.5 172.5,72.5 172.5,77.5");
+    d.main_wires("175,67.5 175,77.5;180,67.5 180,72.5 177.5,72.5 177.5,77.5");
+    d.main_symbol("breaker_3p", "CB1", x + 25.0, 20.0);
+    d.main_symbol("contactor_3p", "K1", x + 25.0, 40.0);
+    d.main_symbol("thermal_overload_3p", "F1", x + 25.0, 60.0);
+    d.main_symbol("motor_3ph", "M1", x + 25.0, 87.5);
     d.junctions();
     d
 }
@@ -265,9 +280,9 @@ fn star_delta() -> Drawing {
     let mut d = Drawing::new("star delta");
     d.symbol_with("battery", "BT1", 90.0, 5.0, 0, json!({}), "DC24V");
     d.wires("10,5 82.5,5;97.5,5 170,5");
-    d.wires("10,5 10,117.5;170,5 170,117.5;10,22.5 15,22.5;30,22.5 35,22.5;50,22.5 57.5,22.5;72.5,22.5 145,22.5;160,22.5 170,22.5");
-    d.wires("52.5,22.5 52.5,40 57.5,40;72.5,40 80,40;80,22.5 80,102.5 87.5,102.5;80,55 145,55;160,55 170,55;80,77.5 87.5,77.5");
-    d.wires("102.5,77.5 112.5,77.5;127.5,77.5 145,77.5;160,77.5 170,77.5;102.5,102.5 112.5,102.5;127.5,102.5 145,102.5;160,102.5 170,102.5");
+    d.wires("10,5 10,122.5;170,5 170,122.5;10,22.5 15,22.5;30,22.5 35,22.5;50,22.5 57.5,22.5;72.5,22.5 145,22.5;160,22.5 170,22.5");
+    d.wires("52.5,22.5 52.5,40 57.5,40;72.5,40 80,40;80,22.5 80,107.5 87.5,107.5;80,55 145,55;160,55 170,55;80,82.5 87.5,82.5");
+    d.wires("102.5,82.5 112.5,82.5;127.5,82.5 145,82.5;160,82.5 170,82.5;102.5,107.5 112.5,107.5;127.5,107.5 145,107.5;160,107.5 170,107.5");
     d.symbol("thermal_overload_contact_nc", "F1", 22.5, 22.5);
     d.symbol("pushbutton_nc", "PB1", 42.5, 22.5);
     d.symbol("pushbutton_no", "PB2", 65.0, 22.5);
@@ -275,12 +290,12 @@ fn star_delta() -> Drawing {
     coil(&mut d, "relay_coil", "K1", 152.5, 22.5);
     d.symbol("relay_contact_no", "K1", 65.0, 40.0);
     coil(&mut d, "timer_on_coil", "K4", 152.5, 55.0);
-    d.symbol("timer_on_contact_nc", "K4", 95.0, 77.5);
-    d.symbol("relay_contact_nc", "K2", 120.0, 77.5);
-    coil(&mut d, "relay_coil", "K3", 152.5, 77.5);
-    d.symbol("timer_on_contact_no", "K4", 95.0, 102.5);
-    d.symbol("relay_contact_nc", "K3", 120.0, 102.5);
-    coil(&mut d, "relay_coil", "K2", 152.5, 102.5);
+    d.symbol("timer_on_contact_nc", "K4", 95.0, 82.5);
+    d.symbol("relay_contact_nc", "K2", 120.0, 82.5);
+    coil(&mut d, "relay_coil", "K3", 152.5, 82.5);
+    d.symbol("timer_on_contact_no", "K4", 95.0, 107.5);
+    d.symbol("relay_contact_nc", "K3", 120.0, 107.5);
+    coil(&mut d, "relay_coil", "K2", 152.5, 107.5);
     d.label("P24", 12.5, 5.0);
     d.label("N24", 167.5, 5.0);
     // 主回路 (交流。直流の計算の対象外)。左上の原点を (200, 0) にずらす
@@ -288,17 +303,17 @@ fn star_delta() -> Drawing {
     for (name, dx) in [("R", 20.0), ("S", 25.0), ("T", 30.0)] {
         d.label(name, x + dx, 7.5);
     }
-    d.wires("220,7.5 220,12.5;220,27.5 220,42.5;220,57.5 220,62.5;220,77.5 220,82.5;220,30 255,30 255,42.5");
-    d.wires("225,7.5 225,12.5;225,27.5 225,42.5;225,57.5 225,62.5;225,77.5 225,82.5;225,32.5 260,32.5 260,42.5");
-    d.wires("230,7.5 230,12.5;230,27.5 230,42.5;230,57.5 230,62.5;230,77.5 230,82.5;230,35 265,35 265,42.5");
-    d.wires("230,102.5 230,107.5 255,107.5 255,57.5;225,102.5 225,110 265,110 265,57.5;220,102.5 220,112.5 260,112.5 260,57.5");
-    d.wires("290,42.5 290,37.5 300,37.5 300,42.5;295,37.5 295,42.5;255,65 290,65 290,57.5;260,67.5 295,67.5 295,57.5;265,70 300,70 300,57.5");
-    d.symbol("breaker_3p", "CB1", x + 25.0, 20.0);
-    d.symbol("contactor_3p", "K1", x + 25.0, 50.0);
-    d.symbol("thermal_overload_3p", "F1", x + 25.0, 70.0);
-    d.symbol("motor_3ph_6t", "M1", x + 25.0, 92.5);
-    d.symbol("contactor_3p", "K2", x + 60.0, 50.0);
-    d.symbol("contactor_3p", "K3", x + 95.0, 50.0);
+    d.main_wires("220,7.5 220,12.5;220,27.5 220,42.5;220,57.5 220,62.5;220,77.5 220,82.5;220,30 255,30 255,42.5");
+    d.main_wires("225,7.5 225,12.5;225,27.5 225,42.5;225,57.5 225,62.5;225,77.5 225,82.5;225,32.5 260,32.5 260,42.5");
+    d.main_wires("230,7.5 230,12.5;230,27.5 230,42.5;230,57.5 230,62.5;230,77.5 230,82.5;230,35 265,35 265,42.5");
+    d.main_wires("230,102.5 230,107.5 255,107.5 255,57.5;225,102.5 225,110 265,110 265,57.5;220,102.5 220,112.5 260,112.5 260,57.5");
+    d.main_wires("290,42.5 290,37.5 300,37.5 300,42.5;295,37.5 295,42.5;255,65 290,65 290,57.5;260,67.5 295,67.5 295,57.5;265,70 300,70 300,57.5");
+    d.main_symbol("breaker_3p", "CB1", x + 25.0, 20.0);
+    d.main_symbol("contactor_3p", "K1", x + 25.0, 50.0);
+    d.main_symbol("thermal_overload_3p", "F1", x + 25.0, 70.0);
+    d.main_symbol("motor_3ph_6t", "M1", x + 25.0, 92.5);
+    d.main_symbol("contactor_3p", "K2", x + 60.0, 50.0);
+    d.main_symbol("contactor_3p", "K3", x + 95.0, 50.0);
     d.junctions();
     d
 }
@@ -392,4 +407,57 @@ fn the_six_terminal_motor_is_left_out_of_the_direct_current() {
     let Some(r) = d.solve(&["PB2"]) else { return };
     assert!(r.components.iter().all(|c| c.reference != "M1"), "{:?}", r.components);
     assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.reference == "M1"), "{:?}", r.findings);
+}
+
+/// A timer held operated whose immediate break contact cuts its own coil never settles, and the finding names the timer.
+/// 操作したタイマの遅延のないb接点が自分のコイルを切る回路は状態が定まらず、指摘がそのタイマを示します。
+#[test]
+fn an_operated_timer_that_cuts_its_own_coil_is_named() {
+    let mut d = Drawing::new("self cutting timer");
+    d.source(10.0, 105.0);
+    d.wires("10,5 10,17.5 30,17.5;45,17.5 72.5,17.5;87.5,17.5 105,17.5 105,5");
+    d.symbol("relay_contact_nc", "K1", 37.5, 17.5);
+    d.symbol_with("timer_on_coil", "K1", 80.0, 17.5, 0, json!({}), "DC24V 1W");
+    let Some(r) = d.solve(&["K1"]) else { return };
+    let found = r.findings.iter().find(|f| f.code == "sim.contacts_unstable").expect("unstable");
+    assert!(!found.entity_ids.is_empty(), "{found:?}");
+}
+
+/// The notice about the set time follows the contacts: a contactor with an on-delay timer block gets it, and an on-delay coil with only immediate contacts does not.
+/// 設定時間の経過前という知らせは、接点に応じて出ます。限時動作の接点を付けた電磁接触器には出て、遅延のない接点だけのタイマには出ません。
+#[test]
+fn the_notice_before_the_set_time_follows_the_contacts() {
+    let notice = |coil: &str, contact: &str| {
+        let mut d = Drawing::new("notice");
+        d.source(10.0, 105.0);
+        d.wires("10,5 10,45;105,5 105,45;10,17.5 72.5,17.5;87.5,17.5 105,17.5;10,40 30,40;45,40 72.5,40;87.5,40 105,40");
+        d.symbol_with(coil, "K1", 80.0, 17.5, 0, json!({}), "DC24V 1W");
+        d.symbol(contact, "K1", 37.5, 40.0);
+        d.lamp("L1", 80.0, 40.0);
+        d.junctions();
+        d.solve(&[]).map(|r| (r.warnings.iter().any(|w| w.contains("経過前の状態")), on(&d, &r, "L1")))
+    };
+    if notice("relay_coil", "relay_contact_no").is_none() {
+        return;
+    }
+    assert_eq!(notice("relay_coil", "timer_on_contact_no"), Some((true, false)));
+    assert_eq!(notice("timer_on_coil", "timer_on_contact_no"), Some((true, false)));
+    assert_eq!(notice("timer_on_coil", "relay_contact_no"), Some((false, true)));
+    assert_eq!(notice("timer_off_coil", "timer_off_contact_no"), Some((false, true)));
+}
+
+/// In the star-delta circuit, the star and the delta contactor are never on together in any combination of start, stop, set time and overload, and each combination gives the expected coils.
+/// スターデルタ始動の回路は、始動、停止、設定時間の経過、過負荷のどの組み合わせでも、スター用とデルタ用が同時に入らず、コイルの状態が期待どおりになります。
+#[test]
+fn the_star_delta_interlock_in_every_combination() {
+    let d = star_delta();
+    for bits in 0..16u8 {
+        let operated: Vec<&str> = ["PB2", "PB1", "K4", "F1"].into_iter().enumerate().filter(|(i, _)| bits & (1 << i) != 0).map(|(_, r)| r).collect();
+        let Some(r) = d.solve(&operated) else { return };
+        let has = |r: &str| operated.contains(&r);
+        let running = has("PB2") && !has("PB1") && !has("F1");
+        let state = ["K1", "K4", "K3", "K2"].map(|k| on(&d, &r, k));
+        assert_eq!(state, [running, running, running && !has("K4"), running && has("K4")], "{operated:?}");
+        assert!(r.findings.iter().all(|f| f.code != "sim.contacts_unstable"), "{operated:?}");
+    }
 }

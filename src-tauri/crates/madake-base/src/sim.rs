@@ -584,9 +584,13 @@ fn settle_contacts(
         if stable || seen.is_some() || passes >= limit {
             let unstable = (!stable).then(|| {
                 history.push(next);
+                // 操作指定したタイマは、コイルの動作だけが変わる
                 let changing = history[seen.unwrap_or(0)..]
                     .windows(2)
-                    .flat_map(|w| w[0].0.symmetric_difference(&w[1].0).cloned().collect::<Vec<_>>())
+                    .flat_map(|w| {
+                        let coils = w[0].1.symmetric_difference(&w[1].1).filter(|r| timers.contains(*r));
+                        w[0].0.symmetric_difference(&w[1].0).chain(coils).cloned().collect::<Vec<_>>()
+                    })
                     .collect();
                 Unstable { passes, repeated: seen.is_some(), changing }
             });
@@ -714,7 +718,9 @@ pub(crate) fn solve(
             });
         }
     }
-    let waiting: BTreeSet<&String> = energized.iter().filter(|r| on_delay(r) && !user.contains(*r)).collect();
+    // タイマ付きの電磁接触器のように、リレーのコイルで動く限時動作の接点も経過前
+    let waits = |r: &str| symbols_of(sheet).any(|s| s.reference == r && relay_role(&s.symbol_id) != Some(RelayRole::Coil) && delay_of(&s.symbol_id) == Delay::On);
+    let waiting: BTreeSet<&String> = energized.iter().filter(|r| waits(r) && !user.contains(*r)).collect();
     warnings.extend(waiting.iter().map(|r| format!("{r}: 限時接点は、設定時間の経過前の状態で計算しています")));
     for c in &coils {
         if c.alternating {
