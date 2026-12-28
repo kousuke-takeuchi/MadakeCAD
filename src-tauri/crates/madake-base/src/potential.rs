@@ -332,6 +332,16 @@ fn terminals(s: &SymbolInstance, def: &SymbolDef, opts: &DeckOptions) -> Vec<Ter
     }
 }
 
+/// 接地のシンボルか。ネット名は持たないが、電源の印と同じように電位を指定できる。
+fn is_earth(def: &SymbolDef) -> bool {
+    matches!(def.id.as_str(), "ground" | "earth_protective" | "frame_ground")
+}
+
+/// 電位を指定できるシンボルか (ネット名の印と、接地のシンボル)。
+fn takes_potential(def: &SymbolDef) -> bool {
+    def.is_net_mark() || is_earth(def)
+}
+
 /// `id` のネットラベルか印に、電位の指定を書いた (None は消した) 写し。
 pub(crate) fn with_potential(
     project: &Project,
@@ -348,7 +358,7 @@ pub(crate) fn with_potential(
     let defs = sheet_symbol_defs(sheet);
     let attrs = match &mut entity {
         Entity::NetLabel(l) => &mut l.attrs,
-        Entity::Symbol(s) if DefIndex::new(&defs).get(s).is_some_and(|d| d.is_net_mark()) => &mut s.attrs,
+        Entity::Symbol(s) if DefIndex::new(&defs).get(s).is_some_and(|d| takes_potential(&d)) => &mut s.attrs,
         _ => return Err(invalid("電位は、ネットラベルと電源や接地の印に指定できます".into())),
     };
     match potential {
@@ -360,13 +370,17 @@ pub(crate) fn with_potential(
 
 /// プロジェクト全体の電位。整えバリアントのシートは含めない。
 pub fn project_potentials(project: &Project) -> Potentials {
-    potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project))
+    potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project)).0
 }
+
+#[path = "potential_list.rs"]
+mod list;
+pub use list::{potential_list, FactSource, PotentialFact, PotentialList, PotentialRow};
 
 /// 配線ごとの電位名 (名前のあるネットの配線だけ)。
 pub(crate) fn wire_names(project: &Project) -> std::collections::HashMap<(SheetId, EntityId), String> {
     let netlist = crate::netlist::extract_netlist_project(project);
-    let potentials = potentials_of(project, &sheet_symbol_defs, &netlist);
+    let potentials = potentials_of(project, &sheet_symbol_defs, &netlist).0;
     let mut out = std::collections::HashMap::new();
     for (net, potential) in netlist.nets.iter().zip(potentials.nets) {
         let Some(name) = potential.potential_name else { continue };
@@ -387,16 +401,23 @@ pub fn annotate_nets(project: &Project, sheet_id: SheetId, nets: &mut [crate::ne
 
 /// [`project_potentials`] の本体。シートごとのシンボル定義を `defs_for` で引く。
 pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>) -> Potentials {
-    potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for))
+    potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for)).0
 }
 
-fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>, netlist: &crate::xref::ProjectNetlist) -> Potentials {
+/// 2つ目は、ネットごと (`netlist`と同じ順) の電位の手がかり。
+fn potentials_of(
+    project: &Project,
+    defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
+    netlist: &crate::xref::ProjectNetlist,
+) -> (Potentials, Vec<Vec<Fact>>) {
     let sheets: Vec<Sheet> = project.real_sheets().map(|s| crate::electrical::resolved_sheet(project, s).into_owned()).collect();
     let defs: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let opts = DeckOptions::default();
     let mut unreadable = Vec::new();
     // ネットラベルと印のエンティティ → その名前
     let mut label_names: BTreeMap<EntityId, String> = BTreeMap::new();
+    // 接地のシンボル。ネット名の印ではないので、ピンのつながりで載っているネットを決める
+    let mut earths: BTreeSet<EntityId> = BTreeSet::new();
 
     // エンティティ → 指定と、ピンごとの電源の端子
     let mut entered: BTreeMap<EntityId, Fact> = BTreeMap::new();
@@ -408,7 +429,13 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
         for e in sheet.entities.values() {
             let attrs = match e {
                 Entity::NetLabel(l) => Some((l.id, &l.attrs, format!("ネットラベル「{}」", l.name))),
-                Entity::Symbol(s) => index.get(s).filter(|d| d.is_net_mark()).map(|_| (s.id, &s.attrs, format!("電源の印「{}」", s.value))),
+                Entity::Symbol(s) => index.get(s).filter(|d| takes_potential(d)).map(|d| {
+                    if !d.is_net_mark() {
+                        earths.insert(s.id);
+                        return (s.id, &s.attrs, format!("接地の印「{}」", if s.reference.is_empty() { &d.ref_prefix } else { &s.reference }));
+                    }
+                    (s.id, &s.attrs, format!("電源の印「{}」", s.value))
+                }),
                 _ => None,
             };
             let name = match e {
@@ -507,6 +534,11 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
                 let key = (pin.entity_id, pin.pin.trim().to_string());
                 pin_net.insert(key.clone(), ni);
                 own.extend(supplied.get(&key).cloned());
+                let at = LabelRef { sheet_id: member.sheet_id, entity_id: pin.entity_id };
+                if earths.contains(&pin.entity_id) && !labels.contains(&at) {
+                    own.extend(entered.get(&pin.entity_id).cloned());
+                    labels.push(at);
+                }
             }
         }
         facts.push(own);
@@ -547,7 +579,7 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
     }
     conflicts.extend(unreadable);
     follow(&mut nets, &poles, &pin_net);
-    Potentials { nets, conflicts }
+    (Potentials { nets, conflicts }, facts)
 }
 
 /// シート1枚の検証で指摘する、電位の食い違い。

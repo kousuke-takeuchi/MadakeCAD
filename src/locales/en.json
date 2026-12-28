@@ -2859,6 +2859,75 @@
     "cancel": "Cancel",
     "savedLog": "Saved the reference format"
   },
+  "potential": {
+    "title": "Potential list",
+    "section": "Potential",
+    "kindRow": "Type",
+    "poleRow": "Pole / phase",
+    "voltsRow": "Nominal voltage",
+    "systemRow": "System",
+    "originRow": "Decided by",
+    "supplyRow": "Supplied by",
+    "sheetRow": "Sheets",
+    "determinedRow": "Potential",
+    "unspecified": "Not specified",
+    "none": "None",
+    "unset": "Not set",
+    "conflict": "Mismatch",
+    "kind": {
+      "dc": "DC",
+      "ac": "AC",
+      "pe": "Protective earth",
+      "signal": "Signal",
+      "unknown": "Unknown"
+    },
+    "system": {
+      "dc": "DC",
+      "ac1": "Single-phase AC",
+      "ac3": "Three-phase AC"
+    },
+    "origin": {
+      "entered": "Entered",
+      "supply": "Supply",
+      "followed": "Carried over",
+      "unknown": "Not set"
+    },
+    "source": {
+      "net_label": "net label \"{name}\"",
+      "mark": "power mark \"{name}\"",
+      "earth_mark": "earth mark \"{name}\"",
+      "pin": "pin {pin} of {name}"
+    },
+    "powerMark": "Power mark",
+    "earthMark": "Earth mark",
+    "separator": ", ",
+    "moreSupplies": "{list} and {count} more",
+    "unnamed": "Unnamed net",
+    "unnamedAt": "Unnamed net ({pin})",
+    "notDecidedHint": "The net name does not set the potential. Select a type.",
+    "supplyHint": "The net connects to a supply terminal, so its potential is known.",
+    "threePhaseHint": "The nominal voltage of three-phase AC is the line voltage.",
+    "placeLabelHint": "Place a net label to set the potential.",
+    "conflictNotice": "The potentials of this net do not match.",
+    "others": "Other specifications: {list}",
+    "otherFact": "{value} ({place} on {sheet})",
+    "showInList": "Check in the potential list",
+    "error": {
+      "negative": "Enter a nominal voltage of 0 or more.",
+      "number": "Enter a number for the nominal voltage."
+    },
+    "netCount": "{count} nets",
+    "filterHint": "Show only this group",
+    "sheetFilter": "Sheet",
+    "allSheets": "All sheets",
+    "close": "Close",
+    "empty": "There are no nets. Nets appear here when you draw wires.",
+    "conflictAction": "The potentials of this net do not match. Make them the same.",
+    "factAt": "{place} at {zone} on {sheet}",
+    "showOnDrawing": "Show on drawing",
+    "filterHidden": "{count} rows are hidden by the filter.",
+    "loadFailedLog": "Could not load the potentials: {message}"
+  },
   "terminationRules": {
     "ribbonButton": "Termination rules...",
     "title": "Termination rules",

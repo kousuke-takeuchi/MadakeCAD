@@ -2859,6 +2859,75 @@
     "cancel": "Annuler",
     "savedLog": "Format du repère enregistré"
   },
+  "potential": {
+    "title": "Liste des potentiels",
+    "section": "Potentiel",
+    "kindRow": "Type",
+    "poleRow": "Pôle / phase",
+    "voltsRow": "Tension nominale",
+    "systemRow": "Réseau",
+    "originRow": "Déterminé par",
+    "supplyRow": "Alimentation",
+    "sheetRow": "Folios",
+    "determinedRow": "Potentiel",
+    "unspecified": "Non précisé",
+    "none": "Aucun",
+    "unset": "Non défini",
+    "conflict": "Incohérence",
+    "kind": {
+      "dc": "CC",
+      "ac": "CA",
+      "pe": "Terre de protection",
+      "signal": "Signal",
+      "unknown": "Inconnu"
+    },
+    "system": {
+      "dc": "CC",
+      "ac1": "CA monophasé",
+      "ac3": "CA triphasé"
+    },
+    "origin": {
+      "entered": "Saisi",
+      "supply": "Source",
+      "followed": "Repris",
+      "unknown": "Non défini"
+    },
+    "source": {
+      "net_label": "étiquette de net « {name} »",
+      "mark": "symbole d'alimentation « {name} »",
+      "earth_mark": "symbole de terre « {name} »",
+      "pin": "broche {pin} de {name}"
+    },
+    "powerMark": "Symbole d'alimentation",
+    "earthMark": "Symbole de terre",
+    "separator": ", ",
+    "moreSupplies": "{list} et {count} autres",
+    "unnamed": "Net sans nom",
+    "unnamedAt": "Net sans nom ({pin})",
+    "notDecidedHint": "Le nom du net ne définit pas le potentiel. Sélectionnez un type.",
+    "supplyHint": "Le net est relié à une source, son potentiel est donc connu.",
+    "threePhaseHint": "En CA triphasé, la tension nominale est la tension entre phases.",
+    "placeLabelHint": "Placez une étiquette de net pour définir le potentiel.",
+    "conflictNotice": "Les potentiels de ce net ne concordent pas.",
+    "others": "Autres indications : {list}",
+    "otherFact": "{value} ({place} sur {sheet})",
+    "showInList": "Vérifier dans la liste des potentiels",
+    "error": {
+      "negative": "Saisissez une tension nominale supérieure ou égale à 0.",
+      "number": "Saisissez un nombre pour la tension nominale."
+    },
+    "netCount": "{count} nets",
+    "filterHint": "Afficher uniquement ce groupe",
+    "sheetFilter": "Folio",
+    "allSheets": "Tous les folios",
+    "close": "Fermer",
+    "empty": "Aucun net. Les nets apparaissent ici quand vous tracez des fils.",
+    "conflictAction": "Les potentiels de ce net ne concordent pas. Harmonisez-les.",
+    "factAt": "{place} en {zone} sur {sheet}",
+    "showOnDrawing": "Afficher sur le schéma",
+    "filterHidden": "Le filtre masque {count} lignes.",
+    "loadFailedLog": "Impossible de charger les potentiels : {message}"
+  },
   "terminationRules": {
     "ribbonButton": "Règles de terminaison...",
     "title": "Règles de terminaison",

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6762 specification clauses** across 6 areas.
+**6823 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1354,6 +1354,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step. <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - A single-phase source drawn between two phases takes the phase entered on its second terminal instead of N. <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - A net whose potentials disagree is marked as conflicted. <sub>`a_conflicted_net_is_marked`</sub>
+- Selecting a row of the potential list goes to the label that holds the entered potential, before other labels and wires. <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- A net with no label and no wire number is listed as unnamed with one of its pins, and selecting it goes to a wire. <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- A net whose potentials disagree lists every entered potential and supply terminal with its sheet and zone. <sub>`a_conflicted_row_lists_every_specification`</sub>
+- A drawing without any net gives an empty list. <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- Entering a potential changes the list, and undo and redo take it back and bring it again. <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
+- A protective earth mark that disagrees with another potential is listed as an earth mark with a name, also when it has no reference. <sub>`an_earth_mark_in_a_conflict_is_listed_with_a_name`</sub>
+- An unnamed net is told apart by the terminal number printed on the drawing, not by the pin number of the symbol. <sub>`an_unnamed_net_shows_the_printed_terminal_number`</sub>
+- A potential can be entered at the earth symbols of the library; it applies to the net the symbol is wired to, selecting the row goes to the symbol, and undo takes it back. <sub>`a_potential_can_be_entered_at_an_earth_symbol`</sub>
+- Clearing the potential removes the attribute from the symbol or label instead of leaving an empty one. <sub>`clearing_a_potential_removes_the_attribute`</sub>
+- The name, the tag and the potential of a label are changed as one step: a potential that is not valid leaves the name as it was, and one undo takes everything back. <sub>`the_name_and_the_potential_of_a_label_change_together`</sub>
+- Labels of the same name on several sheets are one row, the copy of a sheet for comparing layouts adds nothing to it, and different values of two of its labels are a mismatch that lists both. <sub>`labels_on_several_sheets_are_one_row_without_layout_copies`</sub>
 
 ### project_sim_tests
 
@@ -3717,6 +3728,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The PLC I/O report is exported through the ordinary report endpoint as "plc-io", listing one row per assigned point. <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - The PLC tools tell the agent what the assignment table is for and that generating a page is one undo step. <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
 
+### potential_list_api
+
+- GET /api/v1/potentials/list gives every net with its sheets, wires and the target to select on the drawing. <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
+
 ### project_tools
 
 - A project saved with save_project opens again with open_project, replacing the drawing that was open. <sub>`a_saved_project_opens_again_and_replaces_the_open_drawing`</sub>
@@ -5779,7 +5794,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - scrolls to a panel that has just opened <sub>`revealing a bottom panel`</sub>
 - scrolls to an open panel when its run finishes again <sub>`revealing a bottom panel`</sub>
 - does not scroll when a panel closes <sub>`revealing a bottom panel`</sub>
-- covers all five bottom panels <sub>`revealing a bottom panel`</sub>
+- covers all six bottom panels <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5844,6 +5859,51 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- writes volts with thousands separators and a real minus sign <sub>`potential text`</sub>
+- joins the kind, pole and voltage, leaving out what is missing <sub>`potential text`</sub>
+- shortens a long list of supplies <sub>`potential text`</sub>
+- rejects a negative AC voltage and text that is not a number <sub>`potential input`</sub>
+- takes a comma only as a thousands separator, so 24,5 is an error and not 245 <sub>`potential input`</sub>
+- turns the fields into the value to set, dropping what the kind does not take <sub>`potential input`</sub>
+- reads a stored value back, and treats an unreadable one as not specified <sub>`potential input`</sub>
+
+### potentialActions
+
+- removes the stored potential when the kind is set to not specified <sub>`entering a potential`</sub>
+- can remove a stored potential that cannot be read <sub>`entering a potential`</sub>
+- makes no command while the voltage is wrong <sub>`entering a potential`</sub>
+- does not call an element of a layout copy unset <sub>`entering a potential`</sub>
+- does not call a net unset before the potentials were loaded <sub>`entering a potential`</sub>
+- shows the name of the net for a mark that has no name of its own <sub>`entering a potential`</sub>
+- says how many other specifications it leaves out <sub>`entering a potential`</sub>
+- sends the name and the potential of a label as one step <sub>`applying the properties`</sub>
+- applies nothing, not even the tag, while the voltage is wrong <sub>`applying the properties`</sub>
+- offers the potential for an earth symbol, but not for other parts or several elements <sub>`applying the properties`</sub>
+- goes to the sheet of the target and selects it <sub>`clicking a row of the potential list`</sub>
+- selects the target on the sheet of the filter <sub>`clicking a row of the potential list`</sub>
+- closes the open mismatch on the second click <sub>`clicking a row of the potential list`</sub>
+- leaves layout copies out of the sheet filter <sub>`clicking a row of the potential list`</sub>
+
+### potentialScreens
+
+- shows an entered DC potential with its system and supply <sub>`potential section of the properties`</sub>
+- has no pole or voltage field for protective earth <sub>`potential section of the properties`</sub>
+- says that the nominal voltage of three phases is the line voltage <sub>`potential section of the properties`</sub>
+- shows the potential decided from the supply when none is entered <sub>`potential section of the properties`</sub>
+- says that the potential cannot be decided from the net name <sub>`potential section of the properties`</sub>
+- shows the error for a negative AC voltage <sub>`potential section of the properties`</sub>
+- lists the other specifications of a mismatched net <sub>`potential section of the properties`</sub>
+- adds the net name section for a power mark <sub>`potential section of the properties`</sub>
+- only shows the potential for a wire <sub>`potential section of the properties`</sub>
+- tells to place a label when the wire's net has none <sub>`potential section of the properties`</sub>
+- renders nothing while closed <sub>`potential list panel`</sub>
+- lists the nets with counts, columns and the pin of an unnamed net <sub>`potential list panel`</sub>
+- puts a mismatch first and opens it <sub>`potential list panel`</sub>
+- says how many rows the filter hides <sub>`potential list panel`</sub>
+- says there are no nets yet <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -6728,6 +6788,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - imports without asking when nothing was edited <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - keeps the chosen module's table and edits when another module's answer arrives later <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - keeps nothing when the editor was closed before the table arrived <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- asks once while the drawing does not change <sub>`loading the potentials`</sub>
+- asks again after an edit or an undo <sub>`loading the potentials`</sub>
+- reads once more, not once per edit, when the drawing changes during a load <sub>`loading the potentials`</sub>
+- keeps what it had and does not retry in a loop when the load fails <sub>`loading the potentials`</sub>
+- does not take a failed first load for an empty drawing, reports it, and tries again when the list is reopened <sub>`loading the potentials`</sub>
+- sorts mismatches first, then known potentials, unset nets and unnamed nets <sub>`the potential list`</sub>
+- counts neither a mismatch nor an entered unknown kind as unset <sub>`the potential list`</sub>
+- filters by badge and by sheet, and a second press removes the badge filter <sub>`the potential list`</sub>
+- opens the first mismatch by default <sub>`the potential list`</sub>
+- opens the next mismatch when the open one is solved <sub>`the potential list`</sub>
+- keeps the row selected when an entered potential changes its target <sub>`the potential list`</sub>
+- opens the panel at the net and removes the filters <sub>`the potential list`</sub>
+- finds the net of a label or a wire, and nothing for other entities <sub>`the potential list`</sub>
 
 ### printedLengths
 

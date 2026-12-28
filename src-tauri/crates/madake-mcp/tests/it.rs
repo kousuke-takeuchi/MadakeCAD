@@ -14,6 +14,7 @@ mod instance_guard;
 mod link_export;
 mod origin;
 mod plc_api;
+mod potential_list_api;
 mod project_tools;
 mod reroute_api;
 mod rules_settings_api;

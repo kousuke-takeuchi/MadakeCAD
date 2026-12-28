@@ -723,6 +723,16 @@ async fn search_project(
     .await
 }
 
+/// 「電位の一覧」とプロパティの「電位」の内容。
+#[tauri::command]
+async fn potential_list(state: State<'_, AppState>) -> Result<madake_core::potential::PotentialList, String> {
+    off_main(&state.doc, |doc| {
+        let snapshot = doc.snapshot();
+        Ok(doc.compute(&snapshot, madake_core::potential::potential_list))
+    })
+    .await
+}
+
 /// 選択したシンボルの電気特性 (役割のない部品は null)。
 #[tauri::command]
 async fn electrical_view(
@@ -1323,6 +1333,7 @@ pub fn run() {
             search_project,
             get_device_tree,
             electrical_view,
+            potential_list,
             renumber_preview,
             list_terminal_blocks,
             get_terminal_chart,

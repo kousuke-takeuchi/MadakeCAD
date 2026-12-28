@@ -2859,6 +2859,75 @@
     "cancel": "取消",
     "savedLog": "已保存位号格式"
   },
+  "potential": {
+    "title": "电位列表",
+    "section": "电位",
+    "kindRow": "类型",
+    "poleRow": "极性/相",
+    "voltsRow": "标称电压",
+    "systemRow": "系统",
+    "originRow": "确定方式",
+    "supplyRow": "供电源",
+    "sheetRow": "图纸",
+    "determinedRow": "确定的电位",
+    "unspecified": "不指定",
+    "none": "无",
+    "unset": "未设置",
+    "conflict": "不一致",
+    "kind": {
+      "dc": "直流",
+      "ac": "交流",
+      "pe": "保护接地",
+      "signal": "信号",
+      "unknown": "未知"
+    },
+    "system": {
+      "dc": "直流",
+      "ac1": "单相交流",
+      "ac3": "三相交流"
+    },
+    "origin": {
+      "entered": "输入",
+      "supply": "电源",
+      "followed": "沿用",
+      "unknown": "未设置"
+    },
+    "source": {
+      "net_label": "网络标签“{name}”",
+      "mark": "电源符号“{name}”",
+      "earth_mark": "接地符号“{name}”",
+      "pin": "{name} 的引脚 {pin}"
+    },
+    "powerMark": "电源符号",
+    "earthMark": "接地符号",
+    "separator": "、",
+    "moreSupplies": "{list}等，另有 {count} 个",
+    "unnamed": "无网络名",
+    "unnamedAt": "无网络名 ({pin})",
+    "notDecidedHint": "电位不由网络名决定。请选择类型。",
+    "supplyHint": "该网络连接到电源端子，因此电位已确定。",
+    "threePhaseHint": "三相交流的标称电压为线电压。",
+    "placeLabelHint": "放置网络标签后即可设置电位。",
+    "conflictNotice": "该网络的电位不一致。",
+    "others": "其他指定：{list}",
+    "otherFact": "{value}（{sheet}的{place}）",
+    "showInList": "在电位列表中确认",
+    "error": {
+      "negative": "请输入 0 以上的标称电压。",
+      "number": "标称电压请输入数值。"
+    },
+    "netCount": "{count} 个网络",
+    "filterHint": "仅显示此类别",
+    "sheetFilter": "图纸",
+    "allSheets": "所有图纸",
+    "close": "关闭",
+    "empty": "没有网络。绘制导线后会显示在此处。",
+    "conflictAction": "该网络的电位不一致。请统一为相同电位。",
+    "factAt": "{sheet} · {zone} 的{place}",
+    "showOnDrawing": "在图纸中显示",
+    "filterHidden": "筛选后有 {count} 条未显示。",
+    "loadFailedLog": "无法读取电位：{message}"
+  },
   "terminationRules": {
     "ribbonButton": "端头处理规则...",
     "title": "端头处理规则",

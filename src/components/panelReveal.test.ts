@@ -23,8 +23,8 @@ describe("revealing a bottom panel", () => {
     expect(panelToReveal([1, 0], [1, null])).toBeNull();
   });
 
-  // ja: 下部の5つのパネルは、すべて見える位置へのスクロールの対象になる
-  it("covers all five bottom panels", () => {
+  // ja: 下部の6つのパネルは、すべて見える位置へのスクロールの対象になる
+  it("covers all six bottom panels", () => {
     const stack = /<div ref="bottomPanels" class="bottom-panels">([\s\S]*?)<\/div>/.exec(editorLayout)?.[1] ?? "";
     const names = [...stack.matchAll(/<(\w+Panel) :ref="panelRef\((\d)\)"/g)].map((m) => [m[1], Number(m[2])]);
     expect(names).toEqual([
@@ -33,6 +33,7 @@ describe("revealing a bottom panel", () => {
       ["VariantsPanel", 2],
       ["SearchResultsPanel", 3],
       ["MessagesPanel", 4],
+      ["PotentialPanel", 5],
     ]);
   });
 });

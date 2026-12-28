@@ -179,6 +179,7 @@ async fn every_answer_for_other_programs_tells_the_parts_apart() {
     for (uri, products) in [
         ("/api/v1/connections", &["K1", "F1", "TB1", "PLC1"][..]),
         ("/api/v1/potentials", &[]),
+        ("/api/v1/potentials/list", &[]),
         ("/api/v1/devices", &["K1", "F1", "TB1", "PLC1"]),
         ("/api/v1/search?q=K1", &["K1"]),
         ("/api/v1/terminals", &["TB1"]),

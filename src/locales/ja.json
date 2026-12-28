@@ -2859,6 +2859,75 @@
     "cancel": "キャンセル",
     "savedLog": "参照記号の形式を保存しました"
   },
+  "potential": {
+    "title": "電位の一覧",
+    "section": "電位",
+    "kindRow": "種類",
+    "poleRow": "極・相",
+    "voltsRow": "公称電圧",
+    "systemRow": "系統",
+    "originRow": "決定の方法",
+    "supplyRow": "供給元",
+    "sheetRow": "シート",
+    "determinedRow": "決定した電位",
+    "unspecified": "指定しない",
+    "none": "なし",
+    "unset": "未設定",
+    "conflict": "不一致",
+    "kind": {
+      "dc": "直流",
+      "ac": "交流",
+      "pe": "保護接地",
+      "signal": "信号",
+      "unknown": "不明"
+    },
+    "system": {
+      "dc": "直流",
+      "ac1": "単相交流",
+      "ac3": "三相交流"
+    },
+    "origin": {
+      "entered": "入力",
+      "supply": "電源",
+      "followed": "引き継ぎ",
+      "unknown": "未設定"
+    },
+    "source": {
+      "net_label": "ネットラベル「{name}」",
+      "mark": "電源の印「{name}」",
+      "earth_mark": "接地の印「{name}」",
+      "pin": "{name} のピン {pin}"
+    },
+    "powerMark": "電源の印",
+    "earthMark": "接地の印",
+    "separator": "、",
+    "moreSupplies": "{list}、ほか {count} 個",
+    "unnamed": "ネット名なし",
+    "unnamedAt": "ネット名なし ({pin})",
+    "notDecidedHint": "ネット名からは電位を決めません。種類を選択してください。",
+    "supplyHint": "電源の端子につながるため、電位が決まっています。",
+    "threePhaseHint": "三相交流の公称電圧は線間電圧です。",
+    "placeLabelHint": "ネットラベルを配置すると、電位を設定できます。",
+    "conflictNotice": "このネットの電位が一致していません。",
+    "others": "ほかの指定: {list}",
+    "otherFact": "{value} ({sheet}の{place})",
+    "showInList": "電位の一覧で確認",
+    "error": {
+      "negative": "公称電圧は 0 以上の数値を入力してください。",
+      "number": "公称電圧は数値を入力してください。"
+    },
+    "netCount": "{count} ネット",
+    "filterHint": "この区分だけを表示します",
+    "sheetFilter": "シート",
+    "allSheets": "すべてのシート",
+    "close": "閉じる",
+    "empty": "ネットがありません。配線を作図すると、ここに表示します。",
+    "conflictAction": "ネットの電位が一致していません。同じ電位にそろえてください。",
+    "factAt": "{sheet} · {zone} の{place}",
+    "showOnDrawing": "図面で表示",
+    "filterHidden": "絞り込みにより {count} 件を表示していません。",
+    "loadFailedLog": "電位を読み込めませんでした: {message}"
+  },
   "terminationRules": {
     "ribbonButton": "端末処理のルール...",
     "title": "端末処理のルール",

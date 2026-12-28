@@ -95,6 +95,9 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     timed("unplaced_components", || core::panel::unplaced_components(&project, &Default::default()).len());
     timed("connection_table", || core::connection::connection_table(&project).connections.len());
     timed("project_potentials", || core::potential::project_potentials(&project).nets.len());
+    let list = timed("potential_list", || core::potential::potential_list(&project));
+    let bytes = timed("potential_list (JSON)", || serde_json::to_vec(&list).unwrap().len());
+    println!("| potential_list の行と大きさ | {}行 {bytes}バイト |", list.nets.len());
     timed("project clone", || Project::clone(&project));
     timed("verify (1回目)", || doc.verify_report(None).unwrap());
     timed("verify (2回目)", || doc.verify_report(None).unwrap());
@@ -108,6 +111,13 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     drop(project);
     timed("編集 (写しなし)", || doc.execute_user(mv()).unwrap());
     timed("元に戻す", || doc.undo().unwrap());
+    for n in 0..3 {
+        timed(&format!("編集+電位の一覧 {n}"), || {
+            doc.execute_user(mv()).unwrap();
+            let snapshot = doc.snapshot();
+            serde_json::to_vec(&doc.compute(&snapshot, core::potential::potential_list)).unwrap().len()
+        });
+    }
 }
 
 /// Measurement only: an edit followed by the wire number refresh of one sheet on a numbered drawing of 48 sheets whose supplies continue over every sheet.

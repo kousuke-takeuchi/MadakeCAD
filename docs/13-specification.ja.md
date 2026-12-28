@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6762仕様項目**。
+全6領域・**6823仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1354,6 +1354,17 @@
 - 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。 <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - 2つの相の間に描いた単相電源は、2番の端子をNとせず、そこに指定した相を使います。 <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - 電位が食い違うネットには、不一致の印が付きます。 <sub>`a_conflicted_net_is_marked`</sub>
+- 電位の一覧の行を選ぶと、ほかのラベルや配線より先に、電位を指定したラベルを選びます。 <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- ラベルも線番もないネットは、名前のないネットとしてピンを1つ添えて一覧にし、選ぶと配線を選びます。 <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- 電位が食い違うネットは、指定と電源の端子のすべてを、シートとゾーンを添えて示します。 <sub>`a_conflicted_row_lists_every_specification`</sub>
+- ネットがない図面の電位の一覧は空です。 <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- 電位の指定は一覧に反映され、元に戻すと消え、やり直すと戻ります。 <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
+- 食い違いの相手が保護接地の印のときは、参照記号がなくても、名前を添えた接地の印として示します。 <sub>`an_earth_mark_in_a_conflict_is_listed_with_a_name`</sub>
+- 名前のないネットは、シンボルのピン番号ではなく、図面に印字する端子番号で見分けます。 <sub>`an_unnamed_net_shows_the_printed_terminal_number`</sub>
+- 同梱の接地のシンボルにも電位を指定できます。つながっているネットの電位になり、一覧の行はそのシンボルを選び、元に戻すと消えます。 <sub>`a_potential_can_be_entered_at_an_earth_symbol`</sub>
+- 指定を解除すると、属性そのものを削除します。 <sub>`clearing_a_potential_removes_the_attribute`</sub>
+- ラベルの名前と電位は1回の操作で変わります。電位が正しくないときは名前も変わらず、元に戻す操作1回ですべて戻ります。 <sub>`the_name_and_the_potential_of_a_label_change_together`</sub>
+- 複数のシートの同じ名前のラベルは1行になり、配置案の複製シートは数えません。2つのラベルの値が違えば、両方を挙げて不一致にします。 <sub>`labels_on_several_sheets_are_one_row_without_layout_copies`</sub>
 
 ### project_sim_tests
 
@@ -3717,6 +3728,10 @@
 - PLC I/Oレポートは他の帳票と同じ書き出し口から`plc-io`として出力され、割付済みの点ごとに1行が並ぶ。 <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - PLCのMCPツールの説明には、割付表が何のためのものか・ページ生成がundo一発であることが書かれている。 <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
 
+### potential_list_api
+
+- GET /api/v1/potentials/list は、ネットごとのシート、配線、図面で選択する対象を返します。 <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
+
 ### project_tools
 
 - save_project で保存したプロジェクトは open_project で開き直せ、開いていた図面と置き換わる。 <sub>`a_saved_project_opens_again_and_replaces_the_open_drawing`</sub>
@@ -5779,7 +5794,7 @@
 - ほかのパネルを開いたまま新しいパネルを開くと、新しいパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - 開いているパネルの検証や計算をもう一度実行すると、そのパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - パネルを閉じたときは、ほかのパネルの表示位置を動かさない <sub>`revealing a bottom panel`</sub>
-- 下部の5つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
+- 下部の6つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5844,6 +5859,51 @@
 - 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- 電圧は3桁区切りと「−」で表示する <sub>`potential text`</sub>
+- 電位は種類、極・相、公称電圧の順に表示し、ない項目は省く <sub>`potential text`</sub>
+- 供給元が多いときは、3つまで表示して残りを個数にする <sub>`potential text`</sub>
+- 交流の負の電圧と数値でない入力は誤りにし、直流の負の電圧と空欄は受け付ける <sub>`potential input`</sub>
+- カンマは3桁区切りだけを受け付け、小数点のつもりの「24,5」は245にせず誤りにする <sub>`potential input`</sub>
+- 「指定しない」は指定の解除になり、種類に合わない極・相と電圧は送らない <sub>`potential input`</sub>
+- 保存した指定は入力欄に戻り、読めない指定は「指定しない」にする <sub>`potential input`</sub>
+
+### potentialActions
+
+- 「指定しない」を適用すると、保存した指定を削除する <sub>`entering a potential`</sub>
+- 読めない指定が残っている要素は、そのまま適用すると指定を削除できる <sub>`entering a potential`</sub>
+- 誤った電圧がある間は、適用する操作を作らない <sub>`entering a potential`</sub>
+- 配置案の複製シートの要素には、決定した電位も「未設定」も表示しない <sub>`entering a potential`</sub>
+- 電位をまだ読み込めていないときは「未設定」と表示しない <sub>`entering a potential`</sub>
+- 接地の印のように自分の名前を持たない印には、つながっているネットの名前を表示する <sub>`entering a potential`</sub>
+- ほかの指定が4つ以上あるときは、3つを表示して残りの個数を添える <sub>`entering a potential`</sub>
+- ネットラベルの名前と電位は、1回の操作として送る <sub>`applying the properties`</sub>
+- 電圧に誤りがある間は、Enter やタグの向きの変更でも何も適用しない <sub>`applying the properties`</sub>
+- 接地のシンボルは「接地の印」と表示し、電位を入力できる。ほかの部品と、2つ以上の選択には電位の欄を表示しない <sub>`applying the properties`</sub>
+- 行をクリックすると、そのシートへ移動して対象を選択する <sub>`clicking a row of the potential list`</sub>
+- シートで絞り込んでいるときは、そのシートの対象を選択する <sub>`clicking a row of the potential list`</sub>
+- 開いている不一致の行は、選択してからもう一度クリックすると内訳を閉じる <sub>`clicking a row of the potential list`</sub>
+- シートの絞り込みには、配置案の複製シートを出さない <sub>`clicking a row of the potential list`</sub>
+
+### potentialScreens
+
+- 直流の指定は、種類、極・相、公称電圧、系統、供給元と「入力」を表示する <sub>`potential section of the properties`</sub>
+- 保護接地と信号には、極・相と公称電圧の欄を表示しない <sub>`potential section of the properties`</sub>
+- 三相交流には、公称電圧が線間電圧であることを表示する <sub>`potential section of the properties`</sub>
+- 指定がなく電源から決まるネットは、決定した電位と供給元を表示する <sub>`potential section of the properties`</sub>
+- 決定できないネットは「未設定」と、種類を選ぶ案内を表示する <sub>`potential section of the properties`</sub>
+- 交流の負の電圧は、誤りを表示する <sub>`potential section of the properties`</sub>
+- 不一致のネットは、ほかの指定と「電位の一覧で確認」を表示する <sub>`potential section of the properties`</sub>
+- 電源の印は、ネット名の区分も表示する <sub>`potential section of the properties`</sub>
+- 配線を選ぶと、ネット名と電位を表示するだけで、入力欄はない <sub>`potential section of the properties`</sub>
+- ラベルのないネットの配線は、ネットラベルの配置を案内する <sub>`potential section of the properties`</sub>
+- 閉じている間は何も表示しない <sub>`potential list panel`</sub>
+- ネットの数、未設定の数、列の見出し、名前のないネットのピンを表示する <sub>`potential list panel`</sub>
+- 不一致は先頭に表示し、最初の不一致は内訳と「図面で表示」を開いた状態にする <sub>`potential list panel`</sub>
+- 「未設定」で絞り込むと、表示していない件数を知らせる <sub>`potential list panel`</sub>
+- ネットがないときは、配線を作図すると表示することを知らせる <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -6728,6 +6788,22 @@
 - 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- 図面が変わらないあいだは、何度呼んでも1回だけ読み込む <sub>`loading the potentials`</sub>
+- 編集や元に戻すで図面の版が変わると、読み込み直す <sub>`loading the potentials`</sub>
+- 読み込み中に何度編集しても、読み終えたあとに1回だけ読み直す <sub>`loading the potentials`</sub>
+- 読み込みに失敗したら前の内容を残し、繰り返し要求しない <sub>`loading the potentials`</sub>
+- 最初の読み込みに失敗したときは「ネットがない」とは扱わず、出力に理由を表示する。一覧を開き直すと読み直す <sub>`loading the potentials`</sub>
+- 不一致を先頭に、次に決定した電位、未設定、名前のないネットの順に並べる <sub>`the potential list`</sub>
+- 不一致のネットは未設定に数えず、種類を「不明」と入力したネットも未設定にしない <sub>`the potential list`</sub>
+- バッジの絞り込みは、もう一度押すと解除する。シートの絞り込みと合わせて使える <sub>`the potential list`</sub>
+- 最初の不一致の内訳は、開いた状態で表示する <sub>`the potential list`</sub>
+- 開いていた不一致が解消すると、残りの最初の不一致を開く <sub>`the potential list`</sub>
+- 選択した行は、電位を指定して行の選択先が変わっても選択したままになる <sub>`the potential list`</sub>
+- 「電位の一覧で確認」は、絞り込みを解いて一覧を開き、そのネットの行を開く <sub>`the potential list`</sub>
+- ラベル、印、配線から、それが載っているネットを引く <sub>`the potential list`</sub>
 
 ### printedLengths
 
