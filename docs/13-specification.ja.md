@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7094仕様項目**。
+全6領域・**7105仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2514,7 +2514,7 @@
 - 自分の tag_dest は、自動の行き先が無くても測られる。 <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
 - 渡りで線番5と6の配線がつながっているとき、描かれる2つの番号が、それぞれの位置で測られる。 <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、描かれる2つの5が両方とも測られる。 <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
-- 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
+- 渡りのネットのどちらの線番に注記を重ねても、線番が空いている場所へ移るので重なりは数えられない。配線の周りを全て覆う注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### transform_tests
 
@@ -3383,6 +3383,7 @@
 
 - DXF書き出しのTERM属性は、接点の極の端子番号になる。 <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - DXF書き出しはリレーのコイルにTAG1、接点にTAG2を書き、読み込むとどちらも参照記号になる。 <sub>`contacts_are_written_with_tag2`</sub>
+- 縦の配線の途中にある遮断器の参照記号と型番は、DXFでも左側に右揃えで書かれ、狭い配線の間の線番は配線に沿う向きに回る。 <sub>`dxf_moves_crossed_texts_like_the_drawing`</sub>
 - 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3468,10 +3469,13 @@
 - 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。 <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
 - ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。 <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- 縦の配線の途中にある遮断器の参照記号と型番は、KiCadでも左側に書かれ、線番は自分の配線の上に付いたままになる。 <sub>`kicad_moves_crossed_texts_like_the_drawing`</sub>
 - 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。 <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
 - KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- 縦の配線の線番は、KiCadでも図面と同じく配線の左に書かれ、右隣の配線に掛からない。横の配線のラベルは変わらない。 <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
+- KiCadの回路図でも、回した部品や裏返した部品の参照記号は横書きで、部品から離れる側へ伸びる。KiCadは文字をシンボルと一緒に回して裏返すので、書き出す角度と寄せ方でそれを打ち消す (8通りの向きをKiCad 10の作図で確認した値)。 <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3943,7 +3947,7 @@
 - 整えメトリクスのツール説明には「整えループの目標値として使う」ことと、数える3つの対象が書かれている。 <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics はシートの交差数・ラベル重なり数・シンボル重なり数・グリッド外数をJSONで返す。 <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - 整えメトリクスは数えた問題を1件ずつ (種類・エンティティ・文字・場所) 並べるので、エージェントは直す場所を見つけられる。一覧には上限があり、省いた件数も返す。 <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
-- ほかのシートから表示している線番も、印字する文字として測る。文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
+- ほかのシートから表示している線番も、印字する文字として測る。よける場所がないほど大きい文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
@@ -4901,6 +4905,16 @@
 - 途中を通るジャンパの線の上には、相手先の黒丸を置かない <sub>`jumperMarks`</sub>
 - 端子が横に並ぶ向きでは、相手先の文字を配線に沿って書く <sub>`jumperMarks`</sub>
 - 内外を入れ替えた端子の相手先は、その端子の内部側に書く <sub>`jumperMarks`</sub>
+
+### labelPlacement
+
+- プロジェクトの書体で字が見積もりより広く描かれるときは、線番は描かれる幅で測られ、触れてしまう配線をよけて移る <sub>`labelPlaces`</sub>
+- 全ての見本で、画面の文字はSVG・PDF・DXF・KiCadの出力と同じ場所に置かれる <sub>`labelPlaces`</sub>
+- 配線のないシートでは、動かす文字がない <sub>`labelPlaces`</sub>
+- 「すべての配線」に線番を描く設定では、同じ番号でも配線ごとに1か所ずつ置かれる <sub>`labelPlaces`</sub>
+- 部品をドラッグしている間、動かした文字は部品との位置関係を保ったまま一緒に動く <sub>`shiftedCaption`</sub>
+- 画面には、部品の文字が左に右揃えで、狭い配線の間の線番が配線に沿う向きで描かれる <sub>`moved texts on the canvas`</sub>
+- 部品をドラッグしている間、移動先を示す部品の文字は、つかんだときと同じ側に付いたまま動く <sub>`moved texts on the canvas`</sub>
 
 ### leader
 

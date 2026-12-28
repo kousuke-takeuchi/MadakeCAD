@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7094 specification clauses** across 6 areas.
+**7105 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2514,7 +2514,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An own tag_dest is measured too, without any automatic destination. <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
 - When a jumper joins wires numbered 5 and 6, both printed numbers are measured, each at its own place. <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
 - When two unconnected wires both carry number 5, both printed numbers are measured. <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
-- A note placed over the second number of a jumpered net is reported as overlapping text. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
+- A note placed over either number of a jumpered net makes that number move to a free place, so no overlap is reported; a note that covers the whole surroundings of the wires is reported. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### transform_tests
 
@@ -3383,6 +3383,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The DXF export writes the terminal numbers of the contact's pole in the TERM attributes. <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - The DXF export writes TAG1 on the coil of a relay and TAG2 on its contacts, and reading the file back keeps both references. <sub>`contacts_are_written_with_tag2`</sub>
+- In the DXF file the reference and the part number of a breaker on vertical wires are right-aligned to its left, and the number between two close wires is turned to run along its wire. <sub>`dxf_moves_crossed_texts_like_the_drawing`</sub>
 - The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3468,10 +3469,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
 - When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
 - Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- In KiCad the reference and the part number of a breaker on vertical wires are written to its left, and every wire number stays attached to its own wire. <sub>`kicad_moves_crossed_texts_like_the_drawing`</sub>
 - Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
 - Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged. <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
+- In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations). <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3943,7 +3947,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The tidy metrics tool tells the agent it is the target to aim at while tidying, and names the three things it counts. <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics returns the sheet's crossing, label overlap, symbol overlap and off-grid counts as JSON. <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - The tidy metrics also list each counted problem (kind, entities, text, place), so the agent can find what to fix; the list is capped and says how many were left out. <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
-- A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
+- A wire number shown from another sheet is measured like any printed text: a text that leaves it no free place counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
@@ -4901,6 +4905,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the partner dot off a jumper line that only passes the terminal <sub>`jumperMarks`</sub>
 - writes the address along the wire when the terminals stand side by side <sub>`jumperMarks`</sub>
 - marks a swapped terminal on its own internal side <sub>`jumperMarks`</sub>
+
+### labelPlacement
+
+- measures a wire number with the font it is drawn with <sub>`labelPlaces`</sub>
+- puts every text of every sample circuit at the same place as the SVG, PDF, DXF and KiCad output <sub>`labelPlaces`</sub>
+- moves nothing on a sheet without wires <sub>`labelPlaces`</sub>
+- places the number once per wire when every wire shows its number <sub>`labelPlaces`</sub>
+- carries the moved text along with the part while the part is dragged <sub>`shiftedCaption`</sub>
+- draws the text block right-aligned at its new place and the number between close wires along its wire <sub>`moved texts on the canvas`</sub>
+- keeps the text on the same side of the part while the part is dragged <sub>`moved texts on the canvas`</sub>
 
 ### leader
 

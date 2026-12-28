@@ -175,8 +175,8 @@ async fn tidy_metrics_list_each_problem_with_its_place() {
     );
 }
 
-/// A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute.
-/// ほかのシートから表示している線番も、印字する文字として測る。文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。
+/// A wire number shown from another sheet is measured like any printed text: a text that leaves it no free place counts as an overlap, in the metrics and before and after a reroute.
+/// ほかのシートから表示している線番も、印字する文字として測る。よける場所がないほど大きい文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。
 #[test]
 fn a_number_shown_from_another_sheet_counts_as_an_overlapping_text() {
     let mut project = Project::new("借りる線番");
@@ -201,9 +201,10 @@ fn a_number_shown_from_another_sheet_counts_as_an_overlapping_text() {
     madake_core::io::migrate(&mut project).unwrap();
     let printed = madake_core::number_table::printed_sheet(&project, &project.sheets[1]).into_owned();
     let boxes = madake_core::tidy::text_boxes(&printed, &madake_core::symbol::sheet_symbol_defs(&printed));
-    let number = boxes.iter().find(|b| b.text == "42").expect("number").rect;
+    assert!(boxes.iter().any(|b| b.text == "42"));
+    // 小さい注記なら線番がよけるので、配線の上下を全て覆う大きさにする (ネットラベル X には重ねない)
     let note: Entity = serde_json::from_value(serde_json::json!({"kind": "text", "id": uuid::Uuid::new_v4(),
-        "at": {"x": number.min.x, "y": number.max.y}, "text": "NOTE", "height": 3.0})).unwrap();
+        "at": {"x": 52.0, "y": 80.0}, "text": "NOTE", "height": 60.0})).unwrap();
     project.sheets[1].entities.insert(note.id(), note);
     let doc = SharedDoc::new(Engine::new(project));
     assert_eq!(doc.tidy_report(sheet_id).unwrap().metrics.label_overlaps, 1);

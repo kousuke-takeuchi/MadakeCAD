@@ -98,6 +98,10 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     let list = timed("potential_list", || core::potential::potential_list(&project));
     let bytes = timed("potential_list (JSON)", || serde_json::to_vec(&list).unwrap().len());
     println!("| potential_list の行と大きさ | {}行 {bytes}バイト |", list.nets.len());
+    timed("全シートの図面 (SVG)", || {
+        let svg = |s: &core::Sheet| core::svg::project_sheet_to_svg(&project, s.id, &core::sheet_symbol_defs(s));
+        project.sheets.iter().filter_map(svg).map(|p| p.len()).sum::<usize>()
+    });
     timed("project clone", || Project::clone(&project));
     timed("verify (1回目)", || doc.verify_report(None).unwrap());
     timed("verify (2回目)", || doc.verify_report(None).unwrap());
