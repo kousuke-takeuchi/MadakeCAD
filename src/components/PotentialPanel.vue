@@ -27,6 +27,10 @@ watch(
 const conflicts = computed(() => potentials.onSheet.filter(isConflict).length);
 const unset = computed(() => potentials.onSheet.filter(isUnset).length);
 const hidden = computed(() => potentials.onSheet.length - potentials.visible.length);
+/** 絞り込みに出すシート (番号はプロジェクトの並び順)。電位の決定に含めない配置案の複製は出さない。 */
+const sheets = computed(() =>
+  (store.project?.sheets ?? []).map((s, i) => ({ id: s.id, label: `${i + 1}. ${s.name}`, copy: !!s.variant_of })).filter((s) => !s.copy),
+);
 const separator = computed(() => t("potential.separator"));
 
 const body = ref<HTMLElement | null>(null);
@@ -81,7 +85,7 @@ function onSheetSelect(e: Event) {
       <span class="spacer" />
       <select class="sheet-filter" :value="potentials.shownSheet ?? ''" :aria-label="t('potential.sheetFilter')" @change="onSheetSelect">
         <option value="">{{ t("potential.allSheets") }}</option>
-        <option v-for="(s, i) in store.project?.sheets ?? []" :key="s.id" :value="s.id">{{ i + 1 }}. {{ s.name }}</option>
+        <option v-for="s in sheets" :key="s.id" :value="s.id">{{ s.label }}</option>
       </select>
       <button class="close" :title="t('potential.close')" :aria-label="t('potential.close')" @click="potentials.close()"><X :size="12" /></button>
     </div>

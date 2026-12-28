@@ -1100,7 +1100,7 @@ export interface PotentialFact {
   pole: Pole | null;
   nominal_v: number | null;
   entered: boolean;
-  source: "net_label" | "mark" | "pin";
+  source: "net_label" | "mark" | "earth_mark" | "pin";
   name: string;
   pin: string;
   sheet_id: string;

@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "net label \"{name}\"",
       "mark": "power mark \"{name}\"",
+      "earth_mark": "earth mark \"{name}\"",
       "pin": "pin {pin} of {name}"
     },
     "powerMark": "Power mark",
@@ -2924,6 +2925,7 @@
     "conflictAction": "The potentials of this net do not match. Make them the same.",
     "factAt": "{place} at {zone} on {sheet}",
     "showOnDrawing": "Show on drawing",
-    "filterHidden": "{count} rows are hidden by the filter."
+    "filterHidden": "{count} rows are hidden by the filter.",
+    "loadFailedLog": "Could not load the potentials: {message}"
   }
 }

@@ -4,7 +4,9 @@
 import { defineStore } from "pinia";
 import { markRaw } from "vue";
 import { ipc, type PotentialRow } from "../ipc";
+import { i18n } from "../i18n";
 import { useDocumentStore } from "./document";
+import { useUiStore } from "./ui";
 
 /** 一覧の絞り込み。バッジを押すと、その区分だけを表示する。 */
 export type PotentialFilter = "unset" | "conflict";
@@ -13,6 +15,8 @@ interface PotentialsState {
   rows: PotentialRow[];
   /** `rows`を読み込んだときの図面の版 (null = 未読み込み)。 */
   revision: number | null;
+  /** 読み込みに失敗した図面の版。同じ版は、一覧を開き直すまで読み直さない。 */
+  failedRevision: number | null;
   panelOpen: boolean;
   sheetFilter: string | null;
   only: PotentialFilter | null;
@@ -24,14 +28,19 @@ interface PotentialsState {
 export const isConflict = (r: PotentialRow) => !!r.conflicted;
 export const isUnset = (r: PotentialRow) => !r.conflicted && (r.origin === "unknown" || (r.kind === "unknown" && r.origin !== "entered"));
 
-/** 行の識別子。名前のないネットの自動の名前はシートごとに重なることがあるので、対象の要素を添える。 */
-export const rowKey = (r: PotentialRow) => `${r.name}|${r.targets[0]?.entity_id ?? ""}`;
+/**
+ * 行の識別子。名前のないネットの自動の名前はシートごとに重なることがあるので、要素を添える。
+ * `targets`の先頭は電位を指定すると変わるので、ラベルか配線があればそれを使う。
+ */
+export const rowKey = (r: PotentialRow) => `${r.name}|${(r.labels[0] ?? r.wires[0] ?? r.targets[0])?.entity_id ?? ""}`;
 
 const rank = (r: PotentialRow) => (isConflict(r) ? 0 : !isUnset(r) ? 1 : r.unnamed ? 3 : 2);
 
+const byName = new Intl.Collator(undefined, { numeric: true });
+
 /** 不一致、決定した電位、未設定、名前のないネットの順。同じ区分は名前順。 */
 export function sortRows(rows: PotentialRow[]): PotentialRow[] {
-  return [...rows].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return [...rows].sort((a, b) => rank(a) - rank(b) || byName.compare(a.name, b.name));
 }
 
 /** その要素 (ラベル、印、配線) が載っているネット。 */
@@ -46,6 +55,7 @@ export const usePotentialsStore = defineStore("potentials", {
   state: (): PotentialsState => ({
     rows: [],
     revision: null,
+    failedRevision: null,
     panelOpen: false,
     sheetFilter: null,
     only: null,
@@ -68,9 +78,10 @@ export const usePotentialsStore = defineStore("potentials", {
       return this.onSheet.filter(state.only === "unset" ? isUnset : isConflict);
     },
     openRow(state): string | null {
-      if (state.openKey !== undefined) return state.openKey;
-      const first = this.visible.find(isConflict);
-      return first ? rowKey(first) : null;
+      if (state.openKey === null) return null;
+      // 開いていた不一致が解消したら、残りの最初の不一致を開く
+      const conflicts = this.visible.filter(isConflict).map(rowKey);
+      return conflicts.find((key) => key === state.openKey) ?? conflicts[0] ?? null;
     },
   },
 
@@ -82,7 +93,7 @@ export const usePotentialsStore = defineStore("potentials", {
     ensure(): Promise<void> {
       if (pending) return pending;
       const doc = useDocumentStore();
-      if (this.revision === doc.revision) return Promise.resolve();
+      if (this.revision === doc.revision || this.failedRevision === doc.revision) return Promise.resolve();
       pending = (async () => {
         try {
           while (this.revision !== doc.revision) {
@@ -91,9 +102,10 @@ export const usePotentialsStore = defineStore("potentials", {
             this.rows = markRaw(list.nets);
             this.revision = asked;
           }
-        } catch {
-          // 読めないときは前の内容を残す。次に図面が変わったら読み直す
-          this.revision = doc.revision;
+        } catch (e) {
+          // 前の内容を残し、読めなかったことを知らせる。次に図面が変わったら読み直す
+          this.failedRevision = doc.revision;
+          useUiStore().log(i18n.global.t("potential.loadFailedLog", { message: String(e) }), "error");
         } finally {
           pending = null;
         }
@@ -102,6 +114,10 @@ export const usePotentialsStore = defineStore("potentials", {
     },
 
     open() {
+      if (!this.panelOpen) {
+        this.openKey = undefined;
+        this.failedRevision = null;
+      }
       this.panelOpen = true;
     },
     close() {

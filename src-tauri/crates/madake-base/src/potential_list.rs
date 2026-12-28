@@ -3,10 +3,10 @@
 
 use serde::Serialize;
 
-use super::{potentials_of, Fact, LabelRef, NetPotential, Pole, PotentialKind};
+use super::{is_earth, potentials_of, Fact, LabelRef, NetPotential, Pole, PotentialKind};
 use crate::geometry::Point;
 use crate::model::{Entity, Project, SheetId};
-use crate::symbol::sheet_symbol_defs;
+use crate::symbol::{sheet_symbol_defs, DefIndex};
 use crate::EntityId;
 
 /// 電位の手がかりがある所の種類。
@@ -14,8 +14,10 @@ use crate::EntityId;
 #[serde(rename_all = "snake_case")]
 pub enum FactSource {
     NetLabel,
-    /// 電源や接地の印。
+    /// 電源の印 (ネット名の印)。
     Mark,
+    /// 接地のシンボル。
+    EarthMark,
     /// 電源の部品の端子。
     Pin,
 }
@@ -67,12 +69,23 @@ fn described(project: &Project, fact: &Fact, names: &[String]) -> Option<Potenti
     let sheet = project.sheet(fact.sheet_id)?;
     let (source, name, at): (FactSource, String, Point) = match sheet.entities.get(&fact.entity_id)? {
         Entity::NetLabel(l) => (FactSource::NetLabel, l.name.clone(), l.at),
-        Entity::Symbol(s) if fact.entered => {
-            let name = if s.value.trim().is_empty() { names.first().cloned().unwrap_or_default() } else { s.value.clone() };
-            (FactSource::Mark, name, s.at)
+        Entity::Symbol(s) => {
+            let defs = sheet_symbol_defs(sheet);
+            let def = DefIndex::new(&defs).get(s)?;
+            let (source, name) = if is_earth(&def) && !def.is_net_mark() {
+                (FactSource::EarthMark, if s.reference.is_empty() { def.ref_prefix.clone() } else { s.reference.clone() })
+            } else if fact.entered {
+                (FactSource::Mark, if s.value.trim().is_empty() { names.first().cloned().unwrap_or_default() } else { s.value.clone() })
+            } else {
+                (FactSource::Pin, if s.reference.is_empty() { def.name_ja.clone() } else { s.reference.clone() })
+            };
+            (source, name, s.at)
         }
-        Entity::Symbol(s) => (FactSource::Pin, fact.reference.clone(), s.at),
         _ => return None,
+    };
+    let pin = match source {
+        FactSource::Pin => crate::conn::pin_label(&project.devices, sheet, fact.entity_id, &fact.pin),
+        _ => String::new(),
     };
     Some(PotentialFact {
         kind: fact.kind,
@@ -81,7 +94,7 @@ fn described(project: &Project, fact: &Fact, names: &[String]) -> Option<Potenti
         entered: fact.entered,
         source,
         name,
-        pin: fact.pin.clone(),
+        pin,
         sheet_id: sheet.id,
         sheet_name: sheet.name.clone(),
         zone: crate::xref::zone_at(sheet, at),
@@ -101,23 +114,25 @@ pub fn potential_list(project: &Project) -> PotentialList {
         .map(|((net, potential), facts)| {
             let mut sheet_ids = Vec::new();
             let mut wires = Vec::new();
-            let mut pins = Vec::new();
+            let mut first_pin = None;
             // (優先順位, シート, 要素)
             let mut candidates: Vec<(u8, LabelRef)> = Vec::new();
             let entered = |id: &EntityId| facts.iter().any(|f| f.entered && f.entity_id == *id);
+            candidates.extend(potential.labels.iter().map(|at| (if entered(&at.entity_id) { 0 } else { 1 }, at.clone())));
             for member in &net.members {
                 let sheet_id = member.sheet_id;
                 if !sheet_ids.contains(&sheet_id) {
                     sheet_ids.push(sheet_id);
                 }
                 let at = |entity_id: EntityId| LabelRef { sheet_id, entity_id };
-                candidates.extend(member.label_ids.iter().map(|id| (if entered(id) { 0 } else { 1 }, at(*id))));
                 for id in &member.net.wire_ids {
                     wires.push(at(*id));
                     candidates.push((2, at(*id)));
                 }
                 for pin in &member.net.pins {
-                    pins.push(format!("{}:{}", pin.reference, pin.pin));
+                    if first_pin.is_none() && !pin.reference.is_empty() {
+                        first_pin = Some((sheet_id, pin));
+                    }
                     candidates.push((3, at(pin.entity_id)));
                 }
             }
@@ -129,7 +144,10 @@ pub fn potential_list(project: &Project) -> PotentialList {
                 }
             }
             let unnamed = net.label_names.is_empty() && net.members.iter().all(|m| m.net.label.is_none() && m.net.wire_no.is_none());
-            let first_pin = pins.into_iter().find(|p| !p.starts_with(':'));
+            // 図面に印字する端子番号で示す
+            let first_pin = first_pin.filter(|_| unnamed).and_then(|(sheet_id, pin)| {
+                Some(crate::conn::pin_ref(&project.devices, project.sheet(sheet_id)?, pin.entity_id, &pin.reference, &pin.pin))
+            });
             let facts = if potential.conflicted {
                 facts.iter().filter(|f| f.strong).filter_map(|f| described(project, f, &net.label_names)).collect()
             } else {

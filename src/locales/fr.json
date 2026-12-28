@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "étiquette de net « {name} »",
       "mark": "symbole d'alimentation « {name} »",
+      "earth_mark": "symbole de terre « {name} »",
       "pin": "broche {pin} de {name}"
     },
     "powerMark": "Symbole d'alimentation",
@@ -2924,6 +2925,7 @@
     "conflictAction": "Les potentiels de ce net ne concordent pas. Harmonisez-les.",
     "factAt": "{place} en {zone} sur {sheet}",
     "showOnDrawing": "Afficher sur le schéma",
-    "filterHidden": "Le filtre masque {count} lignes."
+    "filterHidden": "Le filtre masque {count} lignes.",
+    "loadFailedLog": "Impossible de charger les potentiels : {message}"
   }
 }

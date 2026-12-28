@@ -32,12 +32,16 @@ export function factPlace(f: PotentialFact, t: T): string {
   return t(`potential.source.${f.source}`, { name: f.name, pin: f.pin });
 }
 
-/** 供給元の参照記号。`max`を超える分は個数にまとめる。 */
-export function suppliesText(supplies: string[], t: T, max = Infinity): string {
-  if (!supplies.length) return t("potential.none");
-  const shown = supplies.slice(0, max).join(t("potential.separator"));
-  const rest = supplies.length - Math.min(max, supplies.length);
+/** 並べた項目。`max`を超える分は個数にまとめる。 */
+export function shortList(items: string[], t: T, max: number): string {
+  const shown = items.slice(0, max).join(t("potential.separator"));
+  const rest = items.length - Math.min(max, items.length);
   return rest > 0 ? t("potential.moreSupplies", { list: shown, count: rest }) : shown;
+}
+
+/** 供給元の参照記号。 */
+export function suppliesText(supplies: string[], t: T, max = Infinity): string {
+  return supplies.length ? shortList(supplies, t, max) : t("potential.none");
 }
 
 export function netName(r: PotentialRow, t: T): string {
@@ -65,10 +69,28 @@ export function draftOf(attr: string | undefined): PotentialDraft {
   }
 }
 
+/**
+ * 保存してある指定。null は指定なし、undefined は読めないか、種類に合わない指定
+ * (検証がエラーにする。［適用］で入力欄の内容に置き換えられるよう、どの入力とも違うものとして扱う)。
+ */
+export function storedDef(attr: string | undefined): PotentialDef | null | undefined {
+  if (!attr?.trim()) return null;
+  try {
+    const raw = JSON.parse(attr) as PotentialDef;
+    const def = defOf(draftOf(attr));
+    return def && def.kind === raw.kind && def.pole === raw.pole && def.nominal_v === raw.nominal_v ? def : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const hasVolts = (kind: PotentialKind | "") => kind === "dc" || kind === "ac";
 
+/** 電圧の文字を数値へ。カンマは3桁区切りだけを受け付ける (小数点のつもりの「24,5」を245にしない)。 */
 function parseVolts(text: string): number {
-  return Number(text.trim().replace("−", "-").replace(/,/g, ""));
+  const plain = text.trim().replace("−", "-");
+  if (!/^[+-]?(\d{1,3}(,\d{3})+|\d+)?(\.\d*)?$/.test(plain) || !/\d/.test(plain)) return NaN;
+  return Number(plain.replace(/,/g, ""));
 }
 
 /** 公称電圧の欄の誤り (i18nの鍵)。 */

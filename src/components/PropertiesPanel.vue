@@ -83,9 +83,10 @@ const mark = computed(() => {
   const e = selected.value;
   if (e?.kind !== "symbol") return null;
   const def = store.resolveSymbol(e.symbol_id);
-  if (!def || (!def.net_from_value && !def.net?.trim())) return null;
+  if (!def) return null;
   const earth = def.id === "ground" || def.id === "earth_protective" || def.id === "frame_ground";
-  return { kind: earth ? "potential.earthMark" : "potential.powerMark", name: (def.net_from_value ? e.value : def.net!).trim() };
+  if (!earth && !def.net_from_value && !def.net?.trim()) return null;
+  return { kind: earth ? "potential.earthMark" : "potential.powerMark", name: (def.net_from_value ? e.value : (def.net ?? "")).trim() };
 });
 /** 「電位」を表示する要素 (ネットラベル、電源と接地の印、配線)。 */
 const potential = ref<InstanceType<typeof PotentialSection> | null>(null);
@@ -393,13 +394,14 @@ const applySymbol = createSymbolApply({
 /** 参照記号がエラーのとき、またはシンボルに変更が無いときは適用できない (画面32)。 */
 const applyBlocked = computed(() => {
   const e = selected.value;
+  // 誤りがある間は、欄の Enter やタグの向きの変更でも適用しない
+  if (potential.value?.invalid) return true;
   if (e?.kind !== "symbol" || !store.project) return false;
   const device = e.device ? store.project.devices?.[e.device] : undefined;
   const moved = buf.function.trim() !== (device?.tag.function ?? "") || buf.location.trim() !== (device?.tag.location ?? "");
   const state = referenceState(store.project, e, buf.reference, buf.scope, { function: buf.function, location: buf.location });
   if (state.error && (moved || buf.reference.trim() !== productOf(store.project, e))) return true;
   if (invalidAspect(buf.function) || invalidAspect(buf.location)) return true;
-  if (potential.value?.invalid) return true;
   if (electrical.value?.dirty || potential.value?.dirty) return false;
   return (
     !moved &&
@@ -1111,7 +1113,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
     />
 
     <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">
-      <button class="apply" :disabled="applyBlocked || !!potential?.invalid" @click="apply">{{ t("properties.apply") }}</button>
+      <button class="apply" :disabled="applyBlocked" @click="apply">{{ t("properties.apply") }}</button>
     </div>
   </aside>
 </template>

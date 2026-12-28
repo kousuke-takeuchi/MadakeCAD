@@ -5,6 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type PotentialList, type PotentialRow } from "../ipc";
 import { useDocumentStore } from "./document";
+import { useUiStore } from "./ui";
 import { isUnset, rowKey, rowOfEntity, sortRows, usePotentialsStore } from "./potentials";
 
 const row = (name: string, over: Partial<PotentialRow> = {}): PotentialRow => ({
@@ -79,6 +80,21 @@ describe("loading the potentials", () => {
     expect(spy).toHaveBeenCalledTimes(2);
     expect(store.rows).toHaveLength(1);
   });
+
+  // ja: 最初の読み込みに失敗したときは「ネットがない」とは扱わず、出力に理由を表示する。一覧を開き直すと読み直す
+  it("does not take a failed first load for an empty drawing, reports it, and tries again when the list is reopened", async () => {
+    const store = usePotentialsStore();
+    const spy = vi.spyOn(ipc, "potentialList").mockRejectedValueOnce(new Error("broken")).mockResolvedValue(answer(row("P24")));
+    const log = vi.spyOn(useUiStore(), "log");
+    await store.ensure();
+    await store.ensure();
+    expect(store.revision).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("broken"), "error");
+    store.open();
+    await store.ensure();
+    expect(store.rows).toHaveLength(1);
+  });
 });
 
 describe("the potential list", () => {
@@ -118,6 +134,22 @@ describe("the potential list", () => {
     expect(store.openRow).toBe(rowKey(store.rows[2]));
     store.openKey = null;
     expect(store.openRow).toBeNull();
+  });
+
+  // ja: 開いていた不一致が解消すると、残りの最初の不一致を開く
+  it("opens the next mismatch when the open one is solved", () => {
+    const store = usePotentialsStore();
+    const [a, b] = [row("A", { conflicted: true }), row("B", { conflicted: true })];
+    store.rows = [a, b];
+    store.openKey = rowKey(a);
+    store.rows = [{ ...a, conflicted: false }, b];
+    expect(store.openRow).toBe(rowKey(b));
+  });
+
+  // ja: 選択した行は、電位を指定して行の選択先が変わっても選択したままになる
+  it("keeps the row selected when an entered potential changes its target", () => {
+    const labels = [{ sheet_id: "s1", entity_id: "l1" }, { sheet_id: "s1", entity_id: "l2" }];
+    expect(rowKey(row("P24", { labels, targets: [labels[0]] }))).toBe(rowKey(row("P24", { labels, targets: [labels[1]] })));
   });
 
   // ja: 「電位の一覧で確認」は、絞り込みを解いて一覧を開き、そのネットの行を開く

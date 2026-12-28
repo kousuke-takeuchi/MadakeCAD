@@ -43,6 +43,16 @@ describe("potential input", () => {
     expect(voltsError({ kind: "pe", pole: "", volts: "abc" })).toBeNull();
   });
 
+  // ja: カンマは3桁区切りだけを受け付け、小数点のつもりの「24,5」は245にせず誤りにする
+  it("takes a comma only as a thousands separator, so 24,5 is an error and not 245", () => {
+    const volts = (text: string) => ({ kind: "dc", pole: "", volts: text }) as const;
+    for (const wrong of ["24,5", "1,00", ",100", "0x10", "1e3", "-", "."]) expect(voltsError(volts(wrong))).toBe("potential.error.number");
+    for (const [text, v] of [["1,234.5", 1234.5], ["−24", -24], ["24.0", 24], [".5", 0.5], ["+12", 12]] as const) {
+      expect(voltsError(volts(text))).toBeNull();
+      expect(defOf(volts(text))?.nominal_v).toBe(v);
+    }
+  });
+
   // ja: 「指定しない」は指定の解除になり、種類に合わない極・相と電圧は送らない
   it("turns the fields into the value to set, dropping what the kind does not take", () => {
     expect(defOf({ kind: "", pole: "plus", volts: "24" })).toBeNull();

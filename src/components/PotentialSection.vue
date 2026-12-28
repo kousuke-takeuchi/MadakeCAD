@@ -17,6 +17,8 @@ import {
   polesOf,
   potentialText,
   sameDef,
+  shortList,
+  storedDef,
   suppliesText,
   voltsError,
   type PotentialDraft,
@@ -25,7 +27,7 @@ import {
 const props = defineProps<{
   sheetId: string;
   entity: Entity & { kind: "net_label" | "symbol" | "wire" };
-  /** 印のネット名 (印のときだけ。「ネット」の区分に表示する)。 */
+  /** 印のネット名 (印のときだけ。「ネット」の区分に表示する)。空なら、つながっているネットの名前を表示する。 */
   markName?: string;
 }>();
 const emit = defineEmits<{ apply: [] }>();
@@ -41,11 +43,20 @@ watch(
 );
 watch(() => store.revision, () => void potentials.ensure(), { immediate: true });
 
-const loaded = computed(() => potentials.revision !== null);
+/** 配置案の複製シートは電位の決定に含めないので、決定した電位を表示しない。 */
+const loaded = computed(
+  () => potentials.revision !== null && !store.project?.sheets.find((s) => s.id === props.sheetId)?.variant_of,
+);
 const row = computed(() => rowOfEntity(potentials.rows, props.sheetId, props.entity.id));
-const stored = computed(() => defOf(draftOf(attr.value)));
+const stored = computed(() => storedDef(attr.value));
 const error = computed(() => voltsError(draft));
-const dirty = computed(() => props.entity.kind !== "wire" && !sameDef(defOf(draft), stored.value));
+const dirty = computed(
+  () => props.entity.kind !== "wire" && (stored.value === undefined || !sameDef(defOf(draft), stored.value)),
+);
+const shownName = computed(() => {
+  if (props.markName) return props.markName;
+  return row.value && !row.value.unnamed ? row.value.name : t("potential.none");
+});
 const invalid = computed(() => error.value !== null);
 const determined = computed(() => (row.value && !row.value.conflicted && !isUnset(row.value) ? row.value : null));
 const originBadge = computed(() => {
@@ -62,10 +73,8 @@ const others = computed(() => {
   const differs = (f: PotentialFact) =>
     !own || f.kind !== own.kind || f.pole !== (own.pole ?? null) || f.nominal_v !== (own.nominal_v ?? null);
   const list = rest.some(differs) ? rest.filter(differs) : rest;
-  return list
-    .slice(0, 3)
-    .map((f) => t("potential.otherFact", { value: potentialText(f, t), sheet: f.sheet_name, place: factPlace(f, t) }))
-    .join(t("potential.separator"));
+  const texts = list.map((f) => t("potential.otherFact", { value: potentialText(f, t), sheet: f.sheet_name, place: factPlace(f, t) }));
+  return shortList(texts, t, 3);
 });
 
 function onKind() {
@@ -87,7 +96,7 @@ defineExpose({ command, dirty, invalid });
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.net") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("properties.netName") }}</span>
-        <span class="pvalue muted"><span class="cut" :title="netName(row, t)">{{ row.labels.length ? row.name : t("potential.none") }}</span></span>
+        <span class="pvalue muted"><span class="cut" :title="netName(row, t)">{{ shownName }}</span></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("potential.section") }}</span>
@@ -115,7 +124,7 @@ defineExpose({ command, dirty, invalid });
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.net") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("properties.netName") }}</span>
-        <span class="pvalue"><span class="cut mono" :title="markName">{{ markName || t("potential.none") }}</span></span>
+        <span class="pvalue"><span class="cut mono" :title="shownName">{{ shownName }}</span></span>
       </div>
     </template>
     <div class="sec"><ChevronDown :size="10" /> {{ t("potential.section") }}</div>

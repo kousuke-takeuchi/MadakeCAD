@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "ネットラベル「{name}」",
       "mark": "電源の印「{name}」",
+      "earth_mark": "接地の印「{name}」",
       "pin": "{name} のピン {pin}"
     },
     "powerMark": "電源の印",
@@ -2924,6 +2925,7 @@
     "conflictAction": "ネットの電位が一致していません。同じ電位にそろえてください。",
     "factAt": "{sheet} · {zone} の{place}",
     "showOnDrawing": "図面で表示",
-    "filterHidden": "絞り込みにより {count} 件を表示していません。"
+    "filterHidden": "絞り込みにより {count} 件を表示していません。",
+    "loadFailedLog": "電位を読み込めませんでした: {message}"
   }
 }

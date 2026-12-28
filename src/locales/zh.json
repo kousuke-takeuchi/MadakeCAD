@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "网络标签“{name}”",
       "mark": "电源符号“{name}”",
+      "earth_mark": "接地符号“{name}”",
       "pin": "{name} 的引脚 {pin}"
     },
     "powerMark": "电源符号",
@@ -2924,6 +2925,7 @@
     "conflictAction": "该网络的电位不一致。请统一为相同电位。",
     "factAt": "{sheet} · {zone} 的{place}",
     "showOnDrawing": "在图纸中显示",
-    "filterHidden": "筛选后有 {count} 条未显示。"
+    "filterHidden": "筛选后有 {count} 条未显示。",
+    "loadFailedLog": "无法读取电位：{message}"
   }
 }

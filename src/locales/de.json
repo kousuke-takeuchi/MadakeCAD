@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "Netzname „{name}“",
       "mark": "Versorgungssymbol „{name}“",
+      "earth_mark": "Erdungssymbol „{name}“",
       "pin": "Pin {pin} von {name}"
     },
     "powerMark": "Versorgungssymbol",
@@ -2924,6 +2925,7 @@
     "conflictAction": "Die Potenziale dieses Netzes stimmen nicht überein. Gleichen Sie sie an.",
     "factAt": "{place} bei {zone} auf {sheet}",
     "showOnDrawing": "In der Zeichnung zeigen",
-    "filterHidden": "{count} Zeilen sind durch den Filter ausgeblendet."
+    "filterHidden": "{count} Zeilen sind durch den Filter ausgeblendet.",
+    "loadFailedLog": "Die Potenziale konnten nicht geladen werden: {message}"
   }
 }

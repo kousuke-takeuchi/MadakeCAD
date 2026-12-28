@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6735 specification clauses** across 6 areas.
+**6759 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1355,6 +1355,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net whose potentials disagree lists every entered potential and supply terminal with its sheet and zone. <sub>`a_conflicted_row_lists_every_specification`</sub>
 - A drawing without any net gives an empty list. <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
 - Entering a potential changes the list, and undo and redo take it back and bring it again. <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
+- A protective earth mark that disagrees with another potential is listed as an earth mark with a name, also when it has no reference. <sub>`an_earth_mark_in_a_conflict_is_listed_with_a_name`</sub>
+- An unnamed net is told apart by the terminal number printed on the drawing, not by the pin number of the symbol. <sub>`an_unnamed_net_shows_the_printed_terminal_number`</sub>
+- A potential can be entered at the earth symbols of the library; it applies to the net the symbol is wired to, selecting the row goes to the symbol, and undo takes it back. <sub>`a_potential_can_be_entered_at_an_earth_symbol`</sub>
+- Clearing the potential removes the attribute from the symbol or label instead of leaving an empty one. <sub>`clearing_a_potential_removes_the_attribute`</sub>
+- The name, the tag and the potential of a label are changed as one step: a potential that is not valid leaves the name as it was, and one undo takes everything back. <sub>`the_name_and_the_potential_of_a_label_change_together`</sub>
+- Labels of the same name on several sheets are one row, the copy of a sheet for comparing layouts adds nothing to it, and different values of two of its labels are a mismatch that lists both. <sub>`labels_on_several_sheets_are_one_row_without_layout_copies`</sub>
 
 ### project_sim_tests
 
@@ -5839,8 +5845,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - joins the kind, pole and voltage, leaving out what is missing <sub>`potential text`</sub>
 - shortens a long list of supplies <sub>`potential text`</sub>
 - rejects a negative AC voltage and text that is not a number <sub>`potential input`</sub>
+- takes a comma only as a thousands separator, so 24,5 is an error and not 245 <sub>`potential input`</sub>
 - turns the fields into the value to set, dropping what the kind does not take <sub>`potential input`</sub>
 - reads a stored value back, and treats an unreadable one as not specified <sub>`potential input`</sub>
+
+### potentialActions
+
+- removes the stored potential when the kind is set to not specified <sub>`entering a potential`</sub>
+- can remove a stored potential that cannot be read <sub>`entering a potential`</sub>
+- makes no command while the voltage is wrong <sub>`entering a potential`</sub>
+- does not call an element of a layout copy unset <sub>`entering a potential`</sub>
+- does not call a net unset before the potentials were loaded <sub>`entering a potential`</sub>
+- shows the name of the net for a mark that has no name of its own <sub>`entering a potential`</sub>
+- says how many other specifications it leaves out <sub>`entering a potential`</sub>
+- sends the name and the potential of a label as one step <sub>`applying the properties`</sub>
+- applies nothing, not even the tag, while the voltage is wrong <sub>`applying the properties`</sub>
+- offers the potential for an earth symbol, but not for other parts or several elements <sub>`applying the properties`</sub>
+- goes to the sheet of the target and selects it <sub>`clicking a row of the potential list`</sub>
+- selects the target on the sheet of the filter <sub>`clicking a row of the potential list`</sub>
+- closes the open mismatch on the second click <sub>`clicking a row of the potential list`</sub>
+- leaves layout copies out of the sheet filter <sub>`clicking a row of the potential list`</sub>
 
 ### potentialScreens
 
@@ -6722,10 +6746,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks again after an edit or an undo <sub>`loading the potentials`</sub>
 - reads once more, not once per edit, when the drawing changes during a load <sub>`loading the potentials`</sub>
 - keeps what it had and does not retry in a loop when the load fails <sub>`loading the potentials`</sub>
+- does not take a failed first load for an empty drawing, reports it, and tries again when the list is reopened <sub>`loading the potentials`</sub>
 - sorts mismatches first, then known potentials, unset nets and unnamed nets <sub>`the potential list`</sub>
 - counts neither a mismatch nor an entered unknown kind as unset <sub>`the potential list`</sub>
 - filters by badge and by sheet, and a second press removes the badge filter <sub>`the potential list`</sub>
 - opens the first mismatch by default <sub>`the potential list`</sub>
+- opens the next mismatch when the open one is solved <sub>`the potential list`</sub>
+- keeps the row selected when an entered potential changes its target <sub>`the potential list`</sub>
 - opens the panel at the net and removes the filters <sub>`the potential list`</sub>
 - finds the net of a label or a wire, and nothing for other entities <sub>`the potential list`</sub>
 

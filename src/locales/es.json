@@ -2895,6 +2895,7 @@
     "source": {
       "net_label": "etiqueta de red «{name}»",
       "mark": "símbolo de alimentación «{name}»",
+      "earth_mark": "símbolo de tierra «{name}»",
       "pin": "pin {pin} de {name}"
     },
     "powerMark": "Símbolo de alimentación",
@@ -2924,6 +2925,7 @@
     "conflictAction": "Los potenciales de esta red no coinciden. Unifíquelos.",
     "factAt": "{place} en {zone} de {sheet}",
     "showOnDrawing": "Mostrar en el plano",
-    "filterHidden": "El filtro oculta {count} filas."
+    "filterHidden": "El filtro oculta {count} filas.",
+    "loadFailedLog": "No se pudieron cargar los potenciales: {message}"
   }
 }

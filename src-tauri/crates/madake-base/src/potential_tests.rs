@@ -628,3 +628,111 @@ fn the_list_follows_set_potential_undo_and_redo() {
     engine.redo().expect("やり直す");
     assert_eq!(kind(&engine), PotentialKind::Dc);
 }
+
+/// A protective earth mark that disagrees with another potential is listed as an earth mark with a name, also when it has no reference.
+/// 食い違いの相手が保護接地の印のときは、参照記号がなくても、名前を添えた接地の印として示します。
+#[test]
+fn an_earth_mark_in_a_conflict_is_listed_with_a_name() {
+    let mut p = project(1);
+    let earth = part(&mut p, 0, "earth_protective", "", "", &[], &[("1", "X")]);
+    define(&mut p, 0, "X", r#"{"kind":"ac","nominal_v":200,"pole":"l1"}"#);
+    let list = potential_list(&p);
+    let r = list.nets.iter().find(|n| n.net.conflicted).expect("食い違い");
+    let mark = r.facts.iter().find(|f| f.entity_id == earth).expect("印");
+    assert_eq!((mark.source, mark.name.as_str(), mark.entered), (FactSource::EarthMark, "PE", false));
+}
+
+/// An unnamed net is told apart by the terminal number printed on the drawing, not by the pin number of the symbol.
+/// 名前のないネットは、シンボルのピン番号ではなく、図面に印字する端子番号で見分けます。
+#[test]
+fn an_unnamed_net_shows_the_printed_terminal_number() {
+    let mut p = project(1);
+    let block = part(&mut p, 0, "terminal_block_2p", "TB1", "", &[("terminal_numbers", "13,14")], &[("1", "A")]);
+    let sheet = &mut p.sheets[0];
+    sheet.entities.retain(|_, e| !matches!(e, Entity::NetLabel(_)));
+    let printed = crate::conn::pin_label(&Default::default(), sheet, block, "1");
+    assert_ne!(printed, "1");
+    let list = potential_list(&p);
+    assert_eq!(list.nets[0].first_pin, Some(format!("TB1:{printed}")));
+}
+
+/// A potential can be entered at the earth symbols of the library; it applies to the net the symbol is wired to, selecting the row goes to the symbol, and undo takes it back.
+/// 同梱の接地のシンボルにも電位を指定できます。つながっているネットの電位になり、一覧の行はそのシンボルを選び、元に戻すと消えます。
+#[test]
+fn a_potential_can_be_entered_at_an_earth_symbol() {
+    for symbol_id in ["ground", "earth_protective", "frame_ground"] {
+        let mut p = project(1);
+        let earth = part(&mut p, 0, symbol_id, "GND1", "", &[], &[("1", "N24")]);
+        let sheet_id = p.sheets[0].id;
+        let before = project_potentials(&p);
+        assert!(net(&before, "N24").labels.iter().any(|l| l.entity_id == earth), "{symbol_id}");
+        let was = (net(&before, "N24").kind, net(&before, "N24").origin);
+        let mut engine = Engine::new(p);
+        let potential: Option<PotentialDef> = serde_json::from_str(N24).ok();
+        engine.execute(Command::SetPotential { sheet_id, id: earth, potential }).expect("指定");
+        let list = potential_list(engine.project());
+        let r = row(&list, "N24");
+        assert_eq!((r.net.kind, r.net.nominal_v, r.net.origin), (PotentialKind::Dc, Some(0.0), Origin::Entered), "{symbol_id}");
+        assert_eq!(r.targets[0].entity_id, earth);
+        engine.undo().expect("元に戻す");
+        let after = project_potentials(engine.project());
+        assert_eq!((net(&after, "N24").kind, net(&after, "N24").origin), was);
+    }
+}
+
+/// Clearing the potential removes the attribute from the symbol or label instead of leaving an empty one.
+/// 指定を解除すると、属性そのものを削除します。
+#[test]
+fn clearing_a_potential_removes_the_attribute() {
+    let mut p = project(1);
+    let label = define(&mut p, 0, "P24", P24);
+    let sheet_id = p.sheets[0].id;
+    let mut engine = Engine::new(p);
+    engine.execute(Command::SetPotential { sheet_id, id: label, potential: None }).expect("解除");
+    let Entity::NetLabel(l) = &engine.project().sheets[0].entities[&label] else { panic!("ラベル") };
+    assert!(!l.attrs.contains_key(POTENTIAL_ATTR));
+    assert_eq!(net(&project_potentials(engine.project()), "P24").origin, Origin::Unknown);
+}
+
+/// The name, the tag and the potential of a label are changed as one step: a potential that is not valid leaves the name as it was, and one undo takes everything back.
+/// ラベルの名前と電位は1回の操作で変わります。電位が正しくないときは名前も変わらず、元に戻す操作1回ですべて戻ります。
+#[test]
+fn the_name_and_the_potential_of_a_label_change_together() {
+    let mut p = project(1);
+    let id = define(&mut p, 0, "OLD", P24);
+    let sheet_id = p.sheets[0].id;
+    let mut renamed = p.sheets[0].entities[&id].clone();
+    if let Entity::NetLabel(l) = &mut renamed {
+        l.name = "NEW".into();
+    }
+    let mut engine = Engine::new(p);
+    let before = serde_json::to_value(engine.project()).unwrap();
+    let batch = |volts: f64, kind| {
+        let potential = Some(PotentialDef { kind, nominal_v: Some(volts), pole: None });
+        vec![Command::UpdateEntity { sheet_id, entity: renamed.clone() }, Command::SetPotential { sheet_id, id, potential }]
+    };
+    assert!(engine.execute_batch(batch(-200.0, PotentialKind::Ac), crate::command::EditOrigin::User).is_err());
+    assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+    engine.execute_batch(batch(48.0, PotentialKind::Dc), crate::command::EditOrigin::User).expect("適用");
+    assert_eq!(net(&project_potentials(engine.project()), "NEW").nominal_v, Some(48.0));
+    engine.undo().expect("元に戻す");
+    assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
+}
+
+/// Labels of the same name on several sheets are one row, the copy of a sheet for comparing layouts adds nothing to it, and different values of two of its labels are a mismatch that lists both.
+/// 複数のシートの同じ名前のラベルは1行になり、配置案の複製シートは数えません。2つのラベルの値が違えば、両方を挙げて不一致にします。
+#[test]
+fn labels_on_several_sheets_are_one_row_without_layout_copies() {
+    let mut p = project(3);
+    let first = define(&mut p, 0, "P24", P24);
+    let second = define(&mut p, 1, "P24", r#"{"kind":"dc","nominal_v":12,"pole":"plus"}"#);
+    define(&mut p, 2, "P24", r#"{"kind":"ac","nominal_v":200}"#);
+    p.sheets[2].variant_of = Some(p.sheets[0].id);
+    let list = potential_list(&p);
+    assert_eq!(list.nets.len(), 1);
+    let r = row(&list, "P24");
+    assert_eq!(r.sheet_ids, [p.sheets[0].id, p.sheets[1].id]);
+    assert!(r.net.conflicted);
+    let ids: Vec<EntityId> = r.facts.iter().map(|f| f.entity_id).collect();
+    assert_eq!(ids, [first, second]);
+}
