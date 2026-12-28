@@ -113,6 +113,47 @@ pub fn rail_rect(r: &DinRail) -> (Point, Point) {
     )
 }
 
+/// DINレールの線 (帯の4辺と取付線) から、載っている部品の外形の内側を除いた残り。
+/// 面を塗れない書き出し (DXF) で、部品の後ろのレールを隠すために使う。
+/// どの部品にも隠れないレールはNone (帯の矩形と取付線をそのまま描けばよい)。
+pub fn rail_lines_outside_footprints(sheet: &Sheet, rail: &DinRail) -> Option<Vec<(Point, Point)>> {
+    let (min, max) = rail_rect(rail);
+    let covers: Vec<(Point, Point)> = footprints(sheet)
+        .map(footprint_rect)
+        .filter(|(a, b)| a.x < max.x - EPS && b.x > min.x + EPS && a.y < max.y - EPS && b.y > min.y + EPS)
+        .collect();
+    if covers.is_empty() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for y in [min.y, rail.y, max.y] {
+        let hidden = covers.iter().filter(|(a, b)| a.y < y - EPS && b.y > y + EPS).map(|(a, b)| (a.x, b.x)).collect();
+        out.extend(open_spans(min.x, max.x, hidden).into_iter().map(|(p, q)| (Point::new(p, y), Point::new(q, y))));
+    }
+    for x in [min.x, max.x] {
+        let hidden = covers.iter().filter(|(a, b)| a.x < x - EPS && b.x > x + EPS).map(|(a, b)| (a.y, b.y)).collect();
+        out.extend(open_spans(min.y, max.y, hidden).into_iter().map(|(p, q)| (Point::new(x, p), Point::new(x, q))));
+    }
+    Some(out)
+}
+
+/// 区間`from..to`から`hidden`の区間を除いた残り (左から順)。
+fn open_spans(from: f64, to: f64, mut hidden: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    hidden.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Vec::new();
+    let mut at = from;
+    for (a, b) in hidden {
+        if a > at + EPS {
+            out.push((at, a.min(to)));
+        }
+        at = at.max(b);
+    }
+    if to > at + EPS {
+        out.push((at, to));
+    }
+    out
+}
+
 /// ダクトを埋める45°の斜線 (始点, 終点) の並び。ダクトの内側だけを返す。
 ///
 /// 線は `y = x + b` (b は [`DUCT_HATCH_PITCH`] の倍数) で、用紙座標に固定してあるので

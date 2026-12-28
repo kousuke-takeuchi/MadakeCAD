@@ -1661,7 +1661,8 @@ fn render_mate_links(
 
 /// 盤レイアウト (M4仕様 §8) を描く。奥から順に **盤外形+取付板 → ダクト → DINレール →
 /// フットプリント**。寸法の数式は [`crate::panel`] が正で、画面 (`src/canvas/panel.ts`) と
-/// 同じ結果になる。紙面なので白地・黒線で、面は塗らない (ダクトは斜線で表す)。
+/// 同じ結果になる。紙面なので白地・黒線で描き、ダクトは斜線で表す。部品の面だけは白で塗り、
+/// 後ろのレールの線を隠す (記号と型番に線が重ならない)。
 fn render_panel(
     out: &mut String,
     sheet: &Sheet,
@@ -1706,7 +1707,7 @@ fn render_panel(
     }
     for fp in crate::panel::footprints(sheet) {
         let (min, max) = crate::panel::footprint_rect(fp);
-        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "none", "#000", SYMBOL_STROKE * k);
+        rect_el(out, min.x, min.y, max.x - min.x, max.y - min.y, "#fff", "#000", SYMBOL_STROKE * k);
         let (cx, cy) = ((min.x + max.x) / 2.0, (min.y + max.y) / 2.0);
         let reference = fp.reference.trim();
         if !reference.is_empty() {
@@ -4294,6 +4295,19 @@ mod tests {
         );
         assert!(svg.contains(">K1<"), "参照記号: {svg}");
         assert!(svg.contains(">MDK-RLY-24V<"), "型番: {svg}");
+    }
+
+    /// A device covers the DIN rail behind it: its outline is filled white and drawn after the rail, so no rail line runs through the reference and the part number.
+    /// 部品は後ろのDINレールを隠す。外形を白で塗ってレールの後に描くので、レールの線が参照記号と型番に重ならない。
+    #[test]
+    fn svg_draws_a_device_over_the_rail_behind_it() {
+        let svg = sheet_to_svg(&panel_sheet(), &builtin_symbols(), &[]);
+        let device = svg
+            .find("<rect x=\"60\" y=\"132.500\" width=\"25\" height=\"65\" fill=\"#fff\"")
+            .unwrap_or_else(|| panic!("白く塗った外形: {svg}"));
+        let rail = svg.find("<line x1=\"60\" y1=\"150\" x2=\"220\" y2=\"150\"").expect("レールの取付線");
+        assert!(rail < device, "レール、部品の順に描く");
+        assert!(device < svg.find(">K1<").expect("参照記号"));
     }
 
     /// A footprint turned 90 degrees is drawn lying down (its width and height swap).

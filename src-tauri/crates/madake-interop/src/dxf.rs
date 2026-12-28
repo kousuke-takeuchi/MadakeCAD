@@ -932,15 +932,20 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
         report.count("duct");
     }
     for rail in madake_base::panel::rails(sheet) {
-        let (min, max) = madake_base::panel::rail_rect(rail);
-        write_rect(w, ms, LAYER_PANEL, min, max, ph, false);
-        // 取付線 (部品が乗る中心線)
-        w.line(
-            ms,
-            LAYER_PANEL,
-            (min.x, fy(rail.y)),
-            (max.x, fy(rail.y)),
-        );
+        match madake_base::panel::rail_lines_outside_footprints(sheet, rail) {
+            // 部品が載っているレールは、部品の後ろの線を描かない (記号と型番に線が重ならない)
+            Some(lines) => {
+                for (a, b) in lines {
+                    w.line(ms, LAYER_PANEL, (a.x, fy(a.y)), (b.x, fy(b.y)));
+                }
+            }
+            None => {
+                let (min, max) = madake_base::panel::rail_rect(rail);
+                write_rect(w, ms, LAYER_PANEL, min, max, ph, false);
+                // 取付線 (部品が乗る中心線)
+                w.line(ms, LAYER_PANEL, (min.x, fy(rail.y)), (max.x, fy(rail.y)));
+            }
+        }
         report.count("din_rail");
     }
     for fp in madake_base::panel::footprints(sheet) {
@@ -3524,8 +3529,15 @@ mod tests {
             );
         }
         assert!(
-            panel.iter().filter(|r| r.kind == "LWPOLYLINE").count() >= 6,
-            "盤外形・取付板・レール・ダクト・フットプリント・凡例表の枠"
+            panel.iter().filter(|r| r.kind == "LWPOLYLINE").count() >= 5,
+            "盤外形・取付板・ダクト・フットプリント・凡例表の枠"
+        );
+        // 部品が載っているレールは線で書く: 帯の上端 (Y=297-132.5) は、部品の外形 (上端135) に隠れず1本
+        assert!(
+            panel.iter().any(|r| r.kind == "LINE"
+                && r.num(20) == Some(297.0 - 132.5)
+                && (r.num(10), r.num(11)) == (Some(110.0), Some(290.0))),
+            "レールの帯"
         );
         assert_eq!(
             report.counts,
@@ -3542,6 +3554,40 @@ mod tests {
             .collect::<BTreeMap<String, usize>>()
         );
         assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    /// In a DXF a DIN rail stops at the outline of every device on it, so no rail line runs through the reference and the part number.
+    /// DXFのDINレールは、載っている部品の外形で途切れる。レールの線が参照記号と型番に重ならない。
+    #[test]
+    fn a_rail_stops_at_the_outline_of_the_devices_on_it() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, madake_base::model::SheetKind::Panel);
+        let rail = Entity::DinRail(DinRail { id: Uuid::new_v4(), y: 150.0, x1: 100.0, x2: 300.0 });
+        sheet.entities.insert(rail.id(), rail);
+        for (x, reference) in [(120.0, "K1"), (200.0, "K2")] {
+            let fp = Entity::Footprint(Footprint {
+                device: None,
+                id: Uuid::new_v4(),
+                at: Point::new(x, 120.0),
+                w: 30.0,
+                h: 60.0,
+                rotation: 0,
+                reference: reference.into(),
+                part_no: "SAMPLE-RY".into(),
+                item_no: None,
+            });
+            sheet.entities.insert(fp.id(), fp);
+        }
+        let (dxf, report) = sheet_to_dxf(&sheet, &defs(&sheet), &[]);
+        let ents = entity_records(&dxf);
+        let mut spans: Vec<(i64, i64, i64)> = ents
+            .iter()
+            .filter(|r| r.layer() == LAYER_PANEL && r.kind == "LINE" && r.num(20) == r.num(21))
+            .map(|r| (r.num(20).unwrap() as i64, r.num(10).unwrap() as i64, r.num(11).unwrap() as i64))
+            .filter(|&(y, ..)| y == 297 - 150)
+            .collect();
+        spans.sort();
+        assert_eq!(spans, [(147, 100, 120), (147, 150, 200), (147, 230, 300)], "取付線は部品の間だけ");
+        assert_eq!(report.counts.get("din_rail"), Some(&1));
     }
 
     /// The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline.
