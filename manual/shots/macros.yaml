@@ -1,0 +1,145 @@
+# macros の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 回路の代わりに K1 の1要素を選んで画面を開く (ドラッグでの範囲選択は手順にできない)
+- id: macros-save-dialog
+  role: none
+  url: /
+  page: how-to/macros/save
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "K1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+  marks:
+    - {placeholder: "例: モータ起動回路", n: 4}
+    - {placeholder: "例: モータ制御 (任意)", n: 5}
+    - {role: "button", name: "保存", within: ".dialog", n: 6}
+- id: macros-save-variant
+  role: none
+  url: /
+  page: how-to/macros/variants
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "K1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持"}
+    - {click: {css: ".dialog li button", has_text: "自己保持回路"}}
+  marks:
+    - {placeholder: "例: モータ起動回路", n: 3}
+    - {text: "バリアント", exact: True, within: ".dialog", n: 4}
+    - {role: "button", name: "バリアントBとして保存", within: ".dialog", n: 5}
+- id: macros-picker
+  role: none
+  url: /
+  page: how-to/macros/insert
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "マクロ", within: ".dialog"}}
+    - {click: {css: ".dialog button", has_text: "自己保持回路"}}
+  marks:
+    - {role: "button", name: "マクロ", within: ".dialog", n: 3}
+    - {css: ".dialog button", has_text: "自己保持回路", n: 4}
+    - {role: "button", name: "配置 (R=回転 / Tab=バリアント)", within: ".dialog", n: 5}
+
+# ---- panel (盤の画面は「盤レイアウト」シートのタブを押してから撮る) ----
+- id: panel-add-sheet
+  role: none
+  url: /
+  page: how-to/panel/add-sheet
+  steps:
+    - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
+  marks:
+    - {role: "button", name: "シートを追加", within: ".file-tabs", n: 1}
+    - {role: "button", name: "盤レイアウト", within: ".file-tabs .add-wrap", nth: -1, n: 2}
+- id: panel-draw-tools
+  role: none
+  url: /
+  page: how-to/panel/draw-enclosure
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+  marks:
+    - {role: "button", name: "盤筐体", within: ".ribbon-body", n: 2}
+- id: panel-unplaced
+  role: none
+  url: /
+  page: how-to/panel/place-parts
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "未配置部品", within: ".ribbon-body"}}
+  marks:
+    - {css: ".left-panel button.row", has_text: "X1", n: 2}
+    - {css: ".canvas-wrap", n: 3}
+- id: panel-align
+  role: none
+  url: /
+  page: how-to/panel/align
+  manual: "盤の部品を2つ以上 Shift+クリックで選択してから［整列］を開き直す"
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "整列", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "整列", within: ".ribbon-body", n: 3}
+- id: panel-nameplate
+  role: none
+  url: /
+  page: how-to/panel/nameplate
+  manual: "部品をクリックして銘板の画面を開く"
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "銘板", within: ".ribbon-body"}}
+  marks:
+    - {css: ".dialog label", has_text: "1行目", n: 3}
+    - {role: "button", name: "挿入", within: ".dialog", n: 4}
+# ［バルーン採番］は図面を書き換えるため、通常の実行では撮らない
+- id: panel-balloon
+  role: none
+  url: /
+  page: how-to/panel/balloon
+  manual: "図面の採番を書き換える。--only で撮り、撮ったあと madake undo"
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "バルーン採番", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "バルーン採番", within: ".ribbon-body", n: 2}
+- id: panel-dimension
+  role: none
+  url: /
+  page: how-to/panel/dimension
+  manual: "盤面を2点クリックして寸法線を配置する (撮ったあと madake undo)"
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "寸法", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "寸法", within: ".ribbon-body", n: 1}
+- id: panel-clearance
+  role: none
+  url: /
+  page: how-to/panel/clearance-check
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "間隔チェック", within: ".ribbon-body"}}
+    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+  marks:
+    - {text: "検証結果", exact: True, within: ".center-col", n: 2}
+- id: panel-report
+  role: none
+  url: /
+  page: how-to/panel/reports
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "配置表", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 2}
+    - {role: "button", name: "参照...", within: ".dialog", n: 3}
+    - {role: "button", name: "生成", within: ".dialog", n: 4}
+

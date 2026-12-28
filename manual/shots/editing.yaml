@@ -1,0 +1,82 @@
+# editing の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: editing-screen-overview
+  role: none
+  url: /
+  page: reference/screen
+  marks:
+    - {css: ".editor > .titlebar", n: 1, badge: "bottom"}
+    - {css: ".ribbon", n: 2}
+    - {css: ".left-panel", n: 3}
+    - {css: ".file-tabs", n: 4}
+    - {css: ".canvas-wrap", n: 5}
+    - {css: ".main-row > aside.panel", n: 6}
+    - {css: ".statusbar", n: 7, badge: "top"}
+- id: editing-view-tab
+  role: none
+  url: /
+  page: how-to/editing/view-classes
+  steps:
+    - {click: {role: "button", name: "表示", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "表示", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "線番", within: ".ribbon-body", n: 2}
+- id: editing-shapes
+  role: none
+  url: /
+  page: how-to/editing/shapes
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "矩形", within: ".ribbon-body", n: 2}
+- id: editing-selected
+  role: none
+  url: /
+  page: how-to/editing/select-move-delete
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "K1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+- id: editing-undo-buttons
+  role: none
+  url: /
+  page: how-to/editing/undo-redo
+  marks:
+    - {role: "button", name: "元に戻す (Cmd+Z)", n: 1}
+    - {role: "button", name: "やり直し (Cmd+Shift+Z)", n: 2}
+- id: editing-properties
+  role: none
+  url: /
+  page: how-to/editing/properties
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+  marks:
+    - {css: ".main-row > aside.panel", n: 2}
+    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
+- id: editing-search
+  role: none
+  url: /
+  page: how-to/editing/search
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "K1"}
+    - {wait: {css: ".center-col .panel button.row"}}
+  marks:
+    - {css: ".search-bar input", n: 2}
+    - {css: ".center-col .panel button.row", n: 4}
+
+- id: editing-arrange
+  role: none
+  url: /
+  page: how-to/editing/arrange
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品の並べ直し", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "並べ直す", within: ".dialog", n: 4}

@@ -1,0 +1,32 @@
+# verify の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: verify-run-ribbon
+  role: none
+  url: /
+  page: how-to/verify/run
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "検証", within: ".ribbon-body", n: 2}
+- id: verify-run-rerun
+  role: none
+  url: /
+  page: how-to/verify/run
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+  marks:
+    - {role: "button", name: "再検証", within: ".center-col", n: 1}
+- id: verify-results-panel
+  role: none
+  url: /
+  page: how-to/verify/read-results
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+  marks:
+    - {text: "検証結果", exact: True, within: ".center-col", n: 1}
+    - {css: ".center-col button.row[data-code]", n: 2}
+

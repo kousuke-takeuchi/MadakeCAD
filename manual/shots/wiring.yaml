@@ -1,0 +1,69 @@
+# wiring の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: wiring-numbers
+  role: none
+  url: /
+  page: how-to/wiring/wire-numbers
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "線番", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "採番", within: ".dialog", n: 5}
+- id: wiring-draw
+  role: none
+  url: /
+  page: how-to/wiring/draw-wire
+  manual: "始点の端子と角の点をクリックして、作図中の状態にする"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "配線", within: ".ribbon-body"}}
+- id: wiring-properties
+  role: none
+  url: /
+  page: how-to/wiring/wire-attributes
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+  marks:
+    - {css: ".main-row > aside.panel select", nth: 0, n: 2}
+    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 4}
+- id: wiring-cable
+  role: none
+  url: /
+  page: how-to/wiring/cable
+  manual: "配線を横切ってドラッグし、できたケーブルを選択する (撮ったあと madake undo)"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "ケーブル", within: ".ribbon-body"}}
+- id: wiring-harness
+  role: none
+  url: /
+  page: how-to/wiring/harness
+  manual: "配線を囲んでドラッグし、できた境界を選択する (撮ったあと madake undo)"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "ハーネス", within: ".ribbon-body"}}
+- id: wiring-legend
+  role: none
+  url: /
+  page: how-to/wiring/wire-legend
+  manual: "図面をクリックして凡例を配置する (撮ったあと madake undo)"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "電線品番凡例", within: ".ribbon-body"}}
+- id: wiring-surfer
+  role: none
+  url: /
+  page: how-to/wiring/cross-reference
+  manual: "コイルを Option+クリックして所在の一覧を表示する"
+- id: wiring-reroute
+  role: none
+  url: /
+  page: how-to/wiring/reroute
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "配線の引き直し", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "引き直す", within: ".dialog", n: 4}

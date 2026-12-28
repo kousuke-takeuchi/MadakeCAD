@@ -1,0 +1,34 @@
+# import の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# ［KiCad回路図...］の1つ目 (nth: 0) が読み込み側
+- id: import-ribbon
+  role: none
+  url: /
+  page: how-to/import/kicad
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 0, n: 2}
+- id: import-dxf-ribbon
+  role: none
+  url: /
+  page: how-to/import/dxf
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body", n: 2}
+# 開いている図面が読み込んだDXFに置き換わる。保存済みの状態で撮り、撮ったあとデモを開き直す
+- id: import-dxf-wire-layer
+  role: none
+  url: /
+  page: how-to/import/dxf
+  manual: "開いている図面を置き換える。--only で指定して、最後に撮る"
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+    - {prompt: "~/madakecad-demo/demo-import-nolayer.dxf"}
+    - {click: {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body"}}
+    - {wait: {text: "配線レイヤ", exact: True, within: ".ribbon-body"}}
+  marks:
+    - {text: "配線レイヤ", exact: True, within: ".ribbon-body", n: 1}
+

@@ -1,0 +1,60 @@
+# plc の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: plc-picker-parts
+  role: none
+  url: /
+  page: how-to/plc/place-module
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "MDK-PLC"}
+    - {wait: {text: "MDK-PLC-DI16-MITSUBISHI", exact: True, within: ".dialog"}}
+  marks:
+    - {placeholder: "検索 (名称・記号)", n: 3}
+    - {css: ".dialog button", has_text: "MDK-PLC-DI16-MITSUBISHI", n: 4}
+- id: plc-io-table
+  role: none
+  url: /
+  page: how-to/plc/io-table
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+    - {wait: {text: "モジュール:", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "モジュール:", exact: True, within: ".dialog", n: 3}
+    - {text: "信号名", exact: True, within: ".dialog", n: 4}
+    - {role: "button", name: "保存", within: ".dialog .footer", n: 5}
+    - {role: "button", name: "閉じる", within: ".dialog .footer", n: 6}
+- id: plc-address-fill
+  role: none
+  url: /
+  page: how-to/plc/address-fill
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+    - {wait: {text: "開始アドレス:", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "開始アドレス:", exact: True, within: ".dialog", n: 2}
+    - {role: "button", name: "自動採番で埋める", within: ".dialog", n: 3}
+- id: plc-import-csv
+  role: none
+  url: /
+  page: how-to/plc/import-csv
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+    - {wait: {role: "button", name: "CSV読み込み…", within: ".dialog"}}
+  marks:
+    - {role: "button", name: "CSV読み込み…", within: ".dialog", n: 2}
+- id: plc-generate-dialog
+  role: none
+  url: /
+  page: how-to/plc/generate-drawing
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "I/O図面を生成", within: ".ribbon-body"}}
+    - {wait: {text: "I/O図面の生成設定", exact: True}}
+  marks:
+    - {css: ".dialog label", has_text: "縦バス + 横ラング", n: 4}
+    - {text: "モジュール配置", exact: True, within: ".dialog", n: 5}
+    - {role: "button", name: "生成", within: ".dialog", n: 6}
+

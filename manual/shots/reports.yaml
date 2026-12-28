@@ -1,0 +1,250 @@
+# reports の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 帳票の画面は、ボタンを押して開くだけで、生成はしない
+- id: reports-wire-list-ribbon
+  role: none
+  url: /
+  page: how-to/reports/wire-list
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "From-To電線リスト", within: ".ribbon-body", n: 2}
+- id: reports-wire-list-dialog
+  role: none
+  url: /
+  page: how-to/reports/wire-list
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "From-To電線リスト", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-terminal-chart-ribbon
+  role: none
+  url: /
+  page: how-to/reports/terminal-chart
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "端子台チャート", within: ".ribbon-body", n: 2}
+- id: reports-terminal-chart-dialog
+  role: none
+  url: /
+  page: how-to/reports/terminal-chart
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台チャート", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-terminal-diagram-ribbon
+  role: none
+  url: /
+  page: how-to/reports/terminal-diagram
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "端子接続図", within: ".ribbon-body", n: 2}
+- id: reports-terminal-diagram-dialog
+  role: none
+  url: /
+  page: how-to/reports/terminal-diagram
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子接続図", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-bom-ribbon
+  role: none
+  url: /
+  page: how-to/reports/bom
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "部品表 (BOM)", within: ".ribbon-body", n: 2}
+- id: reports-bom-dialog
+  role: none
+  url: /
+  page: how-to/reports/bom
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品表 (BOM)", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-cable-list-ribbon
+  role: none
+  url: /
+  page: how-to/reports/cable-list
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "ケーブル一覧", within: ".ribbon-body", n: 2}
+- id: reports-cable-list-dialog
+  role: none
+  url: /
+  page: how-to/reports/cable-list
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "ケーブル一覧", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-xref-table-ribbon
+  role: none
+  url: /
+  page: how-to/reports/xref-table
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "クロスリファレンス表", within: ".ribbon-body", n: 2}
+- id: reports-xref-table-dialog
+  role: none
+  url: /
+  page: how-to/reports/xref-table
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "クロスリファレンス表", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-plc-io-ribbon
+  role: none
+  url: /
+  page: how-to/reports/plc-io
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "PLC I/Oレポート", within: ".ribbon-body", nth: 0, n: 2}
+- id: reports-plc-io-dialog
+  role: none
+  url: /
+  page: how-to/reports/plc-io
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PLC I/Oレポート", within: ".ribbon-body", nth: 0}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-panel-placement-ribbon
+  role: none
+  url: /
+  page: how-to/reports/panel-placement
+  steps:
+    - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "パネル", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "配置表", within: ".ribbon-body", n: 2}
+- id: reports-panel-placement-dialog
+  role: none
+  url: /
+  page: how-to/reports/panel-placement
+  steps:
+    - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "配置表", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-panel-wiring-ribbon
+  role: none
+  url: /
+  page: how-to/reports/panel-wiring
+  steps:
+    - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "パネル", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "盤内配線図", within: ".ribbon-body", n: 2}
+- id: reports-panel-wiring-dialog
+  role: none
+  url: /
+  page: how-to/reports/panel-wiring
+  steps:
+    - {click: {role: "button", name: "パネル", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "盤内配線図", within: ".ribbon-body"}}
+    - {wait: {text: "帳票の生成", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "出力形式:", exact: True, within: ".dialog", n: 3}
+    - {placeholder: "書き出すファイルの絶対パス", n: 4}
+    - {role: "button", name: "生成", within: ".dialog", n: 5}
+- id: reports-pdf-book-ribbon
+  role: none
+  url: /
+  page: how-to/reports/pdf-book
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "PDF一括", within: ".ribbon-body", n: 2}
+- id: reports-pdf-book-dialog
+  role: none
+  url: /
+  page: how-to/reports/pdf-book
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PDF一括", within: ".ribbon-body"}}
+    - {wait: {text: "図面一式をPDF1ファイルへ", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "含める帳票:", exact: True, within: ".dialog", n: 3}
+    - {text: "表紙を付ける", exact: True, within: ".dialog", n: 4}
+    - {placeholder: "書き出すPDFの絶対パス", n: 5}
+    - {role: "button", name: "出力", within: ".dialog", n: 6}
+
+# ---- settings (表示言語などの変更は画面の中だけで、アプリの設定ファイルは書き換えない) ----
+- id: settings-language
+  role: none
+  url: /
+  page: how-to/settings/language
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2}
+    - {css: "#ui-language", n: 3}
+- id: settings-dialog
+  role: none
+  url: /
+  page: how-to/settings/general-settings
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2}
+    - {role: "button", name: "OK", within: ".dialog", n: 4}
+# ブラウザでは更新を確認しないため、状態の行はその旨の表示になる
+- id: settings-update
+  role: none
+  url: /
+  page: how-to/settings/update
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2}
+    - {role: "button", name: "今すぐ確認", within: ".dialog", n: 3}
+

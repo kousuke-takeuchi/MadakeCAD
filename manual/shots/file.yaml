@@ -1,0 +1,61 @@
+# file の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: file-home-ribbon
+  role: none
+  url: /
+  page: how-to/file/new-project
+  steps:
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "新規", within: ".ribbon-body", n: 2}
+- id: file-open-ribbon
+  role: none
+  url: /
+  page: how-to/file/open-project
+  steps:
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "開く...", within: ".ribbon-body", n: 2}
+- id: file-save-ribbon
+  role: none
+  url: /
+  page: how-to/file/save-project
+  steps:
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "保存", within: ".ribbon-body", n: 2}
+# 最近使ったファイルは settings.local_storage で用意する
+- id: file-recent-ribbon
+  role: none
+  url: /
+  page: how-to/file/recent-files
+  steps:
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
+    - {text: "最近使ったファイル", exact: True, within: ".ribbon-body", n: 2}
+
+# ---- freecad (アプリ側の画面。FreeCADアドオンの画面はこのスクリプトでは撮れない) ----
+- id: freecad-mad-part-link
+  role: none
+  url: /
+  page: how-to/freecad/check-in-madakecad
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "F1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+  marks:
+    - {css: ".canvas-wrap", n: 1}
+    - {css: ".main-row > aside.panel .prow", has_text: "3D対応付け", n: 2}
+- id: freecad-mad-wire-length
+  role: none
+  url: /
+  page: how-to/freecad/check-in-madakecad
+  manual: "FreeCADで計測した長さを持つ配線をクリックして選択する"
+  marks:
+    - {text: "FreeCAD計測", exact: True, within: ".main-row > aside.panel", n: 4}
+

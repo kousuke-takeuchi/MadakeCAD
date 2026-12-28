@@ -1,0 +1,67 @@
+# simulation の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: simulation-run-ribbon
+  role: none
+  url: /
+  page: how-to/simulation/run
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "シミュレーション", within: ".ribbon-body", n: 2}
+- id: simulation-run-panel
+  role: none
+  url: /
+  page: how-to/simulation/run
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {click: {css: ".center-col .panel > button", has_text: "すべての値を表示"}}
+  marks:
+    - {css: ".center-col .panel > button", has_text: "値の一覧を閉じる", n: 3}
+- id: simulation-conditions-input
+  role: none
+  url: /
+  page: how-to/simulation/conditions
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24"}, value: "短絡 P24"}
+  marks:
+    - {placeholder: "例: M1.current_a=40 / 短絡 P24", n: 1}
+    - {role: "button", name: "追加", within: ".center-col .panel", n: 2}
+- id: simulation-conditions-menu
+  role: none
+  url: /
+  page: how-to/simulation/conditions
+  manual: "配線か部品を右クリックしてメニューを表示する"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+# 計算ケース「通常運転」はデモデータに必要。新しいケースは作らない
+- id: simulation-cases-head
+  role: none
+  url: /
+  page: how-to/simulation/study-cases
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {select: {css: ".center-col .panel select"}, value: "通常運転"}
+  marks:
+    - {role: "button", name: "新しいケース", n: 1}
+    - {role: "button", name: "ケースの名前を変える", n: 2}
+    - {css: ".center-col .panel select", n: 4}
+- id: simulation-ratings-findings
+  role: none
+  url: /
+  page: how-to/simulation/ratings
+  manual: "計算ケースを図面に追加する。--only で撮り、撮ったあと madake undo"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {fill: {placeholder: "例: M1.current_a=40 / 短絡 P24"}, value: "L1.current_a=3"}
+    - {click: {role: "button", name: "追加", within: ".center-col .panel"}}
+    - {wait: {css: "[data-code=\"sim.fuse_rating\"]"}}
+  marks:
+    - {text: "定格超過", within: ".center-col .panel", n: 1}
+    - {css: "[data-code=\"sim.fuse_rating\"]", n: 2}
+

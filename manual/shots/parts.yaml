@@ -1,0 +1,60 @@
+# parts の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: parts-place-ribbon
+  role: none
+  url: /
+  page: how-to/parts/place
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "部品挿入", within: ".ribbon-body", n: 2}
+- id: parts-place-dialog
+  role: none
+  url: /
+  page: how-to/parts/place
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "DEMO"}
+    - {wait: {text: "DEMO-FU-2A", exact: True, within: ".dialog"}}
+  marks:
+    - {placeholder: "検索 (名称・記号)", n: 3}
+    - {css: ".dialog button", has_text: "DEMO-FU-2A", n: 4}
+- id: parts-number-properties
+  role: none
+  url: /
+  page: how-to/parts/part-number
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "F1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+  marks:
+    - {css: ".main-row > aside.panel .prow", has_text: "型番/値", n: 2}
+    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
+- id: parts-wire-properties
+  role: none
+  url: /
+  page: how-to/parts/wire-parts
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+  marks:
+    - {css: ".main-row > aside.panel .prow", has_text: "品番 (自動)", n: 2}
+
+- id: parts-wire-table
+  role: none
+  url: /
+  page: how-to/parts/wire-parts
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "電線品番表...", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "行を追加", within: ".dialog", n: 2}
+    - {css: ".dialog .egrid", n: 3}
+    - {role: "button", name: "保存", within: ".dialog", n: 4}
+

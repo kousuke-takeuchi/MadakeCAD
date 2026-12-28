@@ -1,0 +1,126 @@
+# agent の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: agent-provider-settings
+  role: none
+  url: /
+  page: how-to/agent/choose-provider
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {wait: {css: "#agent-provider"}}
+  marks:
+    - {role: "button", name: "エージェント", within: ".dialog", n: 2}
+    - {css: "#agent-provider", n: 3}
+# APIキーが保存されていない環境で撮る (保存済みだと入力欄と［保存］が出ない)
+- id: agent-credentials-apikey
+  role: none
+  url: /
+  page: how-to/agent/set-credentials
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {select: {css: "#agent-provider"}, value: "Anthropic Claude (APIキー)"}
+    - {wait: {css: "#api-key"}}
+  marks:
+    - {css: "#api-key", n: 2}
+    - {role: "button", name: "保存", within: ".dialog", n: 3}
+- id: agent-ask-panel
+  role: none
+  url: /
+  page: how-to/agent/ask
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {fill: {css: ".dock textarea"}, value: "制御回路シートの24V系にヒューズを追加して"}
+  marks:
+    - {role: "tab", name: "エージェント", n: 1}
+    - {css: ".dock textarea", n: 2}
+    - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 3}
+- id: agent-ask-context
+  role: none
+  url: /
+  page: how-to/agent/ask
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
+  marks:
+    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 2}
+    - {role: "button", name: "図面から追加... (シート/選択範囲)", n: 3}
+- id: agent-attach-chips
+  role: none
+  url: /
+  page: how-to/agent/attach
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
+    - {upload: {role: "button", name: "画像/ファイルを追加... (データシートPDF等)"}, value: "../src-tauri/icons/128x128.png"}
+  marks:
+    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 1}
+    - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 4}
+- id: agent-tidy-menu
+  role: none
+  url: /
+  page: how-to/agent/tidy
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "整える", within: ".dock"}}
+  marks:
+    - {role: "button", name: "整える", within: ".dock", n: 2}
+    - {role: "button", name: "配置整理", within: ".dock", n: 3}
+- id: agent-variants-start
+  role: none
+  url: /
+  page: how-to/agent/variants
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "整える", within: ".dock"}}
+    - {click: {role: "button", name: "3", within: ".dock"}}
+  marks:
+    - {role: "button", name: "整える", within: ".dock", n: 1}
+    - {role: "button", name: "3", within: ".dock", n: 2}
+    - {role: "button", name: "配置整理", within: ".dock", n: 3}
+- id: agent-variants-panel
+  role: none
+  url: /
+  page: how-to/agent/variants
+  manual: "使えるAIプロバイダーで実行してから撮る (整え案を2件以上で実行し、比較の欄を表示する)"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+  marks:
+    - {role: "button", name: "表示", within: ".center-col .panel", n: 1}
+    - {role: "button", name: "この案を採用", within: ".center-col .panel", n: 2}
+# 会話履歴には、このMacの実際の会話が表示される。撮った画像をコミットする前に内容を確認する
+- id: agent-history-popup
+  role: none
+  url: /
+  page: how-to/agent/history
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "履歴"}}
+  marks:
+    - {role: "button", name: "履歴", n: 2}
+    - {role: "button", name: "新規会話", n: 3}
+- id: agent-usage-badge
+  role: none
+  url: /
+  page: how-to/agent/usage
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+  marks:
+    - {css: ".dock .token", n: 1}
+- id: agent-stop-button
+  role: none
+  url: /
+  page: how-to/agent/stop
+  manual: "使えるAIプロバイダーで実行してから撮る (応答の途中で撮る)"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+  marks:
+    - {role: "button", name: "停止", within: ".dock", n: 1}
+- id: agent-undo-button
+  role: none
+  url: /
+  page: how-to/agent/undo
+  manual: "使えるAIプロバイダーで実行してから撮る (図面を編集する指示を1回実行する)"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {wait: {text: "図面に適用済み", within: ".dock"}}
+  marks:
+    - {role: "button", name: "元に戻す", within: ".dock", nth: -1, n: 1}
+

@@ -119,6 +119,30 @@ manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --only $(m
 - 配線直後の画像（`-wired`）は、写しから線番を除いて開きます（`wire_numbers: false`）。
 - 見本ファイルを変えた場合は、撮り直します。
 
+### 図面上の操作と番号
+
+項目は、分野ごとのファイル（`manual/shots/<分野>.yaml`）に書きます。図面はキャンバスに描画されるため、部品には画面の要素がありません。図面上の位置は、次の3つで指定します。
+
+| 指定 | 内容 |
+|---|---|
+| `{device: "K1"}` | 参照記号で部品を指定する。同じ参照記号が複数あるときは、`symbol`（シンボルのid）か `nth` を加える |
+| `{entity: "3d096d"}` | 要素のidの末尾で指定する（配線、端子台の線など） |
+| `{paper: [x, y]}`、`{paper: [x1, y1, x2, y2]}` | 用紙上の位置か範囲（mm） |
+
+- `click`、`right_click`、`double_click`、`hover`、`drag`（`to` に終点）、`view`（範囲を拡大して表示）、`marks` で使えます。
+- `script` は、画面の操作で作れない状態だけに使います。使った理由を項目のコメントに書きます。
+- `clip` と `clip_pad` で、ダイアログやパネルだけの画像にできます。
+
+### 複数のアプリで並列に撮る
+
+アプリが開ける図面は1つです。並列に撮る場合は、利用者フォルダとポートを変えてアプリを複数起動し、`--api` で使うアプリを指定します。画面（Vite）は1つを共有します。
+
+```bash
+npm run dev
+HOME=<空のフォルダ1> MADAKE_MCP_PORT=9311 src-tauri/target/debug/madake-cad
+manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --api http://127.0.0.1:9311/api/v1 --only <id> ...
+```
+
 ### 通常の実行では撮らない項目
 
 `manual:` がある項目は、手での操作が必要か、開いている図面を書き換えるため、通常の実行では `skipped` と表示して飛ばします。
@@ -157,5 +181,6 @@ claude-dev-kit の manual-kit 0.2.0（スキル `user-manual` の `scaffold/`）
   - 設定 `app_settings`（設定の応答の差し替え。`PUT` は送らない）、`local_storage`、`ready`。
   - `marks` は省略できる（番号の無い画面写真）。
   - 図面を開いて撮るキー `project`、`wire_numbers` と、画像にする範囲 `clip`。設定 `api_url`（図面を開く Link API の場所）。
+  - 図面上の位置の指定（`drawing.js`）、手順 `right_click`、`double_click`、`hover`、`drag`、`view`、`script`、キー `clip_pad`、一覧の分割 `include`、オプション `--api`。
   - オプション `--check`、`--list`、`--interactive`、`--channel`（使うブラウザ）。
 - `tests/test_manual_shots.py` の変更: 同梱の見本を読むテストを、`manual/shots.yaml` を読むテストに置き換え、追加した機能のテストを足した。

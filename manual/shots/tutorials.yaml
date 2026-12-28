@@ -1,0 +1,256 @@
+# tutorials の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 見本ファイルを自動で開いて撮る。-wired は、線番を付ける前の図面。小さな文字は縮小表示では省略されるので、
+# 大きな画面で全体表示にする。図面に重なるカードを出さないために、［エージェント］タブを選んで左のパネルを折りたたむ
+- id: tutorials-push-button-wired
+  role: none
+  url: /
+  page: tutorials/push-button-lamp
+  project: samples/01-push-button-lamp.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-push-button-finished
+  role: none
+  url: /
+  page: tutorials/push-button-lamp
+  project: samples/01-push-button-lamp.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-self-holding-wired
+  role: none
+  url: /
+  page: tutorials/self-holding
+  project: samples/02-self-holding-relay.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-self-holding-finished
+  role: none
+  url: /
+  page: tutorials/self-holding
+  project: samples/02-self-holding-relay.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-control-power-wired
+  role: none
+  url: /
+  page: tutorials/control-power
+  project: samples/03-control-power-supply.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-control-power-finished
+  role: none
+  url: /
+  page: tutorials/control-power
+  project: samples/03-control-power-supply.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "直流分配"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-motor-starter-wired
+  role: none
+  url: /
+  page: tutorials/motor-starter
+  project: samples/04-motor-starter.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-motor-starter-finished
+  role: none
+  url: /
+  page: tutorials/motor-starter
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-forward-reverse-wired
+  role: none
+  url: /
+  page: tutorials/forward-reverse
+  project: samples/05-forward-reverse.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-forward-reverse-finished
+  role: none
+  url: /
+  page: tutorials/forward-reverse
+  project: samples/05-forward-reverse.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-timer-flicker-wired
+  role: none
+  url: /
+  page: tutorials/timer-flicker
+  project: samples/06-timer-flicker.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-timer-flicker-finished
+  role: none
+  url: /
+  page: tutorials/timer-flicker
+  project: samples/06-timer-flicker.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-star-delta-wired
+  role: none
+  url: /
+  page: tutorials/star-delta
+  project: samples/07-star-delta.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-star-delta-finished
+  role: none
+  url: /
+  page: tutorials/star-delta
+  project: samples/07-star-delta.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-emergency-stop-wired
+  role: none
+  url: /
+  page: tutorials/emergency-stop
+  project: samples/08-emergency-stop-reset.mdkproj
+  wire_numbers: false
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-emergency-stop-finished
+  role: none
+  url: /
+  page: tutorials/emergency-stop
+  project: samples/08-emergency-stop-reset.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-plc-io-inputs
+  role: none
+  url: /
+  page: tutorials/plc-io
+  project: samples/09-plc-io.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "PLC PLC1"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-plc-io-outputs
+  role: none
+  url: /
+  page: tutorials/plc-io
+  project: samples/09-plc-io.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "PLC PLC2"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-conveyor-control
+  role: none
+  url: /
+  page: tutorials/conveyor-panel
+  project: samples/10-conveyor-panel.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "制御回路"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: tutorials-conveyor-layout
+  role: none
+  url: /
+  page: tutorials/conveyor-panel
+  project: samples/10-conveyor-panel.mdkproj
+  viewport: {width: 2040, height: 1500}
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []

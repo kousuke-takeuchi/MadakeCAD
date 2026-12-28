@@ -1,0 +1,210 @@
+# symbols の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: symbols-picker
+  role: none
+  url: /
+  page: how-to/symbols/place
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+  marks:
+    - {placeholder: "検索 (名称・記号)", n: 3}
+    - {role: "button", name: "直流電源", within: ".dialog", n: 4}
+- id: symbols-devices
+  role: none
+  url: /
+  page: how-to/symbols/devices-panel
+  steps:
+    - {click: {role: "tab", name: "デバイス"}}
+    - {click: {css: ".left-panel button.row.fn", has_text: "コイル"}}
+  marks:
+    - {role: "tab", name: "デバイス", n: 1}
+    - {css: ".left-panel button.row.device", has_text: "K1", n: 2}
+    - {css: ".left-panel button.row.fn", has_text: "コイル", n: 3}
+- id: symbols-editor
+  role: none
+  url: /
+  page: how-to/symbols/symbol-editor
+  steps:
+    - {click: {role: "button", name: "管理", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シンボルエディタ", within: ".ribbon-body"}}
+    - {click: {css: ".dialog .picker-anchor > button"}}
+  marks:
+    - {css: ".dialog .picker-anchor > button", n: 3}
+    - {text: "ID", exact: True, within: ".dialog", n: 4}
+    - {role: "button", name: "ユーザーライブラリへ保存", within: ".dialog", n: 8}
+- id: symbols-properties
+  role: none
+  url: /
+  page: how-to/symbols/edit-attributes
+  steps:
+    - {press: "Control+f"}
+    - {fill: {css: ".search-bar input"}, value: "K1"}
+    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
+    - {click: {css: ".search-bar input"}}
+    - {press: "Escape"}
+- id: symbols-first-steps-picker
+  role: none
+  url: /
+  page: tutorials/first-steps
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "直流電源", within: ".dialog", n: 3}
+- id: symbols-block-pins
+  role: none
+  url: /
+  page: how-to/symbols/blocks
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "ブロック(汎用機器)"}}
+  marks:
+    - {role: "button", name: "配置", within: ".dialog", n: 5}
+
+# ---- terminals (開いているシートの X1 が対象になる) ----
+- id: terminals-open-ribbon
+  role: none
+  url: /
+  page: how-to/terminals/open-editor
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "端子台エディタ", within: ".ribbon-body", n: 2}
+- id: terminals-open-editor
+  role: none
+  url: /
+  page: how-to/terminals/open-editor
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {css: ".dialog select", nth: 0, n: 3}
+- id: terminals-jumpers-editor
+  role: none
+  url: /
+  page: how-to/terminals/jumpers
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {css: ".dialog div.row[title]", nth: 0}}
+    - {click: {css: ".dialog div.row[title]", nth: 1}, modifiers: ["Shift"]}
+  marks:
+    - {role: "button", name: "ジャンパ生成", within: ".dialog", n: 3}
+    - {role: "button", name: "ジャンパ削除", within: ".dialog", n: 5}
+- id: terminals-sort-editor
+  role: none
+  url: /
+  page: how-to/terminals/sort-terminals
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {css: ".dialog label", has_text: "並べ替え:", n: 2}
+- id: terminals-renumber-popover
+  role: none
+  url: /
+  page: how-to/terminals/renumber-terminals
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "自動採番", within: ".dialog"}}
+    - {wait: {text: "開始番号", exact: True, within: ".dialog"}}
+  marks:
+    - {role: "button", name: "自動採番", within: ".dialog", n: 2}
+    - {css: ".dialog label", has_text: "開始番号", n: 3}
+    - {role: "button", name: "適用", within: ".dialog", n: 4}
+- id: terminals-swap-editor
+  role: none
+  url: /
+  page: how-to/terminals/swap-sides
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {css: ".dialog div.row[title]", nth: 2}}
+  marks:
+    - {role: "button", name: "内外スワップ", within: ".dialog", n: 3}
+- id: terminals-spare-popover
+  role: none
+  url: /
+  page: how-to/terminals/add-spare-terminals
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog"}}
+    - {wait: {text: "予備端子の挿入", exact: True, within: ".dialog"}}
+  marks:
+    - {role: "button", name: "予備挿入", within: ".dialog", n: 2}
+    - {text: "挿入位置:", exact: True, within: ".dialog", n: 3}
+    - {role: "button", name: "適用", within: ".dialog", n: 4}
+- id: terminals-levels-popover
+  role: none
+  url: /
+  page: how-to/terminals/multi-level
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "多段生成", within: ".dialog"}}
+    - {wait: {text: "段数", exact: True, within: ".dialog"}}
+  marks:
+    - {role: "button", name: "多段生成", within: ".dialog", n: 2}
+    - {css: ".dialog label", has_text: "段数", n: 3}
+    - {role: "button", name: "適用", within: ".dialog", n: 4}
+- id: terminals-part-popover
+  role: none
+  url: /
+  page: how-to/terminals/assign-part
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "部品割当", within: ".dialog"}}
+    - {wait: {placeholder: "型番・品名で検索"}}
+  marks:
+    - {role: "button", name: "部品割当", within: ".dialog", n: 2}
+    - {placeholder: "型番・品名で検索", n: 3}
+    - {role: "button", name: "割当", within: ".dialog", n: 5}
+- id: terminals-accessory-popover
+  role: none
+  url: /
+  page: how-to/terminals/accessories
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "付属品", within: ".dialog"}}
+    - {wait: {role: "button", name: "行を追加", within: ".dialog"}}
+  marks:
+    - {role: "button", name: "付属品", within: ".dialog", n: 2}
+    - {role: "button", name: "行を追加", within: ".dialog", n: 3}
+    - {role: "button", name: "適用", within: ".dialog", n: 5}
+- id: terminals-check-editor
+  role: none
+  url: /
+  page: how-to/terminals/check-terminals
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台チェック", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {role: "button", name: "端子台チェック", within: ".dialog", n: 2}
+- id: terminals-export-editor
+  role: none
+  url: /
+  page: how-to/terminals/export-chart
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {role: "button", name: "チャートを生成", within: ".dialog", n: 2}
+    - {role: "button", name: "端子接続図を生成", within: ".dialog", n: 3}
+
