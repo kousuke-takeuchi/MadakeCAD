@@ -757,7 +757,7 @@ pub fn export_kicad_sch(
     sheet: &Sheet,
     symbols: &[SymbolDef],
 ) -> (String, madake_base::io::ExportReport) {
-    write_kicad_sch(sheet, symbols, &Default::default())
+    write_kicad_sch(sheet, symbols, &Default::default(), &[])
 }
 
 /// プロジェクトの中の1シートを書き出す。接点とコイルのピン番号は、機器の機能の端子番号になる。
@@ -768,7 +768,8 @@ pub fn export_project_kicad_sch(
     symbols: &[SymbolDef],
 ) -> Option<(String, madake_base::io::ExportReport)> {
     let sheet = madake_base::number_table::printed_sheet(project, project.sheet(sheet_id)?);
-    Some(write_kicad_sch(&sheet, symbols, &project.devices))
+    let marks = madake_base::strip_drawing::jumper_marks_with_bars(project, sheet_id);
+    Some(write_kicad_sch(&sheet, symbols, &project.devices, &marks))
 }
 
 /// 端子番号を持つシンボルの定義の目印。読み込みでは外して元のシンボルにする。
@@ -822,6 +823,7 @@ fn write_kicad_sch(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     devices: &madake_base::device_function::Devices,
+    jumper_marks: &[madake_base::strip_drawing::JumperMark],
 ) -> (String, madake_base::io::ExportReport) {
     use std::collections::BTreeMap;
 
@@ -931,6 +933,33 @@ fn write_kicad_sch(
             }
             report.count("wire");
         }
+    }
+    // 端子台のジャンパ: 図形と文字だけで書くので、つながりにはならない
+    for (i, mark) in jumper_marks.iter().enumerate() {
+        use madake_base::strip_drawing::{JumperMark, JUMPER_DOT_R, JUMPER_TEXT_HEIGHT};
+        let id = esc(&format!("{}-jumper-{i}", sheet.id));
+        out.push_str(&match mark {
+            JumperMark::Line { from, to, width } => {
+                format!("  (polyline (pts {} {}) {} (uuid {id}))\n", xy(*from), xy(*to), stroke(*width, false))
+            }
+            JumperMark::Dot { at } => format!(
+                "  (circle (center {} {}) (radius {}) {} (fill (type outline)) (uuid {id}))\n",
+                num(at.x),
+                num(at.y),
+                num(JUMPER_DOT_R),
+                stroke(0.0, false)
+            ),
+            JumperMark::Text { at, text, end, vertical } => format!(
+                "  (text {} (at {} {} {}) (effects (font (size {} {})) (justify {} bottom)) (uuid {id}))\n",
+                esc(text),
+                num(at.x),
+                num(at.y),
+                if *vertical { 90 } else { 0 },
+                num(JUMPER_TEXT_HEIGHT),
+                num(JUMPER_TEXT_HEIGHT),
+                if *end { "right" } else { "left" }
+            ),
+        });
     }
     // ハーネス境界: 破線の閉多角形+名前
     for e in sheet.entities.values() {
@@ -2183,5 +2212,37 @@ mod block_caption_tests {
         let boxes = madake_base::tidy::text_boxes(&sheet, &defs);
         let r = boxes.iter().find(|b| b.kind == madake_base::tidy::TextKind::Reference).expect("参照記号の箱");
         assert!((r.rect.max.x - a.x).abs() < 1e-9, "{:?}", r.rect);
+    }
+}
+
+#[cfg(test)]
+mod strip_jumper_tests {
+    use super::export_project_kicad_sch;
+    use madake_base::command::{Command, Engine};
+    use madake_base::model::{Entity, Project};
+
+    /// KiCad output draws strip jumpers as graphics only, so no wire is added.
+    /// KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。
+    #[test]
+    fn kicad_draws_strip_jumpers_without_wires() {
+        let mut engine = Engine::new(Project::new("test"));
+        let sheet = engine.project().sheets[0].id;
+        let entity: Entity = serde_json::from_value(serde_json::json!({"kind": "symbol", "id": uuid::Uuid::new_v4(),
+            "symbol_id": "terminal_block_8p", "at": {"x": 100.0, "y": 100.0}, "reference": "X1"}))
+        .unwrap();
+        engine.execute(Command::AddEntity { sheet_id: sheet, entity }).unwrap();
+        let symbols = madake_base::symbol::sheet_symbol_defs(engine.project().sheet(sheet).unwrap());
+        let before = export_project_kicad_sch(engine.project(), sheet, &symbols).unwrap().0;
+        let device = *engine.project().devices.keys().next().unwrap();
+        let jumpers: Command = serde_json::from_value(serde_json::json!({"type": "set_strip_jumpers", "id": device,
+            "jumpers": [{"from": "4", "to": "7", "kind": "wire"}]}))
+        .unwrap();
+        engine.execute(jumpers).unwrap();
+        let after = export_project_kicad_sch(engine.project(), sheet, &symbols).unwrap().0;
+        assert_eq!(after.matches("\n  (circle ").count(), 2, "{after}");
+        assert_eq!(after.matches("\n  (polyline ").count(), before.matches("\n  (polyline ").count() + 1);
+        assert_eq!(after.matches("(wire ").count(), before.matches("(wire ").count());
+        assert_eq!(after.matches("(junction ").count(), before.matches("(junction ").count());
+        assert_eq!(after.matches("label ").count(), before.matches("label ").count());
     }
 }

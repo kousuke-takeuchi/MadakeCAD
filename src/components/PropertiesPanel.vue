@@ -18,6 +18,7 @@ import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
 import { type NetSite, xrefJumpTarget, xrefSites } from "../canvas/xref";
 import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
+import StripSymbolSection from "./StripSymbolSection.vue";
 import DeviceAspectRows from "./DeviceAspectRows.vue";
 import MultiDeviceAspects from "./MultiDeviceAspects.vue";
 import { invalidAspect, productOf } from "./deviceReference";
@@ -695,6 +696,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           </button>
         </div>
       </template>
+      <StripSymbolSection v-if="selected.symbol_id.startsWith('terminal_block_')" :symbol="selected" />
     </template>
 
     <template v-else-if="selected?.kind === 'harness'">

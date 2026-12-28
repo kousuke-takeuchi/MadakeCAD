@@ -854,6 +854,7 @@ export type Command =
   | { type: "set_strip_jumpers"; id: string; jumpers: StripJumper[] }
   | { type: "set_strip_accessories"; id: string; accessories: StripAccessory[] }
   | { type: "set_strip_sides"; id: string; sides: StripSides }
+  | { type: "split_strip_symbol"; sheet_id: string; entity_id: string; poles: string; to_sheet_id: string; at: Point }
   | { type: "set_cable_cores"; cable: string; cores: CoreDef[] }
   | {
       type: "set_terminal_levels";

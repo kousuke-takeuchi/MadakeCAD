@@ -1110,6 +1110,29 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
     }
 }
 
+/// 隣り合わない端子と別のシンボルの端子のジャンパ ([`crate::strip_drawing`])。
+fn render_jumper_marks(out: &mut String, marks: &[crate::strip_drawing::JumperMark]) {
+    use crate::strip_drawing::{JumperMark, JUMPER_DOT_R, JUMPER_TEXT_HEIGHT};
+    for mark in marks {
+        match mark {
+            JumperMark::Line { from, to, width } => line_el(out, from.x, from.y, to.x, to.y, *width, "#000"),
+            JumperMark::Dot { at } => {
+                let _ = writeln!(out, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#000\"/>", n(at.x), n(at.y), n(JUMPER_DOT_R));
+            }
+            JumperMark::Text { at, text, end, vertical } => {
+                let anchor = if *end { "end" } else { "start" };
+                if *vertical {
+                    let _ = writeln!(out, "<g transform=\"rotate(270 {} {})\">", n(at.x), n(at.y));
+                }
+                text_family_el(out, at.x, at.y, JUMPER_TEXT_HEIGHT, "#000", anchor, "monospace", text);
+                if *vertical {
+                    out.push_str("</g>\n");
+                }
+            }
+        }
+    }
+}
+
 /// 端子台のジャンパバー (G5): `attrs["jumpers"]` を、隣り合う端子の印の隙間を埋める
 /// 太い線(ショートバー)としてシンボルの上に描く。パース・妥当性検証は端子台チャートと同じ
 /// [`crate::terminal_chart::parse_jumpers`] を再利用するので、隣り合わない端子どうしの
@@ -1933,6 +1956,7 @@ pub fn sheet_to_svg_with_frame(
         frame,
         &BindContext::for_sheet(sheet),
         wire_parts,
+        &[],
     )
 }
 
@@ -1991,6 +2015,7 @@ pub fn project_sheet_to_svg(
         &frame,
         &BindContext::for_project(project, sheet),
         &project.wire_parts,
+        &crate::strip_drawing::jumper_marks(project, sheet_id),
     ))
 }
 
@@ -2008,6 +2033,7 @@ fn sheet_to_svg_with_xrefs(
     frame: &FrameTemplate,
     ctx: &BindContext,
     wire_parts: &[crate::model::WirePart],
+    jumper_marks: &[crate::strip_drawing::JumperMark],
 ) -> String {
     let (pw, ph) = sheet.paper_mm();
     let mut out = String::new();
@@ -2240,6 +2266,7 @@ fn sheet_to_svg_with_xrefs(
     render_wire_numbers(&mut out, sheet, symbols);
     render_wire_notes(&mut out, sheet);
     render_wire_legends(&mut out, sheet, wire_parts);
+    render_jumper_marks(&mut out, jumper_marks);
     if k != 1.0 {
         out.push_str("</g>\n");
     }
@@ -3041,6 +3068,7 @@ mod tests {
             &[],
             &frame,
             &BindContext::for_project(&project, &project.sheets[0]),
+            &[],
             &[],
         );
         assert!(svg.contains(">まだけ制御盤 1/2 Rev B<"), "{svg}");

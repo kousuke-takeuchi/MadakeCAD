@@ -12,7 +12,8 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import TerminalCheckList from "./TerminalCheckList.vue";
 import { checkTone } from "./diagnosticText";
 import { useI18n } from "vue-i18n";
-import { ArrowLeftRight, Layers, ListOrdered, Minus, Package, Plus, Puzzle, ShieldCheck, SquareStack, Trash2, TriangleAlert, Unplug, X } from "lucide-vue-next";
+import { ArrowLeftRight, Info, Layers, ListOrdered, Minus, Package, PanelLeft, Plus, Puzzle, Scissors, ShieldCheck, SquareStack, Trash2, TriangleAlert, Unplug, X } from "lucide-vue-next";
+import StripSplitDialog from "./StripSplitDialog.vue";
 import { clampLevels } from "./symbolPickerDynamic";
 import { wireCellText } from "./wireCellText";
 import { filterFor, pickSave } from "../composables/fileActions";
@@ -30,6 +31,9 @@ import {
   ROW_ORDERS,
   rowOrderOf,
   TERMINAL_LEVEL_MAX,
+  JUMPER_KINDS,
+  type JumperKind,
+  type RowJumper,
   useTerminalsStore,
 } from "../stores/terminals";
 import { errorText } from "../composables/errorText";
@@ -37,6 +41,7 @@ import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 import { useModal } from "./modalRegistry";
+import { zoneAt } from "../canvas/xref";
 const terminals = useTerminalsStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
@@ -455,14 +460,55 @@ function close() {
   terminals.close();
 }
 
-async function addJumper() {
-  const before = terminals.selectedTerminals.join(",");
-  if (!(await terminals.addJumper())) {
+const jumperPop = usePopover();
+const sidePop = usePopover();
+const splitOpen = ref(false);
+const jumperKind = ref<JumperKind>("bar");
+const sideChoice = ref<"left" | "right">("left");
+
+function toggleJumper() {
+  // 変えるときは今の種類、作るときはバーを選んでおく
+  const { create, change } = terminals.jumperPlan;
+  jumperKind.value = create.length ? "bar" : (change[0]?.kind ?? "bar");
+  jumperPop.toggle();
+}
+
+function toggleSide() {
+  sideChoice.value = terminals.internalSide;
+  sidePop.toggle();
+}
+
+async function applyJumper() {
+  const { create } = terminals.jumperPlan;
+  const jumper = create.map((pair) => pair.join("-")).join(", ");
+  const applied = await terminals.applyJumpers(jumperKind.value);
+  jumperPop.close();
+  if (!applied) {
     if (terminals.error) ui.log(terminals.error, "error");
     return;
   }
-  const jumper = before.split(",").join("-");
-  ui.log(t("terminals.jumperAddedLog", { reference: terminals.reference, jumper }));
+  if (jumper) ui.log(t("terminals.jumperAddedLog", { reference: terminals.reference, jumper }));
+}
+
+async function applySide() {
+  const applied = await terminals.setInternalSide(sideChoice.value);
+  sidePop.close();
+  if (!applied && terminals.error) ui.log(terminals.error, "error");
+}
+
+/** 「ジャンパ」の列 (例 "1-2 バー、2-7 電線")。 */
+function jumperText(r: { jumper: string; jumpers: RowJumper[] }): string {
+  if (!r.jumpers.length) return r.jumper;
+  return r.jumpers
+    .map((j) => t("terminals.jumperCell", { pair: j.pair, kind: t(`terminals.jumperKind.${j.kind}`) }))
+    .join(t("terminals.listSeparator"));
+}
+
+/** 「シート・位置」の列 (例 "制御回路 · C2")。 */
+function placeText(r: { sheetId: string; entityId: string }): string {
+  const sheet = doc.project?.sheets.find((s) => s.id === r.sheetId);
+  const entity = sheet?.entities[r.entityId];
+  return sheet && entity && entity.kind === "symbol" ? `${sheet.name} · ${zoneAt(sheet, entity.at)}` : "";
 }
 
 async function removeJumper() {
@@ -561,6 +607,12 @@ async function generateDiagram() {
 
 // 開いている間は、図面側のキー操作を止める (Esc はこのダイアログを閉じる)
 useModal(() => terminals.open, close, { allowsHistory: true });
+watch(
+  () => terminals.open,
+  (open) => {
+    if (!open) splitOpen.value = false;
+  },
+);
 </script>
 
 <template>
@@ -583,11 +635,91 @@ useModal(() => terminals.open, close, { allowsHistory: true });
       </div>
 
       <div class="toolbar">
-        <button class="tool" :disabled="!terminals.canAddJumper" @click="addJumper">
-          {{ t("terminals.addJumper") }}
-        </button>
+        <div class="popover-anchor">
+          <button
+            class="tool"
+            :disabled="!terminals.canAddJumper && terminals.jumperPlan.change.length === 0"
+            @click="toggleJumper"
+          >
+            {{ t("terminals.addJumper") }}
+          </button>
+          <template v-if="jumperPop.open.value">
+            <div class="backdrop" @click="jumperPop.close()" />
+            <div class="popover" @click.stop>
+              <div class="popover-title">{{ t("terminals.jumperKind.title") }}</div>
+              <label v-for="k in JUMPER_KINDS" :key="k" class="popover-radio">
+                <input v-model="jumperKind" type="radio" :value="k" />
+                {{ t(`terminals.jumperKind.${k}Choice`) }}
+              </label>
+              <div class="popover-note">
+                {{ t(terminals.jumperPlan.create.length ? "terminals.jumperKind.creating" : "terminals.jumperKind.selected") }}
+              </div>
+              <div class="popover-box">
+                <span
+                  v-for="pair in terminals.jumperPlan.create.length
+                    ? terminals.jumperPlan.create
+                    : terminals.jumperPlan.change.map((c) => c.pair)"
+                  :key="pair.join('-')"
+                  class="mono map"
+                >
+                  {{ pair.join("-") }}
+                </span>
+              </div>
+              <div v-for="[from, to] in terminals.jumperPlan.skipped" :key="from" class="popover-issue info">
+                <Info :size="12" class="issue-icon" />
+                <span>
+                  {{ from === to ? t("terminals.jumperKind.skippedOne", { terminal: from }) : t("terminals.jumperKind.skipped", { from, to }) }}
+                </span>
+              </div>
+              <div class="popover-actions">
+                <button class="btn primary" :disabled="terminals.busy" @click="applyJumper">
+                  {{ t(terminals.jumperPlan.create.length ? "terminals.jumperKind.create" : "terminals.jumperKind.change") }}
+                </button>
+                <button class="btn secondary" @click="jumperPop.close()">{{ t("terminals.jumperKind.cancel") }}</button>
+              </div>
+            </div>
+          </template>
+        </div>
         <button class="tool" :disabled="!terminals.canRemoveJumper" @click="removeJumper">
           {{ t("terminals.removeJumper") }}
+        </button>
+        <span class="tool-sep" />
+        <div class="popover-anchor">
+          <button class="tool" :disabled="!terminals.deviceContent" @click="toggleSide">
+            <PanelLeft :size="12" class="tool-icon" />
+            {{ t("terminals.internalSide.button") }}
+          </button>
+          <template v-if="sidePop.open.value">
+            <div class="backdrop" @click="sidePop.close()" />
+            <div class="popover" @click.stop>
+              <div class="popover-title">{{ t("terminals.internalSide.title") }}</div>
+              <label v-for="side in (['left', 'right'] as const)" :key="side" class="popover-radio">
+                <input v-model="sideChoice" type="radio" :value="side" />
+                {{ t(`terminals.internalSide.${side}`) }}
+              </label>
+              <div class="popover-note">{{ t("terminals.internalSide.note") }}</div>
+              <div v-if="terminals.swappedTerminals.length" class="popover-issue warn">
+                <TriangleAlert :size="12" class="issue-icon" />
+                <span>
+                  {{ t("terminals.internalSide.swapped", { terminals: terminals.swappedTerminals.join(", ") }) }}
+                </span>
+              </div>
+              <div class="popover-actions">
+                <button
+                  class="btn primary"
+                  :disabled="terminals.busy || sideChoice === terminals.internalSide"
+                  @click="applySide"
+                >
+                  {{ t("terminals.internalSide.apply") }}
+                </button>
+                <button class="btn secondary" @click="sidePop.close()">{{ t("terminals.internalSide.cancel") }}</button>
+              </div>
+            </div>
+          </template>
+        </div>
+        <button class="tool" :disabled="!terminals.canSwap" :title="t('terminals.swapHint')" @click="toggleSwap">
+          <ArrowLeftRight :size="12" class="tool-icon" />
+          {{ t("terminals.swap") }}
         </button>
         <span class="tool-sep" />
         <label class="sort-label">
@@ -911,15 +1043,15 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             </div>
           </template>
         </div>
-        <button class="tool" :disabled="!terminals.canSwap" :title="t('terminals.swapHint')" @click="toggleSwap">
-          <ArrowLeftRight :size="12" class="tool-icon" />
-          {{ t("terminals.swap") }}
+        <span class="tool-sep" />
+        <button class="tool" :disabled="!terminals.deviceContent" @click="splitOpen = true">
+          <Scissors :size="12" class="tool-icon" />
+          {{ t("terminals.split.button") }}
         </button>
         <button class="tool" :disabled="!terminals.entityId" @click="gotoTerminal">
           <Unplug :size="12" class="tool-icon" />
           {{ t("terminals.goto") }}
         </button>
-        <span class="tool-hint">{{ t("terminals.jumperHint") }}</span>
       </div>
 
       <div class="body">
@@ -934,6 +1066,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             <div class="cell target">{{ t("terminals.col.internal") }}</div>
             <div class="cell wire-no">{{ t("terminals.col.wireNo") }}</div>
             <div class="cell wire">{{ t("terminals.col.wire") }}</div>
+            <div class="cell place">{{ t("terminals.col.place") }}</div>
             <div class="cell status">{{ t("terminals.col.status") }}</div>
           </div>
           <div v-if="terminals.rows.length === 0" class="empty">{{ t("terminals.noBlocks") }}</div>
@@ -949,12 +1082,13 @@ useModal(() => terminals.open, close, { allowsHistory: true });
             <div class="cell no mono">{{ r.no }}</div>
             <div class="cell target mono">{{ r.external }}</div>
             <div class="cell cable mono">{{ r.externalCable }}</div>
-            <div class="cell jumper mono">{{ r.jumper }}</div>
+            <div class="cell jumper" :title="jumperText(r)">{{ jumperText(r) }}</div>
             <div class="cell terminal mono strong">{{ r.terminal }}</div>
             <div v-if="terminals.hasLevels" class="cell level mono">{{ r.level }}</div>
             <div class="cell target mono">{{ r.internal }}</div>
             <div class="cell wire-no mono">{{ r.wireNo }}</div>
             <div class="cell wire">{{ wireCellText(r.wire) }}</div>
+            <div class="cell place">{{ placeText(r) }}</div>
             <div class="cell status">
               <span v-if="r.spare" class="badge">{{ t("terminals.spare") }}</span>
               <span v-if="r.swapped" class="badge">{{ t("terminals.swapped") }}</span>
@@ -984,6 +1118,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
         </button>
       </div>
     </div>
+    <StripSplitDialog :open="splitOpen" @close="splitOpen = false" />
   </div>
 </template>
 
@@ -1063,7 +1198,6 @@ useModal(() => terminals.open, close, { allowsHistory: true });
 .tool:disabled { opacity: 0.45; cursor: default; }
 .tool-icon { color: var(--ribbon-icon); }
 .tool-sep { width: 1px; align-self: stretch; background: var(--ribbon-line); margin: 0 2px; }
-.tool-hint { font-size: 10px; color: var(--ui-muted); }
 .sort-label {
   display: flex;
   align-items: center;
@@ -1118,6 +1252,7 @@ useModal(() => terminals.open, close, { allowsHistory: true });
 .add-row { align-self: flex-start; display: flex; align-items: center; gap: 4px; }
 .icon-btn { display: flex; align-items: center; justify-content: center; background: none; border: none; color: var(--ui-muted); cursor: pointer; }
 .popover-issue.warn { color: var(--warn-fg); }
+.popover-issue.info { background: var(--info-bg); color: var(--info-fg); }
 
 .popover-field {
   display: flex;
@@ -1259,7 +1394,8 @@ useModal(() => terminals.open, close, { allowsHistory: true });
 .cell.no { width: 40px; flex: none; }
 .cell.target { width: 128px; flex: none; }
 .cell.cable { width: 104px; flex: none; }
-.cell.jumper { width: 68px; flex: none; }
+.cell.jumper { width: 104px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell.place { width: 124px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell.terminal { width: 56px; flex: none; }
 .cell.level { width: 32px; flex: none; }
 .cell.wire-no { width: 60px; flex: none; }

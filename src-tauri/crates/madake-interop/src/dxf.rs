@@ -304,6 +304,31 @@ impl Writer {
             self.pair(20, num(*y * self.k));
         }
     }
+    /// 太さのある直線。
+    fn thick_line(&mut self, owner: &str, layer: &str, a: (f64, f64), b: (f64, f64), width: f64) {
+        self.entity("LWPOLYLINE", owner, layer);
+        self.pair(100, "AcDbPolyline");
+        self.pair(90, 2);
+        self.pair(70, 0);
+        self.pair(43, num(width * self.k));
+        for (x, y) in [a, b] {
+            self.pair(10, num(x * self.k));
+            self.pair(20, num(y * self.k));
+        }
+    }
+    /// 塗りつぶした円 (AutoCAD の DONUT と同じ、太い2つの円弧の閉じたポリライン)。
+    fn disc(&mut self, owner: &str, layer: &str, c: (f64, f64), r: f64) {
+        self.entity("LWPOLYLINE", owner, layer);
+        self.pair(100, "AcDbPolyline");
+        self.pair(90, 2);
+        self.pair(70, 1);
+        self.pair(43, num(r * self.k));
+        for x in [c.0 - r / 2.0, c.0 + r / 2.0] {
+            self.pair(10, num(x * self.k));
+            self.pair(20, num(c.1 * self.k));
+            self.pair(42, 1);
+        }
+    }
     fn circle(&mut self, owner: &str, layer: &str, c: (f64, f64), r: f64) {
         self.circle_styled(owner, layer, c, r, false);
     }
@@ -1033,6 +1058,7 @@ pub fn project_sheet_to_dxf(
         &project.wire_parts,
         &project.devices,
         &secondary_symbols(project),
+        &madake_base::strip_drawing::jumper_marks_with_bars(project, sheet_id),
     ))
 }
 
@@ -1044,7 +1070,7 @@ pub fn sheet_to_dxf_with_frame(
     ctx: &BindContext,
     wire_parts: &[WirePart],
 ) -> (String, ExportReport) {
-    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default(), &Default::default())
+    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default(), &Default::default(), &[])
 }
 
 /// `devices`は端子番号を引く機器表 (持たない呼び出しではピン番号を書く)。
@@ -1056,6 +1082,7 @@ fn write_dxf(
     wire_parts: &[WirePart],
     devices: &madake_base::device_function::Devices,
     secondary: &std::collections::HashSet<madake_base::model::EntityId>,
+    jumper_marks: &[madake_base::strip_drawing::JumperMark],
 ) -> (String, ExportReport) {
     // モデル空間は実寸。盤レイアウトの尺度では用紙が映す範囲がS倍になる (AutoCADと同じく図枠を拡大する)
     let k = sheet.scale_factor();
@@ -1407,6 +1434,18 @@ fn write_dxf(
                 &l.name,
             );
             report.count("net_label");
+        }
+    }
+    // 端子台のジャンパ。配線のレイヤに書かないので、読み込んでも接続にならない
+    for mark in jumper_marks {
+        use madake_base::strip_drawing::{JumperMark, JUMPER_DOT_R, JUMPER_TEXT_HEIGHT};
+        match mark {
+            JumperMark::Line { from, to, width } => w.thick_line(ms, LAYER_MISC, pt(*from), pt(*to), *width),
+            JumperMark::Dot { at } => w.disc(ms, LAYER_MISC, pt(*at), JUMPER_DOT_R),
+            JumperMark::Text { at, text, end, vertical } => {
+                let angle = if *vertical { 90.0 } else { 0.0 };
+                w.text(ms, LAYER_MISC, pt(*at), JUMPER_TEXT_HEIGHT, angle, if *end { 2 } else { 0 }, 0, text)
+            }
         }
     }
     // 注記 (行ごとにTEXT)
@@ -3944,5 +3983,63 @@ mod tests {
         assert!(five.contains("\n 10\n2050\n 20\n50\n"), "frame");
         // 盤外形は実寸 (幅600): 左端100と右端700
         assert!(five.contains("\n 10\n100\n 20\n1385\n 10\n700\n 20\n1385\n"), "outline");
+    }
+}
+
+#[cfg(test)]
+mod strip_jumper_tests {
+    use super::*;
+
+    fn strip_project() -> (Project, SheetId) {
+        let mut engine = madake_base::command::Engine::new(Project::new("test"));
+        let sheet = engine.project().sheets[0].id;
+        let entity: Entity = serde_json::from_value(serde_json::json!({"kind": "symbol", "id": uuid::Uuid::new_v4(),
+            "symbol_id": "terminal_block_8p", "at": {"x": 100.0, "y": 100.0}, "reference": "X1"}))
+        .unwrap();
+        engine.execute(madake_base::command::Command::AddEntity { sheet_id: sheet, entity }).unwrap();
+        let device = *engine.project().devices.keys().next().unwrap();
+        let jumpers = serde_json::from_value(serde_json::json!({"type": "set_strip_jumpers", "id": device,
+            "jumpers": [{"from": "1", "to": "2"}, {"from": "4", "to": "7", "kind": "wire"}]}))
+        .unwrap();
+        engine.execute(jumpers).unwrap();
+        (engine.project().clone(), sheet)
+    }
+
+    /// DXF draws both the bar between neighbours and the line between distant terminals, outside the wiring layer.
+    /// DXFは隣の端子の太線と離れた端子の線の両方を、配線のレイヤの外に描く。
+    #[test]
+    fn dxf_draws_strip_jumpers() {
+        let (project, sheet) = strip_project();
+        let symbols = madake_base::symbol::sheet_symbol_defs(project.sheet(sheet).unwrap());
+        let (dxf, _) = project_sheet_to_dxf(&project, sheet, &symbols).unwrap();
+        // グループコードは3桁の右揃えなので、前後の空白を除いて比べる
+        let normalized: String = dxf.lines().map(|l| format!("{}\n", l.trim())).collect();
+        let count = |w: &str| {
+            normalized.split("LWPOLYLINE").filter(|l| l.contains("\nMISC\n") && l.contains(&format!("\n43\n{w}\n"))).count()
+        };
+        assert_eq!((count("0.8"), count("0.3"), count("0.6")), (1, 1, 2), "{normalized}");
+        let without = sheet_to_dxf(project.sheet(sheet).unwrap(), &symbols, &[]).0;
+        assert_eq!(dxf.matches("WIRES").count(), without.matches("WIRES").count());
+    }
+
+    /// Reading an exported sheet back gives the same wires and connections with and without strip jumpers.
+    /// 書き出したシートを読み込むと、端子台のジャンパがあってもなくても、配線と接続は同じになる。
+    #[test]
+    fn strip_jumpers_do_not_become_wires_when_read_back() {
+        let (mut project, sheet) = strip_project();
+        let wire: Entity = serde_json::from_value(serde_json::json!({"kind": "wire", "id": uuid::Uuid::new_v4(), "color": "black",
+            "sq": 1.25, "points": [{"x": 97.5, "y": 82.5}, {"x": 60.0, "y": 82.5}]}))
+        .unwrap();
+        project.sheet_mut(sheet).unwrap().entities.insert(wire.id(), wire);
+        let symbols = madake_base::symbol::sheet_symbol_defs(project.sheet(sheet).unwrap());
+        let read = |project: &Project| {
+            let (dxf, _) = project_sheet_to_dxf(project, sheet, &symbols).unwrap();
+            let (back, report) = import_dxf(&dxf, "t", &DxfImportOptions::default()).unwrap();
+            (report.wires, report.junctions, back.sheets[0].entities.values().filter(|e| matches!(e, Entity::Wire(_))).count())
+        };
+        let with = read(&project);
+        project.devices.clear();
+        assert_eq!(with, read(&project));
+        assert_eq!(with.0, 1);
     }
 }

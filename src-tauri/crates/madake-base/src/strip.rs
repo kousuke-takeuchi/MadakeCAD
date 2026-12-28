@@ -33,7 +33,7 @@ pub const TIES_ATTR: &str = "strip_ties";
 /// 内部側にするシンボルの側 (`left` / `right`) の写し。
 pub const SIDE_ATTR: &str = "strip_side";
 
-const VIEW_ATTRS: [&str; 6] = [TERMINAL_NUMBERS_ATTR, JUMPERS_ATTR, ACCESSORIES_ATTR, SWAPPED_ATTR, TIES_ATTR, SIDE_ATTR];
+pub(crate) const VIEW_ATTRS: [&str; 6] = [TERMINAL_NUMBERS_ATTR, JUMPERS_ATTR, ACCESSORIES_ATTR, SWAPPED_ATTR, TIES_ATTR, SIDE_ATTR];
 
 fn poles_of_def(def: &SymbolDef) -> usize {
     terminal_numbers_of(def).iter().map(|n| parse_terminal_no(n).0).collect::<BTreeSet<_>>().len()

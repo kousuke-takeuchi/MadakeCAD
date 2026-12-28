@@ -1361,3 +1361,52 @@ describe("a strip drawn by several symbols", () => {
     expect(store.renumberIssue(11, 1, "")).toBeNull();
   });
 });
+
+describe("jumper kinds and the internal side", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+  });
+
+  // ja: バー以外の種類は、端子台の内容に種類を付けて1回のコマンドで作る
+  it("creates a wire jumper with one command", async () => {
+    const store = await openedSplit({ jumpers: [] });
+    const sent = spyCommands();
+    store.toggleRow("1");
+    store.toggleRow("4");
+    expect(store.jumperPlan.skipped).toEqual([["2", "3"]]);
+    await store.applyJumpers("wire");
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "1", to: "4", kind: "wire" }] }]);
+  });
+
+  // ja: 作る組が無ければ、選んだ端子のジャンパの種類を変え、同じ種類なら何も送らない
+  it("changes the kind of the jumpers of the selected terminals", async () => {
+    const store = await openedSplit({ jumpers: [{ from: "1", to: "2", kind: "bar" }] }, [["1", "2"]]);
+    const sent = spyCommands();
+    store.toggleRow("1");
+    store.toggleRow("2");
+    expect(store.jumperPlan.create).toEqual([]);
+    expect(await store.applyJumpers("bar")).toBe(false);
+    await store.applyJumpers("plug");
+    expect(sent).toEqual([{ type: "set_strip_jumpers", id: "d1", jumpers: [{ from: "1", to: "2", kind: "plug" }] }]);
+  });
+
+  // ja: 表のジャンパは種類ごとに分かれ、接続していないジャンパは数えない
+  it("lists the jumpers of a row with their kinds", async () => {
+    const store = await openedSplit({
+      jumpers: [{ from: "1", to: "2", kind: "wire" }, { from: "1", to: "4", rejected: true }],
+    }, [["1", "2"]]);
+    expect(store.rows[0].jumpers).toEqual([{ pair: "1-2", kind: "wire" }]);
+    expect(store.rows[2].jumpers).toEqual([]);
+  });
+
+  // ja: 内部側の変更はほかの向きの指定を残して送り、同じ向きなら何も送らない
+  it("changes the internal side and keeps the other side settings", async () => {
+    const store = await openedSplit({ sides: { swapped: ["3"] } } as StripContent);
+    const sent = spyCommands();
+    expect(store.internalSide).toBe("left");
+    expect(await store.setInternalSide("left")).toBe(false);
+    await store.setInternalSide("right");
+    expect(sent).toEqual([{ type: "set_strip_sides", id: "d1", sides: { swapped: ["3"], internal: "right" } }]);
+  });
+});
