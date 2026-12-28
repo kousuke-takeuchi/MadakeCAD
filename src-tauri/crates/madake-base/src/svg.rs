@@ -1110,10 +1110,6 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
     }
 }
 
-/// 端子台のジャンパバー (G5): `attrs["jumpers"]` を、隣り合う端子の印の隙間を埋める
-/// 太い線(ショートバー)としてシンボルの上に描く。パース・妥当性検証は端子台チャートと同じ
-/// [`crate::terminal_chart::parse_jumpers`] を再利用するので、隣り合わない端子どうしの
-/// ジャンパは、接続してもバーは描かない。
 /// 隣り合わない端子と別のシンボルの端子のジャンパ ([`crate::strip_drawing`])。
 fn render_jumper_marks(out: &mut String, marks: &[crate::strip_drawing::JumperMark]) {
     use crate::strip_drawing::{JumperMark, JUMPER_DOT_R, JUMPER_TEXT_HEIGHT};
@@ -1123,14 +1119,24 @@ fn render_jumper_marks(out: &mut String, marks: &[crate::strip_drawing::JumperMa
             JumperMark::Dot { at } => {
                 let _ = writeln!(out, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#000\"/>", n(at.x), n(at.y), n(JUMPER_DOT_R));
             }
-            JumperMark::Text { at, text, end } => {
+            JumperMark::Text { at, text, end, vertical } => {
                 let anchor = if *end { "end" } else { "start" };
+                if *vertical {
+                    let _ = writeln!(out, "<g transform=\"rotate(270 {} {})\">", n(at.x), n(at.y));
+                }
                 text_family_el(out, at.x, at.y, JUMPER_TEXT_HEIGHT, "#000", anchor, "monospace", text);
+                if *vertical {
+                    out.push_str("</g>\n");
+                }
             }
         }
     }
 }
 
+/// 端子台のジャンパバー (G5): `attrs["jumpers"]` を、隣り合う端子の印の隙間を埋める
+/// 太い線(ショートバー)としてシンボルの上に描く。パース・妥当性検証は端子台チャートと同じ
+/// [`crate::terminal_chart::parse_jumpers`] を再利用するので、隣り合わない端子どうしの
+/// ジャンパは、接続してもバーは描かない。
 fn render_jumper_bars(out: &mut String, inst: &crate::model::SymbolInstance, def: &SymbolDef) {
     if !crate::terminal_chart::is_terminal_block(&inst.symbol_id) {
         return;

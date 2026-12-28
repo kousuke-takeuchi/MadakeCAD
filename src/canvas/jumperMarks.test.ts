@@ -67,4 +67,33 @@ describe("jumperMarks", () => {
     const jumpers: StripJumper[] = [{ from: "1", to: "5", rejected: true }, { from: "1", text: "1-99" }, { from: "2", to: "20" }];
     expect(jumperMarks(project(jumpers, [[strip("a", 100)]]), "s1", resolve)).toEqual([]);
   });
+
+  // ja: 1つの端子に相手が複数あるときは、1行に続けて書く
+  it("lists several partners of one terminal on one line", () => {
+    const doc = project([{ from: "2", to: "5" }, { from: "2", to: "6" }], [split()]);
+    const of2 = texts(jumperMarks(doc, "s1", resolve))[0];
+    expect(of2.text).toMatch(/^X1:5 \/1\.\w+ X1:6 \/1\.\w+$/);
+  });
+
+  // ja: 途中を通るジャンパの線の上には、相手先の黒丸を置かない
+  it("keeps the partner dot off a jumper line that only passes the terminal", () => {
+    const marks = jumperMarks(project([{ from: "1", to: "3" }, { from: "2", to: "6" }], [split()]), "s1", resolve);
+    const dots = marks.flatMap((m) => (m.kind === "dot" && m.at.x < 100 ? [m.at] : []));
+    expect(dots).toContainEqual({ x: 95, y: 97.5 });
+    expect(dots).not.toContainEqual({ x: 96.25, y: 97.5 });
+  });
+
+  // ja: 端子が横に並ぶ向きでは、相手先の文字を配線に沿って書く
+  it("writes the address along the wire when the terminals stand side by side", () => {
+    const turned = split().map((s) => ({ ...s, rotation: 90 }));
+    const marks = jumperMarks(project([{ from: "2", to: "6" }], [turned]), "s1", resolve);
+    expect(texts(marks).map((t) => [t.vertical, t.end])).toEqual([[true, false], [true, false]]);
+  });
+
+  // ja: 内外を入れ替えた端子の相手先は、その端子の内部側に書く
+  it("marks a swapped terminal on its own internal side", () => {
+    const doc = project([{ from: "2", to: "6" }], [split()]);
+    (doc.devices!.d1.content as { sides: object }).sides = { internal: "left", swapped: ["2"] };
+    expect(texts(jumperMarks(doc, "s1", resolve)).map((t) => t.end)).toEqual([false, true]);
+  });
 });

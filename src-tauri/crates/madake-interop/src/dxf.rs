@@ -1442,8 +1442,9 @@ fn write_dxf(
         match mark {
             JumperMark::Line { from, to, width } => w.thick_line(ms, LAYER_MISC, pt(*from), pt(*to), *width),
             JumperMark::Dot { at } => w.disc(ms, LAYER_MISC, pt(*at), JUMPER_DOT_R),
-            JumperMark::Text { at, text, end } => {
-                w.text(ms, LAYER_MISC, pt(*at), JUMPER_TEXT_HEIGHT, 0.0, if *end { 2 } else { 0 }, 0, text)
+            JumperMark::Text { at, text, end, vertical } => {
+                let angle = if *vertical { 90.0 } else { 0.0 };
+                w.text(ms, LAYER_MISC, pt(*at), JUMPER_TEXT_HEIGHT, angle, if *end { 2 } else { 0 }, 0, text)
             }
         }
     }
@@ -4019,5 +4020,26 @@ mod strip_jumper_tests {
         assert_eq!((count("0.8"), count("0.3"), count("0.6")), (1, 1, 2), "{normalized}");
         let without = sheet_to_dxf(project.sheet(sheet).unwrap(), &symbols, &[]).0;
         assert_eq!(dxf.matches("WIRES").count(), without.matches("WIRES").count());
+    }
+
+    /// Reading an exported sheet back gives the same wires and connections with and without strip jumpers.
+    /// 書き出したシートを読み込むと、端子台のジャンパがあってもなくても、配線と接続は同じになる。
+    #[test]
+    fn strip_jumpers_do_not_become_wires_when_read_back() {
+        let (mut project, sheet) = strip_project();
+        let wire: Entity = serde_json::from_value(serde_json::json!({"kind": "wire", "id": uuid::Uuid::new_v4(), "color": "black",
+            "sq": 1.25, "points": [{"x": 97.5, "y": 82.5}, {"x": 60.0, "y": 82.5}]}))
+        .unwrap();
+        project.sheet_mut(sheet).unwrap().entities.insert(wire.id(), wire);
+        let symbols = madake_base::symbol::sheet_symbol_defs(project.sheet(sheet).unwrap());
+        let read = |project: &Project| {
+            let (dxf, _) = project_sheet_to_dxf(project, sheet, &symbols).unwrap();
+            let (back, report) = import_dxf(&dxf, "t", &DxfImportOptions::default()).unwrap();
+            (report.wires, report.junctions, back.sheets[0].entities.values().filter(|e| matches!(e, Entity::Wire(_))).count())
+        };
+        let with = read(&project);
+        project.devices.clear();
+        assert_eq!(with, read(&project));
+        assert_eq!(with.0, 1);
     }
 }

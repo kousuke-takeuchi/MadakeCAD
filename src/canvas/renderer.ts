@@ -1593,7 +1593,11 @@ function drawJumperMarks(ctx: CanvasRenderingContext2D, vp: Viewport, marks: rea
         setDrawingFont(ctx, JUMPER_TEXT_HEIGHT_MM, vp.scale, "monospace");
         ctx.textAlign = mark.end ? "right" : "left";
         ctx.textBaseline = "alphabetic";
-        drawingText(ctx, mark.text, p.x, p.y);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (mark.vertical) ctx.rotate(-Math.PI / 2);
+        drawingText(ctx, mark.text, 0, 0);
+        ctx.restore();
       }
     }
   }

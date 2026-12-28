@@ -949,11 +949,12 @@ fn write_kicad_sch(
                 num(JUMPER_DOT_R),
                 stroke(0.0, false)
             ),
-            JumperMark::Text { at, text, end } => format!(
-                "  (text {} (at {} {} 0) (effects (font (size {} {})) (justify {} bottom)) (uuid {id}))\n",
+            JumperMark::Text { at, text, end, vertical } => format!(
+                "  (text {} (at {} {} {}) (effects (font (size {} {})) (justify {} bottom)) (uuid {id}))\n",
                 esc(text),
                 num(at.x),
                 num(at.y),
+                if *vertical { 90 } else { 0 },
                 num(JUMPER_TEXT_HEIGHT),
                 num(JUMPER_TEXT_HEIGHT),
                 if *end { "right" } else { "left" }
@@ -2241,5 +2242,7 @@ mod strip_jumper_tests {
         assert_eq!(after.matches("\n  (circle ").count(), 2, "{after}");
         assert_eq!(after.matches("\n  (polyline ").count(), before.matches("\n  (polyline ").count() + 1);
         assert_eq!(after.matches("(wire ").count(), before.matches("(wire ").count());
+        assert_eq!(after.matches("(junction ").count(), before.matches("(junction ").count());
+        assert_eq!(after.matches("label ").count(), before.matches("label ").count());
     }
 }

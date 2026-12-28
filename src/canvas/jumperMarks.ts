@@ -13,16 +13,15 @@ export const JUMPER_DOT_R_MM = 0.6;
 export const JUMPER_TEXT_HEIGHT_MM = 2.0;
 const BAR_WIDTH = 0.8;
 const WIRE_WIDTH = 0.3;
-/** 短い線の向き (外側へ、上へ)。 */
+/** 短い線の長さ (外側へ、用紙の上へ。端子が横に並ぶシンボルでは外側へ、用紙の左へ)。 */
 const STUB = { x: 4 / 3, y: 1.5 };
 const TEXT_GAP = 0.5;
-const TEXT_STEP = 2.4;
 
 export type JumperMark =
   | { kind: "line"; from: Point; to: Point; width: number }
   | { kind: "dot"; at: Point }
-  /** `at`は文字の基準線の端。`end`なら文字の右端。 */
-  | { kind: "text"; at: Point; text: string; end: boolean };
+  /** `at`は文字の基準線の端。`end`なら文字の終わり。`vertical`なら下から上へ書く。 */
+  | { kind: "text"; at: Point; text: string; end: boolean; vertical: boolean };
 
 interface Member {
   sheetIndex: number;
@@ -118,7 +117,7 @@ export function jumperMarks(
       const rowY = (raw: string) => m.def.pins.find((p) => p.number === raw)?.at.y;
       const paper = (x: number, y: number) => transformLocal({ x, y }, m.inst);
       const spans: { top: number; bottom: number; width: number }[] = [];
-      const stubs = new Map<string, { y: number; order: number; width: number; texts: string[] }>();
+      const stubs = new Map<string, { y: number; swapped: boolean; order: number; width: number; texts: string[] }>();
       for (const j of jumpers) {
         const to = j.to as string;
         const a = rawOf(j.from);
@@ -132,14 +131,20 @@ export function jumperMarks(
         }
         const raw = a ?? b;
         if (raw === undefined) continue;
-        const there = a !== undefined ? to : j.from;
+        const [here, there] = a !== undefined ? [j.from, to] : [to, j.from];
         const other = holder(there);
         const y = rowY(raw);
         if (!other || y === undefined || other.variant) continue;
         const otherSheet = project.sheets[other.sheetIndex];
         const address = `/${other.sheetIndex + 1}.${zoneAt(otherSheet, other.inst.at)}`;
         const [pole, level] = parseTerminalNo(raw);
-        const stub = stubs.get(raw) ?? { y, order: pole * 100 + (level ? level.charCodeAt(0) - 96 : 0), width: 0, texts: [] };
+        const stub = stubs.get(raw) ?? {
+          y,
+          swapped: !!content.sides?.swapped?.includes(here),
+          order: pole * 100 + (level ? level.charCodeAt(0) - 96 : 0),
+          width: 0,
+          texts: [],
+        };
         stub.width = Math.max(stub.width, width);
         stub.texts.push(`${other.inst.reference}:${numberOf(there)} ${address}`);
         stubs.set(raw, stub);
@@ -147,26 +152,43 @@ export function jumperMarks(
 
       spans.sort((a, b) => a.top - b.top || a.bottom - b.bottom);
       const lanes: number[] = [];
+      const placed: { top: number; bottom: number; lane: number }[] = [];
       for (const span of spans) {
         let lane = lanes.findIndex((end) => end < span.top - 1e-9);
         if (lane < 0) lane = lanes.length;
         lanes[lane] = span.bottom;
+        placed.push({ top: span.top, bottom: span.bottom, lane: lane + 1 });
         const x = laneX(m, side, lane + 1);
         out.push({ kind: "line", from: paper(x, span.top), to: paper(x, span.bottom), width: span.width });
         out.push({ kind: "dot", at: paper(x, span.top) }, { kind: "dot", at: paper(x, span.bottom) });
       }
 
-      const outward = side === "left" ? -1 : 1;
       for (const stub of [...stubs.values()].sort((a, b) => a.order - b.order)) {
-        const x = laneX(m, side, 1);
-        const dot = paper(x, stub.y);
-        const tip = paper(x + outward * STUB.x, stub.y - STUB.y);
+        const { y } = stub;
+        // 途中を通る線の上に黒丸を置くと、その線につながって見える。線の端なら同じ端子なので重ねる
+        const covering = placed
+          .filter((p) => p.top <= y && y <= p.bottom)
+          .map((p) => (y === p.top || y === p.bottom ? p.lane : p.lane + 1));
+        const lane = stub.swapped ? 1 : Math.max(1, ...covering);
+        const at = stub.swapped ? (side === "left" ? "right" : "left") : side;
+        const dot = paper(laneX(m, at, lane), y);
+        const next = paper(laneX(m, at, lane + 1), y);
+        const outX = Math.round((next.x - dot.x) / JUMPER_LANE_MM);
+        const outY = Math.round((next.y - dot.y) / JUMPER_LANE_MM);
+        const vertical = outX === 0;
+        const tip = vertical
+          ? { x: dot.x - STUB.y, y: dot.y + outY * STUB.x }
+          : { x: dot.x + outX * STUB.x, y: dot.y - STUB.y };
         out.push({ kind: "dot", at: dot }, { kind: "line", from: dot, to: tip, width: stub.width });
-        const end = tip.x < dot.x;
-        const dx = end ? -TEXT_GAP : TEXT_GAP;
-        stub.texts.forEach((text, i) =>
-          out.push({ kind: "text", at: { x: tip.x + dx, y: tip.y + TEXT_GAP - TEXT_STEP * i }, text, end }),
-        );
+        out.push({
+          kind: "text",
+          at: vertical
+            ? { x: tip.x + TEXT_GAP, y: tip.y + outY * TEXT_GAP }
+            : { x: tip.x + outX * TEXT_GAP, y: tip.y + TEXT_GAP },
+          text: stub.texts.join(" "),
+          end: vertical ? outY > 0 : outX < 0,
+          vertical,
+        });
       }
     }
   }
