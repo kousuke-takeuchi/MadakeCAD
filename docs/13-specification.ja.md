@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6698仕様項目**。
+全6領域・**6704仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1350,6 +1350,11 @@
 - 電源の印の電位の指定を元に戻すと、図面は完全に元どおりになり、やり直すと同じ結果になります。同じ指定の繰り返しは履歴を増やしません。 <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - 2つの相の間に描いた単相電源は、2番の端子をNとせず、そこに指定した相を使います。 <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - 電位が食い違うネットには、不一致の印が付きます。 <sub>`a_conflicted_net_is_marked`</sub>
+- 電位の一覧の行を選ぶと、ほかのラベルや配線より先に、電位を指定したラベルを選びます。 <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- ラベルも線番もないネットは、名前のないネットとしてピンを1つ添えて一覧にし、選ぶと配線を選びます。 <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- 電位が食い違うネットは、指定と電源の端子のすべてを、シートとゾーンを添えて示します。 <sub>`a_conflicted_row_lists_every_specification`</sub>
+- ネットがない図面の電位の一覧は空です。 <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- 電位の指定は一覧に反映され、元に戻すと消え、やり直すと戻ります。 <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
 
 ### project_sim_tests
 
@@ -3707,6 +3712,10 @@
 - 図面にできない生成設定 (分割の単位0点) は400で断られ、図面には何も起きない。 <sub>`an_impossible_generation_setting_is_refused_with_a_bad_request`</sub>
 - PLC I/Oレポートは他の帳票と同じ書き出し口から`plc-io`として出力され、割付済みの点ごとに1行が並ぶ。 <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - PLCのMCPツールの説明には、割付表が何のためのものか・ページ生成がundo一発であることが書かれている。 <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
+
+### potential_list_api
+
+- GET /api/v1/potentials/list は、ネットごとのシート、配線、図面で選択する対象を返します。 <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
 
 ### project_tools
 

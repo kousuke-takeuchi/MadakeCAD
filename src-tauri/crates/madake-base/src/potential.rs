@@ -360,13 +360,17 @@ pub(crate) fn with_potential(
 
 /// プロジェクト全体の電位。整えバリアントのシートは含めない。
 pub fn project_potentials(project: &Project) -> Potentials {
-    potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project))
+    potentials_of(project, &sheet_symbol_defs, &crate::netlist::extract_netlist_project(project)).0
 }
+
+#[path = "potential_list.rs"]
+mod list;
+pub use list::{potential_list, FactSource, PotentialFact, PotentialList, PotentialRow};
 
 /// 配線ごとの電位名 (名前のあるネットの配線だけ)。
 pub(crate) fn wire_names(project: &Project) -> std::collections::HashMap<(SheetId, EntityId), String> {
     let netlist = crate::netlist::extract_netlist_project(project);
-    let potentials = potentials_of(project, &sheet_symbol_defs, &netlist);
+    let potentials = potentials_of(project, &sheet_symbol_defs, &netlist).0;
     let mut out = std::collections::HashMap::new();
     for (net, potential) in netlist.nets.iter().zip(potentials.nets) {
         let Some(name) = potential.potential_name else { continue };
@@ -387,10 +391,15 @@ pub fn annotate_nets(project: &Project, sheet_id: SheetId, nets: &mut [crate::ne
 
 /// [`project_potentials`] の本体。シートごとのシンボル定義を `defs_for` で引く。
 pub(crate) fn potentials_with(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>) -> Potentials {
-    potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for))
+    potentials_of(project, defs_for, &crate::netlist::extract_netlist_project_with(project, defs_for)).0
 }
 
-fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>, netlist: &crate::xref::ProjectNetlist) -> Potentials {
+/// 2つ目は、ネットごと (`netlist`と同じ順) の電位の手がかり。
+fn potentials_of(
+    project: &Project,
+    defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
+    netlist: &crate::xref::ProjectNetlist,
+) -> (Potentials, Vec<Vec<Fact>>) {
     let sheets: Vec<Sheet> = project.real_sheets().map(|s| crate::electrical::resolved_sheet(project, s).into_owned()).collect();
     let defs: Vec<Vec<SymbolDef>> = sheets.iter().map(defs_for).collect();
     let opts = DeckOptions::default();
@@ -547,7 +556,7 @@ fn potentials_of(project: &Project, defs_for: &dyn Fn(&Sheet) -> Vec<SymbolDef>,
     }
     conflicts.extend(unreadable);
     follow(&mut nets, &poles, &pin_net);
-    Potentials { nets, conflicts }
+    (Potentials { nets, conflicts }, facts)
 }
 
 /// シート1枚の検証で指摘する、電位の食い違い。

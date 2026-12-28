@@ -8,7 +8,7 @@ use crate::cable::test_support::{insert, wire};
 use crate::command::{Command, Engine};
 use crate::geometry::Point;
 use crate::model::*;
-use crate::potential::{project_potentials, NetPotential, Origin, Pole, PotentialDef, PotentialKind, PowerSystem, Potentials, POTENTIAL_ATTR};
+use crate::potential::{potential_list, project_potentials, FactSource, NetPotential, PotentialList, PotentialRow, Origin, Pole, PotentialDef, PotentialKind, PowerSystem, Potentials, POTENTIAL_ATTR};
 use crate::symbol::sheet_symbol_defs;
 use crate::EntityId;
 
@@ -539,4 +539,92 @@ fn a_conflicted_net_is_marked() {
     let r = project_potentials(&p);
     assert!(net(&r, "A").conflicted);
     assert!(!net(&r, "B").conflicted);
+}
+
+fn row<'a>(list: &'a PotentialList, name: &str) -> &'a PotentialRow {
+    list.nets.iter().find(|n| n.net.name == name).unwrap_or_else(|| panic!("ネット {name}: {:?}", list.nets))
+}
+
+/// Selecting a row of the potential list goes to the label that holds the entered potential, before other labels and wires.
+/// 電位の一覧の行を選ぶと、ほかのラベルや配線より先に、電位を指定したラベルを選びます。
+#[test]
+fn a_row_points_at_the_label_with_the_entered_potential() {
+    let mut p = project(2);
+    part(&mut p, 0, "lamp", "H1", "", &[], &[("1", "P24")]);
+    let entered = define(&mut p, 1, "P24", P24);
+    let list = potential_list(&p);
+    let r = row(&list, "P24");
+    assert_eq!(r.sheet_ids, [p.sheets[0].id, p.sheets[1].id]);
+    assert!(r.targets.contains(&crate::potential::LabelRef { sheet_id: p.sheets[1].id, entity_id: entered }), "{:?}", r.targets);
+    assert_eq!(r.targets.len(), 2);
+    assert_eq!(r.wires.len(), 2);
+    assert!(!r.unnamed && r.facts.is_empty());
+}
+
+/// A net with no label and no wire number is listed as unnamed with one of its pins, and selecting it goes to a wire.
+/// ラベルも線番もないネットは、名前のないネットとしてピンを1つ添えて一覧にし、選ぶと配線を選びます。
+#[test]
+fn an_unnamed_net_is_told_apart_by_a_pin() {
+    let mut p = project(1);
+    let a = part(&mut p, 0, "lamp", "H1", "", &[], &[]);
+    let b = part(&mut p, 0, "lamp", "H2", "", &[], &[]);
+    let sheet = &mut p.sheets[0];
+    let defs = sheet_symbol_defs(sheet);
+    let pin = |id: EntityId, no: &str| {
+        let Entity::Symbol(s) = &sheet.entities[&id] else { panic!("シンボル") };
+        let def = defs.iter().find(|d| d.id == s.symbol_id).expect("同梱シンボル");
+        crate::netlist::pin_positions(s, def).into_iter().find(|(n, _)| n == no).expect("ピン").1
+    };
+    let (from, to) = (pin(a, "2"), pin(b, "1"));
+    let joined = insert(sheet, Entity::Wire(wire(&[(from.x, from.y), (to.x, to.y)])));
+    let list = potential_list(&p);
+    assert_eq!(list.nets.len(), 1);
+    let r = &list.nets[0];
+    assert_eq!((r.unnamed, r.first_pin.as_deref()), (true, Some("H1:2")));
+    assert_eq!(r.targets[0].entity_id, joined);
+}
+
+/// A net whose potentials disagree lists every entered potential and supply terminal with its sheet and zone.
+/// 電位が食い違うネットは、指定と電源の端子のすべてを、シートとゾーンを添えて示します。
+#[test]
+fn a_conflicted_row_lists_every_specification() {
+    let mut p = project(2);
+    let entered = define(&mut p, 0, "X", P24);
+    let source = part(&mut p, 1, "ac_source", "G1", "AC100V", &[], &[("1", "X")]);
+    let list = potential_list(&p);
+    let r = row(&list, "X");
+    assert!(r.net.conflicted);
+    assert_eq!(r.facts.len(), 2, "{:?}", r.facts);
+    let label = r.facts.iter().find(|f| f.entered).expect("指定");
+    assert_eq!((label.source, label.entity_id, label.name.as_str(), label.sheet_name.as_str()), (FactSource::NetLabel, entered, "X", "1"));
+    assert!(!label.zone.is_empty());
+    let terminal = r.facts.iter().find(|f| !f.entered).expect("端子");
+    assert_eq!((terminal.source, terminal.entity_id, terminal.name.as_str(), terminal.pin.as_str()), (FactSource::Pin, source, "G1", "1"));
+    assert_eq!((terminal.kind, terminal.nominal_v, terminal.sheet_name.as_str()), (PotentialKind::Ac, Some(100.0), "2"));
+}
+
+/// A drawing without any net gives an empty list.
+/// ネットがない図面の電位の一覧は空です。
+#[test]
+fn a_drawing_without_nets_gives_an_empty_list() {
+    assert!(potential_list(&project(1)).nets.is_empty());
+}
+
+/// Entering a potential changes the list, and undo and redo take it back and bring it again.
+/// 電位の指定は一覧に反映され、元に戻すと消え、やり直すと戻ります。
+#[test]
+fn the_list_follows_set_potential_undo_and_redo() {
+    let mut p = project(1);
+    part(&mut p, 0, "lamp", "H1", "", &[], &[("1", "N24")]);
+    let sheet_id = p.sheets[0].id;
+    let label = p.sheets[0].entities.values().find(|e| matches!(e, Entity::NetLabel(_))).expect("ラベル").id();
+    let mut engine = Engine::new(p);
+    let kind = |e: &Engine| row(&potential_list(e.project()), "N24").net.kind;
+    let potential: Option<PotentialDef> = serde_json::from_str(N24).ok();
+    engine.execute(Command::SetPotential { sheet_id, id: label, potential }).expect("指定");
+    assert_eq!(kind(&engine), PotentialKind::Dc);
+    engine.undo().expect("元に戻す");
+    assert_eq!(kind(&engine), PotentialKind::Unknown);
+    engine.redo().expect("やり直す");
+    assert_eq!(kind(&engine), PotentialKind::Dc);
 }

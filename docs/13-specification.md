@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6704 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1350,6 +1350,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Undoing and redoing a potential on a power symbol restores the project exactly, and the same potential again adds no undo step. <sub>`undo_and_redo_of_a_potential_are_exact`</sub>
 - A single-phase source drawn between two phases takes the phase entered on its second terminal instead of N. <sub>`an_entered_phase_overrides_the_neutral_of_a_single_phase_source`</sub>
 - A net whose potentials disagree is marked as conflicted. <sub>`a_conflicted_net_is_marked`</sub>
+- Selecting a row of the potential list goes to the label that holds the entered potential, before other labels and wires. <sub>`a_row_points_at_the_label_with_the_entered_potential`</sub>
+- A net with no label and no wire number is listed as unnamed with one of its pins, and selecting it goes to a wire. <sub>`an_unnamed_net_is_told_apart_by_a_pin`</sub>
+- A net whose potentials disagree lists every entered potential and supply terminal with its sheet and zone. <sub>`a_conflicted_row_lists_every_specification`</sub>
+- A drawing without any net gives an empty list. <sub>`a_drawing_without_nets_gives_an_empty_list`</sub>
+- Entering a potential changes the list, and undo and redo take it back and bring it again. <sub>`the_list_follows_set_potential_undo_and_redo`</sub>
 
 ### project_sim_tests
 
@@ -3707,6 +3712,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Generation settings that cannot produce a drawing (a split unit of zero points) are refused with 400 and change nothing. <sub>`an_impossible_generation_setting_is_refused_with_a_bad_request`</sub>
 - The PLC I/O report is exported through the ordinary report endpoint as "plc-io", listing one row per assigned point. <sub>`the_plc_io_report_is_exported_like_any_other_report`</sub>
 - The PLC tools tell the agent what the assignment table is for and that generating a page is one undo step. <sub>`the_plc_tools_explain_the_assignment_table_and_the_generated_page`</sub>
+
+### potential_list_api
+
+- GET /api/v1/potentials/list gives every net with its sheets, wires and the target to select on the drawing. <sub>`the_potential_list_gives_what_the_screen_selects`</sub>
 
 ### project_tools
 

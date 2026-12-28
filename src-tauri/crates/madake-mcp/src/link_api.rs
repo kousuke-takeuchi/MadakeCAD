@@ -230,6 +230,16 @@ async fn get_potentials(State(doc): State<SharedDoc>) -> Result<Json<serde_json:
     .await
 }
 
+/// 画面の「電位の一覧」とプロパティの「電位」が使う内容。
+async fn get_potential_list(State(doc): State<SharedDoc>) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, |doc| {
+        let snapshot = doc.snapshot();
+        let out = doc.compute(&snapshot, madake_core::potential::potential_list);
+        Ok(Json(serde_json::json!(out)))
+    })
+    .await
+}
+
 /// シートに描く線番 (印刷と同じまとまり)。画面の描画用。
 async fn get_wire_numbers(
     State(doc): State<SharedDoc>,
@@ -1707,6 +1717,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/connections", get(get_connections))
         .route("/api/v1/net-order", post(post_net_order))
         .route("/api/v1/potentials", get(get_potentials))
+        .route("/api/v1/potentials/list", get(get_potential_list))
         .route("/api/v1/wire-numbers", get(get_wire_numbers))
         .route("/api/v1/wire-numbers/info", get(get_wire_number_info))
         .route("/api/v1/wire-numbers/counts", get(get_wire_number_counts))
