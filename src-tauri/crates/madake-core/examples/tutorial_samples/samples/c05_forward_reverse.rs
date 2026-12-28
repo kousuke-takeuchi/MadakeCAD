@@ -1,4 +1,4 @@
-//! 回路5: 三相電動機の正逆転。電磁接触器を2台使い、電気的なインタロックを組む。
+//! 回路5: 三相電動機の正逆転。電磁接触器を2台使い、電気的なインターロックを組む。
 
 use super::*;
 use madake_core::device::FunctionKind;
@@ -62,13 +62,13 @@ pub fn project() -> Result<Project> {
     b.symbol("pushbutton_nc", "PB1", "SAMPLE-PB-B", (250.0, 90.0), 0, "停止")?;
 
     b.symbol("pushbutton_no", "PB2", "SAMPLE-PB-A", (290.0, 90.0), 0, "正転")?;
-    let k2_interlock = b.symbol("relay_contact_nc", "K2", "", (325.0, 90.0), 0, "インタロック")?;
+    let k2_interlock = b.symbol("relay_contact_nc", "K2", "", (325.0, 90.0), 0, "インターロック")?;
     let coil1 = b.symbol("relay_coil", "K1", "SAMPLE-MC-24", (360.0, 90.0), 0, "正転")?;
     b.electrical(&coil1, &coil_ratings())?;
     let hold1 = b.symbol("relay_contact_no", "K1", "", (290.0, 115.0), 0, "自己保持")?;
 
     b.symbol("pushbutton_no", "PB3", "SAMPLE-PB-A", (290.0, 150.0), 0, "逆転")?;
-    let k1_interlock = b.symbol("relay_contact_nc", "K1", "", (325.0, 150.0), 0, "インタロック")?;
+    let k1_interlock = b.symbol("relay_contact_nc", "K1", "", (325.0, 150.0), 0, "インターロック")?;
     let coil2 = b.symbol("relay_coil", "K2", "SAMPLE-MC-24", (360.0, 150.0), 0, "逆転")?;
     b.electrical(&coil2, &coil_ratings())?;
     let hold2 = b.symbol("relay_contact_no", "K2", "", (290.0, 175.0), 0, "自己保持")?;

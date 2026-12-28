@@ -890,7 +890,7 @@
           "reference": "K2",
           "value": "",
           "attrs": {
-            "function_label": "インタロック"
+            "function_label": "インターロック"
           },
           "device": "37586b64-6576-2963-e500-0000006ad02b",
           "function": "t21"
@@ -942,7 +942,7 @@
           "reference": "K3",
           "value": "",
           "attrs": {
-            "function_label": "インタロック"
+            "function_label": "インターロック"
           },
           "device": "37586b64-6576-2963-e500-0000006ad02a",
           "function": "t21"

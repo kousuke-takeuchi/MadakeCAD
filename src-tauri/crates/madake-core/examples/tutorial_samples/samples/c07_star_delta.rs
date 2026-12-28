@@ -69,11 +69,11 @@ pub fn project() -> Result<Project> {
     let timer = b.symbol("timer_on_coil", "K4", "SAMPLE-TM-24", (370.0, 145.0), 0, "10秒")?;
     b.electrical(&timer, &coil_ratings())?;
     let t_break = b.symbol("timer_on_contact_nc", "K4", "", (320.0, 175.0), 0, "")?;
-    let delta_lock = b.symbol("relay_contact_nc", "K2", "", (345.0, 175.0), 0, "インタロック")?;
+    let delta_lock = b.symbol("relay_contact_nc", "K2", "", (345.0, 175.0), 0, "インターロック")?;
     let coil3 = b.symbol("relay_coil", "K3", "SAMPLE-MC-24", (370.0, 175.0), 0, "スター")?;
     b.electrical(&coil3, &coil_ratings())?;
     let t_make = b.symbol("timer_on_contact_no", "K4", "", (320.0, 205.0), 0, "")?;
-    let star_lock = b.symbol("relay_contact_nc", "K3", "", (345.0, 205.0), 0, "インタロック")?;
+    let star_lock = b.symbol("relay_contact_nc", "K3", "", (345.0, 205.0), 0, "インターロック")?;
     let coil2 = b.symbol("relay_coil", "K2", "SAMPLE-MC-24", (370.0, 205.0), 0, "デルタ")?;
     b.electrical(&coil2, &coil_ratings())?;
     b.symbol("thermal_overload_contact_no", "F1", "", (220.0, 235.0), 0, "")?;
