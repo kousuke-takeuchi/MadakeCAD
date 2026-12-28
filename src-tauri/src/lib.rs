@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+mod auto_draw;
 mod quit;
 mod recovery;
 mod updates;
@@ -1364,6 +1365,11 @@ pub fn run() {
             parse_wire_parts_csv,
             export_wire_parts_csv,
             generate_plc_sheet,
+            auto_draw::reroute_wires,
+            auto_draw::arrange_sheet,
+            auto_draw::draft_source,
+            auto_draw::draft_function_sheet,
+            auto_draw::check_draft_sheet,
             export_bom,
             export_wire_list,
             agent_send,

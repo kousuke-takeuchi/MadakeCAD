@@ -642,7 +642,7 @@ fn refuse_unsupported(sheet: &Sheet) -> Result<(), String> {
 
 /// 引き直しの単位とかたまりを集める。動かせない配線 (ポートの接点・ケーブル・他から指されている・長さの出所がまちまち) があれば、ネット名を挙げて断る。
 fn collect(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ctx: &ArrangeContext) -> Result<Collected, String> {
-    let c = collect_route_units(sheet, defs, &RerouteOptions { nets: vec![], route: opts.route.clone() }, &ctx.protected);
+    let c = collect_route_units(sheet, defs, &RerouteOptions { route: opts.route.clone(), ..Default::default() }, &ctx.protected);
     let kept_reasons: Vec<&str> = [
         KeepReason::NoPath,
         KeepReason::Pointed,

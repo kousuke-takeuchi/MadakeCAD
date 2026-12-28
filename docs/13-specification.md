@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7042 specification clauses** across 6 areas.
+**7059 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3226,6 +3226,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### draft_check
 
+- Checking one sheet leaves out the devices that are not on it, so a sheet that covers part of the source passes. <sub>`checking_one_sheet_ignores_devices_that_are_not_on_it`</sub>
+- Checking one sheet still reports a connection that was removed from it. <sub>`checking_one_sheet_reports_a_missing_connection`</sub>
+- Checking a sheet that does not exist gives nothing. <sub>`checking_a_sheet_that_does_not_exist_gives_nothing`</sub>
 - When the caller names every sheet it will draft, the left tag of the first column keeps room for the names the later sheets add, and no flag leaves the frame. <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
 - Without the names of the later sheets, the flag of the same left tag grows past the left edge of the frame and the check reports it, while the connections still match. <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
 - A layout problem does not change `ok`, which keeps meaning that the connections are equal. <sub>`layout_ok_false_does_not_change_ok`</sub>
@@ -3328,6 +3331,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The free-area test of a rectangle widens it to the grid lines outside it, so the router's clearance is kept all round: a box 0.3 mm beyond the right edge of a flag makes the flag not free, even when the nearest grid line to that edge lies inside the flag. <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
 - A trunk extended for a tag passes through its topmost terminal row, so that row gets a junction (three wire ends meet: the drop and the trunk on both sides); the far end of the extension, the tag point, has none. <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
 
+### draft_summary
+
+- The list of the source drawing holds its devices in natural order with their pin counts. <sub>`the_summary_lists_devices_in_natural_order`</sub>
+- The list holds the net names, and the nets with a ground or power mark are a part of them. <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
+- A device drawn with two library symbols cannot be placed on a function sheet. <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- An empty drawing gives empty lists. <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
 ### route
 
 - Two pins that face each other on one line are joined by one straight wire. <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
@@ -3366,6 +3376,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a pin's lead touches the old wire of a net that later turns out to be unroutable (and so keeps its old wires), the pin's net is left as it is too. <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
 - When the leads of two nets would end on the same grid point, only the first net is rerouted and the second keeps its old wires, so the nets stay apart. <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
 - A net label's lead does not run through the label's own text, whether the label is plain or drawn as a tag pointing left or right. <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- When wires are selected, only the group of connected wires that holds them is rerouted. <sub>`only_the_selected_wires_group_is_rerouted`</sub>
+- Selecting wires that are not on the sheet changes nothing and counts no wire. <sub>`selecting_an_unknown_wire_changes_nothing`</sub>
+- A wire that cannot be routed is counted as a wire with no route and is kept. <sub>`a_wire_without_a_route_is_counted`</sub>
+- Wires that the planner leaves alone, such as a protected one, are listed apart from wires with no route. <sub>`a_protected_wire_is_counted_as_kept`</sub>
+- Rerouting a sheet that is already tidy reports no changed wire. <sub>`a_second_reroute_changes_no_wire`</sub>
 - With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - A wire that a note's leader points at is kept, so the leader keeps its target. <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3655,6 +3670,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When the drawing keeps changing, the arrange gives up after three tries with a message and applies nothing of its own. <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
 - When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### auto_draw_api
+
+- Reading a source file returns its devices and nets and says whether it is the open file. <sub>`the_source_endpoint_lists_devices_and_nets`</sub>
+- A source file that is the file of the open drawing is reported as such. <sub>`the_source_endpoint_recognises_the_open_file`</sub>
+- A missing or broken source file is refused with status 400. <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
+- Checking the drafted sheet alone succeeds although the source has more devices, and changes nothing. <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
+- Rerouting with a list of wires reports how many wires were in scope and how many changed. <sub>`rerouting_selected_wires_reports_the_counts`</sub>
 
 ### connections_api
 

@@ -6,11 +6,13 @@
 //! patchブロードキャスト経由でUIにリアルタイム反映される。
 
 pub mod agent;
+mod auto_draw;
 pub mod derived;
 mod operations;
 pub mod link_api;
 mod session;
 pub mod tool_bridge;
+pub use auto_draw::DraftSourceInfo;
 
 pub use operations::sheet_of;
 use derived::Snapshot;
@@ -233,7 +235,8 @@ impl SharedDoc {
     /// 変わっていなければ消す配線と新しい配線を **1回の編集** (undo一発) として実行する。変わっていれば
     /// (計画中に部品が動くと端がピンから外れるので) 計画を作り直す。3回続けて変わったらエラー。
     /// FreeCADと対応付けた配線 ([`madake_core::Project::mech_links`]) を含むかたまりは動かさない。
-    /// 返すJSONは `{ rerouted, unchanged: [{net, reason}], before, after, wire_length_mm: {before, after} }`。
+    /// 返すJSONは `{ rerouted, unchanged: [{net, reason}], wires: {target, changed}, no_route_wires, kept_wires,
+    /// before, after, wire_length_mm: {before, after} }` (図面を変えたときは適用後の`revision`も)。
     /// `after`の整えメトリクスは計画を当てた写しのシートで測る (本物の変更はコマンドだけが行う)。
     /// 変えるものが無い (消す配線も足す配線も無い) ときは空のバッチを実行せず、`rerouted`は空で返す。
     pub fn reroute_wires(
@@ -282,7 +285,10 @@ impl SharedDoc {
                 }
                 unchanged.push(serde_json::json!({ "net": net, "reason": reason }));
             }
-            let reply = serde_json::json!({
+            let mut reply = serde_json::json!({
+                "wires": { "target": plan.target_wires, "changed": plan.changed_wires },
+                "no_route_wires": plan.no_route_wires,
+                "kept_wires": plan.kept_wires,
                 "rerouted": if nothing { Vec::new() } else { plan.rerouted.clone() },
                 "unchanged": unchanged,
                 "before": before,
@@ -301,7 +307,8 @@ impl SharedDoc {
             if commands.is_empty() {
                 return Ok(reply);
             }
-            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, commands, origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }
@@ -394,7 +401,7 @@ impl SharedDoc {
                 .iter()
                 .map(|(net, label)| serde_json::json!({ "net": net, "label": label }))
                 .collect();
-            let reply = serde_json::json!({
+            let mut reply = serde_json::json!({
                 "moved": plan.moved,
                 "columns": plan.columns,
                 "rows": plan.rows,
@@ -426,7 +433,8 @@ impl SharedDoc {
                 return Ok(reply);
             }
             between();
-            if self.apply_plan(planned_on, commands, origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, commands, origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }
@@ -482,7 +490,8 @@ impl SharedDoc {
             }
             between();
             let command = Command::RestoreSheet { index, sheet: Box::new(plan.sheet) };
-            if self.apply_plan(planned_on, vec![command], origin)?.is_some() {
+            if let Some(patch) = self.apply_plan(planned_on, vec![command], origin)? {
+                reply["revision"] = serde_json::json!(patch.revision);
                 return Ok(reply);
             }
         }

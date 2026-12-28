@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7042仕様項目**。
+全6領域・**7059仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3226,6 +3226,9 @@
 
 ### draft_check
 
+- 1枚だけの照合は、そのシートに無い機器を比べないので、元の図の一部を描いたシートは一致する。 <sub>`checking_one_sheet_ignores_devices_that_are_not_on_it`</sub>
+- 1枚だけの照合でも、そのシートから外したつながりは不一致として報告する。 <sub>`checking_one_sheet_reports_a_missing_connection`</sub>
+- 存在しないシートを照合すると、結果は無い。 <sub>`checking_a_sheet_that_does_not_exist_gives_nothing`</sub>
 - 呼び出し側がこれから下書きする全てのシートの名前を渡すと、1列目の左の札は後から足される名前の分の場所を空けておき、どの旗も図枠からはみ出さない。 <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
 - 後のシートの名前を渡さないと、同じ左の札の旗は図枠の左端を越えて伸び、検算がそれを知らせる。つながりは合ったままである。 <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
 - 旗のはみ出しは `ok` を変えない。`ok` はつながりが同じかどうかだけを表す。 <sub>`layout_ok_false_does_not_change_ok`</sub>
@@ -3328,6 +3331,13 @@
 - 矩形が空いているかの検査は、矩形を外側の格子の線まで広げて調べるので、経路探索のすき間が周り全部で保たれる。旗の右の辺から0.3mm先にある箱は、その辺に最も近い格子の線が旗の内側にあっても、旗を「空いていない」にする。 <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
 - 札のために伸ばした幹は、いちばん上の端の高さを通り抜けるので、そこに接点が付く (枝と、上下の幹の3本が会う)。伸ばした先の札の位置には付かない。 <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
 
+### draft_summary
+
+- 元の図の一覧は、機器を自然順に並べ、ピンの数を持つ。 <sub>`the_summary_lists_devices_in_natural_order`</sub>
+- 一覧はネットの名前を持ち、印のあるネットはその一部である。 <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
+- 2個のライブラリのシンボルで描いた機器は、機能シートに置けない。 <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- 空の図面の一覧は空である。 <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
 ### route
 
 - 向かい合ったピンが一直線上にあるときは、1本の直線の配線でつながる。 <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
@@ -3366,6 +3376,11 @@
 - ピンの引き出し線が、後で経路が見つからず古い配線を残すことになったネットの配線に触れるときは、ピンのネットもそのまま残る。 <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
 - 2つのネットの引き出し線が同じ格子点で終わってしまうときは、先のネットだけを引き直し、後のネットは古い配線を残すので、ネットはつながらない。 <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
 - ネットラベルの引き出し線は、文字だけのラベルでも左向き・右向きのタグのラベルでも、そのラベル自身の文字の中を通らない。 <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- 配線を指定すると、その配線とつながっている配線のまとまりだけを引き直す。 <sub>`only_the_selected_wires_group_is_rerouted`</sub>
+- シートに無い配線を指定しても何も変わらず、対象の本数は0になる。 <sub>`selecting_an_unknown_wire_changes_nothing`</sub>
+- 経路が見つからない配線は、経路が無い配線として数え、元のまま残す。 <sub>`a_wire_without_a_route_is_counted`</sub>
+- 守る指定などで対象にしなかった配線は、経路が無い配線とは分けて数える。 <sub>`a_protected_wire_is_counted_as_kept`</sub>
+- すでに整っている配線を引き直すと、変更した配線は0本になる。 <sub>`a_second_reroute_changes_no_wire`</sub>
 - 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - 注記の引き出し線が指している配線は残し、引き出し線が行き先を失わない。 <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3655,6 +3670,14 @@
 - 図面が変わり続けると、並べ直しは3回で諦めてメッセージを返し、自分の変更は何も当てない。 <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
 - 並べ直しの計算中に別の図面を開くと、同じidのシートがあっても何も変更せず、置き換わったことを伝える。 <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。 <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### auto_draw_api
+
+- 元の図を読むと、機器とネットの一覧と、開いている図面かどうかを返す。 <sub>`the_source_endpoint_lists_devices_and_nets`</sub>
+- 開いている図面のファイルを元の図に指定すると、そのことが分かる。 <sub>`the_source_endpoint_recognises_the_open_file`</sub>
+- 無いファイルや壊れたファイルは、400で断る。 <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
+- 作ったシートだけの照合は、元の図にほかの機器があっても一致し、何も変えない。 <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
+- 配線を指定した引き直しは、対象の本数と変えた本数を返す。 <sub>`rerouting_selected_wires_reports_the_counts`</sub>
 
 ### connections_api
 

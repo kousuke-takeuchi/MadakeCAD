@@ -203,6 +203,36 @@ pub fn check_function_sheets(source: &Project, open: &Project, ignore_references
     }
 }
 
+/// 1枚のシートだけの照合の結果。
+#[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct SheetCheck {
+    /// シートに描いた機器の数。
+    pub units: usize,
+    pub check: DraftCheck,
+}
+
+/// 作った1枚のシートと元の図のつながりを比べる。元の図の機器のうちシートに無いものは比べない
+/// (まだ下書きしていない機器を「無い」と数えないため)。シートが無ければ `None`。何も書き換えない。
+pub fn check_sheet(source: &Project, open: &Project, sheet_id: uuid::Uuid) -> Option<SheetCheck> {
+    let mut one = open.clone();
+    one.sheets.retain(|s| s.id == sheet_id);
+    let sheet = one.sheets.first()?;
+    let placed: BTreeSet<String> = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) => Some(s.reference.trim().to_string()),
+            _ => None,
+        })
+        .filter(|r| !r.is_empty())
+        .collect();
+    let src = device_nets(source);
+    let in_source: BTreeSet<&String> = src.drawn.iter().map(|(r, _)| r).collect();
+    let ignored: Vec<String> = in_source.iter().filter(|r| !placed.contains(**r)).map(|r| (*r).clone()).collect();
+    let units = in_source.iter().filter(|r| placed.contains(**r)).count();
+    Some(SheetCheck { units, check: check_function_sheets(source, &one, &ignored) })
+}
+
 /// 開いたプロジェクトの全ての札について、書き出しと同じ旗 (行き先は [`madake_base::xref::sheet_tag_dests`] か札自身の
 /// `tag_dest`、形は [`madake_base::net_tag::net_tag_with`]) が、図枠の内側の外・表題欄 (改訂欄を含む) の中へはみ出すかを調べる。
 /// シートの並び順、ネット名の自然順に並べる。
@@ -271,6 +301,39 @@ mod tests {
     fn with_pins(mut req: DraftRequest, reference: &str, pins: &[&str]) -> DraftRequest {
         req.pins.insert(reference.into(), pins.iter().map(|p| p.to_string()).collect());
         req
+    }
+
+    /// Checking one sheet leaves out the devices that are not on it, so a sheet that covers part of the source passes.
+    /// 1枚だけの照合は、そのシートに無い機器を比べないので、元の図の一部を描いたシートは一致する。
+    #[test]
+    fn checking_one_sheet_ignores_devices_that_are_not_on_it() {
+        let (open, plans) = open_of(&[request("Sheet A", &[&["U1", "M1"], &["U2"]], &["P24X"])]);
+        let source = fixture_source();
+        let one = check_sheet(&source, &open, plans[0].sheet.id).expect("the sheet exists");
+        assert!(one.check.ok, "{:?}", one.check);
+        assert_eq!(one.units, 3);
+        assert!(one.check.source_nets > 0);
+        // 全シートの検算は、まだ描いていない機器を「無い」と数える
+        assert!(!check_function_sheets(&source, &open, &[]).ok);
+    }
+
+    /// Checking one sheet still reports a connection that was removed from it.
+    /// 1枚だけの照合でも、そのシートから外したつながりは不一致として報告する。
+    #[test]
+    fn checking_one_sheet_reports_a_missing_connection() {
+        let (mut open, plans) = open_of(&[request("Sheet A", &[&["U1", "M1"], &["U2"]], &["P24X"])]);
+        open.sheets[0].entities.retain(|_, e| !matches!(e, Entity::Wire(_) | Entity::NetLabel(_)));
+        let one = check_sheet(&fixture_source(), &open, plans[0].sheet.id).expect("the sheet exists");
+        assert!(!one.check.ok);
+        assert!(one.check.matched < one.check.source_nets);
+    }
+
+    /// Checking a sheet that does not exist gives nothing.
+    /// 存在しないシートを照合すると、結果は無い。
+    #[test]
+    fn checking_a_sheet_that_does_not_exist_gives_nothing() {
+        let (open, _) = open_of(&[request("Sheet A", &[&["U1"]], &["P24X"])]);
+        assert!(check_sheet(&fixture_source(), &open, uuid::Uuid::new_v4()).is_none());
     }
 
     /// An open project made only of the sheets the requests draft, one after the other.
