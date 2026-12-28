@@ -8,6 +8,7 @@
 // 予備端子表示+端子台チェック+チャート/接続図の生成+端子番号の自動採番+多段端子の生成/解除。
 // アクセサリ・部品割当・内外スワップ・予備端子の挿入はM4の以降のフェーズ。
 
+import { stripSymbols, type StripSymbol } from "../canvas/stripSplit";
 import { defineStore } from "pinia";
 import { normalizeDiagnostics } from "../components/diagnosticText";
 import { DYNAMIC_PIN_MAX, dynamicSymbol, parseTerminalNo, TERMINAL_LEVEL_MAX } from "../canvas/dynamicSymbol";
@@ -155,6 +156,26 @@ export type SpareIssue =
   | { code: "keepDuplicate" }
   | { code: "invalid" };
 
+export type JumperKind = NonNullable<StripJumper["kind"]>;
+
+export const JUMPER_KINDS: readonly JumperKind[] = ["bar", "plug", "wire"];
+
+export interface RowJumper {
+  /** 端子番号の対 (例 "1-2")。 */
+  pair: string;
+  kind: JumperKind;
+}
+
+/** 「ジャンパ生成」の内容。 */
+export interface JumperPlan {
+  /** 新しく作る組。無ければ、選んだ端子のジャンパの種類を変える。 */
+  create: [string, string][];
+  /** 選んだ端子どうしのジャンパ。 */
+  change: { from: string; to: string; pair: [string, string]; kind: JumperKind }[];
+  /** 作る組の間にあって接続しない端子 (最初と最後の番号)。 */
+  skipped: [string, string][];
+}
+
 /** グリッドの1行 (デザイン「端子台エディタ」の列順)。 */
 export interface TerminalEditorRow {
   /** 行番号 (1始まり)。 */
@@ -169,6 +190,11 @@ export interface TerminalEditorRow {
   externalCable: string;
   /** この端子に掛かっているジャンパ (例 "1-2")。 */
   jumper: string;
+  /** 同じジャンパを種類ごとに分けたもの (端子台の内容が無ければ空)。 */
+  jumpers: RowJumper[];
+  /** この端子を描くシンボル (分からなければ空)。 */
+  sheetId: string;
+  entityId: string;
   /** 内部側 (盤内) の接続先。 */
   internal: string;
   wireNo: string;
@@ -249,6 +275,16 @@ interface TerminalsState {
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
 /** チャートの行を端子の鍵の順 (極→段) に並べる。 */
+/** 鍵`key`の端子に掛かる、接続するジャンパ。 */
+function rowJumpers(jumpers: readonly StripJumper[], rows: TerminalChart["rows"], key: string): RowJumper[] {
+  const numberOf = (k: string) => rows.find((r) => r.key === k)?.terminal;
+  return jumpers.flatMap((j) => {
+    if (j.rejected || !j.to || (j.from !== key && j.to !== key)) return [];
+    const [a, b] = [numberOf(j.from), numberOf(j.to)];
+    return a && b ? [{ pair: `${a}-${b}`, kind: j.kind ?? "bar" }] : [];
+  });
+}
+
 function rowsByKey(chart: TerminalChart | null): TerminalChart["rows"] {
   return [...(chart?.rows ?? [])].sort((a, b) => {
     const [poleA, levelA] = parseTerminalNo(a.key ?? "");
@@ -334,6 +370,9 @@ export const useTerminalsStore = defineStore("terminals", {
         external: r.external,
         externalCable: r.external_harness,
         jumper: r.jumper,
+        jumpers: rowJumpers(this.deviceContent?.content.jumpers ?? [], state.chart?.rows ?? [], r.key ?? ""),
+        sheetId: r.sheet_id ?? "",
+        entityId: r.entity_id ?? "",
         internal: r.internal,
         wireNo: r.wire_no,
         wire: r.wire,
@@ -430,6 +469,42 @@ export const useTerminalsStore = defineStore("terminals", {
     /** 選択中の端子にジャンパを掛けられるか (2端子以上)。 */
     canAddJumper(): boolean {
       return withJumpers(this.jumperSpec, this.selectedTerminals) !== null;
+    },
+    /** 「ジャンパ生成」で作る組と、変える組。 */
+    jumperPlan(): JumperPlan {
+      const picked = this.selectedTerminals;
+      const old = parseJumperSpec(this.jumperSpec);
+      const all = parseJumperSpec(withJumpers(this.jumperSpec, picked) ?? "");
+      const same = (a: [string, string], b: [string, string]) =>
+        (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+      const create = all.filter((pair) => !old.some((o) => same(o, pair)));
+      const change = (this.deviceContent?.content.jumpers ?? []).flatMap((j) => {
+        if (j.rejected || !j.to) return [];
+        const to = j.to;
+        const pair = [j.from, to].map((k) => this.chart?.rows.find((r) => r.key === k)?.terminal);
+        if (!pair.every((t) => t !== undefined && picked.includes(t))) return [];
+        return [{ from: j.from, to, pair: pair as [string, string], kind: j.kind ?? "bar" }];
+      });
+      const order = this.rows.map((r) => r.terminal);
+      const skipped = create.flatMap(([a, b]): [string, string][] => {
+        const [i, k] = [order.indexOf(a), order.indexOf(b)].sort((x, y) => x - y);
+        const between = order.slice(i + 1, k).filter((t) => !picked.includes(t));
+        return i >= 0 && between.length ? [[between[0], between[between.length - 1]]] : [];
+      });
+      return { create, change, skipped };
+    },
+    /** 内部側にするシンボルの側。 */
+    internalSide(): "left" | "right" {
+      return this.deviceContent?.content.sides?.internal ?? "left";
+    },
+    /** 「内外スワップ」を指定した端子。 */
+    swappedTerminals(): string[] {
+      return this.rows.filter((r) => r.swapped).map((r) => r.terminal);
+    },
+    /** 端子台を描くシンボル。先の極から。 */
+    stripSymbols(state): StripSymbol[] {
+      const doc = useDocumentStore();
+      return stripSymbols(doc.project, state.chart?.device, doc.resolveInstance);
     },
     /** 選択中の端子があり、内外スワップを反転できるか。 */
     canSwap(): boolean {
@@ -676,6 +751,41 @@ export const useTerminalsStore = defineStore("terminals", {
         (j) => !j.to || (j.rejected && !again(j)) || !keys.has(j.from) || !keys.has(j.to),
       );
       return [...wanted, ...kept];
+    },
+
+    /**
+     * 「ジャンパ生成」の確定。作る組があれば作り、無ければ選んだ端子のジャンパの種類を変える
+     * (どちらもCommand 1回)。
+     */
+    async applyJumpers(kind: JumperKind): Promise<boolean> {
+      const { create, change } = this.jumperPlan;
+      const strip = this.deviceContent;
+      if (create.length) {
+        // バーは指定の書き足しだけで済む。ほかの種類は端子台の内容に書く
+        if (kind === "bar" || !strip) return this.addJumper();
+        const added = create.map(([a, b]) => ({ from: this.keyOf(a) ?? a, to: this.keyOf(b) ?? b, kind }));
+        const spec = withJumpers(this.jumperSpec, this.selectedTerminals) ?? "";
+        const jumpers = this.stripJumpers(spec).map(
+          (j) => added.find((n) => n.from === j.from && n.to === j.to) ?? j,
+        );
+        return this.sendJumpers({ type: "set_strip_jumpers", id: strip.id, jumpers });
+      }
+      if (!strip || change.every((c) => c.kind === kind)) return false;
+      const jumpers = (strip.content.jumpers ?? []).map((j) =>
+        change.some((c) => c.from === j.from && c.to === j.to) ? { ...j, kind } : j,
+      );
+      return this.sendJumpers({ type: "set_strip_jumpers", id: strip.id, jumpers });
+    },
+
+    /** 内部側の向きを変える (Command 1回)。内外スワップの指定は残す。 */
+    async setInternalSide(side: "left" | "right"): Promise<boolean> {
+      const strip = this.deviceContent;
+      if (!strip || side === this.internalSide) return false;
+      return this.applyUpdate({
+        type: "set_strip_sides",
+        id: strip.id,
+        sides: { ...strip.content.sides, internal: side },
+      });
     },
 
     /** 選択中の端子にジャンパを掛ける (Command 1回)。 */

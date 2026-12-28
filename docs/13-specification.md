@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6749 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1937,6 +1937,40 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Bundled parts without a simulation role are still judged as a source, fuse, load or conductor. <sub>`bundled_symbols_have_an_effective_role`</sub>
 - A rating that cannot be read, or is negative, is not replaced by the value field or by a default. <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
+### strip_drawing_tests
+
+- Adjacent terminals need no extra drawing; the thick bar already shows the jumper. <sub>`adjacent_jumpers_add_nothing`</sub>
+- A jumper between distant terminals of one symbol is a line 1.25 mm outside the internal side with a dot at both ends. <sub>`distant_jumper_is_a_line_with_dots`</sub>
+- A wire jumper is thin, and the line is on the right when the internal side is the right. <sub>`wire_jumper_on_the_right`</sub>
+- Jumpers whose ranges overlap move 1.25 mm further out; separate ranges share one line. <sub>`overlapping_jumpers_move_outward`</sub>
+- Terminals on another symbol get a short line and the address of the other end on both sides. <sub>`partner_on_another_symbol_gets_an_address`</sub>
+- The other symbol on another sheet is addressed with its sheet number, and each sheet draws only its own end. <sub>`partner_on_another_sheet`</sub>
+- Jumpers that connect nothing are not drawn. <sub>`jumpers_that_connect_nothing_are_not_drawn`</sub>
+- Drawing marks never change the netlist. <sub>`drawing_does_not_change_connections`</sub>
+- A rotated symbol draws the line rotated with it. <sub>`rotated_symbol`</sub>
+- The printed sheet (SVG, and PDF made from it) shows the line, the dots and the address. <sub>`svg_draws_the_marks`</sub>
+
+### strip_split_tests
+
+- Splitting off the last four terminals leaves the others exactly in place and adds one symbol of the same strip. <sub>`splits_the_last_terminals_off`</sub>
+- One undo joins the symbols again, and redo splits them again. <sub>`one_undo_step`</sub>
+- Numbers, jumpers with their kind, accessories and swapped terminals are the same after the split, including jumpers that now cross the two symbols. <sub>`keeps_the_strip_content`</sub>
+- Wires of the terminals that stay keep their connections; wires of the moved terminals stay on the drawing and connect to no terminal. <sub>`leaves_the_wires_of_moved_terminals_unconnected`</sub>
+- Data recorded for a connection of a moved terminal follows it to the new symbol. <sub>`connection_data_follows_the_terminal`</sub>
+- Terminals from the middle can be split off when no wiring would have to move. <sub>`splits_terminals_from_the_middle`</sub>
+- Splitting is refused when a terminal that stays would move while wired, or move onto a wire. <sub>`refuses_to_move_wired_terminals`</sub>
+- Removing the first terminals keeps the others where they are. <sub>`splits_the_first_terminals_off`</sub>
+- A rotated symbol keeps the wired terminals where they are. <sub>`keeps_positions_of_a_rotated_symbol`</sub>
+- A multi-level strip is split by pole numbers, keeping every level. <sub>`splits_a_multi_level_strip_by_pole`</sub>
+- A symbol that was split before can be split again. <sub>`splits_again`</sub>
+- The new symbol can be placed on another sheet. <sub>`places_the_new_symbol_on_another_sheet`</sub>
+- Pin groups are divided with their terminals; a group that spans the split is written on both symbols. <sub>`divides_pin_groups`</sub>
+- Placing the new symbol where a moved terminal would touch another terminal's wire is refused. <sub>`refuses_a_position_on_another_terminals_wire`</sub>
+- Placing the new symbol back where a terminal was keeps that terminal's own wire. <sub>`a_terminal_may_return_to_its_own_wire`</sub>
+- Input that names no terminal, all terminals, unknown terminals or cannot be read is refused without any change. <sub>`refuses_wrong_input`</sub>
+- A symbol with one terminal cannot be split. <sub>`refuses_one_terminal`</sub>
+- A cable core that ends on a moved terminal ends on the same terminal of the new symbol. <sub>`cable_cores_follow_the_terminal`</sub>
+
 ### stroke_font
 
 - Each kind of CSF/1 command moves or draws the pen as the format describes, and a space ends the definition. <sub>`csf1_commands_move_and_draw_the_pen`</sub>
@@ -3325,6 +3359,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A UTF-8 DXF that starts with a byte order mark is imported, and the mark does not appear in the text. <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
+- DXF draws both the bar between neighbours and the line between distant terminals, outside the wiring layer. <sub>`dxf_draws_strip_jumpers`</sub>
 
 ### KiCad import / export
 
@@ -3368,6 +3403,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+- KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
 ### Manufacturing outputs as reports
 
@@ -4773,6 +4809,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
+### jumperMarks
+
+- adds nothing for adjacent terminals <sub>`jumperMarks`</sub>
+- draws a line with two dots for distant terminals <sub>`jumperMarks`</sub>
+- shifts overlapping ranges outward, thin for wire, on the internal side <sub>`jumperMarks`</sub>
+- labels both ends when the partner is on another symbol <sub>`jumperMarks`</sub>
+- addresses the partner on another sheet <sub>`jumperMarks`</sub>
+- draws nothing for jumpers that connect nothing <sub>`jumperMarks`</sub>
+
 ### leader
 
 - runs from a note's bottom edge to its target's top edge when the note sits above it <sub>`leaderLine`</sub>
@@ -5132,6 +5177,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the probe shows no value where nothing was calculated and keeps a real 0 V <sub>`simulation overlay`</sub>
 - a net that was not calculated shows no voltage, and a 0 V net shows 0.00 V <sub>`simulation overlay`</sub>
 - shows a current below 0.01 A with three decimals <sub>`simulation overlay`</sub>
+
+### stripSplit
+
+- reads ranges and lists <sub>`parsePoles`</sub>
+- rejects unreadable, reversed, repeated and zero <sub>`parsePoles`</sub>
+- joins consecutive numbers into ranges <sub>`polesToString`</sub>
+- uses strip_poles when it matches the size, else counts from one <sub>`symbolPoles`</sub>
+- divides the drawn terminals into moved and kept <sub>`planSplit`</sub>
+- names the problem for empty, all, unknown and unreadable input <sub>`planSplit`</sub>
+- proposes the latter half, and nothing for one terminal <sub>`planSplit`</sub>
 
 ### strokeFont
 
@@ -7094,6 +7149,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - swaps the sides through the strip command <sub>`a strip drawn by several symbols`</sub>
 - writes accessories on the strip with the key of the following terminal <sub>`a strip drawn by several symbols`</sub>
 - previews renumbering over every terminal of the strip <sub>`a strip drawn by several symbols`</sub>
+- creates a wire jumper with one command <sub>`jumper kinds and the internal side`</sub>
+- changes the kind of the jumpers of the selected terminals <sub>`jumper kinds and the internal side`</sub>
+- lists the jumpers of a row with their kinds <sub>`jumper kinds and the internal side`</sub>
+- changes the internal side and keeps the other side settings <sub>`jumper kinds and the internal side`</sub>
 
 ### toasts
 
@@ -7506,6 +7565,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - refuses the shape tools on a panel layout sheet <sub>`drawing shapes`</sub>
 - picks a shape by its outline, not by the area inside it <sub>`selecting shapes`</sub>
 - moves every point of a shape with one move_entities command <sub>`selecting shapes`</sub>
+
+### stripSplitPlacement
+
+- sends one split command at the clicked position and returns to selection <sub>`placing the new symbol of a split terminal strip`</sub>
+- keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
+- sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
+- keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 

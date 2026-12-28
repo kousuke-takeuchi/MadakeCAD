@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StripSymbolSection from "./StripSymbolSection.vue";
 // プロパティパレット (Pencilデザイン準拠): セクション見出し + ラベル列(灰)/値列(白)のグリッド。
 import { ChevronDown, Pin } from "lucide-vue-next";
 import { computed, inject, reactive, ref, watch } from "vue";
@@ -667,8 +668,8 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           </button>
         </div>
       </template>
+      <StripSymbolSection v-if="selected.symbol_id.startsWith('terminal_block_')" :symbol="selected" />
     </template>
-
     <template v-else-if="selected?.kind === 'harness'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("harness.kindLabel") }}</div>
       <div class="prow">

@@ -939,7 +939,8 @@
       "wireNo": "Wire no.",
       "wire": "Wire",
       "status": "State",
-      "level": "Lv"
+      "level": "Lv",
+      "place": "Sheet / position"
     },
     "spare": "spare",
     "addJumper": "Add jumper",
@@ -948,7 +949,6 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Select two or more terminals and add a saddle jumper. Cmd+Z takes it back.",
     "check": "Check terminal block",
     "checkPending": "Not checked yet",
     "checkOk": "No problem found",
@@ -1082,6 +1082,73 @@
       "multi_level": "Multi-level",
       "fuse": "Fuse",
       "disconnect": "Disconnect"
+    },
+    "jumperCell": "{pair} {kind}",
+    "listSeparator": ", ",
+    "jumperKind": {
+      "title": "Jumper type",
+      "bar": "bar",
+      "plug": "plug",
+      "wire": "wire",
+      "barChoice": "Bar (for adjacent terminals)",
+      "plugChoice": "Plug (push-in)",
+      "wireChoice": "Wire (for distant terminals)",
+      "creating": "Jumpers to create",
+      "selected": "Jumpers of the selected terminals",
+      "skippedOne": "Terminal {terminal} is not connected.",
+      "skipped": "Terminals {from} to {to} are not connected.",
+      "create": "Create",
+      "change": "Change",
+      "cancel": "Cancel"
+    },
+    "internalSide": {
+      "button": "Internal side",
+      "title": "Side used as internal",
+      "left": "Left",
+      "right": "Right",
+      "note": "Applies to every symbol of the terminal strip. For rotated symbols it is left or right before rotation. Terminals with internal/external swap use the opposite side.",
+      "swapped": "The internal/external swap of terminal {terminals} remains.",
+      "apply": "Apply",
+      "cancel": "Cancel"
+    },
+    "split": {
+      "button": "Split symbol...",
+      "title": "Split symbol: {reference}",
+      "caption": "Draws one terminal strip with several symbols, each with a range of terminals. The terminal editor shows it as one strip.",
+      "symbols": "Symbol to split",
+      "drawn": "Terminals drawn",
+      "count": "Poles",
+      "input": "Terminals of the new symbol:",
+      "inputHint": "e.g. 5-8 or 1-4,9",
+      "after": "After splitting",
+      "symbol": "Symbol",
+      "position": "Position",
+      "current": "Current symbol",
+      "added": "New symbol",
+      "unchanged": "Unchanged",
+      "later": "Chosen after Place",
+      "place": "Place",
+      "cancel": "Cancel",
+      "range": "{from} to {to}",
+      "onePole": "A symbol with one terminal cannot be split.",
+      "levels": "A multi-level strip is split by pole number. The levels of one pole stay together.",
+      "error": {
+        "unknown": "Terminal {terminals} is not on this symbol. Enter terminals from {range}.",
+        "empty": "Enter terminals.",
+        "all": "You cannot enter all terminals. Leave at least one.",
+        "unreadable": "Enter terminals like 5-8 or 1-4,9."
+      },
+      "placeChip": "Click to place {reference} (terminals {terminals}).",
+      "placeChipHint": "Press Esc to cancel.",
+      "placedLog": "Split the symbol of {reference}."
+    },
+    "strip": {
+      "section": "Terminal strip",
+      "drawn": "Terminals drawn",
+      "all": "{poles} (all)",
+      "part": "{poles} (of {total} poles)",
+      "others": "Other terminals",
+      "deleteHint": "Deleting this symbol also deletes the numbers, jumpers and accessories of terminals {terminals}."
     }
   },
   "plcIo": {

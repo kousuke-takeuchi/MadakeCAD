@@ -939,7 +939,8 @@
       "wireNo": "N° de fil",
       "wire": "Fil",
       "status": "État",
-      "level": "Lv"
+      "level": "Lv",
+      "place": "Folio / position"
     },
     "spare": "réserve",
     "addJumper": "Ajouter un pont",
@@ -948,7 +949,6 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Sélectionnez au moins deux bornes et ajoutez un pont. Cmd+Z l'annule.",
     "check": "Vérifier le bornier",
     "checkPending": "Pas encore vérifié",
     "checkOk": "Aucun problème trouvé",
@@ -1082,6 +1082,73 @@
       "multi_level": "Multi-level",
       "fuse": "Fuse",
       "disconnect": "Disconnect"
+    },
+    "jumperCell": "{pair} {kind}",
+    "listSeparator": ", ",
+    "jumperKind": {
+      "title": "Type de pontage",
+      "bar": "barrette",
+      "plug": "enfichable",
+      "wire": "fil",
+      "barChoice": "Barrette (pour bornes voisines)",
+      "plugChoice": "Enfichable",
+      "wireChoice": "Fil (pour bornes éloignées)",
+      "creating": "Pontages à créer",
+      "selected": "Pontages des bornes sélectionnées",
+      "skippedOne": "La borne {terminal} n'est pas reliée.",
+      "skipped": "Les bornes {from} à {to} ne sont pas reliées.",
+      "create": "Créer",
+      "change": "Modifier",
+      "cancel": "Annuler"
+    },
+    "internalSide": {
+      "button": "Côté interne",
+      "title": "Côté utilisé comme interne",
+      "left": "Gauche",
+      "right": "Droite",
+      "note": "S'applique à tous les symboles du bornier. Pour un symbole pivoté, il s'agit de la gauche ou de la droite avant rotation. Les bornes avec permutation interne/externe utilisent le côté opposé.",
+      "swapped": "La permutation interne/externe de la borne {terminals} est conservée.",
+      "apply": "Appliquer",
+      "cancel": "Annuler"
+    },
+    "split": {
+      "button": "Diviser le symbole...",
+      "title": "Diviser le symbole : {reference}",
+      "caption": "Dessine un bornier avec plusieurs symboles, chacun avec une plage de bornes. L'éditeur de borniers l'affiche comme un seul bornier.",
+      "symbols": "Symbole à diviser",
+      "drawn": "Bornes dessinées",
+      "count": "Pôles",
+      "input": "Bornes du nouveau symbole :",
+      "inputHint": "ex. 5-8 ou 1-4,9",
+      "after": "Après la division",
+      "symbol": "Symbole",
+      "position": "Position",
+      "current": "Symbole actuel",
+      "added": "Nouveau symbole",
+      "unchanged": "Inchangée",
+      "later": "Choisie après « Placer »",
+      "place": "Placer",
+      "cancel": "Annuler",
+      "range": "{from} à {to}",
+      "onePole": "Un symbole à une seule borne ne peut pas être divisé.",
+      "levels": "Un bornier à étages se divise par numéro de pôle. Les étages d'un pôle restent ensemble.",
+      "error": {
+        "unknown": "La borne {terminals} n'est pas dans ce symbole. Saisissez des bornes de {range}.",
+        "empty": "Saisissez des bornes.",
+        "all": "Vous ne pouvez pas indiquer toutes les bornes. Laissez-en au moins une.",
+        "unreadable": "Saisissez les bornes sous la forme 5-8 ou 1-4,9."
+      },
+      "placeChip": "Cliquez pour placer {reference} (bornes {terminals}).",
+      "placeChipHint": "Échap pour annuler.",
+      "placedLog": "Symbole de {reference} divisé."
+    },
+    "strip": {
+      "section": "Bornier",
+      "drawn": "Bornes dessinées",
+      "all": "{poles} (toutes)",
+      "part": "{poles} (sur {total} pôles)",
+      "others": "Autres bornes",
+      "deleteHint": "La suppression de ce symbole supprime aussi les numéros, pontages et accessoires des bornes {terminals}."
     }
   },
   "plcIo": {

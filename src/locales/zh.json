@@ -939,7 +939,8 @@
       "wireNo": "线号",
       "wire": "导线",
       "status": "状态",
-      "level": "Lv"
+      "level": "Lv",
+      "place": "图纸/位置"
     },
     "spare": "备用",
     "addJumper": "添加跳线",
@@ -948,7 +949,6 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "选择两个或更多端子并加装鞍形跳线。可用 Cmd+Z 撤销。",
     "check": "检查端子排",
     "checkPending": "尚未检查",
     "checkOk": "未发现问题",
@@ -1082,6 +1082,73 @@
       "multi_level": "Multi-level",
       "fuse": "Fuse",
       "disconnect": "Disconnect"
+    },
+    "jumperCell": "{pair} {kind}",
+    "listSeparator": "、",
+    "jumperKind": {
+      "title": "跳线类型",
+      "bar": "短接片",
+      "plug": "插拔式",
+      "wire": "导线",
+      "barChoice": "短接片（适用于相邻端子）",
+      "plugChoice": "插拔式",
+      "wireChoice": "导线（适用于不相邻端子）",
+      "creating": "要创建的跳线",
+      "selected": "所选端子的跳线",
+      "skippedOne": "不连接端子 {terminal}。",
+      "skipped": "不连接端子 {from} 到 {to}。",
+      "create": "创建",
+      "change": "更改",
+      "cancel": "取消"
+    },
+    "internalSide": {
+      "button": "内部侧",
+      "title": "作为内部侧的方向",
+      "left": "左侧",
+      "right": "右侧",
+      "note": "用于该端子排的所有符号。对于旋转的符号，指旋转前的左右。指定了“内外互换”的端子使用相反的一侧。",
+      "swapped": "端子 {terminals} 的“内外互换”保持不变。",
+      "apply": "应用",
+      "cancel": "取消"
+    },
+    "split": {
+      "button": "拆分符号...",
+      "title": "拆分符号：{reference}",
+      "caption": "将一个端子排按端子范围分成多个符号绘制。端子排编辑器中仍显示为一个端子排。",
+      "symbols": "要拆分的符号",
+      "drawn": "绘制的端子",
+      "count": "极数",
+      "input": "新符号绘制的端子：",
+      "inputHint": "例：5-8、1-4,9",
+      "after": "拆分后",
+      "symbol": "符号",
+      "position": "位置",
+      "current": "当前符号",
+      "added": "新符号",
+      "unchanged": "不变",
+      "later": "点击“放置”后指定",
+      "place": "放置",
+      "cancel": "取消",
+      "range": "{from} 到 {to}",
+      "onePole": "只有 1 个端子的符号无法拆分。",
+      "levels": "多层端子排按极号拆分。同一极的各层不能拆开。",
+      "error": {
+        "unknown": "此符号中没有端子 {terminals}。请输入 {range} 中的端子。",
+        "empty": "请输入端子。",
+        "all": "不能指定全部端子。请至少保留 1 个端子。",
+        "unreadable": "请按“5-8”或“1-4,9”的格式输入端子。"
+      },
+      "placeChip": "请点击放置 {reference}（端子 {terminals}）的位置。",
+      "placeChipHint": "按 Esc 取消。",
+      "placedLog": "已拆分 {reference} 的符号。"
+    },
+    "strip": {
+      "section": "端子排",
+      "drawn": "绘制的端子",
+      "all": "{poles}（全部）",
+      "part": "{poles}（共 {total} 极）",
+      "others": "其他端子",
+      "deleteHint": "删除此符号时，端子 {terminals} 的编号、跳线和附件也会删除。"
     }
   },
   "plcIo": {

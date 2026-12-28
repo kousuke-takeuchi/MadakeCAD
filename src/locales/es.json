@@ -939,7 +939,8 @@
       "wireNo": "N.º de hilo",
       "wire": "Hilo",
       "status": "Estado",
-      "level": "Lv"
+      "level": "Lv",
+      "place": "Hoja / posición"
     },
     "spare": "reserva",
     "addJumper": "Añadir puente",
@@ -948,7 +949,6 @@
     "swapHint": "Swaps the inside and outside of the selected terminals (press again to swap back)",
     "swapped": "Swapped",
     "swapLog": "{reference}: swapped the sides of terminals {terminals}",
-    "jumperHint": "Seleccione dos o más bornes y añada un puente. Cmd+Z lo deshace.",
     "check": "Comprobar bornera",
     "checkPending": "Sin comprobar todavía",
     "checkOk": "No se encontraron problemas",
@@ -1082,6 +1082,73 @@
       "multi_level": "Multi-level",
       "fuse": "Fuse",
       "disconnect": "Disconnect"
+    },
+    "jumperCell": "{pair} {kind}",
+    "listSeparator": ", ",
+    "jumperKind": {
+      "title": "Tipo de puente",
+      "bar": "barra",
+      "plug": "enchufable",
+      "wire": "cable",
+      "barChoice": "Barra (para bornes contiguos)",
+      "plugChoice": "Enchufable (a presión)",
+      "wireChoice": "Cable (para bornes separados)",
+      "creating": "Puentes que se crean",
+      "selected": "Puentes de los bornes seleccionados",
+      "skippedOne": "El borne {terminal} no se conecta.",
+      "skipped": "Los bornes {from} a {to} no se conectan.",
+      "create": "Crear",
+      "change": "Cambiar",
+      "cancel": "Cancelar"
+    },
+    "internalSide": {
+      "button": "Lado interno",
+      "title": "Lado que se usa como interno",
+      "left": "Izquierda",
+      "right": "Derecha",
+      "note": "Se aplica a todos los símbolos de la regleta. En símbolos girados es la izquierda o derecha antes del giro. Los bornes con intercambio interno/externo usan el lado contrario.",
+      "swapped": "El intercambio interno/externo del borne {terminals} se conserva.",
+      "apply": "Aplicar",
+      "cancel": "Cancelar"
+    },
+    "split": {
+      "button": "Dividir símbolo...",
+      "title": "Dividir símbolo: {reference}",
+      "caption": "Dibuja una regleta con varios símbolos, cada uno con un rango de bornes. El editor de bornes la muestra como una sola regleta.",
+      "symbols": "Símbolo que se divide",
+      "drawn": "Bornes dibujados",
+      "count": "Polos",
+      "input": "Bornes del nuevo símbolo:",
+      "inputHint": "p. ej. 5-8 o 1-4,9",
+      "after": "Después de dividir",
+      "symbol": "Símbolo",
+      "position": "Posición",
+      "current": "Símbolo actual",
+      "added": "Símbolo nuevo",
+      "unchanged": "Sin cambios",
+      "later": "Se indica después de «Colocar»",
+      "place": "Colocar",
+      "cancel": "Cancelar",
+      "range": "{from} a {to}",
+      "onePole": "No se puede dividir un símbolo con un solo borne.",
+      "levels": "Una regleta de varios niveles se divide por número de polo. Los niveles de un polo no se separan.",
+      "error": {
+        "unknown": "El borne {terminals} no está en este símbolo. Introduzca bornes de {range}.",
+        "empty": "Introduzca los bornes.",
+        "all": "No puede indicar todos los bornes. Deje al menos uno.",
+        "unreadable": "Introduzca los bornes como 5-8 o 1-4,9."
+      },
+      "placeChip": "Haga clic para colocar {reference} (bornes {terminals}).",
+      "placeChipHint": "Pulse Esc para cancelar.",
+      "placedLog": "Símbolo de {reference} dividido."
+    },
+    "strip": {
+      "section": "Regleta",
+      "drawn": "Bornes dibujados",
+      "all": "{poles} (todos)",
+      "part": "{poles} (de {total} polos)",
+      "others": "Otros bornes",
+      "deleteHint": "Al eliminar este símbolo también se eliminan los números, puentes y accesorios de los bornes {terminals}."
     }
   },
   "plcIo": {

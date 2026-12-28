@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6698仕様項目**。
+全6領域・**6749仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1937,6 +1937,40 @@
 - シミュレーションの役割を持たない同梱部品も、電源、ヒューズ、負荷、導通部品として判定します。 <sub>`bundled_symbols_have_an_effective_role`</sub>
 - 読み取れない定格や負の定格は、値の欄や既定の値に置き換えません。 <sub>`an_unreadable_rating_is_not_replaced`</sub>
 
+### strip_drawing_tests
+
+- 隣の端子のジャンパは太線で描くので、ほかの図形は足さない。 <sub>`adjacent_jumpers_add_nothing`</sub>
+- 同じシンボルの離れた端子のジャンパは、内部側の外形から1.25mm外の線と両端の黒丸になる。 <sub>`distant_jumper_is_a_line_with_dots`</sub>
+- 電線のジャンパは細い線になり、内部側が右なら右に描く。 <sub>`wire_jumper_on_the_right`</sub>
+- 範囲が重なるジャンパは1.25mmずつ外へずれる。重ならない範囲は同じ位置に描く。 <sub>`overlapping_jumpers_move_outward`</sub>
+- 別のシンボルの端子とのジャンパは、両方の端子に短い線と相手先の文字を付ける。 <sub>`partner_on_another_symbol_gets_an_address`</sub>
+- 別のシートの相手はシート番号で示し、各シートは自分の側だけを描く。 <sub>`partner_on_another_sheet`</sub>
+- 何もつながないジャンパは描かない。 <sub>`jumpers_that_connect_nothing_are_not_drawn`</sub>
+- ジャンパの図形を求めても、接続は変わらない。 <sub>`drawing_does_not_change_connections`</sub>
+- 回転したシンボルでは、線もシンボルと一緒に回る。 <sub>`rotated_symbol`</sub>
+- 書き出した図面 (SVGと、そこから作るPDF) に、線と黒丸と相手先の文字が出る。 <sub>`svg_draws_the_marks`</sub>
+
+### strip_split_tests
+
+- 後ろの4端子を分けると、残る端子は同じ位置のままで、同じ端子台のシンボルが1つ増える。 <sub>`splits_the_last_terminals_off`</sub>
+- 元に戻す1回で1つのシンボルに戻り、やり直すと再び分かれる。 <sub>`one_undo_step`</sub>
+- 番号、種類を持つジャンパ、付属品、内外を入れ替えた端子は、2つのシンボルにまたがるジャンパを含めて分けた後も同じ。 <sub>`keeps_the_strip_content`</sub>
+- 残る端子の配線はつながったまま。移した端子の配線は図面に残り、どの端子にもつながらない。 <sub>`leaves_the_wires_of_moved_terminals_unconnected`</sub>
+- 移した端子の接続に記録したデータは、新しいシンボルの同じ端子に付く。 <sub>`connection_data_follows_the_terminal`</sub>
+- 配線の位置が変わらなければ、中ほどの端子も分けられる。 <sub>`splits_terminals_from_the_middle`</sub>
+- 残る端子が配線の付いたまま詰まる、または配線の上へ詰まる分け方は断る。 <sub>`refuses_to_move_wired_terminals`</sub>
+- 先頭の端子を分けても、残る端子の位置は変わらない。 <sub>`splits_the_first_terminals_off`</sub>
+- 回転したシンボルでも、残る端子の位置は変わらない。 <sub>`keeps_positions_of_a_rotated_symbol`</sub>
+- 多段の端子台は極の番号で分け、すべての段を保つ。 <sub>`splits_a_multi_level_strip_by_pole`</sub>
+- 分けたシンボルを、さらに分けられる。 <sub>`splits_again`</sub>
+- 新しいシンボルは別のシートに配置できる。 <sub>`places_the_new_symbol_on_another_sheet`</sub>
+- ピングループは端子と一緒に分かれる。分け目をまたぐグループは両方のシンボルに残る。 <sub>`divides_pin_groups`</sub>
+- 移す端子がほかの端子の配線に着く位置には、配置できない。 <sub>`refuses_a_position_on_another_terminals_wire`</sub>
+- 端子が元あった位置に配置すると、その端子の配線につながる。 <sub>`a_terminal_may_return_to_its_own_wire`</sub>
+- 端子なし、すべての端子、無い端子、読めない指定は、何も変えずに断る。 <sub>`refuses_wrong_input`</sub>
+- 端子が1つのシンボルは分けられない。 <sub>`refuses_one_terminal`</sub>
+- 移した端子に着くケーブルの芯は、新しいシンボルの同じ端子に着く。 <sub>`cable_cores_follow_the_terminal`</sub>
+
 ### stroke_font
 
 - CSF/1の各命令は形式のとおりにペンを動かすか線を引き、空白で定義が終わる。 <sub>`csf1_commands_move_and_draw_the_pen`</sub>
@@ -3325,6 +3359,7 @@
 - 先頭にBOMが付いたUTF-8のDXFも読み込まれ、BOMは文字に混ざらない。 <sub>`a_utf8_dxf_with_a_bom_is_read`</sub>
 - UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - 尺度1:5の盤レイアウトシートは、盤は実寸のまま、図枠と図面範囲が5倍になる。 <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
+- DXFは隣の端子の太線と離れた端子の線の両方を、配線のレイヤの外に描く。 <sub>`dxf_draws_strip_jumpers`</sub>
 
 ### KiCadインポート / エクスポート
 
@@ -3368,6 +3403,7 @@
 - 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
+- KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
 ### 製造用の帳票の書き出し
 
@@ -4773,6 +4809,15 @@
 - 矩形ドラッグはadd_entityコマンド1回(kind=harness・自動採番した名前)になる <sub>`harnessAddCommand`</sub>
 - つぶれた矩形(クリックしただけ)ではハーネスを作らない <sub>`harnessAddCommand`</sub>
 
+### jumperMarks
+
+- 隣の端子のジャンパは太線で描くので、図形を足さない <sub>`jumperMarks`</sub>
+- 離れた端子は内部側の外形から1.25mm外の線と、両端の黒丸になる <sub>`jumperMarks`</sub>
+- 範囲が重なる線は外へずれ、電線は細く、内部側が右なら右に描く <sub>`jumperMarks`</sub>
+- 別のシンボルの端子には、短い線と相手先の文字を両方の端子に付ける <sub>`jumperMarks`</sub>
+- 別のシートの相手はシート番号で示し、各シートは自分の側だけを描く <sub>`jumperMarks`</sub>
+- 何もつながないジャンパは描かない <sub>`jumperMarks`</sub>
+
 ### leader
 
 - 対象の真上にある注記から引く引き出し線は、注記の下辺の中点から始まり、対象の上辺のいちばん近い点で終わる (Rust側 a_leader_above_its_target_runs_from_the_bottom_edge_to_the_top とparity) <sub>`leaderLine`</sub>
@@ -5132,6 +5177,16 @@
 - 計算していない電線と部品のピンは 0 ではなく「なし」にし、戻り側の 0 V はそのまま表示する <sub>`simulation overlay`</sub>
 - ネット電圧は、計算していないネットを「なし」、0 V のネットを「0.00 V」と表示する <sub>`simulation overlay`</sub>
 - 0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する <sub>`simulation overlay`</sub>
+
+### stripSplit
+
+- 範囲とカンマ区切りを端子の番号にする <sub>`parsePoles`</sub>
+- 読めない指定、逆順、重複、0はnullにする <sub>`parsePoles`</sub>
+- 続く番号は範囲にまとめる <sub>`polesToString`</sub>
+- strip_polesがあればその番号、無ければ1から順 <sub>`symbolPoles`</sub>
+- 指定した端子を新しいシンボル、残りをいまのシンボルにする <sub>`planSplit`</sub>
+- 空、すべて、無い端子、読めない指定はそれぞれの理由になる <sub>`planSplit`</sub>
+- はじめの指定は後ろ半分で、端子が1つなら空 <sub>`planSplit`</sub>
 
 ### strokeFont
 
@@ -7094,6 +7149,10 @@
 - 内外の入れ替えは端子台の向きの指定として送る <sub>`a strip drawn by several symbols`</sub>
 - 付属品は直前の端子の鍵を付けて端子台に指定する <sub>`a strip drawn by several symbols`</sub>
 - 採番のプレビューは端子台の全端子を対象にする <sub>`a strip drawn by several symbols`</sub>
+- バー以外の種類は、端子台の内容に種類を付けて1回のコマンドで作る <sub>`jumper kinds and the internal side`</sub>
+- 作る組が無ければ、選んだ端子のジャンパの種類を変え、同じ種類なら何も送らない <sub>`jumper kinds and the internal side`</sub>
+- 表のジャンパは種類ごとに分かれ、接続していないジャンパは数えない <sub>`jumper kinds and the internal side`</sub>
+- 内部側の変更はほかの向きの指定を残して送り、同じ向きなら何も送らない <sub>`jumper kinds and the internal side`</sub>
 
 ### toasts
 
@@ -7506,6 +7565,13 @@
 - 図形ツールは盤レイアウトシートでは使えない(回路図の作図要素なので) <sub>`drawing shapes`</sub>
 - 図形は輪郭で掴む(塗りの下の配線を選びたいので、面の中では掴まない) <sub>`selecting shapes`</sub>
 - 図形を移動すると全ての頂点が動く(move_entitiesコマンド1本) <sub>`selecting shapes`</sub>
+
+### stripSplitPlacement
+
+- クリックした位置に、分ける指定を1回のコマンドで送り、選択ツールに戻る <sub>`placing the new symbol of a split terminal strip`</sub>
+- シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
+- Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
+- 配置を断られたら、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 

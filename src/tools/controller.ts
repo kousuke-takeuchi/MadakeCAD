@@ -171,6 +171,20 @@ const KEY_ZOOM_STEP = 1.25;
 /** 定義を引けないシンボル(属性が壊れたブロック等)のクリック判定半径 (mm)。 */
 const SYMBOL_HIT_RADIUS = 9.0;
 
+/** 端子台のシンボルを分けるときの、新しいシンボルの位置の指定。 */
+export interface StripSplitPlacement {
+  /** 分ける前のシンボル。 */
+  sheetId: string;
+  entityId: string;
+  /** 新しいシンボルに描く極 (例 "5-8")。 */
+  poles: string;
+  /** カーソルに付けて描くシンボル。 */
+  ghost: SymbolInstance;
+  reference: string;
+  /** 案内に書く端子 (例 「端子 5 から 8」)。 */
+  label: string;
+}
+
 /** 点が矩形の中 (辺の上を含む) にあるか。盤の要素の当たり判定。 */
 function inRect(p: Pt, r: { x: number; y: number; w: number; h: number }): boolean {
   return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -190,6 +204,8 @@ export class EditorController {
   tool: ToolId = "select";
   /** placeツールで配置するシンボルid。 */
   placeSymbolId: string | null = null;
+  /** 端子台のシンボルを分けて、新しいシンボルの位置を指定している間の内容。 */
+  placeSplit: StripSplitPlacement | null = null;
   /**
    * 予約接点の配置 (デバイスナビゲータの未配置行から): 参照記号を自動採番せずこの値で置き、
    * 1個置いたら選択ツールへ戻る。`placeLabel`はカーソル脇の操作チップの主文 (例 "K1 33-34 NO")。
@@ -339,7 +355,7 @@ export class EditorController {
     this.dragMode = "none";
     this.moveDelta = { x: 0, y: 0 };
     this.movePlan = null;
-    if (this.tool !== "select") this.setTool("select");
+    if (this.tool !== "select" && !this.placeSplit) this.setTool("select");
     this.store.selection = new Set();
     const saved = next ? this.views.get(next) : undefined;
     if (saved) this.vp.setView(saved);
@@ -525,6 +541,7 @@ export class EditorController {
     this.placeReference = null;
     this.placeLabel = null;
     this.placeSymbolId = tool === "place" ? (symbolId ?? this.placeSymbolId) : null;
+    this.placeSplit = null;
     this.placePart = tool === "place" ? (part ?? null) : null;
     if (tool !== "macro") {
       this.placeMacro = null;
@@ -555,6 +572,39 @@ export class EditorController {
     this.placeReference = reference;
     this.placeLabel = label;
     this.placeRotation = 0;
+    this.requestRedraw();
+  }
+
+  /**
+   * 端子台のシンボルを分ける位置の指定に入る。分ける前のシートを表示し、クリックで
+   * `split_strip_symbol` 1回 (undo一発)。シートは切り替えられる。Escは何も変えずに終える。
+   */
+  startStripSplit(placement: StripSplitPlacement) {
+    this.store.activeSheetId = placement.sheetId;
+    this.setTool("place", placement.ghost.symbol_id);
+    if (this.tool !== "place") return;
+    this.placeSplit = placement;
+    this.requestRedraw();
+  }
+
+  private async commitStripSplit(at: Pt, split: StripSplitPlacement) {
+    const sheet = this.store.activeSheet;
+    if (!sheet) return;
+    try {
+      await this.store.execute({
+        type: "split_strip_symbol",
+        sheet_id: split.sheetId,
+        entity_id: split.entityId,
+        poles: split.poles,
+        to_sheet_id: sheet.id,
+        at,
+      });
+    } catch (e) {
+      useUiStore().log(String(e), "error");
+      return;
+    }
+    this.setTool("select");
+    useUiStore().log(i18n.global.t("terminals.split.placedLog", { reference: split.reference }));
     this.requestRedraw();
   }
 
@@ -1470,6 +1520,7 @@ export class EditorController {
    */
   ghostInstance(): SymbolInstance | null {
     if (this.tool !== "place" || !this.placeSymbolId) return null;
+    if (this.placeSplit) return { ...this.placeSplit.ghost, at: this.cursorWorld };
     return {
       id: "ghost",
       symbol_id: this.placeSymbolId,
@@ -1542,6 +1593,7 @@ export class EditorController {
   }
 
   private async commitPlace(at: Pt) {
+    if (this.placeSplit) return this.commitStripSplit(at, this.placeSplit);
     const sheet = this.store.activeSheet;
     const ghost = this.ghostInstance();
     const def = ghost ? this.store.resolveInstance(ghost) : undefined;
@@ -1648,6 +1700,17 @@ export class EditorController {
         ctx.globalAlpha = 0.6;
         drawSymbol(ctx, vp, ghost, def, false, theme.selection);
         ctx.globalAlpha = 1;
+      }
+      if (this.placeSplit) {
+        drawOperationChip(
+          ctx,
+          { x: 12, y: this.viewSize.h - 32 },
+          i18n.global.t("terminals.split.placeChip", {
+            reference: this.placeSplit.reference,
+            terminals: this.placeSplit.label,
+          }),
+          i18n.global.t("terminals.split.placeChipHint"),
+        );
       }
       if (this.placeLabel && this.cursorScreen) {
         drawOperationChip(
