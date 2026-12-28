@@ -73,7 +73,8 @@ export const useSheetOpsStore = defineStore("sheetOps", {
   state: () => ({
     /** `original`は入力を始めたときの名前。入力中にほかの利用側が名前を変えても、触っていなければ上書きしない。 */
     renaming: null as { id: string; where: SheetPlace; draft: string; original: string } | null,
-    menu: null as { id: string; where: SheetPlace; x: number; y: number } | null,
+    /** `order`はリボンの「シートの並べ替え」(上下の移動だけ)。 */
+    menu: null as { id: string; where: SheetPlace | "order"; x: number; y: number } | null,
     /** ドラッグ中のシートと、挿入する場所。 */
     drag: null as { id: string; where: SheetPlace; gap: number } | null,
     deletingId: null as string | null,
@@ -104,7 +105,7 @@ export const useSheetOpsStore = defineStore("sheetOps", {
       if (gone(this.menu?.id)) this.menu = null;
       if (gone(this.deletingId)) this.deletingId = null;
     },
-    openMenu(id: string, where: SheetPlace, x: number, y: number) {
+    openMenu(id: string, where: SheetPlace | "order", x: number, y: number) {
       this.menu = { id, where, x, y };
     },
     closeMenu() {

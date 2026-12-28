@@ -29,10 +29,10 @@ function empty(): ProjectInfoDraft {
 /**
  * プロジェクトの共通の図番。エンジンの`common_drawing_no` (command.rs) と同じ規則:
  * 空でない図番のうち、使っているシートが最も多いもの (同数なら前のシートの図番)。
- * 2枚以上で使われているか、シートが1枚だけのときに限る。無ければ空文字。
+ * 2枚以上で使われているか、シートが1枚だけのときに限る。整えの案は数えない。無ければ空文字。
  */
 function commonDrawingNo(project: Project | null): string {
-  const numbers = (project?.sheets ?? []).map((s) => s.title_block.drawing_no ?? "");
+  const numbers = (project?.sheets ?? []).filter((s) => !s.variant_of).map((s) => s.title_block.drawing_no ?? "");
   let best = "";
   let bestCount = 0;
   for (const no of numbers) {

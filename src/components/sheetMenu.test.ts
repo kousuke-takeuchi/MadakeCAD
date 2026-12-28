@@ -53,6 +53,7 @@ describe("sheet context menu", () => {
       ["上へ移動", true],
       ["下へ移動", false],
       ["シートを追加", false],
+      ["シートのプロパティ...", false],
       ["削除", false],
     ]);
   });
@@ -65,7 +66,17 @@ describe("sheet context menu", () => {
       ["複製", false],
       ["左へ移動", false],
       ["右へ移動", true],
+      ["シートのプロパティ...", false],
       ["削除", false],
+    ]);
+  });
+
+  // ja: リボンの「シートの並べ替え」のメニューは、上下の移動だけを表示する
+  it("lists only move up and down for the ribbon order menu", async () => {
+    useSheetOpsStore().openMenu("s2", "order", 0, 0);
+    expect(items(await render(SheetMenu))).toEqual([
+      ["上へ移動", false],
+      ["下へ移動", true],
     ]);
   });
 

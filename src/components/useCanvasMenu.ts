@@ -6,6 +6,7 @@ import type { Entity, Wire } from "../ipc";
 import { useConnectionsStore } from "../stores/connections";
 import { useDocumentStore } from "../stores/document";
 import { useMacrosStore } from "../stores/macros";
+import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { useUiStore } from "../stores/ui";
 import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import { useWireNumbersStore } from "../stores/wireNumbers";
@@ -148,6 +149,9 @@ export function useCanvasMenu(controller: EditorController) {
         return controller.selectAll();
       case "fitAll":
         return controller.fitSheet();
+      case "sheetProperties":
+        if (store.activeSheet) useSheetPropertiesStore().openFor(store.activeSheet.id);
+        return;
     }
   }
 

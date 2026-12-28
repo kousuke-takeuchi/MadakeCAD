@@ -149,7 +149,11 @@ watch(
       void parts.search(query.value);
       void macros.load();
       // 開いたら検索欄に入力できるようにする (`autofocus`は、後から追加した要素には効かない)
-      void nextTick(() => searchInput.value?.focus());
+      // 前回の検索語は残し、選択しておく (そのまま入力すると置き換わる)
+      void nextTick(() => {
+        searchInput.value?.focus();
+        searchInput.value?.select();
+      });
     }
   },
 );

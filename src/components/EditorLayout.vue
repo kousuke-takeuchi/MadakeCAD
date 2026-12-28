@@ -25,6 +25,10 @@ import TerminalCapacityDialog from "./TerminalCapacityDialog.vue";
 import ElectricalSettingsDialog from "./ElectricalSettingsDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import TagStyleDialog from "./TagStyleDialog.vue";
+import ArrangeDialog from "./ArrangeDialog.vue";
+import DraftSheetDialog from "./DraftSheetDialog.vue";
+import RerouteDialog from "./RerouteDialog.vue";
+import SheetPropertiesDialog from "./SheetPropertiesDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
 import PartModelDialog from "./PartModelDialog.vue";
 import WireNumberDialog from "./WireNumberDialog.vue";
@@ -216,6 +220,8 @@ onBeforeUnmount(() => {
     <StatusBar />
     <SymbolPickerDialog />
     <SettingsDialog />
+    <!-- 改訂欄を上に重ねて開くので、シートのプロパティは改訂欄より前に置く -->
+    <SheetPropertiesDialog />
     <RevisionsDialog />
     <WirePartsDialog />
     <TerminationRulesDialog />
@@ -224,6 +230,9 @@ onBeforeUnmount(() => {
     <ProjectInfoDialog />
     <TagStyleDialog />
     <SheetPaperDialog />
+    <RerouteDialog />
+    <ArrangeDialog />
+    <DraftSheetDialog />
     <PartModelDialog />
     <WireNumberDialog />
     <ConnectionDialog />

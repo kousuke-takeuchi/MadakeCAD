@@ -910,6 +910,8 @@ pub fn generate_plc_sheet(
     };
     // 新しいページは先に作る (続き参照が、後ろのページのidを使う)
     let new_count = chunks.iter().filter(|c| matches!(c.page, ChunkPage::New(_))).count();
+    // 表題欄の会社名と図番は、プロジェクトのほかのシートに合わせる
+    let title_block = crate::command::shared_title_block(&engine.project().sheets);
     let mut new_sheets: Vec<Sheet> = (0..new_count)
         .map(|n| {
             let suffix = if new_count > 1 {
@@ -922,6 +924,7 @@ pub fn generate_plc_sheet(
                 PaperSize::A3,
                 Orientation::Landscape,
             );
+            sheet.title_block = title_block.clone();
             sheet.title_block.title = format!("PLC I/O {module_ref}{suffix}");
             sheet
         })
@@ -933,11 +936,16 @@ pub fn generate_plc_sheet(
             ChunkPage::New(n) => new_sheets[n].id,
         })
         .collect();
+    // 配置済みの同じ参照記号のモジュールの型番を引き継ぐ (元のシンボルを削除しても部品表に残る)
+    let part_no = placed_part_no(engine.project(), module_ref);
     for (k, chunk) in chunks.iter().enumerate() {
         let link = |i: usize| (sheet_no(chunks[i].page), sheet_ids[i]);
         let prev = k.checked_sub(1).map(link);
         let next = (k + 1 < chunks.len()).then(|| link(k + 1));
-        let entities = ladder_entities(module_ref, spec, options, &rows, chunk, prev, next);
+        let mut entities = ladder_entities(module_ref, spec, options, &rows, chunk, prev, next);
+        if let Some(Entity::Symbol(s)) = entities.first_mut() {
+            s.value = part_no.clone();
+        }
         match chunk.page {
             ChunkPage::Existing => {
                 let sheet_id = sheet_ids[k];
@@ -958,6 +966,34 @@ pub fn generate_plc_sheet(
     }
     engine.execute_batch(commands, origin)
 }
+
+/// 図面にある参照記号`module_ref`のPLCモジュールの型番 (シートの順で最初に見つかったもの)。無ければ空。
+fn placed_part_no(project: &Project, module_ref: &str) -> String {
+    project
+        .sheets
+        .iter()
+        .flat_map(|s| s.entities.values())
+        .find_map(|e| match e {
+            Entity::Symbol(s)
+                if s.reference.trim() == module_ref
+                    && !s.value.trim().is_empty()
+                    && (s.symbol_id.starts_with(PLC_DI_PREFIX) || s.symbol_id.starts_with(PLC_DO_PREFIX)) =>
+            {
+                Some(s.value.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// 段の見出しの文字の下端から配線までの距離 (mm)。
+const HEADING_DY_MM: f64 = 2.0;
+/// 線番の上へ逃がすときの距離 (mm)。線番は配線から2.5mm上に、高さ2.5mmで描く。
+const HEADING_ABOVE_NUMBER_DY_MM: f64 = 5.5;
+/// 1段目の見出しを線番の上へ逃がせるラング間隔 (mm)。
+const LIFT_FIRST_HEADING_MM: f64 = 10.0;
+/// すべての段の見出しを線番の上へ逃がせるラング間隔 (mm)。狭いと上の段の配線の注記に重なる。
+const LIFT_ALL_HEADINGS_MM: f64 = 12.5;
 
 /// ラダー形式ごとの座標の向き。`along`=バスに沿う向き (ラングの並び)、`across`=バスから
 /// モジュールへ向かう向き。縦バスは (along, across) = (Y, X)、横バスは (X, Y)。
@@ -1065,8 +1101,13 @@ fn ladder_entities(
     }
     out.push(Entity::Symbol(inst));
 
-    // バス: 1本目のラングの5mm手前から最後のラングまで。始端にネットラベル
-    let bus_start = rung(0) - 5.0;
+    // バス: 1本目のラングの手前から最後のラングまで。始端にネットラベル。
+    // 1段目の見出しを線番の上へ逃がすときは、母線の名前がさらに上へ来るようにバスを伸ばす
+    let vertical = options.ladder_style == LadderStyle::VerticalBus;
+    let lift = |j: usize| {
+        vertical && spacing >= if j == 0 { LIFT_FIRST_HEADING_MM } else { LIFT_ALL_HEADINGS_MM }
+    };
+    let bus_start = rung(0) - if lift(0) { 10.0 } else { 5.0 };
     out.push(wire(vec![axes.pt(bus_start, axes.bus()), axes.pt(rung(m - 1), axes.bus())]));
     out.push(Entity::NetLabel(NetLabel {
         id: Uuid::new_v4(),
@@ -1104,7 +1145,10 @@ fn ladder_entities(
             .join(" ");
         if !label.is_empty() {
             let at = match options.ladder_style {
-                LadderStyle::VerticalBus => Point::new(LADDER_BUS_X_MM + 5.0, r - 2.0),
+                LadderStyle::VerticalBus => {
+                    let dy = if lift(j) { HEADING_ABOVE_NUMBER_DY_MM } else { HEADING_DY_MM };
+                    Point::new(LADDER_BUS_X_MM + 5.0, r - dy)
+                }
                 LadderStyle::HorizontalBus => {
                     Point::new(r + 1.0, LADDER_BUS_Y_MM + 5.0 + (j % 2) as f64 * 4.0)
                 }
@@ -1857,6 +1901,105 @@ mod tests {
             .flat_map(|s| module_symbols(s, "PLC1"))
             .collect();
         assert_eq!(pieces, ["plc_di_16p_s1", "plc_di_16p_s17", "plc_di_16p_s33", "plc_di_16p_s49"]);
+    }
+
+    /// Sheets added by the I/O drawing generator carry the company name and the common drawing number of the project in the title block, and one undo removes them.
+    /// I/O図面の生成で追加したシートの表題欄には、プロジェクトの会社名と共通の図番が入る。元に戻す1回で、シートごと消える。
+    #[test]
+    fn a_generated_sheet_shows_the_company_and_the_common_drawing_number() {
+        let mut engine = Engine::new(Project::new("t"));
+        engine
+            .execute(Command::SetProjectMeta {
+                name: None,
+                no: None,
+                company: Some("サンプル電機".into()),
+                drawing_no: Some("SMP-900".into()),
+                title: Some("主回路".into()),
+            })
+            .unwrap();
+        let options = PlcSheetOptions { placement: ModulePlacement::ShareOrSplit, ..Default::default() };
+        generate(&mut engine, "PLC1", 32, &options);
+        let added = &engine.project().sheets[1..];
+        assert_eq!(added.len(), 2, "2ページに分かれる");
+        for (i, sheet) in added.iter().enumerate() {
+            let tb = &sheet.title_block;
+            assert_eq!((tb.company.as_str(), tb.drawing_no.as_str()), ("サンプル電機", "SMP-900"));
+            assert_eq!(tb.title, format!("PLC I/O PLC1 ({}/2)", i + 1), "表題は生成したシートの内容のまま");
+        }
+        engine.undo().unwrap();
+        assert_eq!(engine.project().sheets.len(), 1);
+    }
+
+    /// When every sheet has its own drawing number, a generated sheet leaves the number empty instead of repeating one of them.
+    /// シートごとに図番が違うプロジェクトでは、生成したシートの図番は空のままになり、ほかのシートの図番と重複しない。
+    #[test]
+    fn a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number() {
+        let mut project = Project::new("t");
+        project.sheets.push(Sheet::new("2", PaperSize::A3, Orientation::Landscape));
+        for (sheet, no) in project.sheets.iter_mut().zip(["SMP-901", "SMP-902"]) {
+            sheet.title_block.drawing_no = no.into();
+            sheet.title_block.company = "サンプル電機".into();
+        }
+        let mut engine = Engine::new(project);
+        generate(&mut engine, "PLC1", 8, &PlcSheetOptions::default());
+        let tb = &engine.project().sheets.last().unwrap().title_block;
+        assert_eq!((tb.company.as_str(), tb.drawing_no.as_str()), ("サンプル電機", ""));
+    }
+
+    /// The generated module symbol takes over the part number of the module already placed under the same reference, so the parts list keeps it.
+    /// 生成したモジュールは、同じ参照記号で配置済みのモジュールの型番を引き継ぐ。部品表の型番が空にならない。
+    #[test]
+    fn a_generated_module_takes_over_the_part_number_of_the_placed_module() {
+        let (project, _) = project_with_module(16);
+        let mut engine = Engine::new(project);
+        generate(&mut engine, "PLC1", 16, &PlcSheetOptions::default());
+        generate(&mut engine, "PLC2", 16, &PlcSheetOptions::default());
+        let value = |sheet: &Sheet| {
+            sheet.entities.values().find_map(|e| match e {
+                Entity::Symbol(s) => Some(s.value.clone()),
+                _ => None,
+            })
+        };
+        let sheets = &engine.project().sheets;
+        assert_eq!(value(&sheets[1]).as_deref(), Some("FX5-16EX"));
+        assert_eq!(value(&sheets[2]).as_deref(), Some(""), "配置済みのモジュールがなければ空のまま");
+    }
+
+    /// The heading of a row stays clear of the wire number even when the device is placed close to the bus: always on the first row, and on every row from a 12.5 mm spacing.
+    /// 機器を母線の近くに置いても、段の見出しは線番に重ならない。1段目ではいつも、間隔が12.5mm以上のときはどの段でも重ならない。
+    #[test]
+    fn a_row_heading_stays_clear_of_the_wire_number_near_the_bus() {
+        for (spacing, row) in [(10.0, 0), (12.5, 0), (12.5, 2), (15.0, 1)] {
+            let mut project = Project::new("t");
+            project.plc_assignments =
+                (0..3).map(|i| assignment("PLC1", &format!("X{i}"), "コンベヤ起動", "")).collect();
+            let mut engine = Engine::new(project);
+            let options = PlcSheetOptions { rung_spacing_mm: spacing, ..Default::default() };
+            generate(&mut engine, "PLC1", 3, &options);
+            let mut sheet = engine.project().sheets.last().unwrap().clone();
+            // 母線だけに線番があり、`row`段目の機器までの配線がいちばん長い図面にする
+            let y = LADDER_TOP_MM + row as f64 * spacing;
+            for e in sheet.entities.values_mut() {
+                let Entity::Wire(w) = e else { continue };
+                if w.points[0].x == LADDER_BUS_X_MM && w.points[1].x != LADDER_BUS_X_MM {
+                    let end = if w.points[0].y == y { 85.0 } else { 75.0 };
+                    w.points = vec![w.points[0], Point::new(end, w.points[0].y)];
+                }
+                w.net = Some("P24".into());
+                w.color = "red".into();
+                w.sq = 0.75;
+            }
+            let boxes = crate::tidy::text_boxes(&sheet, &crate::symbol::builtin_symbols());
+            let number = boxes.iter().find(|b| b.kind == crate::tidy::TextKind::WireNumber).expect("線番");
+            assert!((number.rect.min.x..number.rect.max.x).contains(&62.5), "{:?}", number.rect);
+            for b in boxes.iter().filter(|b| b.kind != crate::tidy::TextKind::WireNumber) {
+                assert!(!b.rect.overlaps(&number.rect), "間隔{spacing} {row}段目: {} {:?}", b.text, b.rect);
+            }
+            let label = boxes.iter().find(|b| b.kind == crate::tidy::TextKind::NetLabel).expect("母線の名前");
+            for b in boxes.iter().filter(|b| b.kind == crate::tidy::TextKind::Note) {
+                assert!(!b.rect.overlaps(&label.rect), "母線の名前と見出し: {}", b.text);
+            }
+        }
     }
 
     /// Splitting is refused for a split unit of zero, and a start skip that leaves no rung on a page is refused too; the drawing is not touched.

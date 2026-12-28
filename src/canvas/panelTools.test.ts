@@ -206,6 +206,19 @@ describe("footprint placement and rail snapping", () => {
     expect(railSnapDelta(sheet, fp, { x: 10, y: 200 })).toEqual({ x: 10, y: 200 });
   });
 
+  // ja: レールの左右の端より外に置く部品 (扉の部品など) は、近い高さのレールに合わせない
+  it("does not snap a part beside the ends of a rail", () => {
+    const component = { reference: "PB1", part_no: "", symbol_id: "pushbutton_no", sheet_id: "s1", w: 20, h: 40 };
+    const sheet = panelSheet(rail("r1", 150));
+    expect(footprintPlaceAt(sheet, component, { x: 520, y: 155 }, 0)).toEqual({ x: 510, y: 135 });
+    const fp: Entity & Footprint = {
+      kind: "footprint", id: "fp1", at: { x: 510, y: 60 }, w: 20, h: 40, rotation: 0, reference: "PB1", part_no: "",
+    };
+    expect(railSnapDelta(sheet, fp, { x: 0, y: 75 })).toEqual({ x: 0, y: 75 });
+    // 左へ移動してレールの範囲に入ると、レールに合う
+    expect(railSnapDelta(sheet, fp, { x: -410, y: 75 })).toEqual({ x: -410, y: 70 });
+  });
+
   // ja: フットプリントが乗っているレールが分かる (プロパティの「所属レール」)。
   it("tells which rail a footprint sits on", () => {
     const fp: Entity & Footprint = {

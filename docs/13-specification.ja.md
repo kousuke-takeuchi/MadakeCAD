@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7122仕様項目**。
+全6領域・**7230仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -184,6 +184,7 @@
 - ケーブルの芯数より多い配線を割り当てるとERCのErrorになり、そのケーブルを指す。 <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
 - 部品表ではケーブルを型番ごとに数え、全部に長さがあれば合計の長さ、1本でも無ければ本数にする。型番の無いケーブルは載せない。 <sub>`the_bom_counts_cables_per_part_number`</sub>
 - 印刷される図面には、ケーブルの定義線と、シールドがあればシールドの楕円、注記が描かれる。 <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
+- シールドのない定義線ケーブルは、画面と同じく、印刷される図面に楕円を描かない。 <sub>`the_printed_sheet_of_an_unshielded_cable_has_no_ellipse`</sub>
 - 定義線が2点でない・芯数が0のケーブルは拒否される。芯の配線がシートに無い (先に消された) だけなら受け付けてERCに任せる (ケーブルの削除の取り消しが失敗しないように)。 <sub>`a_malformed_cable_is_refused`</sub>
 - 芯の配線が消えた定義線ケーブルでも、ネットリスト・ERC・ケーブル一覧・電線リスト・部品表・印刷図面は落ちずに作れる。名前も変えられ、ケーブルを消してから2回元に戻すとケーブルも配線も戻る。 <sub>`a_definition_cable_whose_wire_is_gone_still_works`</sub>
 - 区間ケーブルは、端の無い芯・同じ配線やピンの使い回し・配線の端が部品を指す/ピンの端が配線を指す芯・定義線用の欄を使った芯・2点未満の区間があれば断る。芯の行き先を持つ定義線ケーブルも断る。行き先の配線・部品・ピンがシートに無いだけなら受け付ける (ERCが知らせる)。 <sub>`a_run_cable_is_checked_when_placed`</sub>
@@ -243,6 +244,8 @@
 - 写しの内容は、その後の編集・元に戻す・やり直し・図面の入れ替えで変わりません。 <sub>`a_snapshot_keeps_its_content`</sub>
 - 写しを持つものがなくなると、編集は図面を複製せずその場で書き換えます。 <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
 - まとめた編集が失敗しても、図面と前に取った写しはそのままです。 <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
+- 追加したシートの表題欄は、回路図でも盤レイアウトでも、プロジェクトの会社名と共通の図番で始まる。シートごとの欄は空のままで、元に戻す1回でシートごと消える。 <sub>`a_new_sheet_starts_with_the_project_wide_title_block_values`</sub>
+- シートごとに図番が違うときは、追加したシートの図番は空になる。整えの案が同じ図番を持っていても、共通の図番とは数えない。 <sub>`a_new_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
 - ライブラリに無いシンボルidは、描かれない幽霊エンティティとして保存されるのではなく拒否され、図面は何も変わらない。 <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - 極数可変シンボルを範囲外の極数 (0極や上限超え) で頼むと、使える範囲を書いたメッセージで拒否される。 <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - ふつうの配置はこれまでどおり通る: 同梱シンボル・範囲内の極数可変シンボル・属性で形が決まるブロック。 <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -1284,6 +1287,10 @@
 - 「収まる場合のみ同居」で残りのラングに入らないモジュールは、丸ごと新しいページへ行く。 <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - 「同居し必要なら分割」では、最後のページの残りのラングを分割の単位ごとに埋め、残りは新しいページへ続ける。各片は分割片のシンボルで描かれ続き参照が付き、undo一発ですべて消える。 <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - 「同居し必要なら分割」では、1ページに入らない大きなモジュールは必要な枚数のページに分かれ、どの片も1ページに収まる。 <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- I/O図面の生成で追加したシートの表題欄には、プロジェクトの会社名と共通の図番が入る。元に戻す1回で、シートごと消える。 <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- シートごとに図番が違うプロジェクトでは、生成したシートの図番は空のままになり、ほかのシートの図番と重複しない。 <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- 生成したモジュールは、同じ参照記号で配置済みのモジュールの型番を引き継ぐ。部品表の型番が空にならない。 <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- 機器を母線の近くに置いても、段の見出しは線番に重ならない。1段目ではいつも、間隔が12.5mm以上のときはどの段でも重ならない。 <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - 分割の単位0や、ページにラングが1つも残らない先頭スキップは断られ、図面は変わらない。 <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - 同居できるのは同じラダー形式・同じラング間隔で生成したページだけで、違えば次のモジュールは新しいページから始まる。 <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - 2.5mmグリッドの正の倍数でないラング間隔は断られるので、生成したページは必ずグリッドに乗る。 <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2116,6 +2123,7 @@
 - ダクトは45度のハッチ(斜線)で埋めた矩形として描かれる。 <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - DINレールは取付線を中心にした横帯として描かれる。 <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - フットプリントは外形の矩形として描かれ、その中に参照記号と型番が入る。 <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- 部品は後ろのDINレールを隠す。外形を白で塗ってレールの後に描くので、レールの線が参照記号と型番に重ならない。 <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - 90度回したフットプリントは横倒しに描かれる(幅と高さが入れ替わる)。 <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - 採番したフットプリントにはバルーンが付く(アイテム番号を入れた白丸と、部品へ伸びる短い引出線)。 <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - まだ採番していないフットプリントには図面にバルーンが出ない。 <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -3194,6 +3202,7 @@
 - 経路探索は、配置の段から渡された表題欄の矩形に入らない。自由に引いた配線の途中に表題欄を置き直すと、配線はそれを避けて回る。 <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
 - 依頼に表題欄が無いとき、新しいシートの品名はシート名になり、他の欄は全て空のままになる。 <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
 - 依頼の title_block に書いた欄は、品名も含めて既定を置き換え、書かなかった欄は既定のままになる。 <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- 下書きの表題欄は、開いているプロジェクトの会社名と共通の図番で始まる。計画の中での位置と、依頼に書いた表題欄はそれより優先する。 <sub>`a_draft_starts_with_the_project_wide_title_block_values`</sub>
 - 表題欄に無い欄名を書いた依頼は断られ、その欄名が文に出る。 <sub>`an_unknown_title_block_field_is_refused`</sub>
 - 表題欄の自由な欄の名前が a-z・0-9・_ の1〜32文字でなければ、set_title_block と同じく断られ、文に title_block.fields が出る。 <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
 - planned_sheets があると、図番は「k/n」(計画のn枚の中でこのシートが何番目か。名前は前後の空白を無視して比べ、文字列の項目でも詳しい項目でも同じ) になり、計画が1項目だけなら「1/1」になる。 <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
@@ -3237,6 +3246,9 @@
 
 ### draft_check
 
+- 1枚だけの照合は、そのシートに無い機器を比べないので、元の図の一部を描いたシートは一致する。 <sub>`checking_one_sheet_ignores_devices_that_are_not_on_it`</sub>
+- 1枚だけの照合でも、そのシートから外したつながりは不一致として報告する。 <sub>`checking_one_sheet_reports_a_missing_connection`</sub>
+- 存在しないシートを照合すると、結果は無い。 <sub>`checking_a_sheet_that_does_not_exist_gives_nothing`</sub>
 - 呼び出し側がこれから下書きする全てのシートの名前を渡すと、1列目の左の札は後から足される名前の分の場所を空けておき、どの旗も図枠からはみ出さない。 <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
 - 後のシートの名前を渡さないと、同じ左の札の旗は図枠の左端を越えて伸び、検算がそれを知らせる。つながりは合ったままである。 <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
 - 旗のはみ出しは `ok` を変えない。`ok` はつながりが同じかどうかだけを表す。 <sub>`layout_ok_false_does_not_change_ok`</sub>
@@ -3339,6 +3351,14 @@
 - 矩形が空いているかの検査は、矩形を外側の格子の線まで広げて調べるので、経路探索のすき間が周り全部で保たれる。旗の右の辺から0.3mm先にある箱は、その辺に最も近い格子の線が旗の内側にあっても、旗を「空いていない」にする。 <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
 - 札のために伸ばした幹は、いちばん上の端の高さを通り抜けるので、そこに接点が付く (枝と、上下の幹の3本が会う)。伸ばした先の札の位置には付かない。 <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
 
+### draft_summary
+
+- 元の図の一覧は、機器を自然順に並べ、ピンの数を持つ。 <sub>`the_summary_lists_devices_in_natural_order`</sub>
+- 一覧はネットの名前を持ち、印のあるネットはその一部である。 <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
+- 2個のライブラリのシンボルで描いた機器は、機能シートに置けない。 <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- ピンのない機器ブロックは一覧に出るが、描くものがないので置けない。 <sub>`a_device_without_pins_is_not_placeable`</sub>
+- 空の図面の一覧は空である。 <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
 ### route
 
 - 向かい合ったピンが一直線上にあるときは、1本の直線の配線でつながる。 <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
@@ -3377,6 +3397,15 @@
 - ピンの引き出し線が、後で経路が見つからず古い配線を残すことになったネットの配線に触れるときは、ピンのネットもそのまま残る。 <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
 - 2つのネットの引き出し線が同じ格子点で終わってしまうときは、先のネットだけを引き直し、後のネットは古い配線を残すので、ネットはつながらない。 <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
 - ネットラベルの引き出し線は、文字だけのラベルでも左向き・右向きのタグのラベルでも、そのラベル自身の文字の中を通らない。 <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- 配線を指定すると、その配線とつながっている配線のまとまりだけを引き直す。 <sub>`only_the_selected_wires_group_is_rerouted`</sub>
+- シートに無い配線を指定しても何も変わらず、対象の本数は0になる。 <sub>`selecting_an_unknown_wire_changes_nothing`</sub>
+- 経路が見つからない配線は、経路が無い配線として数え、元のまま残す。 <sub>`a_wire_without_a_route_is_counted`</sub>
+- 守る指定などで対象にしなかった配線は、経路が無い配線とは分けて数える。 <sub>`a_protected_wire_is_counted_as_kept`</sub>
+- すでに整っている配線を引き直すと、変更した配線は0本になる。 <sub>`a_second_reroute_changes_no_wire`</sub>
+- 同じ良さの経路が2通りある対称な交差でも、引き直しを繰り返して配線とそのidは変わらない。 <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
+- 引き直した交差を上下に裏返した図も同じ良さなので、すでにその形の図面は変更しない。 <sub>`an_equally_good_drawing_is_left_alone`</sub>
+- 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- かたまりの1本だけに付いたネットの名前は新しい配線に残し、違うネットの名前が付いたかたまりは引き直さない。 <sub>`a_net_name_on_one_wire_survives`</sub>
 - 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - 注記の引き出し線が指している配線は残し、引き出し線が行き先を失わない。 <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3423,6 +3452,7 @@
 - DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - 尺度1:5の盤レイアウトシートから書き出したDXFは実寸のままなので、読み込むと尺度のない回路図シートになり、図がA0より大きいことを警告する。 <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- DXFのDINレールは、載っている部品の外形で途切れる。レールの線が参照記号と型番に重ならない。 <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - 回転・ミラーしたシンボルのピンはモデルどおりの用紙座標に着地するので、書き出したDXFでもピンがそのピンへ引いた配線の端と一致し、読み戻すと同じ回転角・ミラーになる。 <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -3487,6 +3517,10 @@
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - 縦の配線の線番は、KiCadでも図面と同じく配線の左に書かれ、右隣の配線に掛からない。横の配線のラベルは変わらない。 <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
 - KiCadの回路図でも、回した部品や裏返した部品の参照記号は横書きで、部品から離れる側へ伸びる。KiCadは文字をシンボルと一緒に回して裏返すので、書き出す角度と寄せ方でそれを打ち消す (8通りの向きをKiCad 10の作図で確認した値)。 <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
+- 0度から270度まで回した部品は、反転の有無によらず、書き出したファイルをKiCadで開いてもピンが図面と同じ配線の端に付き、読み戻すと回転と反転が元のままになる (KiCadは反時計回りに回してから反転する。kicad-cli 10のネットリストで確認した決まり)。 <sub>`exported_parts_have_their_pins_on_their_wires_in_kicad`</sub>
+- KiCadのライブラリの部品は、4つの角度と、反転なし・`mirror x`・`mirror y`の全てで、ピンがKiCadと同じ方を向いて読み込まれる。KiCadで縦の抵抗器は縦に、ダイオードはカソードが同じ側に置かれる。 <sub>`parts_saved_by_kicad_keep_their_direction`</sub>
+- 以前のMadakeCADが書き出したファイルは、書き出したアプリの名前と版で見分けて、当時の角度の決まりで読み込まれる。同じ図面をKiCadで保存し直したファイルは、KiCadでの表示どおりに読み込まれる。 <sub>`files_of_earlier_versions_are_read_with_their_own_angles`</sub>
+- 90度・180度・270度回した注記は、左からか下からだけ読める文字しか描けないKiCadでも、用紙の同じ範囲に書かれ、読み戻すと元の回転になる。 <sub>`turned_notes_keep_their_place_and_come_back`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3670,6 +3704,25 @@
 - 図面が変わり続けると、並べ直しは3回で諦めてメッセージを返し、自分の変更は何も当てない。 <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
 - 並べ直しの計算中に別の図面を開くと、同じidのシートがあっても何も変更せず、置き換わったことを伝える。 <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - 並べ直しの計算中にAIの応答を中断すると、そのあと図面は変更されない。応答とは別に頼んだ並べ直しは影響を受けない。 <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### auto_draw_api
+
+- 元の図を読むと、機器とネットの一覧と、開いている図面かどうかを返す。 <sub>`the_source_endpoint_lists_devices_and_nets`</sub>
+- 開いている図面のファイルを元の図に指定すると、そのことが分かる。 <sub>`the_source_endpoint_recognises_the_open_file`</sub>
+- 無いファイルや壊れたファイルは、400で断る。 <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
+- 作ったシートだけの照合は、元の図にほかの機器があっても一致し、何も変えない。 <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
+- 配線を指定した引き直しは、対象の本数と変えた本数を返す。 <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+- 元の図の場所の先頭の ~/ は、一覧、下書き、照合のどの入口でもホームフォルダとして読む。 <sub>`a_tilde_in_the_source_path_means_the_home_folder`</sub>
+
+### auto_draw_samples
+
+- 同梱の見本、デモ、テンプレートのどのシートを引き直しても、ネット、ラベル、線番は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- 同梱のどのシートも、2回目の引き直しでは配線が1本も変わらず、編集も発生しない。 <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
+- 接続に記録した長さと備考は、引き直したあとも、どれも接続に当たったままになる。 <sub>`records_of_connections_survive_a_reroute`</sub>
+- 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。ケーブルのあるシートは断り、図面は変わらない。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- 部品の並べ直しで記録した長さが接続に当たらなくなる場合は、接続を挙げて断る。それ以外では、記録は全て残る。 <sub>`arranging_never_loses_records_of_connections`</sub>
+- シミュレーションのケースで断線にした配線は残し、ケースが指す配線を失わない。 <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
+- 部品を並べ直すと、シミュレーションのケースの地絡と断線は、同じネットまたは同じ端子の新しい配線に移り、1回の「元に戻す」で元の配線に戻る。 <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>
 
 ### connections_api
 
@@ -5041,6 +5094,7 @@
 - レールから離れた場所ではカーソルの位置のまま置かれる (勝手に吸い付かない)。 <sub>`footprint placement and rail snapping`</sub>
 - 未配置部品を置くと、参照記号と型番を持つフットプリントが1つ足される。 <sub>`footprint placement and rail snapping`</sub>
 - 置いたフットプリントをレールの近くへ動かすと、移動量がレールへ吸い付くように直る。 <sub>`footprint placement and rail snapping`</sub>
+- レールの左右の端より外に置く部品 (扉の部品など) は、近い高さのレールに合わせない <sub>`footprint placement and rail snapping`</sub>
 - フットプリントが乗っているレールが分かる (プロパティの「所属レール」)。 <sub>`footprint placement and rail snapping`</sub>
 - プロパティの編集は update_entity コマンドになる (モデルを直接書き換えない)。 <sub>`panel entity properties`</sub>
 - 何も変わっていなければコマンドを送らない (無駄なundo段を作らない)。 <sub>`panel entity properties`</sub>
@@ -5174,6 +5228,7 @@
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
 - 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
+- 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く <sub>`panel sheet with a scale`</sub>
 
 ### search
 
@@ -5499,6 +5554,11 @@
 - 注記の回転は90・180・270度だけを描く。0度・90度刻みでない値・値なしは回さない <sub>`note rotation`</sub>
 - 90・180・270度回した注記の箱は、文字と一緒に基準点を中心に回る。回していない注記の箱は変わらない <sub>`box of a turned note`</sub>
 
+### titleBlockHit
+
+- 表題欄の内側と端は当たり、外は当たらない <sub>`title block hit test`</sub>
+- 盤レイアウトシートでは、尺度の分だけ離れた座標が表題欄になる <sub>`title block hit test`</sub>
+
 ### viewClasses
 
 - エンティティ種別を表示クラスへ対応付ける(ジャンクションは配線扱い) <sub>`entityViewClass`</sub>
@@ -5724,6 +5784,15 @@
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
 
+### autoDialogs
+
+- シート名、種別、用紙、図枠、このシートの表題欄を表示し、追加の欄のない図枠ではその枠を出さない <sub>`sheet properties dialog`</sub>
+- 盤レイアウトシートの尺度は、一覧から選ぶ <sub>`sheet properties dialog`</sub>
+- 削除されたシートでは、知らせを表示してOKと適用を使えなくする <sub>`sheet properties dialog`</sub>
+- 引き直しのダイアログは3つの対象を表示し、配線がなければ「選択した配線」を使えない <sub>`auto tool dialogs`</sub>
+- 並べ直しのダイアログは回路図シートだけを一覧に出し、通り道の幅の初期値は10 <sub>`auto tool dialogs`</sub>
+- 下書きのダイアログは、開いた直後は作成ボタンを使えない <sub>`auto tool dialogs`</sub>
+
 ### cableCores
 
 - 選択肢はケーブルの芯で、使用中の芯には接続先が付き、選んだ配線の芯は現在の芯になる <sub>`cable core selection`</sub>
@@ -5741,7 +5810,7 @@
 - 回転できない選択では回転を無効にし、盤レイアウトシートでは切り取り、コピー、複製を無効にする <sub>`drawing area context menu`</sub>
 - 配線だけを選んでいるときは、線番と接続の項目を先に出す <sub>`drawing area context menu`</sub>
 - 配線の作図中は、確定、1点戻す、キャンセルだけを出す <sub>`drawing area context menu`</sub>
-- 何も選んでいないときは貼り付け、すべて選択、全体表示を出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
+- 何も選んでいないときは貼り付け、すべて選択、全体表示、シートのプロパティを出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
 - 画面の右と下の端では反対側へ開き、画面より大きいメニューも左上からはみ出さない <sub>`drawing area context menu`</sub>
 - 上下の矢印キーとTabキーは使える項目の間を移り、Escはメニューだけを閉じ、ほかのキーはメニューを閉じて図面の操作になる <sub>`drawing area context menu`</sub>
 - 項目の移動は端で反対側へ戻り、まだ選んでいないときは最初か最後の項目から始まる <sub>`drawing area context menu`</sub>
@@ -6258,9 +6327,31 @@
 
 - プロジェクトツリーでは、開くから削除までを表示し、先頭のシートの「上へ移動」は選べない <sub>`sheet context menu`</sub>
 - 図面タブでは左右の移動を表示し、最後のタブの「右へ移動」は選べない <sub>`sheet context menu`</sub>
+- リボンの「シートの並べ替え」のメニューは、上下の移動だけを表示する <sub>`sheet context menu`</sub>
 - シートが1枚だけのときは移動と削除を選べず、削除には理由を表示する <sub>`sheet context menu`</sub>
 - 削除するシートの名前と、含まれる部品と配線の数を表示する <sub>`sheet delete dialog`</sub>
 - 部品も配線もないシートは、数を表示しない <sub>`sheet delete dialog`</sub>
+
+### sheetProperties
+
+- 値のない欄は空欄として読み、ほかのシートやプロジェクトの値を代わりに使わない <sub>`sheet property values`</sub>
+- 何も変えていなければコマンドはない <sub>`sheet property values`</sub>
+- 名前、用紙、図枠、表題欄の変更は、それぞれのコマンドになる <sub>`sheet property values`</sub>
+- 盤レイアウトシートでは、用紙の変更に尺度を含める <sub>`sheet property values`</sub>
+- 図枠を「プロジェクトの設定」に戻すと、シートの指定を解除する <sub>`sheet property values`</sub>
+- 追加の欄を空にすると、その欄の値を取り除く <sub>`sheet property values`</sub>
+- とても長い入力も、そのまま保存する <sub>`sheet property values`</sub>
+- 追加の欄は図枠の差し込みから順に読み、同じ名前は1回で、名前に使えない差し込みは除く <sub>`sheet property values`</sub>
+- 追加の欄の見出しは、図枠に印字される文字から決める。文字がなければ差し込みの書き方のまま表示する <sub>`sheet property values`</sub>
+- 追加の欄のない図枠では、欄を出さない <sub>`sheet property values`</sub>
+- 適用は変えた項目を1回の編集として実行し、ダイアログを開いたままにする <sub>`sheet properties store`</sub>
+- OKは反映して閉じ、閉じる (キャンセル) は何も送らない <sub>`sheet properties store`</sub>
+- 空の名前と、ほかのシートと同じ名前は、理由を表示して反映しない <sub>`sheet properties store`</sub>
+- 開いている間にほかの利用側が名前を変えると、触っていない欄は新しい値を表示し、上書きしない <sub>`sheet properties store`</sub>
+- 開いている間にシートが削除されると、OKと適用は使えない <sub>`sheet properties store`</sub>
+- 反映している間に入力した内容は、反映が終わっても残り、OKでも閉じない <sub>`sheet properties store`</sub>
+- 反映している間に閉じて別のシートで開き直すと、前の結果は新しいダイアログに影響しない <sub>`sheet properties store`</sub>
+- 断られた編集は理由を表示し、入力を残して開いたままにする <sub>`sheet properties store`</sub>
 
 ### simPanel
 
@@ -6374,6 +6465,7 @@
 
 - 選んでいない部品を右クリックすると、その部品だけを選んでから選択中のメニューを出す <sub>`right click on the drawing area`</sub>
 - 選択中の要素を右クリックすると選択を変えず、何も選んでいないときは空白のメニューを出す <sub>`right click on the drawing area`</sub>
+- 何も選んでいないときの［シートのプロパティ］は、表示中のシートの画面を開く <sub>`right click on the drawing area`</sub>
 - 配線と部品を一緒に選んで配線を右クリックすると、線番と接続の項目も出し、線番の編集は配線1本だけのときに使える <sub>`right click on the drawing area`</sub>
 - 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す <sub>`right click on the drawing area`</sub>
 - メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない <sub>`right click on the drawing area`</sub>
@@ -6690,6 +6782,23 @@
 - 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
 - 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
 
+### autoTools
+
+- ネット名は「,」「、」「，」で区切り、空と重複を除く <sub>`auto tools input`</sub>
+- 通り道の幅は全角の数字も読み、2.5 mm の倍数と範囲を確かめる <sub>`auto tools input`</sub>
+- 日本語入力の変換中のEscは、ダイアログに伝えない <sub>`auto tools input`</sub>
+- 配線を選んでいないと「選択した配線」は実行できない <sub>`reroute dialog`</sub>
+- シートにないネット名は実行できない <sub>`reroute dialog`</sub>
+- 選んだ配線だけを渡し、結果を本数で知らせる <sub>`reroute dialog`</sub>
+- 経路が見つからない配線は警告で知らせ、選択できる <sub>`reroute dialog`</sub>
+- あとから図面が変わっていると、「元に戻す」はほかの編集を戻さない <sub>`reroute dialog`</sub>
+- 実行中は二重に実行できず、閉じられない <sub>`reroute dialog`</sub>
+- 失敗すると理由を残して知らせ、ダイアログは開いたままにする <sub>`reroute dialog`</sub>
+- 盤レイアウトシートでは、引き直しと並べ直しを開かない <sub>`reroute dialog`</sub>
+- 2.5 mm の倍数でない幅では実行できない <sub>`arrange dialog`</sub>
+- 指定した幅で実行し、移動した数を知らせる。ラベル接続にしたネットがあれば警告にする <sub>`arrange dialog`</sub>
+- 何も変わらなければ、変更がないことを知らせる <sub>`arrange dialog`</sub>
+
 ### chat
 
 - 既知の会話ではtext_deltaが進行中メッセージへ連結される <sub>`chat store: applyAgentEvent`</sub>
@@ -6889,6 +6998,22 @@
 - 複数のコマンドをまとめて実行すると、1回の編集として図面へ送られる (元に戻す1回で全体が戻る) <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 線番の表の差分で、表の1件が追加・更新・削除される <sub>`useDocumentStore wire number table`</sub>
+
+### draftSheet
+
+- 機器は選んでいる列の下に足し、同じ機器は2回載せない <sub>`draft columns`</sub>
+- 機器を外し、空の列を選んで外すと列を削除する <sub>`draft columns`</sub>
+- 機器を選んでいれば列の中で、列を選んでいれば列の順を入れ替え、端では何もしない <sub>`draft columns`</sub>
+- 元の図を指定するまで作成できず、指定と名前と機器がそろうと作成できる <sub>`draft dialog`</sub>
+- ピンの情報がない機器は列に載せられず、理由を表示する <sub>`draft dialog`</sub>
+- リレーのように複数の図記号で描いた機器は、そのことを理由として表示する <sub>`draft dialog`</sub>
+- 変更の通知が返事よりあとに届いても、作ったシートを表示する <sub>`draft dialog`</sub>
+- 場所を消すと、読み込みの途中でも「読み込み中」のままにならない <sub>`draft dialog`</sub>
+- 同じ名前、元の図にないネット、開いている図面を元の図にすると作成できない <sub>`draft dialog`</sub>
+- 作成すると空の列を除いて依頼し、作ったシートを表示して、一致を知らせる <sub>`draft dialog`</sub>
+- 一致しないときは本数を知らせ、検証結果パネルに行を表示できる <sub>`draft dialog`</sub>
+- 照合を外すと照合せず、照合できなかったときは警告にする <sub>`draft dialog`</sub>
+- 作成に失敗すると知らせて、入力を残す <sub>`draft dialog`</sub>
 
 ### electricalSettings
 
@@ -7112,6 +7237,7 @@
 - 開くと、プロジェクト名・番号と現在のシートの表題欄が下書きへ複製される <sub>`project info dialog store`</sub>
 - 図番には表示中のシートの図番ではなく、最も多くのシートで使われている共通の図番が入る <sub>`project info dialog store`</sub>
 - 同じ枚数で使われている図番が2つあれば、前のシートの図番が入る <sub>`project info dialog store`</sub>
+- 整えの案が元のシートと同じ図番を持っていても、共通の図番とは数えない <sub>`project info dialog store`</sub>
 - どのシートの図番も違うか空なら、共通の図番は無いので図番は空になる <sub>`project info dialog store`</sub>
 - 何も変えずに保存してもコマンドは送られない <sub>`project info dialog store`</sub>
 - 変えた欄だけがset_project_metaコマンドに載り、他の欄はundefinedのまま(触っていないシートの値を壊さない) <sub>`project info dialog store`</sub>
@@ -7789,6 +7915,9 @@
 - 何も選んでいないときのRキーは使われない <sub>`moving, rotating and mirroring`</sub>
 - 部品の配置中にXを押すと、カーソルの仮表示が左右反転する <sub>`moving, rotating and mirroring`</sub>
 - 反転した状態で配置した部品は、反転して置かれる <sub>`moving, rotating and mirroring`</sub>
+- 前の部品の追加が終わる前に続けてクリックしても、番号の異なる部品が順に置かれる <sub>`moving, rotating and mirroring`</sub>
+- 前の配線の追加が終わる前に分岐を描いても、分岐の位置に接続点が付く <sub>`moving, rotating and mirroring`</sub>
+- 部品の追加が断られたら理由を表示し、続きのクリックは受け付ける <sub>`moving, rotating and mirroring`</sub>
 - 矢印キーは選択中のものをグリッド1つ分 (2.5mm) 動かす <sub>`moving, rotating and mirroring`</sub>
 - 何も選んでいないときの矢印キーは使われない <sub>`moving, rotating and mirroring`</sub>
 - 矢印キーを続けて2回押しても、2回目は1回目が反映された図面から計算されるので、配線の端はピンに付いたままになる <sub>`moving connected things again and again`</sub>
@@ -8030,6 +8159,12 @@
 - シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
 - Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
 - 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### titleBlockClick
+
+- 選択ツールで表題欄の何もない場所をダブルクリックしたときだけ、シートのプロパティを開く <sub>`double click on the title block`</sub>
+- 窓ズームの間と、図枠を表示していないときは開かない <sub>`double click on the title block`</sub>
+- 表題欄に重なる文字とネットラベルの上では、その内容の編集を優先する <sub>`double click on the title block`</sub>
 
 ### wireFollowCases
 

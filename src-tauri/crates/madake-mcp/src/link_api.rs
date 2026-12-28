@@ -887,6 +887,9 @@ struct RerouteBody {
     sheet_id: Option<Uuid>,
     #[serde(default)]
     nets: Vec<String>,
+    /// 引き直す配線 (空なら全て)。
+    #[serde(default)]
+    wires: Vec<Uuid>,
     options: Option<madake_core::route::RouteOptions>,
 }
 
@@ -898,6 +901,7 @@ async fn post_route_reroute(
     // 設定はロックを取る前に確かめる (使えない値は400)
     let mut options = madake_core::route::RerouteOptions::default();
     options.nets = body.nets;
+    options.wires = body.wires;
     if let Some(route) = body.options {
         options.route = route;
     }
@@ -962,6 +966,33 @@ async fn post_draft_check(
         Ok(Json(serde_json::json!(check)))
     })
     .await
+}
+
+#[derive(Deserialize)]
+struct DraftSourceBody {
+    source_path: String,
+}
+
+/// 下書きの画面に出す元の図の一覧。何も変えない。
+async fn post_draft_source(
+    State(doc): State<SharedDoc>,
+    Json(body): Json<DraftSourceBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(doc.draft_source(&body.source_path)?)))).await
+}
+
+#[derive(Deserialize)]
+struct DraftCheckSheetBody {
+    source_path: String,
+    sheet_id: Uuid,
+}
+
+/// 作った1枚のシートだけの照合。何も変えない。
+async fn post_draft_check_sheet(
+    State(doc): State<SharedDoc>,
+    Json(body): Json<DraftCheckSheetBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| Ok(Json(serde_json::json!(doc.check_draft_sheet(&body.source_path, body.sheet_id)?)))).await
 }
 
 async fn get_verify(
@@ -1795,6 +1826,8 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/route/arrange", post(post_route_arrange))
         .route("/api/v1/draft/function-sheet", post(post_draft_function_sheet))
         .route("/api/v1/draft/check", post(post_draft_check))
+        .route("/api/v1/draft/source", post(post_draft_source))
+        .route("/api/v1/draft/check-sheet", post(post_draft_check_sheet))
         .route("/api/v1/templates", get(get_templates))
         .route("/api/v1/templates/apply", post(post_apply_template))
         .route("/api/v1/frame-templates", get(get_frame_templates))

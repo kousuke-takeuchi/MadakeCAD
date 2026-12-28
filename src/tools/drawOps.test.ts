@@ -15,6 +15,7 @@ import {
   type SymbolDef,
 } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useUiStore } from "../stores/ui";
 import { EditorController } from "./controller";
 
 const emptyPatch: Patch = { revision: 1, ops: [] };
@@ -516,6 +517,67 @@ describe("moving, rotating and mirroring", () => {
     expect(edits[0]).toMatchObject([
       { type: "add_entity", entity: { kind: "symbol", mirror: true, at: { x: 100, y: 100 } } },
     ]);
+  });
+
+  // ja: 前の部品の追加が終わる前に続けてクリックしても、番号の異なる部品が順に置かれる
+  it("places every part with its own reference when clicks arrive before the previous edit finishes", async () => {
+    const { doc, controller } = setup();
+    const placed: Entity[] = [];
+    vi.spyOn(doc, "execute").mockImplementation(async (command: Command) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (command.type !== "add_entity") throw new Error("unexpected command");
+      placed.push(command.entity);
+      doc.project!.sheets[0].entities[command.entity.id] = command.entity;
+      return emptyPatch;
+    });
+    controller.setTool("place", "res");
+    for (const x of [100, 130, 160]) click(controller, x, 100);
+    await vi.waitFor(() => expect(placed).toHaveLength(3));
+    expect(placed.map((e) => e.kind === "symbol" && [e.reference, e.at.x])).toEqual([
+      ["R1", 100],
+      ["R2", 130],
+      ["R3", 160],
+    ]);
+  });
+
+  // ja: 前の配線の追加が終わる前に分岐を描いても、分岐の位置に接続点が付く
+  it("adds the junction when a branch is drawn before the previous wire is stored", async () => {
+    const { doc, controller } = setup();
+    const store = async (commands: Command[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      for (const c of commands) {
+        if (c.type === "add_entity") doc.project!.sheets[0].entities[c.entity.id] = c.entity;
+      }
+      return emptyPatch;
+    };
+    vi.spyOn(doc, "execute").mockImplementation((command: Command) => store([command]));
+    vi.spyOn(doc, "executeBatch").mockImplementation(store);
+    controller.setTool("wire");
+    for (const [from, to] of [[[50, 20], [50, 100]], [[50, 60], [90, 60]]] as const) {
+      for (const [x, y] of [from, to]) {
+        controller.onPointerMove({ x, y });
+        click(controller, x, y);
+      }
+      void controller.onKeyDown(key("Enter"));
+    }
+    const entities = () => Object.values(doc.project!.sheets[0].entities);
+    await vi.waitFor(() => expect(entities().filter((e) => e.kind === "wire")).toHaveLength(2));
+    expect(entities().filter((e) => e.kind === "junction")).toMatchObject([{ at: { x: 50, y: 60 } }]);
+  });
+
+  // ja: 部品の追加が断られたら理由を表示し、続きのクリックは受け付ける
+  it("reports a refused placement and still handles the next click", async () => {
+    const { doc, controller } = setup();
+    const execute = vi
+      .spyOn(doc, "execute")
+      .mockRejectedValueOnce(new Error("invalid command: refused"))
+      .mockResolvedValue(emptyPatch);
+    const log = vi.spyOn(useUiStore(), "log");
+    controller.setTool("place", "res");
+    click(controller, 100, 100);
+    click(controller, 130, 100);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("refused"), "error");
   });
 
   // ja: 矢印キーは選択中のものをグリッド1つ分 (2.5mm) 動かす

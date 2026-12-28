@@ -295,6 +295,33 @@ fn texts_between_close_vertical_wires_run_along_their_wire() {
     assert!(line.contains("rotate(270 59.350 "), "{line}");
 }
 
+/// Between three vertical wires 5 mm apart with one-character wire numbers, every wire note finds a place off the wires, for sizes from 0.75 to 100 mm², and every text that was moved lies nearer to its own wire than to any other wire.
+/// 5mm間隔の3本の縦の配線に1文字の線番が付いているとき、0.75sqから100sqまでのどの配線注記も配線に重ならない場所に置かれ、移した文字はどれも、ほかの配線より自分の配線の近くにある。
+#[test]
+fn notes_beside_one_character_numbers_find_a_place_near_their_own_wire() {
+    let case = case("one-character numbers between the wires of three phases");
+    let places = case.places();
+    assert_eq!((places.numbers.len(), places.notes.len()), (27, 27));
+    let gap = |a: Point, b: Point, r: &Rect| {
+        let x = (r.min.x - a.x).max(a.x - r.max.x).max(0.0);
+        let y = (r.min.y - a.y.max(b.y)).max(a.y.min(b.y) - r.max.y).max(0.0);
+        x.hypot(y)
+    };
+    for t in places.numbers.iter().chain(&places.notes) {
+        assert!(!wire_crosses(case.sheet(), &t.rect), "{} at {:?}", t.text, t.place);
+        if !t.moved {
+            continue;
+        }
+        let own = gap(t.on_segment.0, t.on_segment.1, &t.rect);
+        for e in case.sheet().entities.values() {
+            let Entity::Wire(w) = e else { continue };
+            if w.points[0] != t.on_segment.0 {
+                assert!(own < gap(w.points[0], w.points[1], &t.rect), "{} at {:?}", t.text, t.place);
+            }
+        }
+    }
+}
+
 /// Wires 2.5 mm apart have no room for texts of the default height, but a smaller annotation text height of the sheet makes them fit.
 /// 2.5mm間隔の配線の間には既定の高さの文字は入らないが、シートの注記文字高を小さくすると入る。
 #[test]

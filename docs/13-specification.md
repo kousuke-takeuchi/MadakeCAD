@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7122 specification clauses** across 6 areas.
+**7230 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -184,6 +184,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Assigning more wires than the cable has cores is an ERC error naming the cable. <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
 - In the BOM, cables are counted per part number: by total length when every cable has a length, otherwise by the number of cables; a cable without a part number is left out. <sub>`the_bom_counts_cables_per_part_number`</sub>
 - The printed sheet draws the cable's definition line, the shield ellipse when it has a shield, and the label. <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
+- The printed sheet of a definition-line cable without a shield has no ellipse, as on the screen. <sub>`the_printed_sheet_of_an_unshielded_cable_has_no_ellipse`</sub>
 - A cable whose definition line does not have two points or that has no cores is refused; a core whose wire is not on the sheet (deleted earlier) is accepted and left to ERC, so undoing a cable deletion never fails. <sub>`a_malformed_cable_is_refused`</sub>
 - A definition-line cable whose core wire was deleted still renders in the netlist, ERC, cable list, wire list, BOM and printed sheet without panicking; it can be renamed, and deleting it then undoing twice brings back both the cable and the wire. <sub>`a_definition_cable_whose_wire_is_gone_still_works`</sub>
 - A run cable is refused when a core lacks an end, reuses a wire or a pin, points a wire end at a part or a pin end at a wire, still uses the definition-line field, or the run has fewer than two points; a definition-line cable with core ends is refused too. An end whose wire, part or pin is not on the sheet is accepted (ERC reports it). <sub>`a_run_cable_is_checked_when_placed`</sub>
@@ -243,6 +244,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A picture keeps the content it was taken with while the drawing is edited, undone, redone and replaced. <sub>`a_snapshot_keeps_its_content`</sub>
 - Once no picture is held, an edit changes the drawing in place instead of copying it. <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
 - A batch that fails leaves both the drawing and an earlier picture as they were. <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
+- A new sheet of either kind starts with the company name and the common drawing number of the project, the sheet-specific fields stay empty, and one undo removes it. <sub>`a_new_sheet_starts_with_the_project_wide_title_block_values`</sub>
+- When every sheet has its own drawing number, a new sheet leaves the number empty, even while variants of one sheet repeat its number. <sub>`a_new_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
 - A symbol whose id is not in the library is refused instead of being stored as an invisible entity, and the sheet is left untouched. <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - A parametric symbol asked for outside its pole range (0 poles, or more than the limit) is refused with a message that says the range. <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - Every ordinary placement still goes through: bundled symbols, parametric symbols inside their range, and a block defined by its attributes. <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -1284,6 +1287,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With "share if it fits", a module too big for the rungs left goes onto a new page whole. <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - With "share and split", the rungs left on the last page are filled in whole split units and the rest of the module continues on a new page, each piece drawn as a split module with continuation references; one undo removes everything. <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - With "share and split", a module larger than a whole page is spread over as many pages as it needs, each piece no longer than a page. <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- Sheets added by the I/O drawing generator carry the company name and the common drawing number of the project in the title block, and one undo removes them. <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- When every sheet has its own drawing number, a generated sheet leaves the number empty instead of repeating one of them. <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- The generated module symbol takes over the part number of the module already placed under the same reference, so the parts list keeps it. <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- The heading of a row stays clear of the wire number even when the device is placed close to the bus: always on the first row, and on every row from a 12.5 mm spacing. <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - Splitting is refused for a split unit of zero, and a start skip that leaves no rung on a page is refused too; the drawing is not touched. <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - Only a page generated with the same ladder style and rung spacing can be shared; otherwise the next module starts a new page. <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - A rung spacing that is not a positive multiple of the 2.5 mm grid is refused, so generated pages stay on grid. <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2116,6 +2123,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A duct is drawn as a rectangle filled with 45-degree hatch lines. <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - A DIN rail is drawn as a horizontal band centred on its mounting line. <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - A footprint is drawn as its outline rectangle with the reference designator and the type number inside. <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- A device covers the DIN rail behind it: its outline is filled white and drawn after the rail, so no rail line runs through the reference and the part number. <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - A footprint turned 90 degrees is drawn lying down (its width and height swap). <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - A numbered footprint carries a balloon: a white circle holding the item number, joined to the part by a short leader line. <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - A footprint that has not been numbered yet has no balloon on the drawing. <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -3194,6 +3202,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The router stays out of the title block rectangle that the layout hands it: a title block put over the middle of a wire that ran freely makes the wire go round it. <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
 - Without a title_block in the request, the drawing title of the new sheet is the sheet name and every other title block field is empty. <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
 - Fields given in title_block replace the defaults, the title included; fields not given keep the default. <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- The draft starts with the company name and the common drawing number of the open project; the place among the planned sheets and the request's own title_block win over them. <sub>`a_draft_starts_with_the_project_wide_title_block_values`</sub>
 - A title_block field that does not exist is refused, and the message names it. <sub>`an_unknown_title_block_field_is_refused`</sub>
 - A free title block field whose name is not 1 to 32 characters of a-z, 0-9 and _ is refused, as set_title_block refuses it, and the message names title_block.fields. <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
 - With planned_sheets, the drawing number is "k/n": this sheet's place among the n planned entries (names compared without surrounding spaces, strings and objects alike); a single planned entry gives "1/1". <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
@@ -3237,6 +3246,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### draft_check
 
+- Checking one sheet leaves out the devices that are not on it, so a sheet that covers part of the source passes. <sub>`checking_one_sheet_ignores_devices_that_are_not_on_it`</sub>
+- Checking one sheet still reports a connection that was removed from it. <sub>`checking_one_sheet_reports_a_missing_connection`</sub>
+- Checking a sheet that does not exist gives nothing. <sub>`checking_a_sheet_that_does_not_exist_gives_nothing`</sub>
 - When the caller names every sheet it will draft, the left tag of the first column keeps room for the names the later sheets add, and no flag leaves the frame. <sub>`planned_sheets_keep_every_tag_inside_the_frame`</sub>
 - Without the names of the later sheets, the flag of the same left tag grows past the left edge of the frame and the check reports it, while the connections still match. <sub>`without_planned_sheets_the_check_reports_the_flag_that_leaves_the_frame`</sub>
 - A layout problem does not change `ok`, which keeps meaning that the connections are equal. <sub>`layout_ok_false_does_not_change_ok`</sub>
@@ -3339,6 +3351,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The free-area test of a rectangle widens it to the grid lines outside it, so the router's clearance is kept all round: a box 0.3 mm beyond the right edge of a flag makes the flag not free, even when the nearest grid line to that edge lies inside the flag. <sub>`a_rectangle_is_not_free_when_a_box_is_within_the_clearance_of_its_edge`</sub>
 - A trunk extended for a tag passes through its topmost terminal row, so that row gets a junction (three wire ends meet: the drop and the trunk on both sides); the far end of the extension, the tag point, has none. <sub>`an_extended_trunk_gets_a_junction_where_it_passes_its_end_row`</sub>
 
+### draft_summary
+
+- The list of the source drawing holds its devices in natural order with their pin counts. <sub>`the_summary_lists_devices_in_natural_order`</sub>
+- The list holds the net names, and the nets with a ground or power mark are a part of them. <sub>`the_summary_lists_net_names_and_marked_nets`</sub>
+- A device drawn with two library symbols cannot be placed on a function sheet. <sub>`a_device_drawn_by_two_symbols_is_not_placeable`</sub>
+- A device block without any pin is listed but cannot be placed, because the draft would have nothing to draw for it. <sub>`a_device_without_pins_is_not_placeable`</sub>
+- An empty drawing gives empty lists. <sub>`an_empty_drawing_gives_empty_lists`</sub>
+
 ### route
 
 - Two pins that face each other on one line are joined by one straight wire. <sub>`facing_pins_on_one_line_get_a_straight_wire`</sub>
@@ -3377,6 +3397,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a pin's lead touches the old wire of a net that later turns out to be unroutable (and so keeps its old wires), the pin's net is left as it is too. <sub>`a_lead_never_touches_the_old_wire_of_a_net_that_keeps_its_wires`</sub>
 - When the leads of two nets would end on the same grid point, only the first net is rerouted and the second keeps its old wires, so the nets stay apart. <sub>`two_leads_never_end_on_the_same_grid_point`</sub>
 - A net label's lead does not run through the label's own text, whether the label is plain or drawn as a tag pointing left or right. <sub>`a_label_lead_does_not_run_through_its_own_text`</sub>
+- When wires are selected, only the group of connected wires that holds them is rerouted. <sub>`only_the_selected_wires_group_is_rerouted`</sub>
+- Selecting wires that are not on the sheet changes nothing and counts no wire. <sub>`selecting_an_unknown_wire_changes_nothing`</sub>
+- A wire that cannot be routed is counted as a wire with no route and is kept. <sub>`a_wire_without_a_route_is_counted`</sub>
+- Wires that the planner leaves alone, such as a protected one, are listed apart from wires with no route. <sub>`a_protected_wire_is_counted_as_kept`</sub>
+- Rerouting a sheet that is already tidy reports no changed wire. <sub>`a_second_reroute_changes_no_wire`</sub>
+- On a symmetric crossing, where two results are equally good, every further reroute keeps the wires with their ids. <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
+- The mirror image of a rerouted crossing is just as good, so a drawing that already has it is left alone. <sub>`an_equally_good_drawing_is_left_alone`</sub>
+- A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is. <sub>`a_net_name_on_one_wire_survives`</sub>
 - With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
 - A wire that a note's leader points at is kept, so the leader keeps its target. <sub>`a_wire_that_a_note_leader_points_at_is_kept`</sub>
@@ -3423,6 +3452,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - A DXF written from a panel layout sheet at 1:5 keeps real sizes, so importing it gives a schematic sheet without a scale whose drawing is larger than A0, with a warning. <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- In a DXF a DIN rail stops at the outline of every device on it, so no rail line runs through the reference and the part number. <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - A rotated or mirrored symbol's pins land on exactly the paper positions the model gives them, so the exported pin still meets the wire drawn to it, and reading the file back gives the same rotation and mirror. <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -3487,6 +3517,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
 - The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged. <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
 - In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations). <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
+- In the exported file every part, turned by 0 to 270 degrees and mirrored or not, has its pins where KiCad draws them at the ends of the wires of the drawing, and reading the file back gives the same rotation and mirror (KiCad turns counterclockwise and then mirrors; checked with the netlist of kicad-cli 10). <sub>`exported_parts_have_their_pins_on_their_wires_in_kicad`</sub>
+- Parts from KiCad's own library come in with their pins pointing the same way as in KiCad, for all four angles, plain and with `mirror x` or `mirror y`: a resistor that stands upright in KiCad stands upright, and a diode keeps its cathode on the same side. <sub>`parts_saved_by_kicad_keep_their_direction`</sub>
+- A file that an earlier MadakeCAD wrote is recognised by its generator and version and read with the angles of that time; the same drawing saved again by KiCad is read as KiCad shows it. <sub>`files_of_earlier_versions_are_read_with_their_own_angles`</sub>
+- A note turned by 90, 180 or 270 degrees covers the same area of the page in KiCad, which can only draw text that reads from the left or from the bottom, and comes back with its own rotation. <sub>`turned_notes_keep_their_place_and_come_back`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3670,6 +3704,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When the drawing keeps changing, the arrange gives up after three tries with a message and applies nothing of its own. <sub>`arrange_gives_up_when_the_drawing_keeps_changing`</sub>
 - When another drawing is opened while the arrange is being planned, it reports that and changes nothing, even if the sheet has the same id. <sub>`arrange_never_touches_a_drawing_opened_meanwhile`</sub>
 - When the AI answer is cancelled while its arrange is still being planned, nothing is changed afterwards; a request from outside the answer is not affected. <sub>`an_arrange_of_a_cancelled_answer_changes_nothing`</sub>
+
+### auto_draw_api
+
+- Reading a source file returns its devices and nets and says whether it is the open file. <sub>`the_source_endpoint_lists_devices_and_nets`</sub>
+- A source file that is the file of the open drawing is reported as such. <sub>`the_source_endpoint_recognises_the_open_file`</sub>
+- A missing or broken source file is refused with status 400. <sub>`the_source_endpoint_refuses_a_missing_or_broken_file`</sub>
+- Checking the drafted sheet alone succeeds although the source has more devices, and changes nothing. <sub>`the_sheet_check_passes_for_a_partial_draft`</sub>
+- Rerouting with a list of wires reports how many wires were in scope and how many changed. <sub>`rerouting_selected_wires_reports_the_counts`</sub>
+- A source path that starts with ~/ means the home folder in every entry point: the list, the draft and the check. <sub>`a_tilde_in_the_source_path_means_the_home_folder`</sub>
+
+### auto_draw_samples
+
+- Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
+- Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
+- Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- Arranging refuses, naming the connections, when recorded lengths would no longer belong to a connection; otherwise all of them survive. <sub>`arranging_never_loses_records_of_connections`</sub>
+- A wire that a simulation case treats as broken stays, so the case still points at a wire. <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
+- Arranging the parts gives a simulated short or break to the redrawn wire of the same net or the same pin, in the same undo step. <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>
 
 ### connections_api
 
@@ -5041,6 +5094,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves the footprint where the cursor is when no rail is near <sub>`footprint placement and rail snapping`</sub>
 - adds one footprint carrying the reference and part number <sub>`footprint placement and rail snapping`</sub>
 - corrects a drag so the moved footprint lands on the rail <sub>`footprint placement and rail snapping`</sub>
+- does not snap a part beside the ends of a rail <sub>`footprint placement and rail snapping`</sub>
 - tells which rail a footprint sits on <sub>`footprint placement and rail snapping`</sub>
 - turns a property edit into one update_entity command <sub>`panel entity properties`</sub>
 - sends no command when nothing changed <sub>`panel entity properties`</sub>
@@ -5174,6 +5228,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - items no longer on the sheet are skipped <sub>`simulation overlay painting`</sub>
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
 - keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
+- draws a filled device over the DIN rail behind it <sub>`panel sheet with a scale`</sub>
 
 ### search
 
@@ -5499,6 +5554,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws only 90, 180 and 270 degree turns of a note <sub>`note rotation`</sub>
 - turns the box of a rotated note about its anchor <sub>`box of a turned note`</sub>
 
+### titleBlockHit
+
+- hits inside and on the edge of the title block only <sub>`title block hit test`</sub>
+- uses the drawing scale of a panel layout sheet <sub>`title block hit test`</sub>
+
 ### viewClasses
 
 - entity kinds map to view classes (junctions count as wires) <sub>`entityViewClass`</sub>
@@ -5723,6 +5783,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reads a plain list of findings and a wrapped list <sub>`check result shapes`</sub>
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
+
+### autoDialogs
+
+- shows the sheet and its title block <sub>`sheet properties dialog`</sub>
+- offers the scale of a panel layout sheet as a list <sub>`sheet properties dialog`</sub>
+- says that the sheet was deleted <sub>`sheet properties dialog`</sub>
+- shows the reroute targets <sub>`auto tool dialogs`</sub>
+- lists only schematic sheets for arranging <sub>`auto tool dialogs`</sub>
+- opens the draft dialog with the create button disabled <sub>`auto tool dialogs`</sub>
 
 ### cableCores
 
@@ -6258,9 +6327,31 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - lists the tree entries and disables move up on the first sheet <sub>`sheet context menu`</sub>
 - lists left and right on a tab and disables right on the last one <sub>`sheet context menu`</sub>
+- lists only move up and down for the ribbon order menu <sub>`sheet context menu`</sub>
 - disables moving and deleting the only sheet and says why <sub>`sheet context menu`</sub>
 - names the sheet and counts its parts and wires <sub>`sheet delete dialog`</sub>
 - shows no counts for an empty sheet <sub>`sheet delete dialog`</sub>
+
+### sheetProperties
+
+- reads a missing value as empty without any fallback <sub>`sheet property values`</sub>
+- builds no command when nothing changed <sub>`sheet property values`</sub>
+- builds one command for each changed part <sub>`sheet property values`</sub>
+- sends the scale of a panel layout sheet <sub>`sheet property values`</sub>
+- clears the sheet frame when the project setting is chosen <sub>`sheet property values`</sub>
+- removes a free field that is cleared <sub>`sheet property values`</sub>
+- keeps a very long text as entered <sub>`sheet property values`</sub>
+- lists the free fields of a frame once and skips unusable names <sub>`sheet property values`</sub>
+- labels a free field with the text printed next to it <sub>`sheet property values`</sub>
+- finds no free field in a frame without any <sub>`sheet property values`</sub>
+- applies the changes as one edit and stays open <sub>`sheet properties store`</sub>
+- closes after OK and sends nothing on cancel <sub>`sheet properties store`</sub>
+- refuses an empty or duplicate name <sub>`sheet properties store`</sub>
+- follows a rename made elsewhere for an untouched field <sub>`sheet properties store`</sub>
+- cannot apply after the sheet is deleted <sub>`sheet properties store`</sub>
+- keeps what is typed while the changes are being saved <sub>`sheet properties store`</sub>
+- does not let an earlier save touch a dialog opened for another sheet <sub>`sheet properties store`</sub>
+- keeps the input and shows the reason when the edit is refused <sub>`sheet properties store`</sub>
 
 ### simPanel
 
@@ -6374,6 +6465,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - selects an unselected part before showing its menu <sub>`right click on the drawing area`</sub>
 - keeps the selection and shows the empty menu without one <sub>`right click on the drawing area`</sub>
+- opens the properties of the sheet on screen from the empty menu <sub>`right click on the drawing area`</sub>
 - keeps the wire items when a wire is clicked in a mixed selection <sub>`right click on the drawing area`</sub>
 - does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
 - ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
@@ -6690,6 +6782,23 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - falls through to the next preferred language that is supported <sub>`system language`</sub>
 - starts in English when no system language is supported <sub>`system language`</sub>
 
+### autoTools
+
+- splits net names at commas of either width <sub>`auto tools input`</sub>
+- reads the lane width and reports what is wrong with it <sub>`auto tools input`</sub>
+- keeps the Escape of an IME composition away from the dialog <sub>`auto tools input`</sub>
+- cannot reroute the selection without a selected wire <sub>`reroute dialog`</sub>
+- cannot reroute a net the sheet does not have <sub>`reroute dialog`</sub>
+- sends the selected wires and reports the counts <sub>`reroute dialog`</sub>
+- warns about wires without a route and can select them <sub>`reroute dialog`</sub>
+- does not undo a later edit from the result <sub>`reroute dialog`</sub>
+- cannot run twice or close while running <sub>`reroute dialog`</sub>
+- reports a failure and stays open <sub>`reroute dialog`</sub>
+- does not open on a panel layout sheet <sub>`reroute dialog`</sub>
+- cannot run with a width that is not a multiple of 2.5 <sub>`arrange dialog`</sub>
+- arranges with the width and warns about labelled nets <sub>`arrange dialog`</sub>
+- says when nothing changed <sub>`arrange dialog`</sub>
+
 ### chat
 
 - text deltas append to the in-progress message of a known conversation <sub>`chat store: applyAgentEvent`</sub>
@@ -6889,6 +6998,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends several commands as one edit, so one undo takes all of them back <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - sends nothing when the list of commands is empty <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - applies the changes of the wire number table <sub>`useDocumentStore wire number table`</sub>
+
+### draftSheet
+
+- adds a device to the chosen column once <sub>`draft columns`</sub>
+- removes a device and then an empty column <sub>`draft columns`</sub>
+- moves the chosen device or column <sub>`draft columns`</sub>
+- needs a source, a name and a device <sub>`draft dialog`</sub>
+- refuses a device that cannot be placed <sub>`draft dialog`</sub>
+- tells that a device is drawn with several symbols <sub>`draft dialog`</sub>
+- shows the new sheet even when the change arrives after the reply <sub>`draft dialog`</sub>
+- stops loading when the path is cleared <sub>`draft dialog`</sub>
+- lists what keeps the draft from being created <sub>`draft dialog`</sub>
+- creates the sheet, shows it and reports a matching check <sub>`draft dialog`</sub>
+- shows a mismatch as findings <sub>`draft dialog`</sub>
+- skips the check when unticked and warns when it fails <sub>`draft dialog`</sub>
+- keeps the input when creating fails <sub>`draft dialog`</sub>
 
 ### electricalSettings
 
@@ -7112,6 +7237,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens with the project's name/number and the active sheet's title block <sub>`project info dialog store`</sub>
 - shows the drawing number shared by the most sheets, not the one of the active sheet <sub>`project info dialog store`</sub>
 - shows the drawing number of the earlier sheet when two are used equally often <sub>`project info dialog store`</sub>
+- does not count the variants of a sheet when it looks for the shared drawing number <sub>`project info dialog store`</sub>
 - leaves the drawing number empty when no two sheets share one <sub>`project info dialog store`</sub>
 - sends no command when nothing changed <sub>`project info dialog store`</sub>
 - sends only the changed fields, leaving the rest undefined <sub>`project info dialog store`</sub>
@@ -7789,6 +7915,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not handle R when nothing is selected <sub>`moving, rotating and mirroring`</sub>
 - mirrors the placement preview with X while placing a part <sub>`moving, rotating and mirroring`</sub>
 - places a mirrored part after X was pressed <sub>`moving, rotating and mirroring`</sub>
+- places every part with its own reference when clicks arrive before the previous edit finishes <sub>`moving, rotating and mirroring`</sub>
+- adds the junction when a branch is drawn before the previous wire is stored <sub>`moving, rotating and mirroring`</sub>
+- reports a refused placement and still handles the next click <sub>`moving, rotating and mirroring`</sub>
 - moves the selection by one grid step with an arrow key <sub>`moving, rotating and mirroring`</sub>
 - does not handle arrow keys without a selection <sub>`moving, rotating and mirroring`</sub>
 - keeps the wire on the pin when an arrow key is pressed twice in quick succession <sub>`moving connected things again and again`</sub>
@@ -8030,6 +8159,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
 - sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
 - shows the reason over the drawing and keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
+
+### titleBlockClick
+
+- applies to an empty place of the title block with the select tool <sub>`double click on the title block`</sub>
+- does not apply during a zoom window or while the frame is hidden <sub>`double click on the title block`</sub>
+- leaves a text or a net label on the title block to its own editor <sub>`double click on the title block`</sub>
 
 ### wireFollowCases
 

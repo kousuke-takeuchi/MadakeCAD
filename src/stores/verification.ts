@@ -119,6 +119,14 @@ export const useVerificationStore = defineStore("verification", {
       if (this.sheetId !== null && this.sheetId !== sheetId && !(await this.run(null))) return;
       this.sheetFilter = sheetId;
     },
+    /** 検証以外の照合 (下書きと元の図) の指摘を一覧に出す。再検証すると置き換わる。 */
+    showFindings(diagnostics: Diagnostic[]) {
+      this.runNo += 1; // 実行中の検証の答えで上書きしない
+      this.$patch({ solve: null, assumptions: [], checks: null, partial: false, sheetFilter: null });
+      this.$patch({ ranAt: null, resultRevision: null, sheetId: null, error: null, running: false });
+      this.diagnostics = diagnostics;
+      this.panelOpen = true;
+    },
     close() {
       this.panelOpen = false;
     },

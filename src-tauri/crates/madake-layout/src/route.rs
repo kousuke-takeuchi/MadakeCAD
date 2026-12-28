@@ -17,7 +17,9 @@ use madake_base::model::{Entity, EntityId, Orientation, Sheet, Wire};
 use madake_base::netlist::{extract_netlist, on_wire, pin_positions, transform_local, CONNECT_EPS};
 use madake_base::pin_wiring::world_dir;
 use madake_base::symbol::{DefIndex, PinDir, SymbolDef};
-use madake_base::tidy::{home_text_boxes, symbol_bounds, Rect, TextKind};
+use madake_base::tidy::{crossing_issues, home_text_boxes, symbol_bounds, Rect, TextKind};
+
+mod keep;
 
 /// 経路探索の設定。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -779,12 +781,20 @@ impl Searcher {
     }
 }
 
+/// 引き直しても経路が変わらなかったかたまりの理由。
+pub const SAME_ROUTE_REASON: &str = "the current route is already as good";
+
+/// 引き直すと配線の交差が増えるので、残したかたまりの理由。
+pub const MORE_CROSSINGS_REASON: &str = "the new route would cross more wires; the old wires are kept";
+
 /// 引き直しの設定。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct RerouteOptions {
     /// 引き直すネットの名前。空なら全てのネット。
     pub nets: Vec<String>,
+    /// 引き直す配線のid。空なら全ての配線。指定した配線と接続点でつながる配線 (1かたまり) をまとめて引き直す。
+    pub wires: Vec<EntityId>,
     /// 経路探索の設定。
     pub route: RouteOptions,
 }
@@ -800,6 +810,14 @@ pub struct ReroutePlan {
     pub rerouted: Vec<String>,
     /// 変えなかったネットの (名前, 理由)。
     pub unchanged: Vec<(String, String)>,
+    /// 対象にした配線の本数 (対象 = 全部、指定したネット、または指定した配線のかたまり)。
+    pub target_wires: usize,
+    /// 経路が変わる古い配線の本数。
+    pub changed_wires: usize,
+    /// 経路が見つからず、元のまま残す配線 (id順)。
+    pub no_route_wires: Vec<EntityId>,
+    /// 引き直しの対象にできず、元のまま残す配線 (線色がまちまち、端が浮いている、ケーブルなど。id順)。
+    pub kept_wires: Vec<EntityId>,
 }
 
 /// 引き直しの1単位: ネットのうち、配線で物理的につながった1かたまり。
@@ -845,8 +863,8 @@ impl KeepReason {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             KeepReason::NoPath => "a wire has no path",
-            KeepReason::Pointed => "another entity points at a wire or junction here (cable core, note leader, dimension or FreeCAD link)",
-            KeepReason::Mixed => "wires differ in colour, cross-section, part number, wire number, dash or weight",
+            KeepReason::Pointed => "another entity points at a wire or junction here (cable core, note leader, dimension, FreeCAD link, simulation fault or recorded connection data)",
+            KeepReason::Mixed => "wires differ in colour, cross-section, part number, wire number, net name, dash or weight",
             KeepReason::LengthSources => "wires carry lengths from different sources (length_source)",
             KeepReason::FreeEnd => "a wire has a free end that touches nothing",
             KeepReason::FewTerminals => "fewer than two terminals",
@@ -873,6 +891,8 @@ pub(crate) struct Collected {
     pub kept: Vec<KeptCluster>,
     /// (ネット名, 理由) — ネット単位 (選ばれていない・ポートの接点で共有・ケーブル) と、かたまり単位の理由。
     pub unchanged: Vec<(String, String)>,
+    /// ネット単位で残した配線 (指定されていないネットは含めない)。
+    pub skipped_wires: Vec<EntityId>,
 }
 
 /// 配線の線分を格子の占有に直す。(格子点, 辺のビット, 通れない印) の並び。
@@ -1281,13 +1301,18 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
     // 指されているid。消すと指す先が無くなるので、これを含むかたまりは動かさない
     let pointed: HashSet<EntityId> = sheet.entities.values().flat_map(|e| e.refs()).chain(protected.iter().copied()).collect();
 
+    let selected: HashSet<EntityId> = opts.wires.iter().copied().collect();
+    let wanted = |id: &EntityId| selected.is_empty() || selected.contains(id);
+
     let mut units: Vec<RouteUnit> = Vec::new();
     let mut fixed_wires: Vec<EntityId> = Vec::new();
+    let mut skipped_wires: Vec<EntityId> = Vec::new();
     for net in &nets {
         if net.wire_ids.is_empty() {
             continue;
         }
-        let reason = if !(opts.nets.is_empty() || opts.nets.contains(&net.name)) {
+        let asked = (opts.nets.is_empty() || opts.nets.contains(&net.name)) && net.wire_ids.iter().any(wanted);
+        let reason = if !asked {
             Some("not selected".to_string())
         } else if net.wire_ids.iter().any(|id| uses.get(id).copied().unwrap_or(0) > 1) {
             Some("wires are shared by several nets (port contacts)".to_string())
@@ -1298,12 +1323,20 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
         };
         if let Some(r) = reason {
             unchanged.push((net.name.clone(), r));
+            if asked {
+                skipped_wires.extend(net.wire_ids.iter().copied().filter(|id| wanted(id)));
+            }
             fixed_wires.extend(net.wire_ids.iter().copied());
             continue;
         }
         let net_wires: Vec<&Wire> = net.wire_ids.iter().filter_map(|id| wires.get(id).copied()).collect();
         for group in clusters(&net_wires, &anchors) {
             let ws: Vec<&Wire> = group.iter().map(|&i| net_wires[i]).collect();
+            // 指定した配線を含まないかたまりは、動かない障害物にする
+            if !ws.iter().any(|w| wanted(&w.id)) {
+                fixed_wires.extend(ws.iter().map(|w| w.id));
+                continue;
+            }
             let t = ws[0];
             let on_group = |q: Point| ws.iter().any(|w| on_wire(w, &q));
             let group_junctions: Vec<(EntityId, Point)> = junctions.iter().filter(|j| on_group(j.1)).copied().collect();
@@ -1341,8 +1374,17 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
                 continue;
             }
             let mixed = ws.iter().any(|w| {
-                w.color != t.color || w.sq != t.sq || w.part_no != t.part_no || w.net != t.net || w.dashed != t.dashed || w.weight_mm != t.weight_mm
+                w.color != t.color
+                    || w.sq != t.sq
+                    || w.part_no != t.part_no
+                    || w.net != t.net
+                    || w.number != t.number
+                    || w.dashed != t.dashed
+                    || w.weight_mm != t.weight_mm
             });
+            // ネットの名前は1本に付いていればネット全体の名前なので、違う名前が付いているときだけ残す
+            let net_names: std::collections::BTreeSet<&str> = ws.iter().filter_map(|w| w.net_name.as_deref()).collect();
+            let mixed = mixed || net_names.len() > 1;
             if mixed {
                 keep(KeepReason::Mixed);
                 continue;
@@ -1377,6 +1419,7 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
                     template.length_m = None;
                     template.length_source = Default::default();
                     // 線番の固定の印は、どの配線に付いていてもかたまり全体のもの
+                    template.net_name = net_names.first().map(|n| n.to_string());
                     template.net_fixed = ws.iter().any(|w| w.net_fixed);
                     if let Some(first) = with_len.first() {
                         template.length_m = Some(with_len.iter().filter_map(|w| w.length_m).sum());
@@ -1396,7 +1439,7 @@ pub(crate) fn collect_route_units(sheet: &Sheet, defs: &[SymbolDef], opts: &Rero
             unchanged.push((name.clone(), "no such net".to_string()));
         }
     }
-    Collected { units, fixed_wires, kept, unchanged }
+    Collected { units, fixed_wires, kept, unchanged, skipped_wires }
 }
 
 
@@ -1447,7 +1490,8 @@ pub(crate) fn route_units(
         units[i].leads = leads;
     }
 
-    // 順序: 端子が少なく、範囲が小さい単位から。同点は名前と位置で決める
+    // 順序: 端子が少なく、範囲が小さい単位から。同点は端子の位置で決める (名前は自動の名前のことがあり、
+    // 配線のidで変わるので、位置が同じときだけ使う)
     let span = |u: &RouteUnit| -> i64 {
         let (x0, x1) = u.terms.iter().fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(t.0.x), b.max(t.0.x)));
         let (y0, y1) = u.terms.iter().fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(t.0.y), b.max(t.0.y)));
@@ -1456,7 +1500,7 @@ pub(crate) fn route_units(
     let mut order: Vec<usize> = (0..units.len()).collect();
     order.sort_by(|&a, &b| {
         let (ua, ub) = (&units[a], &units[b]);
-        (ua.terms.len(), span(ua), &ua.net, quant(ua.terms[0].0), a).cmp(&(ub.terms.len(), span(ub), &ub.net, quant(ub.terms[0].0), b))
+        (ua.terms.len(), span(ua), places(ua), &ua.net, a).cmp(&(ub.terms.len(), span(ub), places(ub), &ub.net, b))
     });
 
     let mut searcher = Searcher::new(grid);
@@ -1613,6 +1657,45 @@ pub(crate) fn route_units(
         .collect()
 }
 
+/// 端子の位置の並び。図面の形だけで決まる、単位の順の鍵。
+fn places(u: &RouteUnit) -> Vec<(i64, i64)> {
+    u.terms.iter().map(|t| quant(t.0)).collect()
+}
+
+/// 2本の折れ線が同じ経路か (向きは問わない)。
+fn same_line(a: &[Point], b: &[Point]) -> bool {
+    a.len() == b.len() && (a.iter().zip(b).all(|(p, q)| same(*p, *q)) || a.iter().zip(b.iter().rev()).all(|(p, q)| same(*p, *q)))
+}
+
+/// 交差が同じ数だけ増えるかたまりのうち、残して試す数の上限。
+const MAX_CROSSING_TRIES: usize = 4;
+/// かたまりを1つずつ残す回数の上限。超えたら、交差が増えるかたまりを全て残す (大きいシートで計画を何度も作り直さないため)。
+const MAX_SINGLE_HOLDS: usize = 8;
+
+/// 配線の交差の数と、配線ごとの数。別のネットの配線の途中に端が乗る所も、交差と同じく数える。
+fn crossings(sheet: &Sheet, defs: &[SymbolDef]) -> (usize, HashMap<EntityId, usize>) {
+    let mut spots: Vec<[EntityId; 2]> =
+        crossing_issues(sheet).iter().filter_map(|i| <[EntityId; 2]>::try_from(i.entity_ids.as_slice()).ok()).collect();
+    let mut net_of: HashMap<EntityId, usize> = HashMap::new();
+    for (i, net) in extract_netlist(sheet, defs).iter().enumerate() {
+        net_of.extend(net.wire_ids.iter().map(|id| (*id, i)));
+    }
+    let wires: Vec<&Wire> = sheet.entities.values().filter_map(|e| if let Entity::Wire(w) = e { Some(w) } else { None }).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    for a in &wires {
+        for q in [a.points.first(), a.points.last()].into_iter().flatten() {
+            for b in wires.iter().filter(|b| net_of.get(&b.id) != net_of.get(&a.id) && on_wire(b, q)) {
+                if seen.insert((quant(*q), b.id)) {
+                    spots.push([a.id, b.id]);
+                }
+            }
+        }
+    }
+    let mut by_wire = HashMap::new();
+    spots.iter().flatten().for_each(|id| *by_wire.entry(*id).or_insert(0) += 1);
+    (spots.len(), by_wire)
+}
+
 /// シートの配線を、接続を変えずに引き直す計画を作る。図面は書き換えない。
 ///
 /// ネットごと、配線で物理的につながったかたまりごとに、ピン・ネットラベル・ネット名シンボルのピンを
@@ -1622,11 +1705,72 @@ pub(crate) fn route_units(
 /// `protected`は、シートの外から指されている配線・ジャンクションのid (FreeCADとの対応付け
 /// [`madake_base::model::Project::mech_links`] など)。シートの中のエンティティが指すもの ([`Entity::refs`]) と
 /// 合わせて、これらを含むかたまりは消さずにそのまま残す。設定が使えない値ならエラー (日本語の理由)。
+///
+/// 引き直した後の配線の交差が今より増えるときは、交差が増えるかたまりを残して計画し直す。
 pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected: &[EntityId]) -> Result<ReroutePlan, String> {
-    use std::collections::{BTreeSet, HashSet};
+    use std::collections::BTreeSet;
     opts.route.validate()?;
+    let with_plan = |held: &BTreeSet<EntityId>| {
+        let mut keep = protected.to_vec();
+        keep.extend(held);
+        let (plan, replaced) = plan_once(sheet, defs, opts, &keep);
+        let mut after = sheet.clone();
+        plan.remove.iter().for_each(|id| drop(after.entities.remove(id)));
+        after.entities.extend(plan.add.iter().map(|e| (e.id(), e.clone())));
+        let now = crossings(&after, defs);
+        (plan, replaced, now)
+    };
+    let before = crossings(sheet, defs);
+    let mut held: BTreeSet<EntityId> = BTreeSet::new();
+    let mut planned = with_plan(&held);
+    let mut rounds = 0;
+    loop {
+        let (plan, replaced, now) = &mut planned;
+        if now.0 > before.0 {
+            // 交差が最も増えるかたまりを1つ残す。同じ数なら、残したときに交差が最も少なくなるもの
+            // (残すかたまりは毎回増えるので終わる)
+            let sum = |by_wire: &HashMap<EntityId, usize>, ids: &[EntityId]| -> i64 { ids.iter().filter_map(|id| by_wire.get(id)).sum::<usize>() as i64 };
+            let more: Vec<(i64, &Vec<EntityId>)> =
+                replaced.iter().map(|(old, new)| (sum(&now.1, new) - sum(&before.1, old), old)).filter(|(d, _)| *d > 0).collect();
+            let most = more.iter().map(|(d, _)| *d).max().unwrap_or(0);
+            if rounds >= MAX_SINGLE_HOLDS && !more.is_empty() {
+                held.extend(more.iter().flat_map(|(_, old)| old.iter().copied()));
+                planned = with_plan(&held);
+                continue;
+            }
+            rounds += 1;
+            let tries = more.iter().filter(|(d, _)| *d == most).take(MAX_CROSSING_TRIES).map(|(_, old)| {
+                let held: BTreeSet<EntityId> = held.iter().chain(old.iter()).copied().collect();
+                (with_plan(&held), held)
+            });
+            if let Some((next, more)) = tries.min_by_key(|(p, _)| p.2 .0) {
+                (planned, held) = (next, more);
+                continue;
+            }
+        }
+        // 残した理由を、ほかから指されているかたまりと分ける
+        let nets: BTreeSet<String> =
+            extract_netlist(sheet, defs).into_iter().filter(|n| n.wire_ids.iter().any(|id| held.contains(id))).map(|n| n.name).collect();
+        for (net, why) in &mut plan.unchanged {
+            if why == KeepReason::Pointed.as_str() && nets.contains(net) {
+                *why = MORE_CROSSINGS_REASON.to_string();
+            }
+        }
+        return Ok(planned.0);
+    }
+}
+
+/// 作り直すかたまりごとの、消す配線と足す配線のid。
+type Replaced = Vec<(Vec<EntityId>, Vec<EntityId>)>;
+
+/// [`plan_reroute`] の1回分の計画。
+fn plan_once(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected: &[EntityId]) -> (ReroutePlan, Replaced) {
+    use std::collections::{BTreeSet, HashSet};
+    let mut replaced: Replaced = Vec::new();
     let grid = RouteGrid::build(sheet, defs, &opts.route);
     let mut c = collect_route_units(sheet, defs, opts, protected);
+    // 集めた順は配線のidによるので、図面の形だけで決まる順に直す (同じ図面なら何度でも同じ結果にする)
+    c.units.sort_by_cached_key(places);
     let fixed_lines: Vec<Vec<Point>> = c
         .fixed_wires
         .iter()
@@ -1638,22 +1782,50 @@ pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, pr
         .values()
         .filter_map(|e| if let Entity::Junction(j) = e { (!moving.contains(&j.id)).then_some(j.at) } else { None })
         .collect();
-    let results = route_units(&grid, &mut c.units, fixed_lines, fixed_spots);
+    let results = route_units(&grid, &mut c.units, fixed_lines.clone(), fixed_spots.clone());
+    let keep = keep::keep_current(&grid, &c.units, &results, &fixed_lines, &fixed_spots);
     let mut plan = ReroutePlan { unchanged: c.unchanged, ..Default::default() };
     let mut names: BTreeSet<String> = BTreeSet::new();
-    for (u, r) in c.units.iter().zip(results) {
+    let mut kept: BTreeSet<EntityId> = c.skipped_wires.iter().copied().collect();
+    kept.extend(c.kept.iter().flat_map(|k| k.wires.iter().copied()));
+    let mut no_route: BTreeSet<EntityId> = BTreeSet::new();
+    let mut moved: BTreeSet<EntityId> = BTreeSet::new();
+    let mut rerouted_wires: BTreeSet<EntityId> = BTreeSet::new();
+    for ((u, r), keep) in c.units.iter().zip(results).zip(keep) {
         match r {
+            // 今の経路を残すので、消すものも足すものもない
+            Ok(_) if keep => {
+                rerouted_wires.extend(u.wires.iter().copied());
+                plan.unchanged.push((u.net.clone(), SAME_ROUTE_REASON.to_string()));
+            }
             Ok(route) => {
+                let added = emit(u, &route);
+                for (id, line) in u.wires.iter().zip(&u.old_lines) {
+                    rerouted_wires.insert(*id);
+                    if !added.iter().any(|e| matches!(e, Entity::Wire(w) if same_line(&w.points, line))) {
+                        moved.insert(*id);
+                    }
+                }
+                replaced.push((u.wires.clone(), added.iter().map(|e| e.id()).collect()));
                 plan.remove.extend(u.wires.iter().copied());
                 plan.remove.extend(u.junctions.iter().copied());
-                plan.add.extend(emit(u, &route));
+                plan.add.extend(added);
                 names.insert(u.net.clone());
             }
-            Err(why) => plan.unchanged.push((u.net.clone(), why.to_string())),
+            Err(why) => {
+                no_route.extend(u.wires.iter().copied());
+                plan.unchanged.push((u.net.clone(), why.to_string()));
+            }
         }
     }
+    // 複数のネットで共有する配線は1回だけ数える
+    let all: BTreeSet<EntityId> = kept.iter().chain(&no_route).chain(&rerouted_wires).copied().collect();
+    plan.target_wires = all.len();
+    plan.changed_wires = moved.len();
+    plan.no_route_wires = no_route.into_iter().collect();
+    plan.kept_wires = kept.into_iter().collect();
     plan.rerouted = names.into_iter().collect();
-    Ok(plan)
+    (plan, replaced)
 }
 
 
@@ -2079,7 +2251,7 @@ mod tests {
             place(&mut sheet, "wall_v", (32.5, y), "");
             place(&mut sheet, "wall_v", (147.5, y), "");
         }
-        old_wire(&mut sheet, &[(55.0, 50.0), (125.0, 50.0)]);
+        old_wire(&mut sheet, &[(55.0, 50.0), (60.0, 50.0), (60.0, 55.0), (120.0, 55.0), (120.0, 50.0), (125.0, 50.0)]);
         old_wire(&mut sheet, &[(90.0, 35.0), (90.0, 65.0)]);
         sheet
     }
@@ -2397,7 +2569,7 @@ mod tests {
         place(&mut sheet, "box2", (50.0, 50.0), "R1");
         place(&mut sheet, "box2", (100.0, 70.0), "R2");
         place(&mut sheet, "box2", (100.0, 30.0), "R3");
-        let a = old_wire(&mut sheet, &[(60.0, 50.0), (75.0, 50.0)]);
+        let a = old_wire(&mut sheet, &[(60.0, 50.0), (62.5, 50.0), (62.5, 45.0), (70.0, 45.0), (70.0, 50.0), (75.0, 50.0)]);
         old_wire(&mut sheet, &[(75.0, 50.0), (75.0, 70.0), (90.0, 70.0)]);
         old_wire(&mut sheet, &[(75.0, 50.0), (75.0, 30.0), (90.0, 30.0)]);
         if let Some(Entity::Wire(w)) = sheet.entities.get_mut(&a) {
@@ -2687,6 +2859,158 @@ mod tests {
         }
     }
 
+    fn run_wires(sheet: &Sheet, wires: Vec<EntityId>) -> ReroutePlan {
+        let opts = RerouteOptions { wires, ..Default::default() };
+        plan_reroute(sheet, &all_defs(), &opts, &[]).expect("default options are valid")
+    }
+
+    fn wire_ids(sheet: &Sheet) -> Vec<EntityId> {
+        let mut ids: Vec<EntityId> = sheet.entities.iter().filter_map(|(id, e)| matches!(e, Entity::Wire(_)).then_some(*id)).collect();
+        ids.sort();
+        ids
+    }
+
+    /// When wires are selected, only the group of connected wires that holds them is rerouted.
+    /// 配線を指定すると、その配線とつながっている配線のまとまりだけを引き直す。
+    #[test]
+    fn only_the_selected_wires_group_is_rerouted() {
+        let sheet = crossing_pair();
+        let nets = extract_netlist(&sheet, &all_defs());
+        let chosen = nets[0].wire_ids[0];
+        let plan = run_wires(&sheet, vec![chosen]);
+        assert_eq!(plan.rerouted, vec![nets[0].name.clone()]);
+        assert!(plan.remove.contains(&chosen));
+        assert!(!plan.remove.contains(&nets[1].wire_ids[0]));
+        assert_eq!(plan.target_wires, nets[0].wire_ids.len());
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// Selecting wires that are not on the sheet changes nothing and counts no wire.
+    /// シートに無い配線を指定しても何も変わらず、対象の本数は0になる。
+    #[test]
+    fn selecting_an_unknown_wire_changes_nothing() {
+        let sheet = crossing_pair();
+        let plan = run_wires(&sheet, vec![Uuid::new_v4()]);
+        assert!(plan.remove.is_empty() && plan.add.is_empty(), "{plan:?}");
+        assert_eq!((plan.target_wires, plan.changed_wires), (0, 0));
+    }
+
+    /// A wire that cannot be routed is counted as a wire with no route and is kept.
+    /// 経路が見つからない配線は、経路が無い配線として数え、元のまま残す。
+    #[test]
+    fn a_wire_without_a_route_is_counted() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        place(&mut sheet, "wall_h", (130.0, 35.0), "");
+        place(&mut sheet, "wall_h", (130.0, 65.0), "");
+        place(&mut sheet, "wall_v", (97.5, 50.0), "");
+        place(&mut sheet, "wall_v", (162.5, 50.0), "");
+        old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        let plan = run(&sheet);
+        assert_eq!(plan.no_route_wires, wire_ids(&sheet));
+        assert_eq!((plan.target_wires, plan.changed_wires), (1, 0));
+    }
+
+    /// Wires that the planner leaves alone, such as a protected one, are listed apart from wires with no route.
+    /// 守る指定などで対象にしなかった配線は、経路が無い配線とは分けて数える。
+    #[test]
+    fn a_protected_wire_is_counted_as_kept() {
+        let (sheet, old) = two_resistors_with_loop();
+        let plan = plan_reroute(&sheet, &all_defs(), &RerouteOptions::default(), &[old]).expect("valid");
+        assert!(plan.kept_wires.contains(&old), "{plan:?}");
+        assert!(plan.no_route_wires.is_empty());
+        assert_eq!(plan.changed_wires, 0);
+    }
+
+    /// Rerouting a sheet that is already tidy reports no changed wire.
+    /// すでに整っている配線を引き直すと、変更した配線は0本になる。
+    #[test]
+    fn a_second_reroute_changes_no_wire() {
+        let (sheet, _) = two_resistors_with_loop();
+        let first = run(&sheet);
+        assert_eq!(first.changed_wires, 1, "{first:?}");
+        let second = run(&apply(&sheet, &first));
+        assert_eq!(second.changed_wires, 0, "{second:?}");
+        assert!(second.remove.is_empty() && second.add.is_empty(), "{second:?}");
+    }
+
+    /// On a symmetric crossing, where two results are equally good, every further reroute keeps the wires with their ids.
+    /// 同じ良さの経路が2通りある対称な交差でも、引き直しを繰り返して配線とそのidは変わらない。
+    #[test]
+    fn a_symmetric_crossing_stays_as_it_is_on_every_further_reroute() {
+        // 配線のidは毎回変わるので、idの並びで結果が決まると何回かに1回は入れ替わる
+        for _ in 0..8 {
+            let sheet = crossing_pair();
+            let once = apply(&sheet, &run(&sheet));
+            let again = run(&once);
+            assert_eq!((again.changed_wires, again.remove.len(), again.add.len()), (0, 0, 0), "{again:?}");
+        }
+    }
+
+    /// The mirror image of a rerouted crossing is just as good, so a drawing that already has it is left alone.
+    /// 引き直した交差を上下に裏返した図も同じ良さなので、すでにその形の図面は変更しない。
+    #[test]
+    fn an_equally_good_drawing_is_left_alone() {
+        let sheet = crossing_pair();
+        let mut mirrored = apply(&sheet, &run(&sheet));
+        for e in mirrored.entities.values_mut() {
+            if let Entity::Wire(w) = e {
+                w.points.iter_mut().for_each(|q| q.y = 120.0 - q.y);
+            }
+        }
+        let plan = run(&mirrored);
+        assert_eq!((plan.target_wires, plan.changed_wires, plan.remove.len()), (2, 0, 0), "{plan:?}");
+        assert!(plan.unchanged.iter().all(|(_, why)| why == SAME_ROUTE_REASON), "{plan:?}");
+    }
+
+    /// A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so.
+    /// 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。
+    #[test]
+    fn a_wire_that_would_add_a_crossing_is_kept() {
+        let mut sheet = closed_room();
+        for e in sheet.entities.values_mut() {
+            if let Entity::Wire(w) = e {
+                if same(w.points[0], p(90.0, 35.0)) {
+                    w.points = vec![p(90.0, 35.0), p(20.0, 35.0), p(20.0, 65.0), p(90.0, 65.0)];
+                }
+            }
+        }
+        let before = sheet.clone();
+        let plan = run(&sheet);
+        assert_eq!(madake_base::tidy::wire_crossings(&apply(&sheet, &plan)), madake_base::tidy::wire_crossings(&before));
+        assert_eq!((plan.kept_wires.len(), plan.changed_wires), (1, 1), "{plan:?}");
+        assert!(plan.unchanged.iter().any(|(_, why)| why == MORE_CROSSINGS_REASON), "{plan:?}");
+        let again = run(&apply(&sheet, &plan));
+        assert_eq!((again.changed_wires, again.remove.len()), (0, 0), "{again:?}");
+    }
+
+    /// A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is.
+    /// かたまりの1本だけに付いたネットの名前は新しい配線に残し、違うネットの名前が付いたかたまりは引き直さない。
+    #[test]
+    fn a_net_name_on_one_wire_survives() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (100.0, 70.0), "R2");
+        let a = old_wire(&mut sheet, &[(60.0, 50.0), (60.0, 30.0), (75.0, 30.0)]);
+        let b = old_wire(&mut sheet, &[(75.0, 30.0), (75.0, 70.0), (90.0, 70.0)]);
+        let mut name = |id: EntityId, text: Option<&str>| {
+            if let Some(Entity::Wire(w)) = sheet.entities.get_mut(&id) {
+                w.net_name = text.map(str::to_string);
+            }
+            sheet.clone()
+        };
+        for (first, second) in [(Some("SAMPLE"), None), (None, Some("SAMPLE"))] {
+            name(a, first);
+            let plan = run(&name(b, second));
+            assert!(!added_wires(&plan).is_empty(), "{plan:?}");
+            assert!(added_wires(&plan).iter().all(|w| w.net_name.as_deref() == Some("SAMPLE")), "{plan:?}");
+        }
+        name(a, Some("OTHER"));
+        let plan = run(&name(b, Some("SAMPLE")));
+        assert_eq!((plan.remove.len(), plan.kept_wires.len()), (0, 2), "{plan:?}");
+    }
+
     /// With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it.
     /// 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。
     #[test]
@@ -2807,7 +3131,7 @@ mod tests {
         place(&mut sheet, "box2", (50.0, 50.0), "R1");
         place(&mut sheet, "box2", (100.0, 70.0), "R2");
         place(&mut sheet, "box2", (100.0, 30.0), "R3");
-        let a = old_wire(&mut sheet, &[(60.0, 50.0), (75.0, 50.0)]);
+        let a = old_wire(&mut sheet, &[(60.0, 50.0), (62.5, 50.0), (62.5, 45.0), (70.0, 45.0), (70.0, 50.0), (75.0, 50.0)]);
         let b = old_wire(&mut sheet, &[(75.0, 50.0), (75.0, 70.0), (90.0, 70.0)]);
         old_wire(&mut sheet, &[(75.0, 50.0), (75.0, 30.0), (90.0, 30.0)]);
         set_length(&mut sheet, a, 1.25, LengthSource::Freecad);
