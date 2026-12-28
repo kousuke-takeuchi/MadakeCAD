@@ -2166,6 +2166,9 @@
     "drops": {
       "limit": "限值为电源电压的 {limit} %。",
       "limitChange": "可在电气设置中修改。",
+      "basis": "按触点和开关全部闭合的状态计算。不反映条件中的操作、开路、短路和断线。",
+      "loading": "正在计算电压降...",
+      "approximate": "近似计算",
       "settings": "电气设置...",
       "supplyVolts": "电源电压",
       "loadVolts": "负载电压",
@@ -2185,7 +2188,7 @@
         "no_size": "电线没有线径。",
         "no_current": "未输入电流值。",
         "no_supply": "无法确定唯一的供电电源。",
-        "not_energized": "此条件下没有电流。",
+        "not_energized": "即使触点闭合也没有电流。",
         "unreadable_supply": "无法读取电源电压。",
         "partial_current": "连接的电源上有电流未知的负载。",
         "shared_neutral": "中性线由多个相共用，无法计算。",

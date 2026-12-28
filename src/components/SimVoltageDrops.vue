@@ -30,12 +30,16 @@ const sheetOf = computed(() => sheetOfEntity(viewSheets(store.project, sim.calcS
 const columns = computed(() => (props.sheetColumn ? 7 : 6));
 const limit = computed(() => sim.drops?.limit_percent ?? 0);
 
+/** 値に反映しない条件 (操作、開路、故障) を指定している。 */
+const ignored = computed(() => sim.openSwitches.length > 0 || sim.conditions.some((c) => c.kind !== "set"));
+
 const volts = (v: number | null) => (v === null ? t("simulation.none") : `${v.toFixed(2)} V`);
 const percent = (v: number | null) => (v === null ? t("simulation.none") : `${v.toFixed(1)} %`);
 const unjudged = (reason: string) => t("simulation.unjudged", { reason: t(`simulation.drops.reasons.${reason}`) });
 function verdict(l: LoadDrop): string {
   if (l.reason) return unjudged(l.reason);
-  return l.over ? t("simulation.drops.over", { limit: limit.value }) : t("simulation.drops.within");
+  const text = l.over ? t("simulation.drops.over", { limit: limit.value }) : t("simulation.drops.within");
+  return l.approximate ? `${text} (${t("simulation.drops.approximate")})` : text;
 }
 /** 区間の電線の「色 太さ」。 */
 function wireText(s: DropSection): string {
@@ -59,9 +63,11 @@ function pick(l: LoadDrop, sheet: Sheet | undefined) {
       {{ t("simulation.drops.limitChange") }}
       <button class="link" @click="openSettings()">{{ t("simulation.drops.settings") }}</button>
     </div>
+    <div v-if="sim.drops" class="limit" :class="{ warn: ignored }">{{ t("simulation.drops.basis") }}</div>
     <div v-if="sim.dropsError" class="empty">{{ sim.dropsError }}</div>
-    <div v-else-if="sim.drops && !loads.length" class="empty">{{ t("simulation.drops.none") }}</div>
-    <table v-else-if="loads.length" class="tbl">
+    <div v-else-if="!sim.drops" class="empty">{{ t(sim.stale ? "simulation.band.staleText" : "simulation.drops.loading") }}</div>
+    <div v-else-if="!loads.length" class="empty">{{ t("simulation.drops.none") }}</div>
+    <table v-else class="tbl">
       <thead>
         <tr>
           <th class="mark-col" />
@@ -85,7 +91,7 @@ function pick(l: LoadDrop, sheet: Sheet | undefined) {
             </td>
           </tr>
           <template v-else-if="l">
-            <tr class="result-row" :class="{ sel: l.entity_id === sim.dropLoad }" :aria-expanded="l.entity_id === sim.dropLoad" tabindex="0" @click="pick(l, sheetOf(l.entity_id))" @keydown.enter.prevent="pick(l, sheetOf(l.entity_id))">
+            <tr class="result-row" :class="{ sel: l.entity_id === sim.dropLoad }" :aria-expanded="l.entity_id === sim.dropLoad" tabindex="0" @click="pick(l, sheetOf(l.entity_id))" @keydown.enter.prevent="pick(l, sheetOf(l.entity_id))" @keydown.space.prevent="pick(l, sheetOf(l.entity_id))">
               <td class="mark-col">
                 <CircleX v-if="l.over" :size="12" class="err" />
                 <CircleDashed v-else-if="l.reason" :size="12" />

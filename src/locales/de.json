@@ -2166,6 +2166,9 @@
     "drops": {
       "limit": "Der Grenzwert beträgt {limit} % der Versorgungsspannung.",
       "limitChange": "Er kann in den elektrischen Einstellungen geändert werden.",
+      "basis": "Berechnet mit geschlossenen Kontakten und Schaltern. Betätigte und offene Geräte, Kurzschlüsse und Unterbrechungen aus den Bedingungen werden nicht berücksichtigt.",
+      "loading": "Spannungsfall wird berechnet...",
+      "approximate": "Näherung",
       "settings": "Elektrische Einstellungen...",
       "supplyVolts": "Versorgungsspannung",
       "loadVolts": "Lastspannung",
@@ -2185,7 +2188,7 @@
         "no_size": "Eine Leitung hat keinen Querschnitt.",
         "no_current": "Kein Stromwert eingegeben.",
         "no_supply": "Die speisende Versorgung ist nicht eindeutig.",
-        "not_energized": "Unter diesen Bedingungen fließt kein Strom.",
+        "not_energized": "Auch bei geschlossenen Kontakten fließt kein Strom.",
         "unreadable_supply": "Versorgungsspannung nicht lesbar.",
         "partial_current": "Mit einer Versorgung verbunden, an der eine Last mit unbekanntem Strom liegt.",
         "shared_neutral": "Der Neutralleiter wird von mehreren Phasen genutzt, daher nicht berechenbar.",

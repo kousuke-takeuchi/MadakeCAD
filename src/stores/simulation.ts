@@ -41,6 +41,11 @@ export interface SimConditionChip {
 
 const sameFault = (a: SimFault, b: SimFault) => JSON.stringify(a) === JSON.stringify(b);
 
+/** 計算できる電源がない結果か (理由の一覧だけを表示する)。 */
+export function hasNoSource(result: SimOpResult | null): boolean {
+  return result?.status?.state === "not_run" && result.status.cause === "no_source" && !result.ac;
+}
+
 /** ケースの編集の順番待ち (1つずつ保存する)。 */
 let editQueue: Promise<unknown> = Promise.resolve();
 
@@ -73,6 +78,8 @@ export const useSimulationStore = defineStore("simulation", {
     /** 負荷ごとの電圧降下 (null = まだ受け取っていない)。 */
     drops: null as VoltageDrops | null,
     dropsError: null as string | null,
+    /** 最後に始めた電圧降下の問い合わせの番号。それより前の答えは使わない。 */
+    dropsNo: 0,
     /** 「電圧降下」で内訳を開いた負荷。 */
     dropLoad: null as string | null,
     /** 新しいケースの名前の頭 (画面が言語に合わせて設定する)。 */
@@ -197,6 +204,8 @@ export const useSimulationStore = defineStore("simulation", {
         const result = await ipc.simulateOp(variant, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
         // 続けてケースを切り替えたときに、前のケースの結果を今のケースの結果として見せない
         if (no !== this.runNo) return;
+        // 計算できるようになったら、理由の一覧から定格の一覧に戻す
+        if (hasNoSource(this.result) && !hasNoSource(result) && this.tab === "skipped") this.tab = "ratings";
         this.result = result;
         this.error = null;
         // 結果を表示するシート。定格超過の行から部品へ移るとき、このシートへ切り替える
@@ -207,32 +216,43 @@ export const useSimulationStore = defineStore("simulation", {
         if (variant) this.viewSheet = variant;
         else if (!sheets.some((s) => s.id === this.viewSheet && !s.variant_of)) this.viewSheet = null;
         // 計算できる電源がないときは、理由の一覧を表示する
-        if (result.status?.state === "not_run" && result.status.cause === "no_source" && !result.ac) this.tab = "skipped";
+        if (hasNoSource(result)) this.tab = "skipped";
         this.drops = null;
         this.dropsError = null;
-        void this.loadDrops();
+        if (this.tab === "drops") void this.loadDrops();
       } catch (e) {
         if (no !== this.runNo) return;
         this.result = null;
         this.resultRevision = null;
         this.ranAt = null;
         this.drops = null;
+        this.dropsError = null;
         this.error = e instanceof Error ? e.message : String(e);
       }
       this.running = false;
       this.panelOpen = true;
     },
-    /** いまの結果の電圧降下を受け取る。内訳を開いた負荷があれば、その内訳も受け取る。 */
+    /** 一覧を切り替える。電圧降下は計算に時間がかかるので、表示したときに受け取る。 */
+    showTab(tab: SimTab) {
+      this.tab = tab;
+      if (tab === "drops" && !this.drops) void this.loadDrops();
+    },
+    /**
+     * いまの結果の電圧降下を受け取る。内訳を開いた負荷があれば、その内訳も受け取る。
+     * 図面が結果より新しければ受け取らない (結果と違う図面の値を、同じ計算の値として見せない)。
+     */
     async loadDrops() {
-      const no = this.runNo;
-      const load = this.dropLoad;
+      if (!this.result || this.stale) return;
+      const run = this.runNo;
+      const no = (this.dropsNo += 1);
       try {
-        const drops = await ipc.voltageDrops(this.calcSheet, this.caseId, load);
-        if (no !== this.runNo || load !== this.dropLoad) return;
-        this.drops = drops ?? null;
+        const drops = await ipc.voltageDrops(this.calcSheet, this.caseId, this.dropLoad);
+        if (run !== this.runNo || no !== this.dropsNo) return;
+        if (drops.revision !== undefined && this.resultRevision !== null && drops.revision !== this.resultRevision) return;
+        this.drops = drops;
         this.dropsError = null;
       } catch (e) {
-        if (no !== this.runNo) return;
+        if (run !== this.runNo || no !== this.dropsNo) return;
         this.drops = null;
         this.dropsError = e instanceof Error ? e.message : String(e);
       }

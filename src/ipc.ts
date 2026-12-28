@@ -1391,11 +1391,15 @@ export interface LoadDrop {
   percent: number | null;
   over: boolean;
   three_phase: boolean;
+  /** 回路計算ができず、近似計算で求めた値。 */
+  approximate?: boolean;
   reason: DropReason | null;
   sections?: DropSection[];
 }
 
 export interface VoltageDrops {
+  /** 計算したときの図面の番号。 */
+  revision?: number;
   limit_percent: number;
   loads: LoadDrop[];
 }

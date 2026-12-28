@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6783仕様項目**。
+全6領域・**6808仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1402,6 +1402,12 @@
 - 使える電源がないと、通常の呼び出しは失敗のままで、画面の呼び出しは「計算していない」結果と部品、直す電源を返します。 <sub>`without_a_usable_supply_only_the_screen_gets_a_result`</sub>
 - 電源が1つもない図面は「計算していない」になり、どの負荷も電源につながっていない理由になります。 <sub>`a_drawing_without_any_supply_lists_its_loads`</sub>
 - 自分の接点で切れるコイルは、解いた回数と機器を知らせ、状態を固定すると知らせなくなります。 <sub>`unstable_contacts_name_the_passes_and_the_device`</sub>
+- 計算できる交流の電源と読み取れない直流の電源があると、画面は交流の値、読み取れない電源、その先の部品を受け取ります。 <sub>`the_screen_keeps_the_alternating_values_beside_an_unreadable_supply`</sub>
+- 何も計算できないときは、読み取れない電源をすべて注意に示します。 <sub>`every_unreadable_supply_is_named_when_nothing_is_calculated`</sub>
+- 電圧を読み取れない交流の電源だけの図面は計算済みにならず、値はなく、負荷の理由にその電源を示します。 <sub>`an_unreadable_alternating_supply_is_not_a_success`</sub>
+- 交流の電源だけ、または読み取れない電源だけの整えバリアントは、その理由とともに「計算していない」結果になります。 <sub>`a_variant_without_a_usable_supply_is_listed_with_its_reason`</sub>
+- 安定しない接点と計算していない部品は両方を知らせ、注意に名前のある部品はすべて一覧にもあります。 <sub>`the_notes_never_name_a_part_that_the_list_leaves_out`</sub>
+- 交流の電源だけの図面では、計算した負荷は一覧に出さず、電流の値がない負荷はその理由とともに出します。 <sub>`a_calculated_alternating_load_is_not_listed_as_left_out`</sub>
 
 ### protection_tests
 
@@ -2732,6 +2738,18 @@
 - 電源につながらない負荷は、一覧に出しません。 <sub>`a_load_without_a_supply_is_not_listed`</sub>
 - 計算ケースの属性の置き換えは、電圧降下の計算に使う電流を変えます。 <sub>`a_case_override_changes_the_drop`</sub>
 - 単相の交流は式で往復を合計し、検証と同じ値を示します。 <sub>`an_alternating_load_adds_both_ways_and_matches_the_verification`</sub>
+- 並列の2本の電線は電流を分け合い、電圧降下は合成した抵抗で決まります。 <sub>`parallel_wires_share_the_current`</sub>
+- 負荷までの道と並列の電線に長さがないと、どちらの道をたどっても判定しません。 <sub>`a_parallel_wire_without_a_length_leaves_the_load_unjudged`</sub>
+- 別の負荷だけにつながる電線に長さがなくても、この負荷は判定します。 <sub>`a_branch_without_a_length_does_not_affect_the_other_load`</sub>
+- 並列の2つの電源は電流を分け合い、どちらかの電源までの電線に長さがないと判定しません。 <sub>`two_supplies_feed_one_load`</sub>
+- 共通の戻りの電線の電圧降下には、その電線を使うすべての負荷の電流が入ります。 <sub>`a_common_return_wire_carries_the_current_of_every_load`</sub>
+- 太さのない電線があると、回路計算でも近似計算でも「限度内」にしません。 <sub>`a_wire_without_a_size_leaves_the_load_unjudged`</sub>
+- 近似計算の値には近似計算の印が付き、回路計算の値には付きません。 <sub>`an_approximate_value_is_marked`</sub>
+- 切り替え接点の片側の道に長さのない電線があると、もう片側が限度内でも「限度内」にしません。 <sub>`an_unmeasured_side_of_a_changeover_is_not_hidden`</sub>
+- 負荷の一覧の帳票とパネルは、同じ電圧降下を示し、同じ負荷を判定していません。 <sub>`the_load_report_gives_the_same_drop`</sub>
+- 電流の値がない交流の負荷も、直流と同じく判定していない負荷として示します。 <sub>`an_alternating_load_without_a_current_is_listed`</sub>
+- 別の盤に同じ参照記号のデバイスが2つあるとき、片方を指定した計算ケースは、その片方だけを変えます。 <sub>`a_case_names_one_of_two_devices_with_the_same_reference`</sub>
+- ケーブルの芯の電圧降下は、回路計算でも近似計算でも数え、長さのないケーブルがあると判定しません。 <sub>`a_cable_core_counts_in_the_drop`</sub>
 
 ### wire_legend
 
@@ -5909,6 +5927,9 @@
 - 計算していない部品は理由の見出しと対処を表示する <sub>`simulation panel additions`</sub>
 - 計算できる電源がないときは「計算していません」と表示し、「計算済み」と電源の電圧は表示しない <sub>`simulation panel additions`</sub>
 - 電圧降下は限度と判定を表示し、「電気の設定...」のリンクを添える <sub>`simulation panel additions`</sub>
+- 値に反映しない操作や開路を条件に指定しているときは、接点を閉じた状態の値であることを注意の色で示す <sub>`simulation panel additions`</sub>
+- 近似計算の電圧降下には、判定に「近似計算」と添える <sub>`simulation panel additions`</sub>
+- 電圧降下を受け取るまでは計算中、図面を変更したあとは未実行と表示し、空の一覧とは区別する <sub>`simulation panel additions`</sub>
 - 結果のあとで図面を変えても、位置や部品名は計算したときのまま残す。新しい結果では作り直す <sub>`values taken from the drawing of the run`</sub>
 
 ### resultTables
@@ -7011,7 +7032,11 @@
 - プロジェクト全体の結果は、別の回路図シートを開いても重ねる <sub>`simulation store`</sub>
 - 整えバリアントのシートは、そのシートだけを計算し、「表示」もそのシートになる <sub>`simulation store`</sub>
 - 計算できる電源がないときは、「計算していない部品」を表示する <sub>`simulation store`</sub>
-- 計算したあとに電圧降下を受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する <sub>`simulation store`</sub>
+- 電圧降下は一覧を表示したときに受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する <sub>`simulation store`</sub>
+- 新しい計算のあとに届いた、前の計算の電圧降下は使わない <sub>`simulation store`</sub>
+- 内訳を受け取る前に行を閉じても、一覧は表示する。前の問い合わせの失敗は、あとの答えを消さない <sub>`simulation store`</sub>
+- 図面を変更したあとは電圧降下を受け取らず、結果と違う版の値も使わない <sub>`simulation store`</sub>
+- 電源を直して計算できるようになると、定格の一覧に戻る <sub>`simulation store`</sub>
 - 計算の後で図面を編集すると結果は古いとみなされ、重ねる表示は「古い」印付きになる <sub>`simulation store`</sub>
 - 計算に失敗すると、前の結果の色は残らない <sub>`simulation store`</sub>
 - 「図面に重ねる」を切ると表示が消え、パネルを閉じても消える <sub>`simulation store`</sub>

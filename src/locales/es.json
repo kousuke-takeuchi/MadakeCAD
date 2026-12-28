@@ -2166,6 +2166,9 @@
     "drops": {
       "limit": "El límite es el {limit} % de la tensión de alimentación.",
       "limitChange": "Puede cambiarlo en los ajustes eléctricos.",
+      "basis": "Calculado con los contactos e interruptores cerrados. No se aplican los accionamientos, aperturas, cortocircuitos ni cortes de las condiciones.",
+      "loading": "Calculando la caída de tensión...",
+      "approximate": "aproximado",
       "settings": "Ajustes eléctricos...",
       "supplyVolts": "Tensión de fuente",
       "loadVolts": "Tensión en carga",
@@ -2185,7 +2188,7 @@
         "no_size": "Un cable no tiene sección.",
         "no_current": "No se ha introducido la corriente.",
         "no_supply": "No se puede determinar una única fuente.",
-        "not_energized": "No circula corriente en estas condiciones.",
+        "not_energized": "No circula corriente ni con los contactos cerrados.",
         "unreadable_supply": "No se puede leer la tensión de la fuente.",
         "partial_current": "Conectado a una fuente con una carga de corriente desconocida.",
         "shared_neutral": "El neutro se comparte entre varias fases y no se puede calcular.",

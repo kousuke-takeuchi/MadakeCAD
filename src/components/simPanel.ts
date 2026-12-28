@@ -1,6 +1,7 @@
 // シミュレーションパネルの追加の一覧 (design/opendesign/screens/41-simulation-additions.html) を組み立てる純ロジック。
 // 値と理由は本体が返し、ここでは表示の範囲で絞り、まとめて並べるだけにする。
 
+import { toRaw } from "vue";
 import type { DropReason, LoadDrop, NotCalculated, Project, Sheet, SimOpResult, SkipReason } from "../ipc";
 import { isPanelSheet } from "../canvas/sheets";
 import type { SimRow } from "./resultTables";
@@ -13,8 +14,13 @@ export function viewSheets(project: Project | null, calcSheet: string | null): S
 
 /** 部品・配線の id から、それがあるシート。 */
 export function sheetOfEntity(sheets: readonly Sheet[]): (id: string) => Sheet | undefined {
-  const byId = new Map(sheets.flatMap((s) => Object.keys(s.entities).map((id) => [id, s] as const)));
-  return (id) => byId.get(id);
+  // 全部品の表は作らない (編集のたびに、大きい図面のすべての部品をたどることになる)
+  const found = new Map<string, Sheet>();
+  return (id) => {
+    const known = found.get(id) ?? sheets.find((s) => id in toRaw(s.entities));
+    if (known) found.set(id, known);
+    return known;
+  };
 }
 
 /** `sheet` の部品の項目だけ (null = すべて)。対象のない項目は残す。 */

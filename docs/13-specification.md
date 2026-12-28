@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6783 specification clauses** across 6 areas.
+**6808 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1402,6 +1402,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Without a usable supply the plain call still fails, and the screen's call returns a result that is not calculated, with the parts and the supply to fix. <sub>`without_a_usable_supply_only_the_screen_gets_a_result`</sub>
 - A drawing with loads and no supply at all is reported as not calculated, with every load not connected to one. <sub>`a_drawing_without_any_supply_lists_its_loads`</sub>
 - A coil that opens through its own contact is reported with the passes and the device, and fixing its state removes the report. <sub>`unstable_contacts_name_the_passes_and_the_device`</sub>
+- With a readable alternating supply and an unreadable direct one, the screen gets the alternating values, the unreadable supply by name, and the parts behind it. <sub>`the_screen_keeps_the_alternating_values_beside_an_unreadable_supply`</sub>
+- Every unreadable supply is named in the notes when nothing can be calculated. <sub>`every_unreadable_supply_is_named_when_nothing_is_calculated`</sub>
+- An alternating supply whose voltage cannot be read is not a success: nothing has a value and the loads name the supply. <sub>`an_unreadable_alternating_supply_is_not_a_success`</sub>
+- A tidy variant with only an alternating supply, or only an unreadable one, is listed as not calculated with that reason. <sub>`a_variant_without_a_usable_supply_is_listed_with_its_reason`</sub>
+- Unstable contacts and parts that are not calculated are both reported, and every part named in a note is also in the list. <sub>`the_notes_never_name_a_part_that_the_list_leaves_out`</sub>
+- On a drawing with only alternating supplies, a calculated load is not listed, and one without a current is listed with that reason. <sub>`a_calculated_alternating_load_is_not_listed_as_left_out`</sub>
 
 ### protection_tests
 
@@ -2732,6 +2738,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A load that no supply reaches is not listed. <sub>`a_load_without_a_supply_is_not_listed`</sub>
 - The attributes of a study case change the current used for the drop. <sub>`a_case_override_changes_the_drop`</sub>
 - Single phase alternating current adds both ways by the formula, with the same value verification uses. <sub>`an_alternating_load_adds_both_ways_and_matches_the_verification`</sub>
+- Two wires in parallel share the current, so the drop follows their combined resistance. <sub>`parallel_wires_share_the_current`</sub>
+- A wire without a length in parallel with the way to the load leaves the load unjudged, in every order of the two ways. <sub>`a_parallel_wire_without_a_length_leaves_the_load_unjudged`</sub>
+- A wire without a length that only feeds another load does not affect the judgement of this one. <sub>`a_branch_without_a_length_does_not_affect_the_other_load`</sub>
+- Two supplies in parallel share the current, and a wire without a length to either of them leaves the load unjudged. <sub>`two_supplies_feed_one_load`</sub>
+- The drop on a common return wire counts the current of every load that uses it. <sub>`a_common_return_wire_carries_the_current_of_every_load`</sub>
+- A wire without a size is never within the limit, in the solved and in the approximate calculation. <sub>`a_wire_without_a_size_leaves_the_load_unjudged`</sub>
+- A value from the approximate calculation says so, and a solved one does not. <sub>`an_approximate_value_is_marked`</sub>
+- When one side of a changeover contact feeds the load through a wire without a length, the load is not within the limit. <sub>`an_unmeasured_side_of_a_changeover_is_not_hidden`</sub>
+- The load report and the panel give the same drop, and leave the same loads unjudged. <sub>`the_load_report_gives_the_same_drop`</sub>
+- An alternating load without a current is listed as not judged, like a direct current one. <sub>`an_alternating_load_without_a_current_is_listed`</sub>
+- With two devices of the same reference on different panels, a case that names one of them changes only that one. <sub>`a_case_names_one_of_two_devices_with_the_same_reference`</sub>
+- The core of a cable counts in the drop, in the solved and in the approximate calculation, and a cable without a length leaves the load unjudged. <sub>`a_cable_core_counts_in_the_drop`</sub>
 
 ### wire_legend
 
@@ -5909,6 +5927,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - groups the parts not calculated by reason with what to do <sub>`simulation panel additions`</sub>
 - never says calculated without a usable supply <sub>`simulation panel additions`</sub>
 - shows the limit, the settings link and the judgement of each load <sub>`simulation panel additions`</sub>
+- warns that the drops ignore the operated devices of the case <sub>`simulation panel additions`</sub>
+- marks an approximate drop <sub>`simulation panel additions`</sub>
+- tells a list still being calculated and an outdated one from an empty one <sub>`simulation panel additions`</sub>
 - keeps the values after a later edit and rebuilds them for a new result <sub>`values taken from the drawing of the run`</sub>
 
 ### resultTables
@@ -7012,6 +7033,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a variant sheet is calculated alone <sub>`simulation store`</sub>
 - switches to the parts not calculated when there is no usable supply <sub>`simulation store`</sub>
 - loads the voltage drops and highlights the path of the opened load <sub>`simulation store`</sub>
+- ignores voltage drops that answer after a new run <sub>`simulation store`</sub>
+- keeps the list when a row is closed early or an earlier request fails <sub>`simulation store`</sub>
+- never mixes voltage drops of a changed drawing with an older result <sub>`simulation store`</sub>
+- returns to the ratings once a usable supply exists <sub>`simulation store`</sub>
 - editing the drawing after a run marks the result stale <sub>`simulation store`</sub>
 - a failed run leaves no overlay from the previous result <sub>`simulation store`</sub>
 - turning off the drawing toggle or closing the panel hides the overlay <sub>`simulation store`</sub>

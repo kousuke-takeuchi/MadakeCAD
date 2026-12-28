@@ -2166,6 +2166,9 @@
     "drops": {
       "limit": "The limit is {limit} % of the supply voltage.",
       "limitChange": "You can change it in the electrical settings.",
+      "basis": "Calculated with all contacts and switches closed. Operated and open devices, shorts and breaks in the conditions are not applied.",
+      "loading": "Calculating the voltage drop...",
+      "approximate": "approximate",
       "settings": "Electrical settings...",
       "supplyVolts": "Supply voltage",
       "loadVolts": "Load voltage",
@@ -2185,7 +2188,7 @@
         "no_size": "A wire has no size.",
         "no_current": "No current value is entered.",
         "no_supply": "A single feeding supply cannot be determined.",
-        "not_energized": "No current flows under these conditions.",
+        "not_energized": "No current flows even with the contacts closed.",
         "unreadable_supply": "The supply voltage cannot be read.",
         "partial_current": "Connected to a supply with a load of unknown current.",
         "shared_neutral": "The neutral is shared by several phases, so the drop cannot be calculated.",

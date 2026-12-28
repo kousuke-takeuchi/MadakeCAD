@@ -183,6 +183,36 @@ describe("simulation panel additions", () => {
     expect(html).toContain("未評価: 電線の長さがありません。");
     expect(html).toContain("限度超過 1");
     expect(html).toContain("4.2 %");
+    expect(html).toContain("接点と開閉器を閉じた状態で計算した値です。");
+    expect(html).not.toContain("近似計算");
+  });
+
+  // ja: 値に反映しない操作や開路を条件に指定しているときは、接点を閉じた状態の値であることを注意の色で示す
+  it("warns that the drops ignore the operated devices of the case", async () => {
+    const drops = { limit_percent: 3, loads: [] };
+    show({}, { tab: "drops", drops });
+    expect(await render(SimulationPanel)).not.toContain("warn limit");
+    show({}, { tab: "drops", drops, openSwitches: ["SW1"] });
+    expect(await render(SimulationPanel)).toContain("warn limit");
+  });
+
+  // ja: 近似計算の電圧降下には、判定に「近似計算」と添える
+  it("marks an approximate drop", async () => {
+    const load = { entity_id: "a", reference: "L1", supply_volts: 24, load_volts: 23.9, drop: 0.1, percent: 0.4, over: false, three_phase: false, approximate: true, reason: null };
+    show({}, { tab: "drops", drops: { limit_percent: 3, loads: [load] } });
+    expect(await render(SimulationPanel)).toContain("限度内 (近似計算)");
+  });
+
+  // ja: 電圧降下を受け取るまでは計算中、図面を変更したあとは未実行と表示し、空の一覧とは区別する
+  it("tells a list still being calculated and an outdated one from an empty one", async () => {
+    show({}, { tab: "drops", drops: null });
+    let html = await render(SimulationPanel);
+    expect(html).toContain("電圧降下を計算しています...");
+    expect(html).not.toContain("電圧降下を確認する負荷はありません。");
+    useDocumentStore().revision = 2;
+    html = await render(SimulationPanel);
+    expect(html).not.toContain("電圧降下を計算しています...");
+    expect(html).toContain("再実行すると更新します。");
   });
 });
 

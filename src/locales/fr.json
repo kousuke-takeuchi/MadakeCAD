@@ -2166,6 +2166,9 @@
     "drops": {
       "limit": "La limite est de {limit} % de la tension d'alimentation.",
       "limitChange": "Modifiable dans les réglages électriques.",
+      "basis": "Calculé avec les contacts et interrupteurs fermés. Les appareils actionnés ou ouverts, courts-circuits et coupures des conditions ne sont pas appliqués.",
+      "loading": "Calcul de la chute de tension...",
+      "approximate": "approximation",
       "settings": "Réglages électriques...",
       "supplyVolts": "Tension d'alimentation",
       "loadVolts": "Tension à la charge",
@@ -2185,7 +2188,7 @@
         "no_size": "Un fil n'a pas de section.",
         "no_current": "Aucun courant saisi.",
         "no_supply": "Impossible de déterminer une seule alimentation.",
-        "not_energized": "Aucun courant dans ces conditions.",
+        "not_energized": "Aucun courant même avec les contacts fermés.",
         "unreadable_supply": "Tension d'alimentation illisible.",
         "partial_current": "Relié à une alimentation avec une charge de courant inconnu.",
         "shared_neutral": "Le neutre est partagé par plusieurs phases, calcul impossible.",

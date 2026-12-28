@@ -177,7 +177,7 @@ describe("simulation store", () => {
     expect(store.tab).toBe("skipped");
   });
 
-  // ja: 計算したあとに電圧降下を受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する
+  // ja: 電圧降下は一覧を表示したときに受け取り、負荷を開くとその内訳を求め、経路の配線を図面で強調する
   it("loads the voltage drops and highlights the path of the opened load", async () => {
     const doc = docWith(["w1"]);
     vi.spyOn(ipc, "simulateOp").mockResolvedValue(withLoads([]));
@@ -188,15 +188,89 @@ describe("simulation store", () => {
     });
     const store = useSimulationStore();
     await store.run(doc.activeSheetId);
+    expect(spy).not.toHaveBeenCalled();
+    store.showTab("drops");
     await Promise.resolve();
     expect(spy).toHaveBeenLastCalledWith(null, null, null);
-    store.tab = "drops";
     store.toggleDropLoad("m1");
     await Promise.resolve();
     expect(spy).toHaveBeenLastCalledWith(null, null, "m1");
     expect(store.overlay?.items.get("w1")?.level).toBe("path");
     store.toggleDropLoad("m1");
     expect(store.overlay?.items.has("w1")).toBe(false);
+  });
+
+  /** 電圧降下の答えを、呼んだ順に後から返せるようにする。 */
+  const slowDrops = () => {
+    const calls: { answer: (revision?: number) => void; fail: () => void }[] = [];
+    const spy = vi.spyOn(ipc, "voltageDrops").mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          const no = calls.length + 1;
+          calls.push({ answer: (revision) => resolve({ revision, limit_percent: no, loads: [] }), fail: () => reject(new Error("x")) });
+        }),
+    );
+    return { calls, spy };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  // ja: 新しい計算のあとに届いた、前の計算の電圧降下は使わない
+  it("ignores voltage drops that answer after a new run", async () => {
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue(result);
+    const { calls } = slowDrops();
+    const store = useSimulationStore();
+    await store.run(null);
+    store.showTab("drops");
+    await store.run(null);
+    expect(calls).toHaveLength(2);
+    calls[1].answer();
+    await settle();
+    calls[0].answer();
+    await settle();
+    expect(store.drops?.limit_percent).toBe(2);
+  });
+
+  // ja: 内訳を受け取る前に行を閉じても、一覧は表示する。前の問い合わせの失敗は、あとの答えを消さない
+  it("keeps the list when a row is closed early or an earlier request fails", async () => {
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue(result);
+    const { calls } = slowDrops();
+    const store = useSimulationStore();
+    await store.run(null);
+    store.showTab("drops");
+    store.toggleDropLoad("m1");
+    store.toggleDropLoad("m1");
+    calls[1].answer();
+    await settle();
+    calls[0].fail();
+    await settle();
+    expect(store.drops?.limit_percent).toBe(2);
+    expect(store.dropsError).toBeNull();
+  });
+
+  // ja: 図面を変更したあとは電圧降下を受け取らず、結果と違う版の値も使わない
+  it("never mixes voltage drops of a changed drawing with an older result", async () => {
+    const doc = docWith(["w1"]);
+    vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...withLoads([]), revision: doc.revision });
+    const { calls, spy } = slowDrops();
+    const store = useSimulationStore();
+    await store.run(doc.activeSheetId);
+    store.showTab("drops");
+    calls[0].answer(doc.revision + 1);
+    await settle();
+    expect(store.drops).toBeNull();
+    doc.revision += 1;
+    store.showTab("drops");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  // ja: 電源を直して計算できるようになると、定格の一覧に戻る
+  it("returns to the ratings once a usable supply exists", async () => {
+    const spy = vi.spyOn(ipc, "simulateOp").mockResolvedValue({ ...result, status: { state: "not_run", reason: "x", cause: "no_source" } });
+    const store = useSimulationStore();
+    await store.run(null);
+    spy.mockResolvedValue(result);
+    await store.run(null);
+    expect(store.tab).toBe("ratings");
   });
 
   // ja: 計算の後で図面を編集すると結果は古いとみなされ、重ねる表示は「古い」印付きになる

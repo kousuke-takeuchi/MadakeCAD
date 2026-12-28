@@ -1,6 +1,7 @@
 /* シミュレーションパネルの「電圧降下」と「計算していない部品」の表 */
 .list { flex: 1 1 auto; min-height: 88px; overflow: auto; background: var(--card-bg); }
 .limit { padding: 3px 10px; font-size: 10px; color: var(--ui-muted); background: var(--off-bg); border-bottom: 1px solid var(--ribbon-line); }
+.limit.warn { color: var(--warn-fg); background: var(--warn-bg); }
 .link { border: none; background: transparent; padding: 0 4px; color: var(--acad-blue); font-size: 10px; font-weight: 600; cursor: pointer; }
 .empty { padding: 6px 10px; font-size: 10px; color: var(--ui-muted); }
 .tbl { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--ui-text); }

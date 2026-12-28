@@ -2477,6 +2477,16 @@ fn electrical(
         Some(Entity::Wire(w)) => Some(w),
         _ => None,
     };
+    // ネットを通る区間ケーブルの芯 (ケーブル、長さ、太さ)
+    let cores_of = |ni: usize| -> Vec<(EntityId, Option<f64>, f64)> {
+        let cores = nets[ni].cable_cores.iter();
+        cores
+            .filter_map(|c| match sheet.entities.get(&c.cable_id) {
+                Some(Entity::Cable(cable)) => Some((cable.id, cable.length_m, cable.core_sq(&c.core))),
+                _ => None,
+            })
+            .collect()
+    };
     // ネットごとの、電線の降下の合計と、降下の大きい電線
     let net_drops: Vec<(f64, Vec<(EntityId, f64)>)> = nets
         .iter()
@@ -2490,6 +2500,10 @@ fn electrical(
                     let len = w.length_m.filter(|l| *l > 0.0 && w.sq > 0.0)?;
                     Some((w.id, COPPER_RESISTIVITY * len / w.sq * net_current[ni]))
                 })
+                .chain(cores_of(ni).into_iter().filter_map(|(id, len, sq)| {
+                    let len = len.filter(|l| *l > 0.0 && sq > 0.0)?;
+                    Some((id, COPPER_RESISTIVITY * len / sq * net_current[ni]))
+                }))
                 .collect();
             (wires.iter().map(|w| w.1).sum(), largest_drops(wires))
         })
@@ -2525,11 +2539,17 @@ fn electrical(
         let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
         let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
         let finding = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, wires);
-        let wires_on = || path.iter().flat_map(|&ni| nets[ni].wire_ids.iter().filter_map(wire_of));
-        let gap = if wires_on().any(|w| w.length_m.is_none_or(|l| l <= 0.0)) {
+        let sizes: Vec<(Option<f64>, f64)> = path
+            .iter()
+            .flat_map(|&ni| {
+                let wires = nets[ni].wire_ids.iter().filter_map(wire_of).map(|w| (w.length_m, w.sq));
+                wires.chain(cores_of(ni).into_iter().map(|(_, length, sq)| (length, sq)))
+            })
+            .collect();
+        let gap = if sizes.iter().any(|(length, _)| length.is_none_or(|l| l <= 0.0)) {
             Some(DropReason::NoLength)
         } else {
-            wires_on().any(|w| w.sq <= 0.0).then_some(DropReason::NoSize)
+            sizes.iter().any(|(_, sq)| *sq <= 0.0).then_some(DropReason::NoSize)
         };
         drops.add(match gap {
             Some(reason) if finding.is_none() => LoadDrop::unjudged(s.id, label, Some(volts), reason),

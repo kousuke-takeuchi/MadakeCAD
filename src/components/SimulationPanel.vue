@@ -8,7 +8,7 @@ import { computed, inject, nextTick, ref, toRaw, watch, watchEffect } from "vue"
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
-import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
+import { hasNoSource, useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { shownReference } from "../canvas/deviceTag";
 import { drawingValue, roleAttributes } from "../canvas/simCaseView";
@@ -64,7 +64,7 @@ const tabs = computed(() => [
   { id: "drops" as const, count: sim.drops ? allDrops.value.length : null },
   { id: "skipped" as const, count: skipped.value.length },
 ]);
-const noSource = computed(() => sim.result?.status?.state === "not_run" && sim.result.status.cause === "no_source" && !sim.result.ac);
+const noSource = computed(() => hasNoSource(sim.result));
 function chooseView(ev: Event) {
   sim.viewSheet = (ev.target as HTMLSelectElement).value || null;
 }
@@ -403,7 +403,7 @@ function groupText(g: UnevaluatedGroup): string {
         class="tab"
         :class="{ on: sim.tab === tab.id }"
         :aria-pressed="sim.tab === tab.id"
-        @click="sim.tab = tab.id"
+        @click="sim.showTab(tab.id)"
       >{{ t(`simulation.tabs.${tab.id}`) }}{{ tab.count === null ? "" : ` ${tab.count}` }}</button>
     </div>
     <div v-if="warnings.length" class="warnings">

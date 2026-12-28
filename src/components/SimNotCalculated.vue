@@ -73,7 +73,7 @@ function pick(entityId: string, sheet: Sheet | undefined) {
             </td>
           </tr>
           <template v-if="g.open">
-            <tr v-for="{ p, sheet, action: text } in g.items" :key="p.entity_id" class="result-row" tabindex="0" @click="pick(p.entity_id, sheet)" @keydown.enter.prevent="pick(p.entity_id, sheet)">
+            <tr v-for="{ p, sheet, action: text } in g.items" :key="p.entity_id" class="result-row" tabindex="0" @click="pick(p.entity_id, sheet)" @keydown.enter.prevent="pick(p.entity_id, sheet)" @keydown.space.prevent="pick(p.entity_id, sheet)">
               <td class="mark-col"><CircleDashed :size="12" /></td>
               <td class="mono">{{ p.reference }}</td>
               <td v-if="sheetColumn" class="cut" :title="sheet?.name">{{ sheet?.name }}</td>

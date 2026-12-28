@@ -393,3 +393,29 @@ fn a_case_names_one_of_two_devices_with_the_same_reference() {
         assert!((drop - 0.23333 * amps).abs() < 2e-3, "{name}: {d:?}");
     }
 }
+
+/// The core of a cable counts in the drop, in the solved and in the approximate calculation, and a cable without a length leaves the load unjudged.
+/// ケーブルの芯の電圧降下は、回路計算でも近似計算でも数え、長さのないケーブルがあると判定しません。
+#[test]
+fn a_cable_core_counts_in_the_drop() {
+    use crate::cable::test_support::{core, pin_end, run_cable};
+    for length in [Some(30.0), None] {
+        let mut p = bare_circuit();
+        let a = part(&mut p, "terminal_block_3p", "TB1", "", &[], &[("1", "P")]);
+        let b = part(&mut p, "terminal_block_3p", "TB2", "", &[], &[("1", "L")]);
+        let mut cable = run_cable("W1", 0.75, vec![core("1", "red", pin_end(a, "1"), pin_end(b, "1"))]);
+        if let Entity::Cable(c) = &mut cable {
+            c.length_m = length;
+        }
+        insert(&mut p.sheets[0], cable);
+        line(&mut p, "M", "N", Some(1.0));
+        let solved = drops(&p, None);
+        for d in std::iter::once(voltage_drops_with(None, &p, None, &Default::default(), None)).chain(solved) {
+            match length {
+                // 手計算: 31m × 0.0175 ÷ 0.75 = 0.7233Ω に 1A
+                Some(_) => assert!((drop_of(&d, "L1") - 0.7233).abs() < 2e-3, "{d:?}"),
+                None => assert_eq!(only(&d).reason, Some(DropReason::NoLength), "{d:?}"),
+            }
+        }
+    }
+}
