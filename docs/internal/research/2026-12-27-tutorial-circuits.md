@@ -2,7 +2,8 @@
 
 Date: 2026-12-27 · Japanese: [2026-12-27-tutorial-circuits.ja.md](2026-12-27-tutorial-circuits.ja.md)
 
-Status: circuit list chosen, waiting for the go-ahead to build. Nothing here is implemented.
+Status: the ten circuits were approved on 2026-12-28. Circuits 1, 2, 3 and 8 are built (generator, samples, tests and
+tutorial pages). Circuits 4-7, 9 and 10 wait for the new symbols, whose design needs approval.
 
 ## Purpose
 

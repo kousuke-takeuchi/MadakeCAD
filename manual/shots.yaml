@@ -1303,3 +1303,60 @@ shots:
     url: /
     page: how-to/wiring/cross-reference
     manual: "コイルを Option+クリックして所在の一覧を表示する"
+  # ---- tutorials ----
+  - id: tutorials-push-button-wired
+    role: none
+    url: /
+    page: tutorials/push-button-lamp
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-push-button-finished
+    role: none
+    url: /
+    page: tutorials/push-button-lamp
+    steps: []
+    marks: []
+    manual: "manual/samples/01-push-button-lamp.mdkproj を開いた状態で撮る"
+  - id: tutorials-self-holding-wired
+    role: none
+    url: /
+    page: tutorials/self-holding
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-self-holding-finished
+    role: none
+    url: /
+    page: tutorials/self-holding
+    steps: []
+    marks: []
+    manual: "manual/samples/02-self-holding-relay.mdkproj を開いた状態で撮る"
+  - id: tutorials-control-power-wired
+    role: none
+    url: /
+    page: tutorials/control-power
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-control-power-finished
+    role: none
+    url: /
+    page: tutorials/control-power
+    steps: []
+    marks: []
+    manual: "manual/samples/03-control-power-supply.mdkproj を開いた状態で撮る"
+  - id: tutorials-emergency-stop-wired
+    role: none
+    url: /
+    page: tutorials/emergency-stop
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-emergency-stop-finished
+    role: none
+    url: /
+    page: tutorials/emergency-stop
+    steps: []
+    marks: []
+    manual: "manual/samples/08-emergency-stop-reset.mdkproj を開いた状態で撮る"
