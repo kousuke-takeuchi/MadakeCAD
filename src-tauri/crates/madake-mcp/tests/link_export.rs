@@ -1064,6 +1064,75 @@ async fn simulate_op_takes_operated_devices() {
     assert_eq!(body["operated"], json!(["SW1"]));
 }
 
+/// POST /api/v1/simulate/voltage-drops returns the limit and one row per load with its supply voltage and drop (requires ngspice; skipped otherwise).
+/// POST /api/v1/simulate/voltage-drops は限度と、負荷ごとの電源電圧と電圧降下を返します (ngspice必須。未導入時はスキップ)。
+#[tokio::test]
+async fn voltage_drops_returns_the_limit_and_the_loads() {
+    if madake_core::ngspice::find_ngspice().is_none() {
+        eprintln!("ngspice未検出のためスキップ");
+        return;
+    }
+    let mut project = Project::new("vd");
+    let part = |symbol_id: &str, reference: &str, value: &str, x: f64, attrs: &[(&str, &str)]| {
+        madake_core::Entity::Symbol(madake_core::SymbolInstance {
+            device: None,
+            function: None,
+            id: uuid::Uuid::new_v4(),
+            symbol_id: symbol_id.into(),
+            at: madake_core::Point::new(x, 100.0),
+            rotation: 0,
+            mirror: false,
+            reference: reference.into(),
+            value: value.into(),
+            attrs: attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        })
+    };
+    let wire = |points: &[(f64, f64)]| {
+        madake_core::Entity::Wire(madake_core::Wire {
+            id: uuid::Uuid::new_v4(),
+            points: points.iter().map(|&(x, y)| madake_core::Point::new(x, y)).collect(),
+            color: "red".into(),
+            sq: 0.75,
+            length_m: Some(2.0),
+            length_source: Default::default(),
+            part_no: None,
+            net: None,
+            dashed: false,
+            weight_mm: None,
+            net_fixed: false,
+            number: None,
+            net_name: None,
+        })
+    };
+    for e in [
+        part("battery", "BT1", "DC24V", 60.0, &[]),
+        part("lamp", "L1", "", 110.0, &[("current_a", "1")]),
+        wire(&[(67.5, 100.0), (102.5, 100.0)]),
+        wire(&[(117.5, 100.0), (130.0, 100.0), (130.0, 130.0), (52.5, 130.0), (52.5, 100.0)]),
+    ] {
+        project.sheets[0].entities.insert(e.id(), e);
+    }
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("voltage-drops")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/simulate/voltage-drops")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({}).to_string()))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["limit_percent"], json!(3.0));
+    assert_eq!(body["loads"][0]["reference"], json!("L1"));
+    assert!(body["loads"][0]["drop"].as_f64().unwrap() > 0.0, "{body:?}");
+}
+
 /// POST /api/v1/import/dxf reads a Shift_JIS DXF file and keeps its Japanese text.
 /// POST /api/v1/import/dxf はShift_JISのDXFファイルを読み込み、日本語の文字をそのまま保つ。
 #[tokio::test]

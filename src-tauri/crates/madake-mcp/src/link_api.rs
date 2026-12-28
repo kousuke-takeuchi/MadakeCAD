@@ -852,6 +852,27 @@ async fn post_simulate_op(
 }
 
 #[derive(Deserialize)]
+struct VoltageDropBody {
+    sheet_id: Option<Uuid>,
+    #[serde(default)]
+    case_id: Option<Uuid>,
+    /// 区間の内訳を返す負荷。
+    #[serde(default)]
+    detail: Option<Uuid>,
+}
+
+async fn post_voltage_drops(
+    State(doc): State<SharedDoc>,
+    Json(body): Json<VoltageDropBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    off_runtime(doc, move |doc| {
+        let (revision, result) = doc.voltage_drops(body.sheet_id, body.case_id, body.detail)?;
+        Ok(Json(serde_json::json!(AtRevision { revision, result })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
 struct RerouteBody {
     sheet_id: Option<Uuid>,
     #[serde(default)]
@@ -1731,6 +1752,7 @@ pub fn router(doc: SharedDoc, agent: Arc<AgentManager>, parts: SharedParts) -> R
         .route("/api/v1/plc/assignments/import", post(post_plc_import))
         .route("/api/v1/plc/generate", post(post_plc_generate))
         .route("/api/v1/simulate/op", post(post_simulate_op))
+        .route("/api/v1/simulate/voltage-drops", post(post_voltage_drops))
         .route("/api/v1/route/reroute", post(post_route_reroute))
         .route("/api/v1/route/arrange", post(post_route_arrange))
         .route("/api/v1/draft/function-sheet", post(post_draft_function_sheet))

@@ -262,11 +262,31 @@ fn measure_the_project_wide_simulation() {
         }
         place(i * 4, "relay_coil", format!("K{i}"), "DC24V", [node, "N".into()]);
     }
+    // 長さのある電線でつながる負荷と、電源につながらない負荷 (電圧降下と計算していない部品の量を測る)
+    for (s, sheet) in project.sheets.iter_mut().enumerate() {
+        for i in 0..20 {
+            let (x, y) = (3000.0 + 30.0 * i as f64, 100.0);
+            let mut add = |value| {
+                let e = entity(value);
+                sheet.entities.insert(e.id(), e);
+            };
+            add(json!({ "kind": "symbol", "id": Uuid::new_v4(), "symbol_id": "lamp", "at": {"x": x, "y": y},
+                "rotation": 0, "mirror": false, "reference": format!("PL{s}_{i}"), "value": "", "attrs": {"current_a": "0.01"} }));
+            if i % 2 == 0 {
+                let def = madake_core::symbol::builtin_symbols().into_iter().find(|d| d.id == "lamp").unwrap();
+                for (pin, net) in def.pins.iter().zip(["P", "N"]) {
+                    let at = json!({"x": x + pin.at.x, "y": y + pin.at.y});
+                    add(json!({ "kind": "net_label", "id": Uuid::new_v4(), "at": at, "name": net, "rotation": 0 }));
+                }
+            }
+        }
+    }
     let doc = SharedDoc::new(Engine::new(project));
     let sheet = doc.snapshot().project.sheets[0].id;
     println!("| 処理 | ms |\n|---|---|");
     let all = timed("simulate (プロジェクト全体)", || doc.simulate(None, None, Default::default()).unwrap().1);
     assert_eq!(all.auto_operated.len(), 12);
+    println!("結果のJSON: {} bytes", serde_json::to_vec(&*all).unwrap().len());
     timed("simulate (1シートの結果)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
     timed("simulate (2回目)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
 }

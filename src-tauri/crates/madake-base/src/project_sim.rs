@@ -10,10 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ac_calc;
 use crate::model::{Entity, Orientation, PaperSize, Project, Sheet, SheetId};
 use crate::netlist::{extract_netlist, extract_wire_nets, Net};
+use crate::not_calculated::{NotCalculated, SkipReason};
 use crate::rating::{rating_issues, RatingError, RatingIssue};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::sim::{self, SimError, SimFinding, SimOpResult, SimOptions, Unjudged};
-use crate::spice::{label_of, ContactMode, DeckOptions, ElementKind, SpiceDeck, SpiceError};
+use crate::spice::{effective_role, label_of, ContactMode, DeckOptions, ElementKind, SpiceDeck, SpiceError};
 use crate::symbol::{sheet_symbol_defs, ContactPosition, DefIndex, SimRole, SymbolDef};
 use crate::verify::Severity;
 use crate::EntityId;
@@ -193,8 +194,22 @@ pub(crate) fn simulate_with_defs(
     if let Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) = &solved {
         let ac = alternate(&[]);
         if ac.active && unreadable.is_empty() && in_view(&ac) {
-            return Ok(shown_on(ac_calc::simulation_of(&ac), view, &owner));
+            let mut result = ac_calc::simulation_of(&ac);
+            list_parts(&mut result, &merged, &defs, None, unreadable, &ac);
+            return Ok(shown_on(result, view, &owner));
         }
+    }
+    // 画面は、計算できる電源がないときも、計算していない部品と理由を示す
+    let without_source = || {
+        let ac = alternate(&[]);
+        let mut result = no_source_result();
+        list_parts(&mut result, &merged, &defs, None, unreadable, &ac);
+        shown_on(result, view, &owner)
+    };
+    if opts.list_without_source
+        && matches!(&solved, Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })))
+    {
+        return Ok(without_source());
     }
     let solved = solved.map_err(|e| match (view, e) {
         (_, SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. })) if !left_out.is_empty() => unreadable_error(),
@@ -210,7 +225,7 @@ pub(crate) fn simulate_with_defs(
     let reach = Reach::new(&merged, &defs, &deck, &deck_opts, unreadable);
     // 読み取れる電源がほかの回路に1つも届かないときは、エラーにする
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
-        return Err(unreadable_error());
+        return if opts.list_without_source { Ok(without_source()) } else { Err(unreadable_error()) };
     }
     for (id, message) in unreadable {
         let sheet = sheet_name(id).unwrap_or_default();
@@ -228,6 +243,7 @@ pub(crate) fn simulate_with_defs(
     if ac.active {
         ac_calc::apply_to_simulation(&ac, &mut result, true);
     }
+    list_parts(&mut result, &merged, &defs, Some(&reach), unreadable, &ac);
     let Some(view) = view else { return Ok(result) };
     let ids: BTreeSet<EntityId> = owner.iter().filter(|(_, sheet)| **sheet == view).map(|(id, _)| *id).collect();
     if !reach.feeds(&ids) {
@@ -260,6 +276,7 @@ fn shown_on(mut result: SimOpResult, view: Option<SheetId>, owner: &BTreeMap<Ent
     result.components.retain(|c| ids.contains(&c.entity_id));
     result.loads.retain(|l| ids.contains(&l.entity_id));
     result.devices.retain(|d| ids.contains(&d.entity_id));
+    result.not_calculated.retain(|p| ids.contains(&p.entity_id));
     if let Some(ac) = &mut result.ac {
         ac.parts.retain(|p| ids.contains(&p.entity_id));
     }
@@ -309,7 +326,13 @@ fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &
     let out = left_out_supplies(sheet, defs, opts);
     let LeftOut { alternating, unreadable, ids } = &out;
     let extras = sim::Project { left_out: ids.clone(), ..Default::default() };
-    let solved = sim::solve(exe, sheet, defs, opts, &extras).map_err(|e| match e {
+    let solved = sim::solve(exe, sheet, defs, opts, &extras);
+    if opts.list_without_source && matches!(&solved, Err(SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }))) {
+        let mut result = no_source_result();
+        list_parts(&mut result, sheet, defs, None, unreadable, &ac_calc::AcReport::default());
+        return Ok(result);
+    }
+    let solved = solved.map_err(|e| match e {
         SimError::Deck(SpiceError::NoSource | SpiceError::UnreadableValue { .. }) if !ids.is_empty() => out.error(),
         e => e,
     })?;
@@ -321,7 +344,98 @@ fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &
     }
     result.warnings.extend(unreadable.iter().map(|(_, m)| format!("{m}。この電源につながる回路は計算していません")));
     note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &reach);
+    list_parts(&mut result, sheet, defs, Some(&reach), unreadable, &ac_calc::AcReport::default());
     Ok(result)
+}
+
+/// 計算できる電源がないときの、値を持たない結果。
+fn no_source_result() -> SimOpResult {
+    let mut result = ac_calc::simulation_of(&ac_calc::AcReport::default());
+    result.status = crate::verify::SolveStatus::NotRun {
+        reason: "計算できる電源がありません".into(),
+        cause: crate::verify::NotRunCause::NoSource,
+    };
+    result.ac = None;
+    // 定格の表は空にする (値がないので、判定する部品はない)
+    result.devices.clear();
+    result
+}
+
+/// 計算していない負荷と変換器の一覧を作る。`reach` は直流の回路をたどった結果 (解けなかったときは None)。
+fn list_parts(
+    result: &mut SimOpResult,
+    sheet: &Sheet,
+    defs: &[SymbolDef],
+    reach: Option<&Reach>,
+    unreadable: &[(EntityId, String)],
+    ac: &ac_calc::AcReport,
+) {
+    let index = DefIndex::new(defs);
+    // 読み取れない電源が1つなら、その参照記号を示す
+    let supply = match unreadable {
+        [(id, _)] => match sheet.entities.get(id) {
+            Some(Entity::Symbol(s)) => Some(s.reference.clone()).filter(|r| !r.is_empty()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let devices: BTreeMap<EntityId, Option<Unjudged>> = result.devices.iter().map(|d| (d.entity_id, d.unjudged)).collect();
+    // 直流で電流を計算できた部品は、交流で判定できなくても一覧に入れない
+    let calculated: BTreeSet<EntityId> =
+        result.devices.iter().filter(|d| d.amps.is_some_and(|a| a.abs() > 1e-6)).map(|d| d.entity_id).collect();
+    let by_ac: BTreeMap<EntityId, bool> = ac.sinks.iter().map(|s| (s.entity_id, s.amps.is_some())).collect();
+    let mut list = Vec::new();
+    for e in sheet.entities.values() {
+        let Entity::Symbol(s) = e else { continue };
+        let Some(def) = index.get(s) else { continue };
+        let role = effective_role(&def);
+        let dead = reach.is_some_and(|r| r.dead.contains(&s.id));
+        if !(role == Some(SimRole::Load) || (role == Some(SimRole::Converter) && dead)) {
+            continue;
+        }
+        let entry = |reason, supply: Option<String>, message: Option<String>| NotCalculated {
+            entity_id: s.id,
+            reference: label_of(s, &def).to_string(),
+            symbol_id: s.symbol_id.clone(),
+            reason,
+            supply,
+            message,
+        };
+        if !calculated.contains(&s.id) {
+            if let Some(&known) = by_ac.get(&s.id) {
+                if !known {
+                    let (reason, supply, message) =
+                        ac.skipped.get(&s.id).cloned().unwrap_or((SkipReason::Other, None, String::new()));
+                    list.push(entry(reason, supply, Some(message).filter(|m| !m.is_empty())));
+                }
+                continue;
+            }
+            if ac.handled.contains(&s.id) {
+                continue;
+            }
+        }
+        let reason = match reach {
+            Some(reach) if reach.unknown.contains(&s.id) => SkipReason::UnreadableSupply,
+            Some(reach) if dead || !reach.fed_ends.contains(&s.id) => {
+                if reach.ac_ends.contains(&s.id) {
+                    SkipReason::Alternating
+                } else {
+                    SkipReason::NotFed
+                }
+            }
+            Some(_) => match devices.get(&s.id) {
+                Some(Some(Unjudged::NotInCircuit)) => SkipReason::NotFed,
+                Some(Some(Unjudged::NoCurrent)) => SkipReason::NoCurrent,
+                _ => continue,
+            },
+            None if !unreadable.is_empty() => SkipReason::UnreadableSupply,
+            None => SkipReason::NotFed,
+        };
+        let supply = supply.clone().filter(|_| reason == SkipReason::UnreadableSupply);
+        list.push(entry(reason, supply, None));
+    }
+    crate::not_calculated::sort(&mut list);
+    result.not_calculated = list;
 }
 
 /// 値を読み取れない部品の理由に、その部品があるシートの名前を添える。

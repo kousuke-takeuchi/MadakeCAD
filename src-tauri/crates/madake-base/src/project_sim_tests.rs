@@ -836,3 +836,85 @@ fn only_ac_supplies_are_calculated_by_formula() {
         assert_eq!(told, view != Some(0), "{view:?}: {:?}", r.findings);
     }
 }
+
+/// Loads that are not calculated are listed one by one with the reason, without a limit on their number.
+/// 計算していない負荷は、数の上限なしで1つずつ理由とともに一覧にします。
+#[test]
+fn every_part_that_is_not_calculated_is_listed_with_its_reason() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "lamp", "NC1", "", &[], &[("1", "P"), ("2", "N")]);
+    for i in 0..25 {
+        lamp(&mut p, 0, &format!("L{i}"), &format!("A{i}"), &format!("B{i}"));
+    }
+    lamp(&mut p, 0, "OK1", "P", "N");
+    let Some(r) = ok(&p, None) else { return };
+    assert_eq!(r.not_calculated.len(), 26, "{:?}", r.not_calculated);
+    let reason = |name: &str| r.not_calculated.iter().find(|n| n.reference == name).map(|n| n.reason);
+    assert_eq!(reason("NC1"), Some(SkipReason::NoCurrent));
+    assert_eq!(reason("L24"), Some(SkipReason::NotFed));
+    assert_eq!(reason("OK1"), None);
+}
+
+/// A sheet view lists only that sheet's parts that are not calculated.
+/// シートを指定すると、計算していない部品もそのシートの分だけを返します。
+#[test]
+fn a_sheet_view_keeps_only_its_parts_that_are_not_calculated() {
+    let mut p = project(2);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    lamp(&mut p, 0, "L1", "X", "Y");
+    lamp(&mut p, 1, "L2", "Q", "R");
+    lamp(&mut p, 1, "L3", "P", "N");
+    let Some(r) = ok(&p, Some(1)) else { return };
+    let names: Vec<&str> = r.not_calculated.iter().map(|n| n.reference.as_str()).collect();
+    assert_eq!(names, ["L2"]);
+}
+
+/// Without a usable supply the plain call still fails, and the screen's call returns a result that is not calculated, with the parts and the supply to fix.
+/// 使える電源がないと、通常の呼び出しは失敗のままで、画面の呼び出しは「計算していない」結果と部品、直す電源を返します。
+#[test]
+fn without_a_usable_supply_only_the_screen_gets_a_result() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "abc", "P", "N");
+    lamp(&mut p, 0, "L1", "P", "N");
+    let Some(plain) = solve(&p, None, &SimOptions::default()) else { return };
+    assert!(plain.is_err());
+    let screen = SimOptions { list_without_source: true, ..Default::default() };
+    let r = solve(&p, None, &screen).unwrap().unwrap();
+    assert!(matches!(r.status, crate::verify::SolveStatus::NotRun { .. }), "{:?}", r.status);
+    assert!(r.devices.is_empty() && r.components.is_empty());
+    let part = &r.not_calculated[0];
+    assert_eq!((part.reference.as_str(), part.reason, part.supply.as_deref()), ("L1", SkipReason::UnreadableSupply, Some("BT1")));
+}
+
+/// A drawing with loads and no supply at all is reported as not calculated, with every load not connected to one.
+/// 電源が1つもない図面は「計算していない」になり、どの負荷も電源につながっていない理由になります。
+#[test]
+fn a_drawing_without_any_supply_lists_its_loads() {
+    use crate::not_calculated::SkipReason;
+    let mut p = project(1);
+    lamp(&mut p, 0, "L1", "P", "N");
+    let screen = SimOptions { list_without_source: true, ..Default::default() };
+    let Some(r) = solve(&p, None, &screen) else { return };
+    let r = r.unwrap();
+    assert!(matches!(r.status, crate::verify::SolveStatus::NotRun { .. }));
+    assert_eq!(r.not_calculated.iter().map(|n| n.reason).collect::<Vec<_>>(), [SkipReason::NotFed]);
+}
+
+/// A coil that opens through its own contact is reported with the passes and the device, and fixing its state removes the report.
+/// 自分の接点で切れるコイルは、解いた回数と機器を知らせ、状態を固定すると知らせなくなります。
+#[test]
+fn unstable_contacts_name_the_passes_and_the_device() {
+    let mut p = project(1);
+    battery(&mut p, 0, "BT1", "DC24V", "P", "N");
+    part(&mut p, 0, "relay_contact_nc", "K1", "", &[], &[("1", "P"), ("2", "C")]);
+    coil(&mut p, 0, &[], "C", "N");
+    let Some(r) = ok(&p, None) else { return };
+    let found = r.unstable.expect("安定しない");
+    assert!(found.passes >= 2);
+    assert_eq!(found.devices.iter().map(|d| d.reference.as_str()).collect::<Vec<_>>(), ["K1"]);
+    let fixed = SimOptions { open_switches: vec!["K1".into()], ..Default::default() };
+    assert!(solve(&p, None, &fixed).unwrap().unwrap().unstable.is_none());
+}

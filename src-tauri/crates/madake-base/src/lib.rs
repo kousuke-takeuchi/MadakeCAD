@@ -50,6 +50,7 @@ pub mod model;
 #[doc(hidden)]
 pub mod natural;
 pub mod net_sequence;
+pub mod not_calculated;
 pub mod net_tag;
 pub mod netlist;
 pub mod ngspice;
@@ -91,6 +92,7 @@ pub mod tidy;
 pub mod transform;
 pub mod variants;
 pub mod verify;
+pub mod voltage_drop;
 pub mod wire_legend;
 pub mod wire_no;
 pub mod wire_number;

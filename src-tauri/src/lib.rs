@@ -543,6 +543,7 @@ async fn simulate_op(
     shorts: Option<Vec<String>>,
     case_id: Option<madake_core::EntityId>,
     operated: Option<Vec<String>>,
+    list_without_source: Option<bool>,
 ) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::sim::SimOpResult>>, String> {
     let options = madake_core::sim::SimOptions {
         open_switches,
@@ -550,10 +551,25 @@ async fn simulate_op(
         shorts: shorts.unwrap_or_default(),
         faults: Vec::new(),
         operated: operated.unwrap_or_default(),
+        list_without_source: list_without_source.unwrap_or_default(),
         ..Default::default()
     };
     off_main(&state.doc, move |doc| {
         let (revision, result) = doc.simulate(sheet_id, case_id, options)?;
+        Ok(madake_mcp::link_api::AtRevision { revision, result })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn voltage_drops(
+    state: State<'_, AppState>,
+    sheet_id: Option<madake_core::SheetId>,
+    case_id: Option<madake_core::EntityId>,
+    detail: Option<madake_core::EntityId>,
+) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::voltage_drop::VoltageDrops>>, String> {
+    off_main(&state.doc, move |doc| {
+        let (revision, result) = doc.voltage_drops(sheet_id, case_id, detail)?;
         Ok(madake_mcp::link_api::AtRevision { revision, result })
     })
     .await
@@ -1292,6 +1308,7 @@ pub fn run() {
             set_part_model_3d,
             part_model_exists,
             simulate_op,
+            voltage_drops,
             import_kicad,
             import_dxf,
             export_svg,

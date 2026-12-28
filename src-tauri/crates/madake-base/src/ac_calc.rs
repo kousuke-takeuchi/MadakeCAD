@@ -17,6 +17,8 @@ use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SimFault, SymbolIn
 use crate::sim::{DeviceResult, EntityLoad, LimitKind, LoadKind, RatingUnit, SimFinding, SimOpResult, Unjudged};
 use crate::potential::{Pole, Potentials};
 use crate::rating::{normalize, parse_quantity, tighter, Unit, AMPACITY_NOTE};
+use crate::not_calculated::SkipReason;
+use crate::voltage_drop::{DropReason, DropSection, Drops, LoadDrop, Piece};
 use crate::spice::{point_key, ContactMode, DeckOptions, Groups};
 use crate::symbol::{ContactKind, ContactPosition, DefIndex, SimRole, SymbolDef};
 use crate::verify::{ContactNote, ContactPlan, NotRunCause, SolveStatus, VerifyReport, NOT_JUDGED};
@@ -111,6 +113,10 @@ pub struct AcReport {
     behind_open: bool,
     /// 電圧か相が決まらず、使えない電源。
     unusable: BTreeSet<EntityId>,
+    /// 電流を計算できなかった部品の理由と、値を読み取れない電源の参照記号、説明の文。
+    pub(crate) skipped: BTreeMap<EntityId, (SkipReason, Option<String>, String)>,
+    /// 負荷ごとの電圧降下。
+    pub(crate) drops: Drops,
 }
 
 impl AcReport {
@@ -331,6 +337,8 @@ struct Calc<'a> {
     partial: BTreeSet<usize>,
     /// 計算中の変圧器の一次電流 (二次の負荷の換算, 定格容量の電流との大きいほう)。
     primary: Option<(f64, f64)>,
+    /// 区間の内訳を作る負荷。
+    detail: Option<EntityId>,
 }
 
 fn label_of(s: &SymbolInstance) -> &str {
@@ -461,6 +469,11 @@ pub(crate) fn topology(project: &Project) -> Topology {
 /// 接点をすべて閉じる計算では、切り替え接点の両側と、同時に閉じると短絡する接点の組み合わせを順に計算し、
 /// 一番大きい電流を結果にする。
 pub fn calculate(project: &Project, opts: &DeckOptions) -> AcReport {
+    calculate_with(project, opts, None)
+}
+
+/// [`calculate`] で、`detail` の負荷の電圧降下には区間の内訳も付ける。
+pub(crate) fn calculate_with(project: &Project, opts: &DeckOptions, detail: Option<EntityId>) -> AcReport {
     let resolved: Vec<(std::borrow::Cow<Sheet>, Vec<SymbolDef>)> = project
         .real_sheets()
         .filter(|s| !s.is_panel())
@@ -478,7 +491,10 @@ pub fn calculate(project: &Project, opts: &DeckOptions) -> AcReport {
     let project = &*crate::connection_data::with_connection_lengths(project);
     let drawing = Drawing::new(project);
     let ContactMode::AllClosed { .. } = opts.contacts else {
-        return Calc::new(&drawing, opts, &BTreeSet::new()).run();
+        let none = BTreeSet::new();
+        let mut calc = Calc::new(&drawing, opts, &none);
+        calc.detail = detail;
+        return calc.run();
     };
     let mut positions = vec![ContactPosition::Operated];
     if crate::verify::has_switching_contact(&drawing.sheet, &drawing.symbols) {
@@ -496,7 +512,14 @@ pub fn calculate(project: &Project, opts: &DeckOptions) -> AcReport {
         plans.push(plan);
     }
     let run = |elsewhere: &BTreeSet<EntityId>| -> Vec<AcReport> {
-        states.iter().map(|state| Calc::new(&drawing, state, elsewhere).run()).collect()
+        states
+            .iter()
+            .map(|state| {
+                let mut calc = Calc::new(&drawing, state, elsewhere);
+                calc.detail = detail;
+                calc.run()
+            })
+            .collect()
     };
     let mut reports = run(&BTreeSet::new());
     if reports.len() > 1 && reports.iter().any(|r| r.behind_open) {
@@ -544,6 +567,8 @@ impl AcReport {
         self.handled.extend(other.handled);
         self.fed.extend(other.fed);
         self.unusable.extend(other.unusable);
+        self.skipped.extend(other.skipped);
+        self.drops.merge(other.drops);
         self
     }
 
@@ -609,6 +634,7 @@ impl<'a> Calc<'a> {
             runs: Vec::new(),
             partial: BTreeSet::new(),
             primary: None,
+            detail: None,
         };
         calc.build();
         calc.supplies();
@@ -966,7 +992,7 @@ impl Calc<'_> {
             return;
         }
         if crate::mate::is_mate_half(&def.id) {
-            return self.fail(id, &touched, "コネクタの相手側につながる負荷の電流は計算していないため、判定していません");
+            return self.fail(id, &touched, SkipReason::Other, "コネクタの相手側につながる負荷の電流は計算していないため、判定していません");
         }
         if !behind.is_empty() {
             if self.elsewhere.contains(&id) {
@@ -975,31 +1001,31 @@ impl Calc<'_> {
                 return;
             }
             self.report.behind_open = true;
-            return self.fail(id, &touched, "開いている接点か開閉器の先にあるため、電流と電圧は判定していません");
+            return self.fail(id, &touched, SkipReason::OpenContact, "開いている接点か開閉器の先にあるため、電流と電圧は判定していません");
         }
         if found.iter().any(Vec::is_empty) || numbers.len() != nodes.len() {
-            return self.fail(id, &touched, "電源につながらない端子があるため、電流と電圧は判定していません");
+            return self.fail(id, &touched, SkipReason::NotFed, "電源につながらない端子があるため、電流と電圧は判定していません");
         }
         if let [supply] = touched.iter().copied().collect::<Vec<_>>()[..] {
             if found.iter().any(|f| f.len() > 1) {
                 let reason = format!("{} の違う端子どうしが、負荷を通らずにつながっているため、判定していません", self.supplies[supply].reference);
-                return self.fail(id, &touched, &reason);
+                return self.fail(id, &touched, SkipReason::Other, &reason);
             }
         }
         if found.iter().any(|f| f.len() > 1) {
-            return self.fail(id, &touched, "端子が2つ以上の電源の端子につながるため、判定していません");
+            return self.fail(id, &touched, SkipReason::Other, "端子が2つ以上の電源の端子につながるため、判定していません");
         }
         let feeds: Vec<usize> = found.iter().map(|f| f[0]).collect();
         if touched.len() != 1 {
-            return self.fail(id, &touched, "端子ごとに違う電源につながるため、判定していません");
+            return self.fail(id, &touched, SkipReason::Other, "端子ごとに違う電源につながるため、判定していません");
         }
         let supply = self.feeds[feeds[0]].supply;
         if let Some(problem) = self.supplies[supply].problem.clone() {
-            return self.fail(id, &touched, &format!("{problem}、電流と電圧は判定していません"));
+            return self.fail(id, &touched, SkipReason::UnreadableSupply, &format!("{problem}、電流と電圧は判定していません"));
         }
         let poles: Vec<Pole> = feeds.iter().map(|&f| self.feeds[f].pole).collect();
         if poles.iter().enumerate().any(|(i, p)| poles[..i].contains(p)) {
-            return self.fail(id, &touched, "端子が同じ相につながるため、判定していません");
+            return self.fail(id, &touched, SkipReason::Other, "端子が同じ相につながるため、判定していません");
         }
         // 相と回路の電圧
         let line = self.supplies[supply].volts.expect("電圧のない電源は problem がある");
@@ -1009,7 +1035,7 @@ impl Calc<'_> {
             [_, _] if three_source => (false, line / 3f64.sqrt()),
             [_, _] => (false, line),
             [_, _, _] if three_source && !poles.contains(&Pole::N) => (true, line),
-            _ => return self.fail(id, &touched, "端子のつながる相の組み合わせを判定できません"),
+            _ => return self.fail(id, &touched, SkipReason::Other, "端子のつながる相の組み合わせを判定できません"),
         };
         let system = self.text(id, &["system"], Some(Field::System)).map(|t| t.trim().to_string());
         let mismatch = match system.as_deref() {
@@ -1019,7 +1045,7 @@ impl Calc<'_> {
             _ => def.id == "motor_dc" || (def.id == "motor_1ph" && three_phase) || (def.id == "motor_3ph" && !three_phase),
         };
         if mismatch {
-            return self.fail(id, &touched, "部品の電源方式が、つながる回路の相と合わないため、判定していません");
+            return self.fail(id, &touched, SkipReason::Other, "部品の電源方式が、つながる回路の相と合わないため、判定していません");
         }
         // 経路
         let mut paths = Vec::new();
@@ -1029,7 +1055,7 @@ impl Calc<'_> {
             let mut path = Vec::new();
             while let Some(&Some(edge)) = feed.tree.get(&at) {
                 if !self.bridge[edge] {
-                    return self.fail(id, &touched, "電源からの経路が2つ以上あるため、電流と電圧は判定していません");
+                    return self.fail(id, &touched, SkipReason::Other, "電源からの経路が2つ以上あるため、電流と電圧は判定していません");
                 }
                 path.push(edge);
                 at = self.graph.other(edge, at);
@@ -1047,7 +1073,14 @@ impl Calc<'_> {
                     self.not_judged(id, &format!("定格電圧が回路の電圧 {}V と違います。電圧は判定せず、電流は定格電流で計算しています", volts.round()));
                 }
             }
-            Err(reason) => self.fail(id, &touched, &reason),
+            Err(reason) => {
+                let why = match reason.as_str() {
+                    r if r.starts_with("電流も消費電力も") => SkipReason::NoCurrent,
+                    r if r.starts_with("力率が未入力") => SkipReason::NoPowerFactor,
+                    _ => SkipReason::Other,
+                };
+                self.fail(id, &touched, why, &reason)
+            }
         }
     }
 
@@ -1064,7 +1097,15 @@ impl Calc<'_> {
     }
 
     /// 判定できない部品。電流が合計に入らないので、つながる電源は部分的な計算になる。
-    fn fail(&mut self, id: EntityId, supplies: &BTreeSet<usize>, reason: &str) {
+    fn skip(&mut self, id: EntityId, why: SkipReason, supply: Option<String>, reason: &str) {
+        self.report.skipped.insert(id, (why, supply, reason.to_string()));
+    }
+
+    fn fail(&mut self, id: EntityId, supplies: &BTreeSet<usize>, why: SkipReason, reason: &str) {
+        let supply = (why == SkipReason::UnreadableSupply)
+            .then(|| supplies.iter().next().map(|&i| self.supplies[i].reference.clone()))
+            .flatten();
+        self.skip(id, why, supply, reason);
         self.report.handled.insert(id);
         self.partial.extend(supplies);
         self.push_sink(id, None, None);
@@ -1180,7 +1221,7 @@ impl Calc<'_> {
             let Some(at) = ready else {
                 for i in std::mem::take(&mut waiting) {
                     let id = self.supplies[i].entity_id;
-                    self.fail(id, &BTreeSet::from([i]), "変圧器の接続が循環しているため、判定していません");
+                    self.fail(id, &BTreeSet::from([i]), SkipReason::Other, "変圧器の接続が循環しているため、判定していません");
                 }
                 return;
             };
@@ -1206,7 +1247,7 @@ impl Calc<'_> {
             // 一次側が交流の電源につながらなければ、二次側の回路は判定できない
             if served {
                 self.drop_secondary(index, Some(&format!("変圧器 {reference} の一次側が電源につながらないため、判定していません")));
-                self.fail(id, &BTreeSet::from([index]), "一次側が電源につながらないため、判定していません");
+                self.fail(id, &BTreeSet::from([index]), SkipReason::NotFed, "一次側が電源につながらないため、判定していません");
             }
             return;
         }
@@ -1221,7 +1262,7 @@ impl Calc<'_> {
                 .map(|(n, _)| *n)
                 .collect();
             self.drop_secondary(index, Some(&format!("変圧器 {reference} のデータが未入力か、読み取れないため、判定していません")));
-            return self.fail(id, &upstream, &format!("変圧器の{}が未入力か、読み取れないため、判定していません", missing.join("と")));
+            return self.fail(id, &upstream, SkipReason::Other, &format!("変圧器の{}が未入力か、読み取れないため、判定していません", missing.join("と")));
         };
         let load_va = secondary_v * self.runs.iter().filter(|r| r.supply == index).map(|r| r.amps).sum::<f64>();
         let high_va = secondary_v * self.runs.iter().filter(|r| r.supply == index).map(|r| r.high).sum::<f64>();
@@ -1242,7 +1283,9 @@ impl Calc<'_> {
             self.runs.remove(at);
             (self.report.sinks[sink].amps, self.report.sinks[sink].volts) = (None, None);
             self.drop_secondary(index, Some(&format!("変圧器 {reference} の一次電圧が回路の電圧と違うため、判定していません")));
-            self.not_judged(id, &format!("一次電圧 {primary_v}V が回路の電圧 {}V と違うため、判定していません", volts.round()));
+            let reason = format!("一次電圧 {primary_v}V が回路の電圧 {}V と違うため、判定していません", volts.round());
+            self.skip(id, SkipReason::Other, None, &reason);
+            self.not_judged(id, &reason);
             self.partial.extend(&upstream);
             return;
         }
@@ -1279,6 +1322,10 @@ impl Calc<'_> {
             let sink = &mut self.report.sinks[sink];
             (sink.amps, sink.volts) = (None, None);
             let entity = sink.entity_id;
+            match reason {
+                Some(reason) => self.skip(entity, SkipReason::Other, None, reason),
+                None => self.skip(entity, SkipReason::OpenContact, None, ""),
+            }
             if let Some(reason) = reason {
                 self.not_judged(entity, reason);
             }
@@ -1444,7 +1491,7 @@ impl Calc<'_> {
         let mut found = Vec::new();
         for run in &self.runs {
             // 端子ごとの Σ(長さ × 電流 ÷ 太さ)。変圧器の定格容量の電流まで見込んだ値も求める
-            let sums: Result<Vec<(f64, f64)>, &str> = run
+            let sums: Result<Vec<(f64, f64)>, DropReason> = run
                 .paths
                 .iter()
                 .map(|(_, path)| {
@@ -1452,15 +1499,15 @@ impl Calc<'_> {
                     let mut wired = false;
                     for &e in path {
                         let Some(c) = &self.graph.edges[e].conductor else { continue };
-                        let Some(length) = c.length_m else { return Err("長さが未入力の電線があるため") };
+                        let Some(length) = c.length_m else { return Err(DropReason::NoLength) };
                         if c.sq <= 0.0 {
-                            return Err("太さが未入力の電線があるため");
+                            return Err(DropReason::NoSize);
                         }
                         if flow[e].shared_neutral() {
-                            return Err("中性線を複数の相の負荷で使い、中性線の電流を計算しないため");
+                            return Err(DropReason::SharedNeutral);
                         }
                         if run.three_phase && flow[e].single {
-                            return Err("三相の電線に単相の負荷があり、平衡していないため");
+                            return Err(DropReason::Unbalanced);
                         }
                         wired = true;
                         sum = (sum.0 + length * flow[e].amps / c.sq, sum.1 + length * flow[e].high / c.sq);
@@ -1468,7 +1515,7 @@ impl Calc<'_> {
                     if wired {
                         Ok(sum)
                     } else {
-                        Err("電源との間に長さを持つ電線がないため")
+                        Err(DropReason::NoLength)
                     }
                 })
                 .collect();
@@ -1480,20 +1527,42 @@ impl Calc<'_> {
                 }
             };
             let volts = sums.map(|s| (drop(&mut s.iter().map(|x| x.0)), drop(&mut s.iter().map(|x| x.1))));
-            found.push((run.sink, run.volts, self.partial.contains(&run.supply), volts));
+            let sections = match self.detail {
+                Some(id) if id == self.report.sinks[run.sink].entity_id && volts.is_ok() => self.sections(run, flow),
+                _ => Vec::new(),
+            };
+            found.push((run.sink, run.volts, self.partial.contains(&run.supply), run.three_phase, volts, sections));
         }
-        for (sink, circuit, partial, result) in found {
+        for (sink, circuit, partial, three_phase, result, sections) in found {
             let id = self.report.sinks[sink].entity_id;
+            let reference = self.report.sinks[sink].reference.clone();
             let (volts, high) = match result {
                 Ok(volts) => volts,
                 Err(reason) => {
-                    self.not_judged(id, &format!("{reason}、電圧降下は判定していません"));
+                    self.report.drops.add(LoadDrop::unjudged(id, &reference, Some(circuit), reason));
+                    let text = match reason {
+                        DropReason::NoSize => "太さが未入力の電線があるため",
+                        DropReason::SharedNeutral => "中性線を複数の相の負荷で使い、中性線の電流を計算しないため",
+                        DropReason::Unbalanced => "三相の電線に単相の負荷があり、平衡していないため",
+                        _ if self.has_unmeasured(sink) => "長さが未入力の電線があるため",
+                        _ => "電源との間に長さを持つ電線がないため",
+                    };
+                    self.not_judged(id, &format!("{text}、電圧降下は判定していません"));
                     continue;
                 }
             };
             let (percent, high) = (volts / circuit * 100.0, high / circuit * 100.0);
-            if percent > limit + 1e-9 {
-                let reference = self.report.sinks[sink].reference.clone();
+            let over = percent > limit + 1e-9;
+            let mut record = if over || !(partial || high > limit + 1e-9) {
+                LoadDrop::judged(id, &reference, circuit, volts, over)
+            } else {
+                let reason = if partial { DropReason::PartialCurrent } else { DropReason::TransformerCapacity };
+                LoadDrop::unjudged(id, &reference, Some(circuit), reason)
+            };
+            record.three_phase = three_phase;
+            record.sections = sections;
+            self.report.drops.add(record);
+            if over {
                 self.report.findings.push(AcFinding {
                     code: AcCode::VoltageDrop,
                     message: format!("{reference}: 電圧降下 {percent:.2}% ({volts:.2}V) が、上限 {limit}% を超えています"),
@@ -1513,6 +1582,75 @@ impl Calc<'_> {
             }
             self.report.sinks[sink].drop_percent = Some(percent);
         }
+    }
+
+    /// 電圧降下を判定できなかった負荷の経路に、長さが未入力の電線がある。
+    fn has_unmeasured(&self, sink: usize) -> bool {
+        let edges = self.runs.iter().filter(|r| r.sink == sink).flat_map(|r| &r.paths).flat_map(|p| &p.1);
+        edges.filter_map(|&e| self.graph.edges[e].conductor.as_ref()).any(|c| c.length_m.is_none())
+    }
+
+    /// 電源から負荷までの区間の内訳。三相は、合計が一番大きい相の経路。
+    fn sections(&self, run: &Run, flow: &[Flow]) -> Vec<DropSection> {
+        let k = if run.three_phase { K_THREE_PHASE } else { K_PER_CONDUCTOR };
+        let drop = |e: usize| {
+            self.graph.edges[e].conductor.as_ref().map_or(0.0, |c| k * c.length_m.unwrap_or(0.0) * flow[e].amps / c.sq / 1000.0)
+        };
+        let mut names: BTreeMap<usize, String> = BTreeMap::new();
+        for ((id, pin), node) in &self.pins {
+            if let Some(s) = self.raw.get(id) {
+                names.entry(*node).or_insert_with(|| format!("{}:{pin}", label_of(s)));
+            }
+        }
+        // 経路は、負荷の端子から電源の端子へ向かう辺の並び
+        let load_nodes: Vec<usize> = {
+            let id = self.report.sinks[run.sink].entity_id;
+            self.pins.iter().filter(|((owner, _), _)| *owner == id).map(|(_, node)| *node).collect()
+        };
+        let routes: Vec<(&Vec<usize>, usize)> = run
+            .paths
+            .iter()
+            .filter_map(|(_, path)| {
+                let first = *path.first()?;
+                let start = load_nodes.iter().copied().find(|n| self.graph.edges[first].a == *n || self.graph.edges[first].b == *n)?;
+                Some((path, start))
+            })
+            .collect();
+        let total = |path: &Vec<usize>| path.iter().map(|&e| drop(e)).sum::<f64>();
+        let shown: Vec<&(&Vec<usize>, usize)> = if run.three_phase {
+            routes.iter().max_by(|a, b| total(a.0).total_cmp(&total(b.0))).into_iter().collect()
+        } else {
+            routes.iter().collect()
+        };
+        let mut out = Vec::new();
+        for (index, (path, start)) in shown.into_iter().enumerate() {
+            let mut nodes = vec![*start];
+            for &e in path.iter() {
+                nodes.push(self.graph.other(e, *nodes.last().expect("起点がある")));
+            }
+            let mut edges: Vec<usize> = path.to_vec();
+            // 1本目は電源から負荷へ、戻りは負荷から電源へ並べる
+            if index == 0 {
+                nodes.reverse();
+                edges.reverse();
+            }
+            let pieces: Vec<Piece> = edges
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &e)| {
+                    let c = self.graph.edges[e].conductor.as_ref()?;
+                    Some(Piece {
+                        wire: c.entity,
+                        core: c.core.as_deref(),
+                        drop: drop(e),
+                        from: names.get(&nodes[i]).map(String::as_str),
+                        to: names.get(&nodes[i + 1]).map(String::as_str),
+                    })
+                })
+                .collect();
+            out.extend(crate::voltage_drop::sections(self.sheet, &pieces));
+        }
+        out
     }
 
     fn assumptions(&mut self) {
@@ -1711,6 +1849,8 @@ pub(crate) fn simulation_of(ac: &AcReport) -> SimOpResult {
         operated: Vec::new(),
         auto_operated: Vec::new(),
         ac: None,
+        not_calculated: Vec::new(),
+        unstable: None,
     };
     apply_to_simulation(ac, &mut result, false);
     result

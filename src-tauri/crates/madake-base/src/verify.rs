@@ -1,6 +1,7 @@
 //! 検証エンジン (spec §3.5)。ERC+電気検証をネットリストの上に構築する。
 //! 読み取り専用の純関数で、モデルは変更しない。
 
+use crate::voltage_drop::{DropReason, Drops, LoadDrop};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -199,7 +200,7 @@ fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: 
     }
     let mut netlist = sheet_netlist(sheet, symbols, true);
     cross.link(sheet, symbols, &mut netlist);
-    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet)
+    report_scoped(sheet, symbols, &netlist, exe, Scope::Sheet, &mut Drops::default())
 }
 
 /// 検証する範囲。
@@ -218,6 +219,7 @@ fn report_scoped(
     netlist: &SheetNetlist,
     exe: Option<&std::path::Path>,
     scope: Scope,
+    drops: &mut Drops,
 ) -> VerifyReport {
     // 値を読み取れない電源と変換器は、外して計算する。それらの部品につながらない回路は、その結果で判定する
     // 交流の電源も外す。計算しない理由は、電源の指摘が示す
@@ -258,9 +260,9 @@ fn report_scoped(
                 Some(sim) if !skipped.is_empty() => {
                     partly = true;
                     pass.status = SolveStatus::Failed { reason: partly_reason(sheet, &skipped), cause: FailCause::Deck };
-                    partly_solved(sheet, symbols, nets, sim, scope, &skipped)
+                    partly_solved(sheet, symbols, nets, sim, scope, &skipped, drops)
                 }
-                result => electrical(sheet, symbols, nets, result.as_ref(), scope),
+                result => electrical(sheet, symbols, nets, result.as_ref(), scope, drops),
             };
             match &mut passes {
                 None => passes = Some((pass, findings)),
@@ -420,18 +422,27 @@ fn partly_solved(
     sim: &SimResult,
     scope: Scope,
     skipped: &BTreeSet<EntityId>,
+    drops: &mut Drops,
 ) -> Vec<Finding> {
     let affected = connected_to(sheet, symbols, nets, sim, skipped);
     let touches = |f: &Finding| f.diagnostic.entity_ids.first().is_some_and(|id| affected.contains(id));
-    let mut found = electrical(sheet, symbols, nets, Some(sim), scope);
+    let mut solved_drops = Drops::of(drops.detail);
+    let mut found = electrical(sheet, symbols, nets, Some(sim), scope, &mut solved_drops);
     found.retain(|f| ![LOAD_NOT_ENERGIZED, VOLTAGE_DROP_NO_SUPPLY].contains(&f.diagnostic.code.as_str()) || !touches(f));
-    let mut approximate = electrical(sheet, symbols, nets, None, scope);
+    let mut approximate_drops = Drops::of(drops.detail);
+    let mut approximate = electrical(sheet, symbols, nets, None, scope, &mut approximate_drops);
     for f in approximate.iter_mut().filter(|f| f.diagnostic.code == VOLTAGE_DROP_UNEVALUATED) {
         f.diagnostic.entity_ids.retain(|id| affected.contains(id));
         f.diagnostic.message = unevaluated_message(f.diagnostic.entity_ids.len());
     }
     approximate.retain(touches);
     merge_findings(&mut found, approximate, false);
+    // 値も指摘と同じように選ぶ
+    let unconnected = [Some(DropReason::NotEnergized), Some(DropReason::NoSupply)];
+    solved_drops.loads.retain(|id, d| !unconnected.contains(&d.reason) || !affected.contains(id));
+    approximate_drops.loads.retain(|id, _| affected.contains(id));
+    solved_drops.merge(approximate_drops);
+    drops.merge(solved_drops);
     found
 }
 
@@ -593,12 +604,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     let resolved: Vec<std::borrow::Cow<Sheet>> =
         project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
     // 盤レイアウトと整えバリアントを除く、回路図シートのネットリスト (電気検証でも使う)
-    let mut schematic: Vec<SheetNets> =
-        resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
-    let cross = CrossCores::collect(schematic.iter().map(|s| s.sheet));
-    for s in &mut schematic {
-        cross.link(s.sheet, &s.defs, &mut s.netlist);
-    }
+    let schematic = schematic_nets(&resolved);
     let cables = crate::cable_check::CableIndex::new(project);
     let joined = joined_nets(&schematic);
     let connected = connected_pins(&joined);
@@ -632,7 +638,7 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
                 && (variant || ![DUPLICATE_REFERENCE, WIRE_NUMBER_DUPLICATE, WIRE_NUMBER_SHARED, WIRE_NUMBER_CONFLICT].contains(&d.code.as_str()))
         }));
     }
-    let mut electrical = project_electrical(&schematic, exe);
+    let mut electrical = project_electrical(&schematic, exe, &mut Drops::default());
     diags.extend(electrical.diagnostics);
     diags.extend(crate::potential::project_potentials(project).conflicts);
     let netlist = crate::xref::extract_netlist_project(project);
@@ -682,8 +688,47 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     report
 }
 
+/// 盤レイアウトと整えバリアントを除くシートの、ラベルとケーブルでつないだネットリスト。
+fn schematic_nets<'a>(resolved: &'a [std::borrow::Cow<'a, Sheet>]) -> Vec<SheetNets<'a>> {
+    let mut schematic: Vec<SheetNets> =
+        resolved.iter().map(|s| &**s).filter(|s| !s.is_panel() && !s.is_variant()).map(SheetNets::new).collect();
+    let cross = CrossCores::collect(schematic.iter().map(|s| s.sheet));
+    for s in &mut schematic {
+        cross.link(s.sheet, &s.defs, &mut s.netlist);
+    }
+    schematic
+}
+
+/// 直流の電圧降下の値。[`verify_project_report`] の電気検証をそのまま行い、指摘の代わりに値を受け取る。
+/// `variant` はその整えバリアントのシートの検証。
+pub(crate) fn dc_drops(
+    project: &crate::model::Project,
+    variant: Option<SheetId>,
+    exe: Option<&std::path::Path>,
+    detail: Option<EntityId>,
+) -> Drops {
+    let project = &*crate::device_view::distinct_view(project);
+    let project = &*crate::connection_data::with_connection_lengths(project);
+    let resolved: Vec<std::borrow::Cow<Sheet>> =
+        project.sheets.iter().map(|s| crate::electrical::resolved_sheet(project, s)).collect();
+    let mut drops = Drops::of(detail);
+    match variant {
+        Some(id) => {
+            if let Some(sheet) = resolved.iter().find(|s| s.id == id) {
+                let symbols = crate::symbol::sheet_symbol_defs(sheet);
+                let netlist = sheet_netlist(sheet, &symbols, true);
+                report_scoped(sheet, &symbols, &netlist, exe, Scope::Sheet, &mut drops);
+            }
+        }
+        None => {
+            project_electrical(&schematic_nets(&resolved), exe, &mut drops);
+        }
+    }
+    drops
+}
+
 /// 回路図シートを1枚にまとめて電気検証し、指摘を元のシートに割り当てる。
-fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> VerifyReport {
+fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>, drops: &mut Drops) -> VerifyReport {
     let Some(first) = sheets.first() else {
         return VerifyReport {
             diagnostics: Vec::new(),
@@ -696,7 +741,7 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>) -> Ve
     let (mut merged, defs, owner) = crate::project_sim::merged_sheet(sheets.iter().map(|s| (s.sheet, s.defs.as_slice())));
     merged.electrical = first.sheet.electrical.clone();
     let nets = SheetNetlist { nets: joined_nets(sheets), ..Default::default() };
-    let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project);
+    let mut report = report_scoped(&merged, &defs, &nets, exe, Scope::Project, drops);
     for d in &mut report.diagnostics {
         d.sheet_id = d.entity_ids.first().and_then(|id| owner.get(id)).copied().unwrap_or(first.sheet.id);
     }
@@ -1786,9 +1831,12 @@ fn solved_voltage_drops(
     symbols: &[SymbolDef],
     sim: &SimResult,
     load_amps: &BTreeMap<EntityId, f64>,
+    drops: &mut Drops,
 ) -> Vec<Finding> {
     let defs = crate::symbol::DefIndex::new(symbols);
     let opts = DeckOptions::default();
+    let mut routes = crate::voltage_drop::Routes::new(&sim.deck);
+    let names = drops.detail.map(|_| crate::voltage_drop::pin_names(sheet, &sim.deck)).unwrap_or_default();
 
     // 電線・ピン・導通でつながる節点のまとまり (負荷と電源はまたがない)
     let component = sim.deck.conductor_groups();
@@ -1820,23 +1868,83 @@ fn solved_voltage_drops(
     for t in &sim.deck.load_terminals {
         let Some(Entity::Symbol(s)) = sheet.entities.get(&t.entity_id) else { continue };
         let Some(def) = defs.get(s) else { continue };
-        let Some(rated) = load_current(s, &opts) else { continue };
-        let amps = load_amps.get(&s.id).copied().unwrap_or(0.0);
-        if amps <= 1e-6 {
-            continue;
-        }
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
         // 負荷の両端が、同じ電源の + 側と − 側につながる組を探す (直列の負荷や直列の電源では見つからない)
-        let Some((supply, plus, minus, volts)) = load_supply(sim, t, &same) else {
+        let fed = load_supply(sim, t, &same);
+        let supply_volts = fed.map(|f| f.3).filter(|v| *v > 0.0);
+        let Some(rated) = load_current(s, &opts) else {
+            if supply_volts.is_some() {
+                drops.add(LoadDrop::unjudged(s.id, label, supply_volts, DropReason::NoCurrent));
+            }
+            continue;
+        };
+        let amps = load_amps.get(&s.id).copied().unwrap_or(0.0);
+        if amps <= 1e-6 {
+            if supply_volts.is_some() {
+                drops.add(LoadDrop::unjudged(s.id, label, supply_volts, DropReason::NotEnergized));
+            }
+            continue;
+        }
+        let Some((supply, plus, minus, volts)) = fed else {
             if amps >= rated * ENERGIZED_RATIO {
                 found.push(no_supply_finding(sheet.id, label, s.id));
+                drops.add(LoadDrop::unjudged(s.id, label, None, DropReason::NoSupply));
             }
             continue;
         };
         let drop = volts - (sim.volt(plus) - sim.volt(minus));
         // + 側と − 側が同じまとまりのとき (電源の短絡など) は、同じ電線を2回載せない
         let far = drops_at(&supply.minus).filter(|_| !same(&supply.plus, &supply.minus));
-        found.extend(voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, drops_at(&supply.plus).chain(far)));
+        let finding = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, drops_at(&supply.plus).chain(far));
+        if volts > 0.0 {
+            // 表に出す値。指摘と同じ値に、経路の電線の長さと太さの不足と、区間の内訳を足す
+            let out = routes.path(&supply.plus, plus);
+            let back = routes.path(minus, &supply.minus);
+            let mut missing = None;
+            for el in out.iter().chain(&back).flat_map(|p| p.1.iter()) {
+                let (length, sq) = match sheet.entities.get(&el.entity_id) {
+                    Some(Entity::Wire(w)) => (w.length_m, w.sq),
+                    Some(Entity::Cable(c)) => match &el.kind {
+                        crate::spice::ElementKind::CableCore(core) => (c.length_m, c.core_sq(core)),
+                        _ => (c.length_m, c.sq),
+                    },
+                    _ => continue,
+                };
+                if length.is_none_or(|l| l <= 0.0) {
+                    missing = Some(DropReason::NoLength);
+                } else if sq <= 0.0 {
+                    missing = missing.or(Some(DropReason::NoSize));
+                }
+            }
+            let over = finding.is_some();
+            let mut record = match missing {
+                // 分かっている電線だけで超えていれば、超過
+                Some(reason) if !over => LoadDrop::unjudged(s.id, label, Some(volts), reason),
+                _ => LoadDrop::judged(s.id, label, volts, drop, over),
+            };
+            if drops.detail == Some(s.id) {
+                for (nodes, elements) in out.iter().chain(&back) {
+                    let pieces: Vec<crate::voltage_drop::Piece> = elements
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, el)| matches!(el.kind, crate::spice::ElementKind::Wire | crate::spice::ElementKind::CableCore(_)))
+                        .map(|(i, el)| crate::voltage_drop::Piece {
+                            wire: el.entity_id,
+                            core: match &el.kind {
+                                crate::spice::ElementKind::CableCore(core) => Some(core.as_str()),
+                                _ => None,
+                            },
+                            drop: (sim.volt(nodes[i]) - sim.volt(nodes[i + 1])).abs(),
+                            from: names.get(nodes[i]).map(String::as_str),
+                            to: names.get(nodes[i + 1]).map(String::as_str),
+                        })
+                        .collect();
+                    record.sections.extend(crate::voltage_drop::sections(sheet, &pieces));
+                }
+            }
+            drops.add(record);
+        }
+        found.extend(finding);
     }
     if !unevaluated.is_empty() {
         found.push(Finding {
@@ -1864,6 +1972,7 @@ fn electrical(
     nets: &[Net],
     sim: Option<&SimResult>,
     scope: Scope,
+    drops: &mut Drops,
 ) -> Vec<Finding> {
     let defs = crate::symbol::DefIndex::new(symbols);
     let mut found: Vec<Finding> = Vec::new();
@@ -2292,8 +2401,8 @@ fn electrical(
                 ));
             }
         }
-        let drops = solved_voltage_drops(sheet, symbols, sim, &load_amps);
-        let judged: BTreeSet<EntityId> = drops
+        let dropped = solved_voltage_drops(sheet, symbols, sim, &load_amps, drops);
+        let judged: BTreeSet<EntityId> = dropped
             .iter()
             .filter(|f| f.diagnostic.code == VOLTAGE_DROP)
             .filter_map(|f| f.diagnostic.entity_ids.first().copied())
@@ -2309,7 +2418,7 @@ fn electrical(
                 ));
             }
         }
-        found.extend(drops);
+        found.extend(dropped);
         return found;
     }
 
@@ -2427,9 +2536,11 @@ fn electrical(
         });
         let Some((volts, path)) = supply else {
             found.push(no_supply_finding(sheet.id, label, s.id));
+            drops.add(LoadDrop::unjudged(s.id, label, None, DropReason::NoSupply));
             continue;
         };
         let Some(volts) = volts else {
+            drops.add(LoadDrop::unjudged(s.id, label, None, DropReason::UnreadableSupply));
             found.push(diag(
                 Severity::Info,
                 NOT_JUDGED,
@@ -2440,7 +2551,14 @@ fn electrical(
         };
         let drop: f64 = path.iter().map(|ni| net_drops[*ni].0).sum();
         let wires = path.iter().flat_map(|ni| net_drops[*ni].1.iter().copied());
-        if let Some(mut finding) = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, wires) {
+        let finding = voltage_drop_finding(sheet.id, label, s.id, drop, volts, sheet.electrical.voltage_drop_percent, wires);
+        let unmeasured = path.iter().flat_map(|&ni| nets[ni].wire_ids.iter().filter_map(wire_of)).any(|w| w.length_m.is_none_or(|l| l <= 0.0));
+        drops.add(if finding.is_none() && unmeasured {
+            LoadDrop::unjudged(s.id, label, Some(volts), DropReason::NoLength)
+        } else {
+            LoadDrop::judged(s.id, label, volts, drop, finding.is_some())
+        });
+        if let Some(mut finding) = finding {
             finding.diagnostic.message.push_str(" (近似計算)");
             found.push(finding);
         }
@@ -5821,7 +5939,7 @@ mod tests {
         for exe in exes {
             let start = std::time::Instant::now();
             let sheets: Vec<SheetNets> = project.sheets.iter().map(SheetNets::new).collect();
-            let electrical = project_electrical(&sheets, exe.as_deref());
+            let electrical = project_electrical(&sheets, exe.as_deref(), &mut Drops::default());
             let part = start.elapsed();
             let r = project_report_with(&project, exe.as_deref());
             println!("回路計算 {:?}: 電気検証 {part:?}、検証全体 {:?}", electrical.solve, start.elapsed() - part);
@@ -5835,7 +5953,7 @@ mod tests {
         println!("ネットの結合 ({} ネット): {:?}", nets.len(), start.elapsed());
         let (sheet, defs, _) = crate::project_sim::merged_sheet(sheets.iter().map(|s| (s.sheet, s.defs.as_slice())));
         let start = std::time::Instant::now();
-        electrical(&sheet, &defs, &nets, None, Scope::Project);
+        electrical(&sheet, &defs, &nets, None, Scope::Project, &mut Drops::default());
         println!("近似計算の判定: {:?}", start.elapsed());
         let start = std::time::Instant::now();
         crate::spice::build_deck_with(&sheet, &defs, &DeckOptions::default()).unwrap();
