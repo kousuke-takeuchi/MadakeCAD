@@ -59,7 +59,7 @@ const pathChanged = (event: Event) => void draft.load((event.target as HTMLInput
                 <option value="A4">A4</option>
               </select>
               <span class="flabel second">{{ t("autoTools.pitch") }}</span>
-              <select v-model="draft.pitch" class="input short mono" :aria-label="t('autoTools.pitch')">
+              <select v-model="draft.pitch" class="input short pitch mono" :aria-label="t('autoTools.pitch')">
                 <option value="2.5">2.5</option>
                 <option value="5.0">5.0</option>
               </select>mm
@@ -166,6 +166,7 @@ const pathChanged = (event: Event) => void draft.load((event.target as HTMLInput
 .columns2 { flex-direction: row; gap: 16px; }
 .side { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; }
 .flabel.narrow { width: 110px; }
+.dialog .input.pitch { width: 64px; }
 .picker { display: flex; gap: 8px; }
 .list { flex: 1; min-width: 0; max-height: 240px; overflow-y: auto; }
 .list.wide { flex: 1.2; }

@@ -36,7 +36,7 @@ useModal(isOpen, () => tools.close());
               v-model="tools.netsText"
               class="input mono"
               :class="{ bad: tools.badNets.length }"
-              placeholder="P24, N24"
+              :placeholder="t('autoTools.netsExample')"
               :aria-label="t('autoTools.namedNets')"
               @focus="tools.target = 'nets'"
             />

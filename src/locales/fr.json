@@ -3408,6 +3408,7 @@
       "draftLabelled": "{count} équipotentielles reliées par étiquettes.",
       "draftSkipped": "{count} broches n'ont pas pu être placées."
     },
+    "netsExample": "e.g. P24, N24",
     "draftRibbon": "Ébauche de feuille fonctionnelle..."
   }
 }

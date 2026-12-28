@@ -3408,6 +3408,7 @@
       "draftLabelled": "有 {count} 个网络使用标签连接。",
       "draftSkipped": "有 {count} 个引脚无法放置。"
     },
+    "netsExample": "e.g. P24, N24",
     "draftRibbon": "功能图纸草稿..."
   }
 }

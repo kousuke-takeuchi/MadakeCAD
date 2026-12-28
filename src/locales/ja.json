@@ -3408,6 +3408,7 @@
       "draftLabelled": "ラベル接続にしたネットが {count} 本あります。",
       "draftSkipped": "載せられなかったピンが {count} 本あります。"
     },
+    "netsExample": "例: P24, N24",
     "draftRibbon": "機能シートの下書き..."
   }
 }

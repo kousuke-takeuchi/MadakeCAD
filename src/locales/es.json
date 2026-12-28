@@ -3408,6 +3408,7 @@
       "draftLabelled": "{count} redes conectadas con etiquetas.",
       "draftSkipped": "No se pudieron colocar {count} pines."
     },
+    "netsExample": "e.g. P24, N24",
     "draftRibbon": "Borrador de hoja funcional..."
   }
 }

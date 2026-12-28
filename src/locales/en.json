@@ -3408,6 +3408,7 @@
       "draftLabelled": "{count} nets are connected by labels.",
       "draftSkipped": "{count} pins could not be placed."
     },
+    "netsExample": "e.g. P24, N24",
     "draftRibbon": "Draft function sheet..."
   }
 }
