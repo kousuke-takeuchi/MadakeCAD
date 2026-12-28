@@ -13,7 +13,7 @@ MadakeCADの永続データは3系統ある:
 
 ## 1. 図面ドキュメント(.mdkproj)
 
-`format_version: 41`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
+`format_version: 46`(旧版は既定値で開ける。版ごとの変更は下の履歴表)。構造(mermaid classDiagram):
 
 ```mermaid
 classDiagram
@@ -193,6 +193,7 @@ classDiagram
 | 43 | ケーブルをデバイス(`kind: cable`)として持つ。図の`Cable.device`、`Device.content`(`core_count`・`sq`・`length_m`・`shield`・芯の表`cores[{key,color,sq}]`・`defined`)、芯の`sq`、`shield.drain_core`。型番はデバイスの部品。部品DBはスキーマv11の`cable_cores` | 参照記号が同じで内容が同じ、芯の重ならない図は1台にまとめ、知らせる。変換の前に元のファイルの控えを残す |
 | 44 | 新しい部品の接頭文字 `Project.prefix_set`。`Project.tag_style`が`aspects`のとき、シンボルの`reference`は`=機能+位置-参照記号`。部品の`mech_links[].entity_id`はデバイスのid(配線は配線のid) | シンボルのidを鍵にした対応付けをデバイスのidに直し、同じデバイスの2つ目からは外して知らせる(意味が変わる変換なので、開く前の版の写しを残す) |
 | 45 | 線番の書式の`scope` (net/connection)・`through_terminal`・要素`potential_name`・`reset: potential`、接続のデータの`number` | 追加だけ。内容は変えないので控えは作らない。新しい項目の無いファイルはネットごとの採番で開く |
+| 46 | 機器の機能の遅延の区分 `Device.functions[].delay` (`on` 限時動作 / `off` 限時復帰。遅延なしは書かない)。タイマの限時接点の端子番号を、遅延のない接点と分けて持つ | 内容は変えない。前の版のファイルを `.v45.mdkproj.bak` に残す。形式45のアプリは版番号で断る |
 
 出どころの優先順は、手で指定した一覧、属性`function_template`(部品の端子の定義)、属性`contact_config`。どれも無ければ機能を作らず、ピン番号のまま印字する。接点構成から作った番号は`generated`で、検証の`device.generated_terminals`(情報)が機器ごとに挙げる。
 

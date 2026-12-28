@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6915仕様項目**。
+全6領域・**6919仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -61,6 +61,7 @@
 - ケーブルの芯は、1本ずつその芯の太さの許容電流と比べ、ケーブルと芯の名前を示して指摘します。 <sub>`each_core_is_compared_by_its_own_size`</sub>
 - ケーブルの電圧降下は、芯ごとの太さで計算します。 <sub>`the_drop_uses_the_size_of_each_core`</sub>
 - 交流のコイルの限時動作タイマは、限時接点を経過前の状態で計算して知らせます。タイマを操作すると切り替えます。 <sub>`an_alternating_on_delay_timer_waits_to_be_operated`</sub>
+- 交流の電磁接触器のコイルに付けた限時動作の接点 (タイマブロックなど) も、設定時間の経過前の状態で計算したことを知らせます。 <sub>`an_on_delay_contact_on_an_alternating_contactor_is_named`</sub>
 - 交流の電源につながる6端子の電動機は、理由を付けて未判定にします。最初の2端子の負荷にはしません。 <sub>`a_six_terminal_motor_is_not_judged`</sub>
 
 ### autosave
@@ -5025,6 +5026,7 @@
 - 縦向きの接点のコイル所在は、これまでどおり右の中央に置かれる。 <sub>`relayMarks`</sub>
 - 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。機能ラベルがあれば、さらにその下に置かれる。 <sub>`relayMarks`</sub>
 - どこも塞がっているときは、注記と重なっても配線に重ならない場所を選ぶ。 <sub>`relayMarks`</sub>
+- 限時接点とタイマのコイルの注記は、同じ形のリレーの接点、コイルと同じ場所に置かれる。 <sub>`relayMarks`</sub>
 - コイルの機能ラベルがあるときは接点マップがその下にぶら下がり、無いときは外形のすぐ下にぶら下がる。 <sub>`relayMarks`</sub>
 
 ### relayXref
@@ -5218,6 +5220,7 @@
 - 定義の引けない部品やピンの無い部品では短絡を出さない <sub>`simulation right-click menu`</sub>
 - 切り替えられる部品の上では「操作した状態にする」と「開路にする」が出る <sub>`simulation right-click menu`</sub>
 - ヒューズと遮断器は常に閉じているので、「開路にする」だけが出る <sub>`simulation right-click menu`</sub>
+- サーマルリレーのヒータでは、同じ機器の接点が図面にあるときだけ「操作した状態にする」も出る <sub>`simulation right-click menu`</sub>
 - すでに操作指定があるヒューズでは「操作を解除」が出る <sub>`simulation right-click menu`</sub>
 - ランプ、コイル、電源、コネクタ接点のように切り替えない部品では出さない <sub>`simulation right-click menu`</sub>
 - ケースで操作中、開路中の部品では「操作を解除」「開路を解除」が出る <sub>`simulation right-click menu`</sub>
@@ -7845,6 +7848,7 @@
 ### 部品対応付け・電線長書き戻し
 
 - 複数のシンボルで描いたデバイスは1行になり、デバイスを鍵にして、コイルのシートと型番を表示する。 <sub>`test_part_rows_have_one_row_per_device`</sub>
+- 接点が前のシートにあるタイマも、リレーと同じく、コイルのシートで表示する。 <sub>`test_the_row_of_a_timer_shows_its_coil`</sub>
 - 参照記号が同じ2つの部品は、機能と位置を付けた名前で表示する。ほかの部品は図面の参照記号のまま表示する。 <sub>`test_parts_with_one_reference_are_told_apart_by_location`</sub>
 - シンボルのidで保存した対応付けも、そのデバイスの行に表示する。 <sub>`test_an_old_link_by_symbol_id_resolves`</sub>
 - デバイスの対応付けはどのシンボルからも引けるので、ネットから対応付けたオブジェクトにたどれる。 <sub>`test_every_symbol_of_a_linked_device_finds_the_link`</sub>
