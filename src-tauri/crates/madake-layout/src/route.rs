@@ -2806,9 +2806,10 @@ mod tests {
     /// すでに整っている配線を引き直すと、変更した配線は0本になる。
     #[test]
     fn a_second_reroute_changes_no_wire() {
-        let sheet = crossing_pair();
+        // 1本だけの図。2本が対称な図は、同じ良さの経路が2通りあり、配線の並び順で入れ替わる
+        let (sheet, _) = two_resistors_with_loop();
         let first = run(&sheet);
-        assert!(first.changed_wires > 0, "{first:?}");
+        assert_eq!(first.changed_wires, 1, "{first:?}");
         let second = run(&apply(&sheet, &first));
         assert_eq!(second.changed_wires, 0, "{second:?}");
     }
