@@ -60,7 +60,8 @@ function toggleDrops(kind: "over" | "unevaluated") {
 }
 const tabs = computed(() => [
   { id: "ratings" as const, count: allRows.value.length },
-  { id: "drops" as const, count: allDrops.value.length },
+  // 受け取るまで件数は出さない (0件と区別する)
+  { id: "drops" as const, count: sim.drops ? allDrops.value.length : null },
   { id: "skipped" as const, count: skipped.value.length },
 ]);
 const noSource = computed(() => sim.result?.status?.state === "not_run" && sim.result.status.cause === "no_source" && !sim.result.ac);
@@ -403,7 +404,7 @@ function groupText(g: UnevaluatedGroup): string {
         :class="{ on: sim.tab === tab.id }"
         :aria-pressed="sim.tab === tab.id"
         @click="sim.tab = tab.id"
-      >{{ t(`simulation.tabs.${tab.id}`) }} {{ tab.count }}</button>
+      >{{ t(`simulation.tabs.${tab.id}`) }}{{ tab.count === null ? "" : ` ${tab.count}` }}</button>
     </div>
     <div v-if="warnings.length" class="warnings">
       <button class="warnings-head" :aria-expanded="showWarnings" @click="showWarnings = !showWarnings">

@@ -287,6 +287,9 @@ fn measure_the_project_wide_simulation() {
     let all = timed("simulate (プロジェクト全体)", || doc.simulate(None, None, Default::default()).unwrap().1);
     assert_eq!(all.auto_operated.len(), 12);
     println!("結果のJSON: {} bytes", serde_json::to_vec(&*all).unwrap().len());
+    println!("計算していない部品: {} 件", all.not_calculated.len());
+    let drops = timed("voltage_drops (プロジェクト全体)", || doc.voltage_drops(None, None, None).unwrap().1);
+    println!("電圧降下のJSON: {} bytes ({} 件)", serde_json::to_vec(&*drops).unwrap().len(), drops.loads.len());
     timed("simulate (1シートの結果)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
     timed("simulate (2回目)", || doc.simulate(Some(sheet), None, Default::default()).unwrap());
 }
