@@ -28,7 +28,7 @@ pub const XREF_GAP: f64 = 1.0;
 /// ネットラベル本文のベースラインを座標から持ち上げる量 (mm)。svg.rsと一致させること。
 pub const NET_LABEL_RISE: f64 = 1.0;
 /// 文字幅の見積り係数 (文字高さに対する1文字の平均幅)。等幅でない書体の概算。
-const CHAR_WIDTH_RATIO: f64 = 0.6;
+pub(crate) const CHAR_WIDTH_RATIO: f64 = 0.6;
 /// 複数の相手先を1行に並べるときの区切り。
 pub const XREF_SEPARATOR: &str = " ";
 

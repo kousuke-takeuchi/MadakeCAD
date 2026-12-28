@@ -830,6 +830,11 @@ pub fn caption_anchor(inst: &crate::model::SymbolInstance, def: &SymbolDef) -> C
 /// 大文字の高さ ÷ 文字サイズ (参照記号・型番の行を外形の中央へそろえる計算に使う)。
 pub(crate) const CAPTION_CAP_RATIO: f64 = 0.72;
 
+/// 参照記号・型番を外形の中に書く設定 (`block_caption: inside`) のブロックか。
+pub(crate) fn caption_is_inside(inst: &crate::model::SymbolInstance, def: &SymbolDef) -> bool {
+    inside_caption_anchor(inst, def).is_some()
+}
+
 /// `block_caption: inside` のブロックの置き場所: 参照記号・型番を、描かれた外形 (回転・ミラーの後) の中央に置く。
 /// 2行あれば2行のまとまりの中心を、1行だけならその行の大文字の中心を、外形の中心の高さにそろえる。
 /// ブロックでない・属性が無い・読めないときは None (これまでの置き場所)。
@@ -1000,7 +1005,13 @@ pub fn symbol_bounds(inst: &crate::model::SymbolInstance, def: &SymbolDef) -> (P
     (min, max)
 }
 
-fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &SymbolDef, weight: f64) {
+fn render_symbol(
+    out: &mut String,
+    inst: &crate::model::SymbolInstance,
+    def: &SymbolDef,
+    weight: f64,
+    moved: Option<&crate::label_place::MovedCaption>,
+) {
     // 端子番号の上書き (Task 2, spec §1.1): シンボル定義に焼き込まれた生のピン番号の
     // テキストを、このインスタンスの表示ラベルへ差し替える。上書きが無ければNoneで、
     // 差し替えは起きない (端子台以外のシンボルも含めて、いつもどおりの描画になる)。
@@ -1084,7 +1095,11 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
     let anchor = if caption.end { "end" } else { "middle" };
     // 部品ごとの置き場所 (属性 caption_layout) があれば、その行はそこへ書く。無い行はこれまでの場所
     let layout = crate::caption::layout_of(&inst.attrs).unwrap_or_default();
-    let mut line = |custom: Option<crate::caption::CaptionLine>, default_y: f64, text: &str| match custom {
+    // 配線に横切られるので動かした行は、動かした先へ書く ([`crate::label_place`])
+    let moved_at = |line: fn(&crate::label_place::MovedCaption) -> Option<Point>| {
+        moved.and_then(|m| Some((line(m)?, crate::text_style::svg_anchor(m.anchor))))
+    };
+    let mut line = |custom: Option<crate::caption::CaptionLine>, moved: Option<(Point, &str)>, default_y: f64, text: &str| match custom {
         Some(l) if l.hide => {}
         Some(l) => text_el(
             out,
@@ -1095,16 +1110,21 @@ fn render_symbol(out: &mut String, inst: &crate::model::SymbolInstance, def: &Sy
             crate::text_style::svg_anchor(l.anchor),
             text,
         ),
-        None => text_el(out, caption.x, default_y, LABEL_FONT, "#000", anchor, text),
+        None => match moved {
+            Some((at, anchor)) => text_el(out, at.x, at.y, LABEL_FONT, "#000", anchor, text),
+            None => text_el(out, caption.x, default_y, LABEL_FONT, "#000", anchor, text),
+        },
     };
     if inst.shows_reference() {
-        line(layout.reference, caption.top - REF_LABEL_DY, &inst.reference);
+        line(layout.reference, moved_at(|m| m.reference), caption.top - REF_LABEL_DY, &inst.reference);
     }
     if !inst.value.is_empty() {
-        line(layout.value, caption.top - VALUE_LABEL_DY, &inst.value);
+        line(layout.value, moved_at(|m| m.value), caption.top - VALUE_LABEL_DY, &inst.value);
     }
     // 機能ラベル (G4の第3テキスト欄)。参照記号・型番の反対側=外形の下に置く
-    if let Some(label) = crate::text_style::function_label_placement(inst, def) {
+    if let Some((at, anchor)) = moved_at(|m| m.function) {
+        text_el(out, at.x, at.y, LABEL_FONT, "#000", anchor, crate::text_style::function_label(inst).unwrap_or_default());
+    } else if let Some(label) = crate::text_style::function_label_placement(inst, def) {
         let text = crate::text_style::function_label(inst).unwrap_or_default();
         text_el(out, label.at.x, label.at.y, label.height, "#000", "middle", text);
     }
@@ -1210,12 +1230,13 @@ fn render_contact_map(
     inst: &crate::model::SymbolInstance,
     def: &SymbolDef,
     rows: &[crate::relay_xref::ContactMapRow],
+    moved: Option<&crate::label_place::MovedCaption>,
 ) {
-    use crate::relay_xref::{contact_map_layout, contact_map_origin, CONTACT_MAP_FONT};
+    use crate::relay_xref::{contact_map_layout, contact_map_origin_in, CONTACT_MAP_FONT};
     if rows.is_empty() {
         return;
     }
-    let origin = contact_map_origin(inst, def);
+    let origin = contact_map_origin_in(inst, def, moved);
     let layout = contact_map_layout(rows, origin.x, origin.y);
     let _ = write!(
         out,
@@ -1431,44 +1452,17 @@ pub(crate) fn group_by_number<'a>(
     out
 }
 
-/// 線番 (IEC 62491)。[`wires_by_number`] の1件ごとに、その配線の代表線分の中点へ1回だけ描く。
-/// 横向きの線分なら上へ、縦向きなら左へ [`WIRE_NO_GAP`] だけ離す。線番の無い配線には描かない。
-fn render_wire_numbers(out: &mut String, sheet: &Sheet, symbols: &[SymbolDef]) {
-    if sheet.hide_wire_numbers {
-        return;
-    }
-    // 文字も配線からの逃がしも、シートの注記文字高 (G20) に合わせて一緒に伸縮する
-    let scale = sheet.annotation_scale();
-    let (font, gap) = (WIRE_NO_FONT * scale, WIRE_NO_GAP * scale);
-    for (no, a, b) in number_segments(sheet, symbols) {
-        let mid = midpoint(&a, &b);
-        if (b.x - a.x).abs() >= (b.y - a.y).abs() {
-            text_family_el(out, mid.x, mid.y - gap, font, "#000", "middle", "monospace", no);
-        } else {
-            text_family_el(out, mid.x - gap, mid.y, font, "#000", "end", "monospace", no);
+/// 線番か配線注記を、[`crate::label_place`]が決めた場所へ描く。
+fn render_wire_texts(out: &mut String, texts: &[crate::label_place::WireText], font: f64) {
+    for t in texts {
+        let at = t.place.at;
+        if t.place.turned {
+            let _ = writeln!(out, "<g transform=\"rotate(270 {} {})\">", n(at.x), n(at.y));
         }
-    }
-}
-
-/// 配線注記 (G2)。ワイヤ1本ごとに線径・線色・電線長を、線番の反対側 (横線=下、縦線=右) へ描く。
-/// 位置と文字列は [`crate::wire_note`] が決める (キャンバスと同じ数式)。
-/// **画面の表示クラスとは無関係に常に出力する**: 製造用のハーネス図面ではこれが主情報だから。
-fn render_wire_notes(out: &mut String, sheet: &Sheet) {
-    for note in crate::wire_note::wire_notes(sheet) {
-        let anchor = match note.align {
-            crate::wire_note::NoteAlign::Center => "middle",
-            crate::wire_note::NoteAlign::Left => "start",
-        };
-        text_family_el(
-            out,
-            note.at.x,
-            note.at.y,
-            crate::wire_note::wire_note_font(sheet),
-            "#000",
-            anchor,
-            "monospace",
-            &note.text,
-        );
+        text_family_el(out, at.x, at.y, font, "#000", crate::text_style::svg_anchor(t.place.anchor), "monospace", &t.text);
+        if t.place.turned {
+            out.push_str("</g>\n");
+        }
     }
 }
 
@@ -2068,9 +2062,13 @@ fn sheet_to_svg_with_xrefs(
     let defs = crate::symbol::DefIndex::new(symbols);
     // 嵌合コネクタ対 (G14) の破線もハーネス境界と同じく背面に置く
     render_mate_links(&mut out, sheet, mate_links, &defs);
-    // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記と、その文字高 (G20で伸縮)
-    let wire_notes = crate::wire_note::wire_notes(sheet);
+    // シンボルの文字・線番・配線注記の置き場所。配線などと重なるものだけが、これまでの置き場所から動く
+    let drawn_items = crate::label_place::Drawn::new(Some(sheet), &relay.contact_maps, &relay.device_blocks, device_xrefs.clone(), xrefs.clone());
+    let places = crate::label_place::label_places(sheet, symbols, &drawn_items);
+    // コイル所在 (G22) の逃がし判定に使う、このシートの配線注記など
     let wire_note_font = crate::wire_note::wire_note_font(sheet);
+    let coil_obstacles =
+        if relay.coil_locations.is_empty() { Vec::new() } else { crate::relay_xref::coil_location_obstacles(&places, wire_note_font) };
     let wire_rects = if relay.coil_locations.is_empty() { Vec::new() } else { crate::relay_xref::wire_rects(sheet) };
     for entity in sheet.entities.values() {
         match entity {
@@ -2091,20 +2089,21 @@ fn sheet_to_svg_with_xrefs(
             }
             Entity::Symbol(s) => {
                 if let Some(def) = defs.get(s) {
+                    let moved = places.captions.get(&s.id);
                     if let Some(block) = relay.device_blocks.get(&s.id) {
                         // 実機ブロック表示 (G7): コイル自身の小さな図形の代わりにこれを描く
                         render_device_block(&mut out, s, &def, block);
                     } else {
-                        render_symbol(&mut out, s, &def, sheet.symbol_weight_mm());
+                        render_symbol(&mut out, s, &def, sheet.symbol_weight_mm(), moved);
                         render_jumper_bars(&mut out, s, &def);
                         render_pin_group_brackets(&mut out, s, &def);
                         // コイル⇔接点クロスリファレンス (M4 §4、分散配置のコイルだけ)
                         if let Some(rows) = relay.contact_maps.get(&s.id) {
-                            render_contact_map(&mut out, s, &def, rows);
+                            render_contact_map(&mut out, s, &def, rows, moved);
                         }
                     }
                     if let Some(location) = relay.coil_locations.get(&s.id) {
-                        let at = crate::relay_xref::coil_location_at(s, &def, location, &wire_notes, wire_note_font, &wire_rects);
+                        let at = crate::relay_xref::coil_location_among(s, &def, location, &coil_obstacles, moved, &wire_rects);
                         text_family_el(
                             &mut out,
                             at.x,
@@ -2119,7 +2118,7 @@ fn sheet_to_svg_with_xrefs(
                     // デバイス単位シート間クロスリファレンス (G13)。コイル・接点は
                     // relay_xrefが既に自動注記するので、sheet_device_xrefsの対象から外れている
                     if let Some(text) = device_xrefs.get(&s.id) {
-                        let at = crate::xref::device_xref_at(s, &def);
+                        let at = moved.and_then(|m| m.device_xref).unwrap_or_else(|| crate::xref::device_xref_at(s, &def));
                         text_family_el(
                             &mut out,
                             at.x,
@@ -2263,8 +2262,10 @@ fn sheet_to_svg_with_xrefs(
             }
         }
     }
-    render_wire_numbers(&mut out, sheet, symbols);
-    render_wire_notes(&mut out, sheet);
+    // 線番 (IEC 62491) は[`wires_by_number`]の1件ごとに1回、配線注記 (G2) は配線1本ごとに描く。
+    // 画面の表示クラスとは無関係に常に出力する (製造用のハーネス図面ではこれが主情報)
+    render_wire_texts(&mut out, &places.numbers, WIRE_NO_FONT * annotation_scale);
+    render_wire_texts(&mut out, &places.notes, wire_note_font);
     render_wire_legends(&mut out, sheet, wire_parts);
     render_jumper_marks(&mut out, jumper_marks);
     if k != 1.0 {

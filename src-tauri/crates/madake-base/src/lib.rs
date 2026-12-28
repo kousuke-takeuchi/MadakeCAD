@@ -41,6 +41,7 @@ pub mod geometry;
 pub mod harness;
 pub mod history;
 pub mod io;
+pub mod label_place;
 pub mod leader;
 pub mod macros;
 pub mod manufacturing;
