@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 MODEL_EXTENSIONS = (".step", ".stp", ".iges", ".igs", ".brep", ".brp")
 #: FreeCAD documents are merged rather than read as a shape.
 FCSTD_EXTENSIONS = (".fcstd",)
+#: Symbols that stand for the device itself when its contacts are drawn separately.
+COIL_SYMBOLS = ("relay_coil", "timer_on_coil", "timer_off_coil")
 
 
 def model_kind(path: str) -> str:
@@ -101,7 +103,7 @@ def _designations(snapshot: dict, placed_ids) -> dict:
 def part_rows(snapshot: dict, parts: list) -> list:
     """One row per device (per symbol with an older MadakeCAD), with the 3D model path of its part (matched by part number = symbol value) and the linked FreeCAD object, if any.
 
-    The row shows the relay coil if the device has one, else its first symbol in sheet order.
+    The row shows the coil of the relay or timer if the device has one, else its first symbol in sheet order.
     """
     models = {p.get("part_no"): p.get("model_3d") or "" for p in parts or []}
     links = links_by_entity(snapshot)
@@ -111,7 +113,7 @@ def part_rows(snapshot: dict, parts: list) -> list:
     designations = _designations(snapshot, groups)
     rows = []
     for key, placed in groups.items():
-        placed.sort(key=lambda p: p[1].get("symbol_id") != "relay_coil")  # stable: sheet order otherwise
+        placed.sort(key=lambda p: p[1].get("symbol_id") not in COIL_SYMBOLS)  # stable: sheet order otherwise
         sheet, main = placed[0]
         part_no = next((s.get("value") for _sheet, s in placed if s.get("value")), "")
         rows.append(

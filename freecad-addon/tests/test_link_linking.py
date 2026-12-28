@@ -75,6 +75,14 @@ class DeviceRowsTest(unittest.TestCase):
         )
         self.assertEqual(rows[0].aliases, ("c1", "c2"))
 
+    def test_the_row_of_a_timer_shows_its_coil(self):
+        """A timer whose contact is on an earlier sheet is listed with the sheet of its coil, as a relay is.
+        接点が前のシートにあるタイマも、リレーと同じく、コイルのシートで表示する。"""
+        for coil in ("timer_on_coil", "timer_off_coil"):
+            snapshot = device_snapshot([])
+            snapshot["project"]["sheets"][1]["entities"]["c1"]["symbol_id"] = coil
+            self.assertEqual([r.sheet_name for r in part_rows(snapshot, PARTS)], ["Sheet2"], coil)
+
     def test_parts_with_one_reference_are_told_apart_by_location(self):
         """Two parts that share a reference are listed with their function and location; other parts keep the reference of the drawing.
         参照記号が同じ2つの部品は、機能と位置を付けた名前で表示する。ほかの部品は図面の参照記号のまま表示する。"""
