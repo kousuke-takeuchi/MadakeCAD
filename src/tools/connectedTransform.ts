@@ -7,7 +7,7 @@ import type { Command, Entity, Point, Sheet, SymbolDef, SymbolInstance } from ".
 
 export type Transform =
   | { kind: "translate"; dx: number; dy: number }
-  | { kind: "rotate"; pivot: Point } // SymbolInstance.rotation += 90 と同じ向き
+  | { kind: "rotate"; pivot: Point; turns?: number } // SymbolInstance.rotation += 90 と同じ向き。turnsは90度の回数 (省略は1)
   | { kind: "mirror_x"; pivot: Point } // 左右反転
   | { kind: "mirror_y"; pivot: Point }; // 上下反転
 
@@ -35,8 +35,11 @@ export function transformPoint(p: Point, t: Transform): Point {
   switch (t.kind) {
     case "translate":
       return { x: p.x + t.dx, y: p.y + t.dy };
-    case "rotate":
-      return { x: t.pivot.x - (p.y - t.pivot.y), y: t.pivot.y + (p.x - t.pivot.x) };
+    case "rotate": {
+      let q = p;
+      for (let i = 0; i < (t.turns ?? 1); i++) q = { x: t.pivot.x - (q.y - t.pivot.y), y: t.pivot.y + (q.x - t.pivot.x) };
+      return q;
+    }
     case "mirror_x":
       return { x: 2 * t.pivot.x - p.x, y: p.y };
     case "mirror_y":
@@ -115,6 +118,12 @@ export function transformEntity(
   boxOf?: BoxOf,
   together?: ReadonlySet<string>,
 ): Entity | null {
+  if (t.kind === "rotate" && (t.turns ?? 1) > 1) {
+    const once: Transform = { kind: "rotate", pivot: t.pivot };
+    let next: Entity | null = e;
+    for (let i = 0; i < t.turns! && next; i++) next = transformEntity(next, once, boxOf, together);
+    return next;
+  }
   const move = (p: Point) => transformPoint(p, t);
   const rigid = t.kind === "translate";
   switch (e.kind) {
@@ -375,14 +384,19 @@ function detours(base: Point[], to: Point, centre: Point | undefined): Point[][]
   return out.map(simplify);
 }
 
+/**
+ * `t`は全部に共通の変換か、要素ごとの変換 (idから引く)。要素ごとの変換も、全部を同時に動かした
+ * ものとして計画する。1つずつ動かすと、途中でほかの部品のピンに重なった配線がつながってしまうため。
+ */
 export function planTransform(
   sheet: Sheet,
   resolve: (inst: SymbolInstance) => SymbolDef | undefined,
   ids: string[],
-  t: Transform,
+  t: Transform | ReadonlyMap<string, Transform>,
   opts: { follow: boolean; boxOf?: BoxOf },
 ): TransformPlan {
-  const selected = new Set(ids.filter((id) => sheet.entities[id]));
+  const transformOf = (id: string): Transform | undefined => ("kind" in t ? t : t.get(id));
+  const selected = new Set(ids.filter((id) => sheet.entities[id] && transformOf(id)));
   const rigidIds: string[] = [];
   const updates: Entity[] = [];
   const changedWires: TransformPlan["changedWires"] = [];
@@ -390,16 +404,17 @@ export function planTransform(
     if (e.kind === "wire") changedWires.push({ id: e.id, points: e.points });
   };
   /** 形を変えずにエンティティ全体を変換する。 */
-  const applyRigid = (id: string) => {
-    const next = transformEntity(sheet.entities[id], t, opts.boxOf, selected);
-    if (t.kind === "translate") rigidIds.push(id);
+  const applyRigid = (id: string, by: Transform) => {
+    const next = transformEntity(sheet.entities[id], by, opts.boxOf, selected);
+    if (by.kind === "translate") rigidIds.push(id);
     else if (next) updates.push(next);
     if (next) changed(next);
   };
 
-  selected.forEach(applyRigid);
+  selected.forEach((id) => applyRigid(id, transformOf(id)!));
 
-  const oldPins: Point[] = [];
+  /** 動く部品の元のピンと、その部品の変換。 */
+  const oldPins: { at: Point; by: Transform }[] = [];
   const pinsAfter: Point[] = [];
   /** 編集後の各ピンと、そのピンを持つ部品の位置 (ピンから外へ出る向きを決めるのに使う)。 */
   const afterPins: { at: Point; centre: Point }[] = [];
@@ -408,9 +423,9 @@ export function planTransform(
     const def = resolve(e);
     if (!def) continue;
     const moved = selected.has(id);
-    const after = moved ? (transformEntity(e, t) as Entity & SymbolInstance) : e;
+    const after = moved ? (transformEntity(e, transformOf(id)!) as Entity & SymbolInstance) : e;
     for (const pin of def.pins) {
-      if (moved) oldPins.push(transformLocal(pin.at, e));
+      if (moved) oldPins.push({ at: transformLocal(pin.at, e), by: transformOf(id)! });
       const at = transformLocal(pin.at, after);
       pinsAfter.push(at);
       afterPins.push({ at, centre: after.at });
@@ -432,28 +447,39 @@ export function planTransform(
       points.some((b, i) => same(b, p) || (i > 0 && onSegment(p, points[i - 1], b)));
     const isDot = (w: WireEntity) => w.points.every((p) => same(p, w.points[0]));
 
-    // 1) 両端とも動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
+    // 1) 両端とも同じ変換で動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
     //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す)
-    const carried = new Set<string>();
-    const riding = (p: Point) =>
-      oldPins.some((pin) => same(pin, p)) || wires.some((w) => carried.has(w.id) && onPath(p, w.points));
+    const carried = new Map<string, Transform>();
+    /** 位置`p`にある端を動かす変換 (動かなければundefined)。 */
+    const ridingBy = (p: Point): Transform | undefined => {
+      const pin = oldPins.find((o) => same(o.at, p));
+      if (pin) return pin.by;
+      const under = wires.find((w) => carried.has(w.id) && onPath(p, w.points));
+      return under && carried.get(under.id);
+    };
+    const riding = (p: Point) => !!ridingBy(p);
+    /** 同じ位置にある、`by`とは別に動く部品の変換 (長さの無い配線がつなぐ相手)。 */
+    const otherAt = (p: Point, by: Transform) => oldPins.find((o) => o.by !== by && same(o.at, p))?.by;
     for (let grew = true; grew; ) {
       grew = false;
       for (const w of wires) {
         if (carried.has(w.id)) continue;
-        if (!riding(w.points[0]) || !riding(w.points[w.points.length - 1])) continue;
-        if (isDot(w) && stayingPins.some((q) => same(q, w.points[0]))) continue;
-        carried.add(w.id);
+        const by = ridingBy(w.points[0]);
+        if (!by || ridingBy(w.points[w.points.length - 1]) !== by) continue;
+        if (isDot(w) && (stayingPins.some((q) => same(q, w.points[0])) || otherAt(w.points[0], by))) continue;
+        carried.set(w.id, by);
         grew = true;
       }
     }
-    carried.forEach(applyRigid);
+    carried.forEach((by, id) => applyRigid(id, by));
     // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
     for (const [id, e] of Object.entries(sheet.entities)) {
       if (selected.has(id) || (e.kind !== "junction" && e.kind !== "net_label")) continue;
-      if (wires.some((w) => carried.has(w.id) && onPath(e.at, w.points))) {
-        carried.add(id);
-        applyRigid(id);
+      const under = wires.find((w) => carried.has(w.id) && onPath(e.at, w.points));
+      if (under) {
+        const by = carried.get(under.id)!;
+        carried.set(id, by);
+        applyRigid(id, by);
       }
     }
 
@@ -474,23 +500,17 @@ export function planTransform(
 
     /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
     const extendedFrom: Point[] = [];
-    for (const e of wires) {
-      if (carried.has(e.id)) continue;
-      const first = riding(e.points[0]);
-      const last = riding(e.points[e.points.length - 1]);
-      if (!first && !last) continue;
-      // 追従する端が末尾になる向きで計算し、元の向きに戻す
-      const reversed = first && !last;
-      const ordered = reversed ? [...e.points].reverse() : e.points;
+    /** 配線の末尾の端を`by`で動かした点列 (動かさなければnull)。 */
+    const followEnd = (e: WireEntity, ordered: Point[], by: Transform): Point[] | null => {
       const end = ordered[ordered.length - 1];
-      const to = transformPoint(end, t);
-      if (same(to, end)) continue;
+      const to = transformPoint(end, by);
+      if (same(to, end)) return null;
       const marks = [...fixedMarks, ...fixedEnds(e.id)];
       // 元の配線に乗っていたもの。追従後の経路も必ずここを通す (つながりを切らない)
       const kept = marks.filter((q) => !same(q, end) && onPath(q, ordered));
       // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
       const shared = !isDot(e) && (marks.some((q) => same(q, end)) || wireThrough(end, e.id));
-      if (shared && extendedFrom.some((q) => same(q, end))) continue;
+      if (shared && extendedFrom.some((q) => same(q, end))) return null;
       if (shared) extendedFrom.push(end);
       // 新しく触れてはいけないもの: ほかのピン、元の配線に乗っていなかった接続点・配線の端
       const far = ordered[0];
@@ -509,8 +529,19 @@ export function planTransform(
       ];
       const choice =
         candidates.find((c) => keeps(c) && clear(c)) ?? candidates.find(keeps) ?? extend(ordered, to);
-      const routed = choice.map((p) => ({ ...p }));
-      const next: Entity = { ...e, points: reversed ? routed.reverse() : routed };
+      return choice.map((p) => ({ ...p }));
+    };
+    for (const e of wires) {
+      if (carried.has(e.id)) continue;
+      const last = ridingBy(e.points[e.points.length - 1]);
+      // 長さの無い配線は片方の端だけを引く。両側の部品が別々に動くときは、もう一方の端も引く
+      const first = isDot(e) && last ? otherAt(e.points[0], last) : ridingBy(e.points[0]);
+      let points = e.points;
+      if (last) points = followEnd(e, points, last) ?? points;
+      // 追従する端が末尾になる向きで計算し、元の向きに戻す
+      if (first) points = followEnd(e, [...points].reverse(), first)?.reverse() ?? points;
+      if (points === e.points) continue;
+      const next: Entity = { ...e, points };
       updates.push(next);
       changed(next);
     }

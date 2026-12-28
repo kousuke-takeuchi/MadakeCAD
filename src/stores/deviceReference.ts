@@ -1,6 +1,7 @@
 // 参照記号の操作 (画面32): 振り直しダイアログの開閉と、プロパティの参照記号の欄への移動。
 import { defineStore } from "pinia";
 import { useDocumentStore } from "./document";
+import { useUiStore } from "./ui";
 
 export const useDeviceReferenceStore = defineStore("deviceReference", {
   state: () => ({
@@ -23,6 +24,8 @@ export const useDeviceReferenceStore = defineStore("deviceReference", {
       this.renumberOpen = false;
     },
     focusReference() {
+      // パネルを非表示にしていると、移る先の欄が見えない
+      useUiStore().propertiesOpen = true;
       this.focusRequest += 1;
     },
   },

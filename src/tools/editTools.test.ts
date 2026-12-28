@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type Command, type Entity, type Patch, type Project, type Sheet, type SymbolDef } from "../ipc";
+import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
 import { loadPropertiesOpen, savePropertiesOpen, useUiStore } from "../stores/ui";
 import { EditorController } from "./controller";
@@ -106,6 +107,40 @@ describe("edit and view tools of screens 01 and 02", () => {
     expect(moved.points[0]).toEqual({ x: 45, y: 50 });
   });
 
+  // ja: 180度回す途中の向きでピンが重なる位置に別の部品の配線があっても、その配線はつながらず、動かない
+  it("never touches the wires a pin would only pass on its way to the new rotation", async () => {
+    const { controller } = setup([part("R1", 50, 50), part("R2", 55, 55), wire("w2", [50, 55], [30, 55])]);
+    await controller.setRotation(["R1"], 180);
+    const ids = sent[0].map((c) => (c.type === "update_entity" ? c.entity.id : c.type));
+    expect(ids).toEqual(["R1"]);
+  });
+
+  // ja: 近くに並ぶ部品の向きを同時にそろえても、それぞれの配線は自分の部品のピンにだけつながる
+  it("keeps the wires of neighbouring parts apart when both are turned", async () => {
+    const { controller } = setup([
+      part("R1", 50, 50), part("R2", 55, 55), wire("w1", [55, 50], [90, 50]), wire("w2", [50, 55], [20, 55]),
+    ]);
+    await controller.setRotation(["R1", "R2"], 90);
+    expect(sent).toHaveLength(1);
+    const points = (id: string) => {
+      const c = sent[0].find((x) => x.type === "update_entity" && x.entity.id === id);
+      return ((c as Extract<Command, { type: "update_entity" }>).entity as Extract<Entity, { kind: "wire" }>).points;
+    };
+    expect(points("w1")[0]).toEqual({ x: 50, y: 55 });
+    expect(points("w2")[0]).toEqual({ x: 55, y: 50 });
+    expect(sent[0].map((c) => c.type)).toEqual(["update_entity", "update_entity", "update_entity", "update_entity"]);
+  });
+
+  // ja: 2つの部品を結ぶ配線は、両方の部品の向きを変えると、両端がそれぞれの部品のピンに追従する
+  it("follows both ends of a wire between two turned parts", async () => {
+    const { controller } = setup([part("R1", 50, 50), part("R2", 100, 50), wire("w1", [55, 50], [95, 50])]);
+    await controller.setRotation(["R1", "R2"], 90);
+    const c = sent[0].find((x) => x.type === "update_entity" && x.entity.id === "w1") as Extract<Command, { type: "update_entity" }>;
+    const { points } = c.entity as Extract<Entity, { kind: "wire" }>;
+    expect(points[0]).toEqual({ x: 50, y: 55 });
+    expect(points[points.length - 1]).toEqual({ x: 100, y: 45 });
+  });
+
   // ja: すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない
   it("sends nothing when the rotation does not change", async () => {
     const { controller } = setup([part("R1", 50, 50, 90)]);
@@ -171,6 +206,47 @@ describe("edit and view tools of screens 01 and 02", () => {
     expect(controller.vp.scale).toBe(4);
     await controller.onKeyDown({ key: "Escape", code: "Escape" } as KeyboardEvent);
     expect(controller.zoomWindow).toBe(false);
+  });
+
+  // ja: 窓ズームの範囲をドラッグしている途中でEscキーを使うと、ボタンを離しても表示は変わらない
+  it("does not zoom when Escape is pressed during the drag", async () => {
+    const { controller } = setup([]);
+    controller.toggleZoomWindow();
+    controller.onPointerDown({ x: 10, y: 10 }, { button: 0 } as PointerEvent);
+    controller.onPointerMove({ x: 200, y: 200 });
+    await controller.onKeyDown({ key: "Escape", code: "Escape" } as KeyboardEvent);
+    await controller.onPointerUp();
+    expect(controller.vp.scale).toBe(4);
+    expect(controller.zoomWindow).toBe(false);
+  });
+
+  // ja: 窓ズームの間のダブルクリックは、描きかけの配線を確定しない
+  it("does not finish a wire on a double click in window zoom", async () => {
+    const { controller } = setup([]);
+    controller.setTool("wire");
+    for (const x of [10, 30]) controller.onPointerDown(controller.vp.toScreen({ x, y: 10 }), { button: 0 } as PointerEvent);
+    controller.toggleZoomWindow();
+    controller.onDoubleClick();
+    expect(controller.drawingWire).toBe(true);
+    expect(sent).toHaveLength(0);
+  });
+
+  // ja: 窓ズームの途中でツールを選び直すと、窓ズームの案内がステータスバーから消える
+  it("clears the window zoom hint when the tool is chosen again", () => {
+    const { controller } = setup([]);
+    controller.toggleZoomWindow();
+    expect(useUiStore().status).toBeTruthy();
+    controller.setTool("select");
+    expect(controller.zoomWindow).toBe(false);
+    expect(useUiStore().status).toBeNull();
+  });
+
+  // ja: プロパティパネルを非表示にしていても、参照記号の欄へ移る操作でパネルが表示される
+  it("shows the hidden properties panel when the reference field is asked for", () => {
+    const ui = useUiStore();
+    ui.propertiesOpen = false;
+    useDeviceReferenceStore().focusReference();
+    expect(ui.propertiesOpen).toBe(true);
   });
 
   // ja: 作図中の配線は、1点戻す、キャンセル、確定ができ、点が1つだけの確定は配線を作らない

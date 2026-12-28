@@ -356,7 +356,7 @@ export class EditorController {
     this.wireAnchors = [];
     this.shapePoints = [];
     this.dimFirst = null;
-    this.zoomWindow = false;
+    this.endZoomWindow();
     this.dragMode = "none";
     this.moveDelta = { x: 0, y: 0 };
     this.movePlan = null;
@@ -432,10 +432,20 @@ export class EditorController {
 
   /** 窓ズームを始める (もう一度呼ぶと取り消す)。 */
   toggleZoomWindow() {
-    this.zoomWindow = !this.zoomWindow;
-    if (this.zoomWindow) useUiStore().hint(i18n.global.t("editTools.windowZoomHint"));
-    else useUiStore().clearMessage();
+    if (this.zoomWindow) this.endZoomWindow();
+    else {
+      this.zoomWindow = true;
+      useUiStore().hint(i18n.global.t("editTools.windowZoomHint"));
+    }
     this.requestRedraw();
+  }
+
+  /** 窓ズームを終える。範囲のドラッグの途中なら、ボタンを離しても拡大しない。案内も消す。 */
+  private endZoomWindow() {
+    if (!this.zoomWindow) return;
+    this.zoomWindow = false;
+    if (this.dragMode === "zoom_window") this.dragMode = "none";
+    useUiStore().clearMessage();
   }
 
   /**
@@ -558,7 +568,7 @@ export class EditorController {
     }
     const changed = this.tool !== tool;
     this.tool = tool;
-    this.zoomWindow = false;
+    this.endZoomWindow();
     this.placeMirror = false;
     this.placeRotation = 0;
     this.dimFirst = null;
@@ -1076,8 +1086,7 @@ export class EditorController {
         // 動かさないクリックは範囲にしない (窓ズームのまま、次のドラッグを待つ)
         if (Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) * this.vp.scale <= BOX_MIN_PX) break;
         this.vp.fitRect(a, b, this.viewSize.w, this.viewSize.h, 0, Infinity);
-        this.zoomWindow = false;
-        useUiStore().clearMessage();
+        this.endZoomWindow();
         this.syncCursor();
         break;
       }
@@ -1258,6 +1267,8 @@ export class EditorController {
   }
 
   onDoubleClick() {
+    // 窓ズームの間のクリックは作図に使わないので、描きかけの線も確定しない
+    if (this.zoomWindow) return;
     if (this.tool === "wire") void this.commitWire();
     // 折れ線はダブルクリックで確定する (最後のクリックは点として数えない)
     if (this.tool === "shape_polyline") void this.commitPolyline();
@@ -1514,32 +1525,17 @@ export class EditorController {
   private async setRotationNow(ids: string[], degrees: number) {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
-    let working = sheet;
-    let pinsAfter: Point[] = [];
-    const updates = new Map<string, Entity>();
-    const wires = new Map<string, Point[]>();
+    const turns = new Map<string, Transform>();
     for (const id of ids) {
-      // 盤の部品の向きは0度と90度だけなので、1回の回転で入れ替わる
-      for (let turn = 0; turn < 4; turn++) {
-        const e = working.entities[id];
-        if (!e || !("rotation" in e) || (e.rotation ?? 0) === degrees) break;
-        const pivot = e.kind === "footprint" ? selectionPivot(working, [id]) : "at" in e ? e.at : null;
-        if (!pivot || typeof pivot !== "object") break;
-        const t: Transform = { kind: "rotate", pivot };
-        const plan = planTransform(working, this.store.resolveInstance, [id], t, { follow: true, boxOf: this.boxOf });
-        working = applyPlan(working, plan, t);
-        for (const u of plan.updates) updates.set(u.id, u);
-        for (const w of plan.changedWires) wires.set(w.id, w.points);
-        pinsAfter = plan.pinsAfter;
-      }
+      const e = sheet.entities[id];
+      if (e?.kind !== "symbol" && e?.kind !== "net_label" && e?.kind !== "footprint") continue;
+      const quarters = ((((degrees - (e.rotation ?? 0)) % 360) + 360) % 360) / 90;
+      // 盤の部品の向きは0度と90度だけなので、180度の違いは同じ向き
+      const count = e.kind === "footprint" ? quarters % 2 : quarters;
+      if (count) turns.set(id, { kind: "rotate", pivot: e.kind === "footprint" ? selectionPivot(sheet, [id]) : e.at, turns: count });
     }
-    if (!updates.size) return;
-    const plan: TransformPlan = {
-      rigidIds: [],
-      updates: [...updates.values()],
-      changedWires: [...wires].map(([id, points]) => ({ id, points })),
-      pinsAfter,
-    };
+    if (!turns.size) return;
+    const plan = planTransform(sheet, this.store.resolveInstance, [...turns.keys()], turns, { follow: true, boxOf: this.boxOf });
     await this.commitPlan(sheet, plan, { kind: "rotate", pivot: { x: 0, y: 0 } });
   }
 
