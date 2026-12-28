@@ -17,6 +17,9 @@ import RibbonBar from "./RibbonBar.vue";
 import StatusBar from "./StatusBar.vue";
 import RevisionsDialog from "./RevisionsDialog.vue";
 import WirePartsDialog from "./WirePartsDialog.vue";
+import TerminationRulesDialog from "./TerminationRulesDialog.vue";
+import TerminalCapacityDialog from "./TerminalCapacityDialog.vue";
+import ElectricalSettingsDialog from "./ElectricalSettingsDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import TagStyleDialog from "./TagStyleDialog.vue";
 import SheetPaperDialog from "./SheetPaperDialog.vue";
@@ -206,6 +209,9 @@ onBeforeUnmount(() => {
     <SettingsDialog />
     <RevisionsDialog />
     <WirePartsDialog />
+    <TerminationRulesDialog />
+    <TerminalCapacityDialog />
+    <ElectricalSettingsDialog />
     <ProjectInfoDialog />
     <TagStyleDialog />
     <SheetPaperDialog />

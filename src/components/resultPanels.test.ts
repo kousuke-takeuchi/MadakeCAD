@@ -171,14 +171,14 @@ describe("simulation panel additions", () => {
     expect(html).not.toContain("電源 24V");
   });
 
-  // ja: 電圧降下は限度と判定を表示し、「電気の設定」の画面がない間はボタンを表示しない
-  it("shows the limit and the judgement of each load without a settings button", async () => {
+  // ja: 電圧降下は限度と判定を表示し、「電気の設定...」のリンクを添える
+  it("shows the limit, the settings link and the judgement of each load", async () => {
     const load = { entity_id: "a", reference: "L1", supply_volts: 24, load_volts: 23, drop: 1, percent: 4.2, over: true, three_phase: false, reason: null };
     const other = { ...load, entity_id: "x", reference: "L9", load_volts: null, drop: null, percent: null, over: false, reason: "no_length" as const };
     show({}, { tab: "drops", drops: { limit_percent: 3, loads: [load, other] } });
     const html = await render(SimulationPanel);
     expect(html).toContain("限度は電源電圧の 3 % です。");
-    expect(html).not.toContain("電気の設定");
+    expect(html).toContain("電気の設定...");
     expect(html).toContain("限度 3 % を超えています。");
     expect(html).toContain("未評価: 電線の長さがありません。");
     expect(html).toContain("限度超過 1");

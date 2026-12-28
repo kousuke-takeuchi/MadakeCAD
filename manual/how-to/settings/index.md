@@ -8,5 +8,6 @@
 install
 language
 general-settings
+electrical
 update
 ```

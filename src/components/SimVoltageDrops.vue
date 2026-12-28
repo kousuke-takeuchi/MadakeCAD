@@ -56,10 +56,8 @@ function pick(l: LoadDrop, sheet: Sheet | undefined) {
   <div class="list">
     <div v-if="sim.drops" class="limit">
       {{ t("simulation.drops.limit", { limit }) }}
-      <template v-if="openSettings">
-        {{ t("simulation.drops.limitChange") }}
-        <button class="link" @click="openSettings()">{{ t("simulation.drops.settings") }}</button>
-      </template>
+      {{ t("simulation.drops.limitChange") }}
+      <button class="link" @click="openSettings()">{{ t("simulation.drops.settings") }}</button>
     </div>
     <div v-if="sim.dropsError" class="empty">{{ sim.dropsError }}</div>
     <div v-else-if="sim.drops && !loads.length" class="empty">{{ t("simulation.drops.none") }}</div>

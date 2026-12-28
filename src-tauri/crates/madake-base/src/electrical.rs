@@ -460,6 +460,27 @@ pub fn resolved_sheet<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet>
     }
 }
 
+/// 許容電流の表の1行。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct AmpacityRow {
+    pub sq: f64,
+    pub amps: f64,
+}
+
+/// 電気の設定の画面が表示する値: 許容電流の表と、設定の初期値。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ElectricalReference {
+    pub ampacity: Vec<AmpacityRow>,
+    pub defaults: ElectricalSettings,
+}
+
+pub fn reference() -> ElectricalReference {
+    ElectricalReference {
+        ampacity: crate::rating::ampacity_rows().iter().map(|&(sq, amps)| AmpacityRow { sq, amps }).collect(),
+        defaults: ElectricalSettings::default(),
+    }
+}
+
 impl ElectricalSettings {
     pub fn validate(&self) -> Result<(), String> {
         if self.ampacity_table != AMPACITY_TABLE {

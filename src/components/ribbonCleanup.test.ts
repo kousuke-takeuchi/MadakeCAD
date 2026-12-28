@@ -6,6 +6,7 @@ import { renderToString } from "vue/server-renderer";
 import { i18n } from "../i18n";
 import { useUiStore, type RibbonTab } from "../stores/ui";
 import RibbonBar from "./RibbonBar.vue";
+import { RIBBON_SMALL_ROWS } from "./ribbonLayout";
 
 const TABS: RibbonTab[] = ["home", "project", "schematic", "panel", "report", "io", "view", "admin"];
 
@@ -78,6 +79,16 @@ describe("ribbon", () => {
     for (const tab of TABS) expect((await buttonLabels(tab)).length, tab).toBeGreaterThan(0);
   });
 
+  // ja: どのタブでも、小ボタンの1列は4個までで、リボンの下端からはみ出すボタンはない
+  it("never stacks more small buttons in a column than the ribbon can show", async () => {
+    for (const tab of TABS) {
+      for (const column of (await ribbonBody(tab)).split('class="ribbon-smalls"').slice(1)) {
+        const rows = column.split("</div>")[0].match(/<button/g)?.length ?? 0;
+        expect(rows, tab).toBeLessThanOrEqual(RIBBON_SMALL_ROWS);
+      }
+    }
+  });
+
   // ja: 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる
   it("orders the schematic tab groups by the drawing workflow", async () => {
     expect(await groupNames("schematic")).toEqual([
@@ -90,7 +101,7 @@ describe("ribbon", () => {
     expect(await buttonLabels("schematic")).toEqual([
       "部品挿入", "回路テンプレート", "マクロとして保存",
       "配線", "ケーブル", "ハーネス",
-      "線番", "線番の状態の変更", "線番の書式", "電線品番凡例", "電線品番表...",
+      "線番", "線番の状態の変更", "線番の書式", "電線品番凡例", "電線品番表...", "端末処理のルール...",
       "選択", "削除", "参照記号の振り直し",
       "矩形", "線", "円", "折れ線",
       "検証", "シミュレーション",
@@ -102,10 +113,10 @@ describe("ribbon", () => {
     expect(await groupNames("project")).toEqual(["プロジェクト", "シート", "作図の開始"]);
   });
 
-  // ja: プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
-  it("places project information, the reference format and the sheet actions on the project tab", async () => {
+  // ja: プロジェクト情報、参照記号の形式、電気の設定、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
+  it("places project information, the reference format, the electrical settings and the sheet actions on the project tab", async () => {
     expect(await buttonLabels("project")).toEqual([
-      "プロジェクト情報", "参照記号の形式", "シートを追加", "用紙", "改訂欄",
+      "プロジェクト情報", "参照記号の形式", "電気の設定...", "シートを追加", "用紙", "改訂欄",
       "回路テンプレート", "図枠テンプレート", "テンプレートのフォルダ",
     ]);
   });
