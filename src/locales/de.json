@@ -2858,5 +2858,72 @@
     "save": "Speichern",
     "cancel": "Abbrechen",
     "savedLog": "Kennzeichenformat gespeichert"
+  },
+  "potential": {
+    "title": "Potenzialliste",
+    "section": "Potenzial",
+    "kindRow": "Art",
+    "poleRow": "Pol / Phase",
+    "voltsRow": "Nennspannung",
+    "systemRow": "System",
+    "originRow": "Ermittelt durch",
+    "supplyRow": "Versorgung",
+    "sheetRow": "Blätter",
+    "determinedRow": "Potenzial",
+    "unspecified": "Nicht angegeben",
+    "none": "Keine",
+    "unset": "Nicht gesetzt",
+    "conflict": "Widerspruch",
+    "kind": {
+      "dc": "Gleichstrom",
+      "ac": "Wechselstrom",
+      "pe": "Schutzerde",
+      "signal": "Signal",
+      "unknown": "Unbekannt"
+    },
+    "system": {
+      "dc": "Gleichstrom",
+      "ac1": "Einphasig",
+      "ac3": "Drehstrom"
+    },
+    "origin": {
+      "entered": "Eingabe",
+      "supply": "Quelle",
+      "followed": "Übernommen",
+      "unknown": "Nicht gesetzt"
+    },
+    "source": {
+      "net_label": "Netzname „{name}“",
+      "mark": "Versorgungssymbol „{name}“",
+      "pin": "Pin {pin} von {name}"
+    },
+    "powerMark": "Versorgungssymbol",
+    "earthMark": "Erdungssymbol",
+    "separator": ", ",
+    "moreSupplies": "{list} und {count} weitere",
+    "unnamed": "Netz ohne Namen",
+    "unnamedAt": "Netz ohne Namen ({pin})",
+    "notDecidedHint": "Der Netzname legt das Potenzial nicht fest. Wählen Sie eine Art.",
+    "supplyHint": "Das Netz ist mit einer Quelle verbunden, daher steht das Potenzial fest.",
+    "threePhaseHint": "Bei Drehstrom ist die Nennspannung die Außenleiterspannung.",
+    "placeLabelHint": "Platzieren Sie einen Netznamen, um das Potenzial festzulegen.",
+    "conflictNotice": "Die Potenziale dieses Netzes stimmen nicht überein.",
+    "others": "Weitere Angaben: {list}",
+    "otherFact": "{value} ({place} auf {sheet})",
+    "showInList": "In der Potenzialliste prüfen",
+    "error": {
+      "negative": "Geben Sie eine Nennspannung ab 0 ein.",
+      "number": "Geben Sie für die Nennspannung eine Zahl ein."
+    },
+    "netCount": "{count} Netze",
+    "filterHint": "Nur diese Gruppe anzeigen",
+    "sheetFilter": "Blatt",
+    "allSheets": "Alle Blätter",
+    "close": "Schließen",
+    "empty": "Keine Netze vorhanden. Sobald Sie Leitungen zeichnen, erscheinen sie hier.",
+    "conflictAction": "Die Potenziale dieses Netzes stimmen nicht überein. Gleichen Sie sie an.",
+    "factAt": "{place} bei {zone} auf {sheet}",
+    "showOnDrawing": "In der Zeichnung zeigen",
+    "filterHidden": "{count} Zeilen sind durch den Filter ausgeblendet."
   }
 }

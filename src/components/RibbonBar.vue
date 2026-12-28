@@ -7,7 +7,7 @@ import {
   ListFilter, Minus,
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
-  Table2, TableProperties, Tag, Trash2, Type,
+  Table2, TableProperties, Tag, Trash2, Type, Zap,
   type LucideIcon,
 } from "lucide-vue-next";
 import { computed, inject, ref } from "vue";
@@ -41,6 +41,7 @@ import { useSymbolEditorStore } from "../stores/symbolEditor";
 import { usePlcIoStore } from "../stores/plcIo";
 import { useTerminalsStore } from "../stores/terminals";
 import { useWireNumbersStore } from "../stores/wireNumbers";
+import { usePotentialsStore } from "../stores/potentials";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useWirePartTableStore } from "../stores/wireParts";
 import { useSimulationStore } from "../stores/simulation";
@@ -86,6 +87,7 @@ const projectInfo = useProjectInfoStore();
 const tagStyle = useTagStyleStore();
 const sheetPaper = useSheetPaperStore();
 const wireNumbers = useWireNumbersStore();
+const potentials = usePotentialsStore();
 const deviceReferences = useDeviceReferenceStore();
 const { t } = useI18n();
 
@@ -931,7 +933,7 @@ const groups = computed<RibbonGroup[]>(() => [
       action: () => openWireNumbers(),
       isDisabled: schematicOnly,
     },
-    small: [[
+    small: smallColumns([
       {
         label: t("wireNumbers.stateDialog.ribbonButton"),
         icon: ListChecks,
@@ -956,7 +958,13 @@ const groups = computed<RibbonGroup[]>(() => [
         action: () => openWirePartTable(),
         isActive: () => wirePartTable.open,
       },
-    ]],
+      {
+        label: t("potential.title"),
+        icon: Zap,
+        action: () => potentials.open(),
+        isActive: () => potentials.panelOpen,
+      },
+    ]),
   },
   {
     name: t("ribbon.schematicGroup.edit"),

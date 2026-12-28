@@ -110,7 +110,7 @@
 
 接点、ヒューズ、遮断器の先に引き継いだ電位は、一覧に表示するだけです。食い違いの判定には使いません。コネクタの相手側には引き継ぎません。
 
-電位の指定と一覧の表示は、画面ではまだできません。［madake］コマンドの`potential-set`と`potentials`を使います（{doc}`/reference/cli-commands`）。
+電位の指定と一覧の表示の手順は、{doc}`/how-to/wiring/potential`を参照してください。［madake］コマンドの`potential-set`と`potentials`も使えます（{doc}`/reference/cli-commands`）。
 
 ## 以前の版の図面
 

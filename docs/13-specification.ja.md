@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6704仕様項目**。
+全6領域・**6735仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5767,7 +5767,7 @@
 - ほかのパネルを開いたまま新しいパネルを開くと、新しいパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - 開いているパネルの検証や計算をもう一度実行すると、そのパネルが見える位置までスクロールする <sub>`revealing a bottom panel`</sub>
 - パネルを閉じたときは、ほかのパネルの表示位置を動かさない <sub>`revealing a bottom panel`</sub>
-- 下部の5つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
+- 下部の6つのパネルは、すべて見える位置へのスクロールの対象になる <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5832,6 +5832,33 @@
 - 新しい型番が部品DBにあれば、別の方法で入れた属性も新しい部品の定格に置き換える <sub>`attributes after the part number changes`</sub>
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- 電圧は3桁区切りと「−」で表示する <sub>`potential text`</sub>
+- 電位は種類、極・相、公称電圧の順に表示し、ない項目は省く <sub>`potential text`</sub>
+- 供給元が多いときは、3つまで表示して残りを個数にする <sub>`potential text`</sub>
+- 交流の負の電圧と数値でない入力は誤りにし、直流の負の電圧と空欄は受け付ける <sub>`potential input`</sub>
+- 「指定しない」は指定の解除になり、種類に合わない極・相と電圧は送らない <sub>`potential input`</sub>
+- 保存した指定は入力欄に戻り、読めない指定は「指定しない」にする <sub>`potential input`</sub>
+
+### potentialScreens
+
+- 直流の指定は、種類、極・相、公称電圧、系統、供給元と「入力」を表示する <sub>`potential section of the properties`</sub>
+- 保護接地と信号には、極・相と公称電圧の欄を表示しない <sub>`potential section of the properties`</sub>
+- 三相交流には、公称電圧が線間電圧であることを表示する <sub>`potential section of the properties`</sub>
+- 指定がなく電源から決まるネットは、決定した電位と供給元を表示する <sub>`potential section of the properties`</sub>
+- 決定できないネットは「未設定」と、種類を選ぶ案内を表示する <sub>`potential section of the properties`</sub>
+- 交流の負の電圧は、誤りを表示する <sub>`potential section of the properties`</sub>
+- 不一致のネットは、ほかの指定と「電位の一覧で確認」を表示する <sub>`potential section of the properties`</sub>
+- 電源の印は、ネット名の区分も表示する <sub>`potential section of the properties`</sub>
+- 配線を選ぶと、ネット名と電位を表示するだけで、入力欄はない <sub>`potential section of the properties`</sub>
+- ラベルのないネットの配線は、ネットラベルの配置を案内する <sub>`potential section of the properties`</sub>
+- 閉じている間は何も表示しない <sub>`potential list panel`</sub>
+- ネットの数、未設定の数、列の見出し、名前のないネットのピンを表示する <sub>`potential list panel`</sub>
+- 不一致は先頭に表示し、最初の不一致は内訳と「図面で表示」を開いた状態にする <sub>`potential list panel`</sub>
+- 「未設定」で絞り込むと、表示していない件数を知らせる <sub>`potential list panel`</sub>
+- ネットがないときは、配線を作図すると表示することを知らせる <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -6688,6 +6715,19 @@
 - 保存していない入力がなければ、確認せずにCSVを読み込む <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - モジュールを続けて切り替えたとき、前のモジュールの表が遅れて届いても、選んだモジュールの表と入力中の内容を残す <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - 読み込みの途中で閉じた場合、あとから届いた表は残らない <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- 図面が変わらないあいだは、何度呼んでも1回だけ読み込む <sub>`loading the potentials`</sub>
+- 編集や元に戻すで図面の版が変わると、読み込み直す <sub>`loading the potentials`</sub>
+- 読み込み中に何度編集しても、読み終えたあとに1回だけ読み直す <sub>`loading the potentials`</sub>
+- 読み込みに失敗したら前の内容を残し、繰り返し要求しない <sub>`loading the potentials`</sub>
+- 不一致を先頭に、次に決定した電位、未設定、名前のないネットの順に並べる <sub>`the potential list`</sub>
+- 不一致のネットは未設定に数えず、種類を「不明」と入力したネットも未設定にしない <sub>`the potential list`</sub>
+- バッジの絞り込みは、もう一度押すと解除する。シートの絞り込みと合わせて使える <sub>`the potential list`</sub>
+- 最初の不一致の内訳は、開いた状態で表示する <sub>`the potential list`</sub>
+- 「電位の一覧で確認」は、絞り込みを解いて一覧を開き、そのネットの行を開く <sub>`the potential list`</sub>
+- ラベル、印、配線から、それが載っているネットを引く <sub>`the potential list`</sub>
 
 ### printedLengths
 

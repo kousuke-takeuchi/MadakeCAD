@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6704 specification clauses** across 6 areas.
+**6735 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5767,7 +5767,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - scrolls to a panel that has just opened <sub>`revealing a bottom panel`</sub>
 - scrolls to an open panel when its run finishes again <sub>`revealing a bottom panel`</sub>
 - does not scroll when a panel closes <sub>`revealing a bottom panel`</sub>
-- covers all five bottom panels <sub>`revealing a bottom panel`</sub>
+- covers all six bottom panels <sub>`revealing a bottom panel`</sub>
 
 ### panelScale
 
@@ -5832,6 +5832,33 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
+
+### potential
+
+- writes volts with thousands separators and a real minus sign <sub>`potential text`</sub>
+- joins the kind, pole and voltage, leaving out what is missing <sub>`potential text`</sub>
+- shortens a long list of supplies <sub>`potential text`</sub>
+- rejects a negative AC voltage and text that is not a number <sub>`potential input`</sub>
+- turns the fields into the value to set, dropping what the kind does not take <sub>`potential input`</sub>
+- reads a stored value back, and treats an unreadable one as not specified <sub>`potential input`</sub>
+
+### potentialScreens
+
+- shows an entered DC potential with its system and supply <sub>`potential section of the properties`</sub>
+- has no pole or voltage field for protective earth <sub>`potential section of the properties`</sub>
+- says that the nominal voltage of three phases is the line voltage <sub>`potential section of the properties`</sub>
+- shows the potential decided from the supply when none is entered <sub>`potential section of the properties`</sub>
+- says that the potential cannot be decided from the net name <sub>`potential section of the properties`</sub>
+- shows the error for a negative AC voltage <sub>`potential section of the properties`</sub>
+- lists the other specifications of a mismatched net <sub>`potential section of the properties`</sub>
+- adds the net name section for a power mark <sub>`potential section of the properties`</sub>
+- only shows the potential for a wire <sub>`potential section of the properties`</sub>
+- tells to place a label when the wire's net has none <sub>`potential section of the properties`</sub>
+- renders nothing while closed <sub>`potential list panel`</sub>
+- lists the nets with counts, columns and the pin of an unnamed net <sub>`potential list panel`</sub>
+- puts a mismatch first and opens it <sub>`potential list panel`</sub>
+- says how many rows the filter hides <sub>`potential list panel`</sub>
+- says there are no nets yet <sub>`potential list panel`</sub>
 
 ### propertyCommands
 
@@ -6688,6 +6715,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - imports without asking when nothing was edited <sub>`PLC I/O CSV import with unsaved changes`</sub>
 - keeps the chosen module's table and edits when another module's answer arrives later <sub>`PLC I/O editor with answers that arrive out of order`</sub>
 - keeps nothing when the editor was closed before the table arrived <sub>`PLC I/O editor with answers that arrive out of order`</sub>
+
+### potentials
+
+- asks once while the drawing does not change <sub>`loading the potentials`</sub>
+- asks again after an edit or an undo <sub>`loading the potentials`</sub>
+- reads once more, not once per edit, when the drawing changes during a load <sub>`loading the potentials`</sub>
+- keeps what it had and does not retry in a loop when the load fails <sub>`loading the potentials`</sub>
+- sorts mismatches first, then known potentials, unset nets and unnamed nets <sub>`the potential list`</sub>
+- counts neither a mismatch nor an entered unknown kind as unset <sub>`the potential list`</sub>
+- filters by badge and by sheet, and a second press removes the badge filter <sub>`the potential list`</sub>
+- opens the first mismatch by default <sub>`the potential list`</sub>
+- opens the panel at the net and removes the filters <sub>`the potential list`</sub>
+- finds the net of a label or a wire, and nothing for other entities <sub>`the potential list`</sub>
 
 ### printedLengths
 

@@ -730,6 +730,7 @@ export type Command =
   /** 機器の電気特性を変える。null は入力の取り消し。 */
   | { type: "set_device_electrical"; id: string; values: Record<string, RatingValue | null> }
   | { type: "set_electrical_settings"; settings: ElectricalSettings }
+  | { type: "set_potential"; sheet_id: string; id: string; potential: PotentialDef | null }
   | { type: "delete_entities"; sheet_id: string; ids: string[] }
   | { type: "move_entities"; sheet_id: string; ids: string[]; dx: number; dy: number }
   | { type: "set_wire_parts"; wire_parts: WirePart[] }
@@ -1076,6 +1077,60 @@ export interface ElectricalSettings {
   reduction_factor: number;
   voltage_drop_percent: number;
   default_source_voltage: number;
+}
+
+export type PotentialKind = "dc" | "ac" | "pe" | "signal" | "unknown";
+export type Pole = "plus" | "minus" | "l" | "l1" | "l2" | "l3" | "n";
+
+/** ネットラベルや電源の印に入力する電位 (Rust側 potential::PotentialDef)。 */
+export interface PotentialDef {
+  kind: PotentialKind;
+  nominal_v?: number;
+  pole?: Pole;
+}
+
+export interface EntityRef {
+  sheet_id: string;
+  entity_id: string;
+}
+
+/** 食い違っているネットの、指定か電源の端子の1つ (Rust側 potential::PotentialFact)。 */
+export interface PotentialFact {
+  kind: PotentialKind;
+  pole: Pole | null;
+  nominal_v: number | null;
+  entered: boolean;
+  source: "net_label" | "mark" | "pin";
+  name: string;
+  pin: string;
+  sheet_id: string;
+  sheet_name: string;
+  zone: string;
+  entity_id: string;
+}
+
+/** ネット1つの電位 (Rust側 potential::PotentialRow)。 */
+export interface PotentialRow {
+  name: string;
+  sheets: string[];
+  kind: PotentialKind;
+  pole: Pole | null;
+  nominal_v: number | null;
+  system: "dc" | "ac1" | "ac3" | null;
+  supplies: string[];
+  origin: "entered" | "supply" | "followed" | "unknown";
+  labels: EntityRef[];
+  conflicted?: boolean;
+  sheet_ids: string[];
+  wires: EntityRef[];
+  targets: EntityRef[];
+  unnamed: boolean;
+  first_pin: string | null;
+  facts: PotentialFact[];
+}
+
+export interface PotentialList {
+  nets: PotentialRow[];
 }
 
 /** 型付きの定格の値 (Rust側 electrical::RatingValue)。 */
@@ -2069,6 +2124,8 @@ interface Ipc extends RecoveryIpc {
   getDeviceTree(): Promise<DeviceNode[]>;
   /** 選んだシンボルの電気特性。役割のない部品と、役割の違う部品を混ぜて選んだときは null。 */
   electricalView(sheetId: string, entityIds: string[], drafts: Record<string, string>): Promise<ElectricalView | null>;
+  /** プロジェクト全体の電位の一覧。 */
+  potentialList(): Promise<PotentialList>;
   /** 参照記号の振り直しの一覧 (図面は変えない)。 */
   renumberPreview(request: RenumberRequest): Promise<RenumberRow[]>;
   /**
@@ -2218,6 +2275,7 @@ const tauriIpc: Ipc = {
   getDeviceTree: () => invoke<DeviceNode[]>("get_device_tree"),
   electricalView: (sheetId, entityIds, drafts) =>
     invoke<ElectricalView | null>("electrical_view", { sheetId, entityIds, drafts }),
+  potentialList: () => invoke<PotentialList>("potential_list"),
   renumberPreview: (request: RenumberRequest) => invoke<RenumberRow[]>("renumber_preview", { request }),
   unplacedComponents: () => invoke<UnplacedComponent[]>("unplaced_components"),
   listTerminalBlocks: (sheetId: string | null) =>
@@ -2486,6 +2544,7 @@ const httpIpc: Ipc = {
         body: JSON.stringify({ sheet_id: sheetId, entity_ids: entityIds, drafts }),
       })
     ).view,
+  potentialList: () => http<PotentialList>("/potentials/list"),
   renumberPreview: async (request) =>
     (await http<{ rows: RenumberRow[] }>("/devices/renumber-preview", { method: "POST", body: JSON.stringify(request) })).rows,
   unplacedComponents: async () =>

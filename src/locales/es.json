@@ -2858,5 +2858,72 @@
     "save": "Guardar",
     "cancel": "Cancelar",
     "savedLog": "Se guardó el formato de referencia"
+  },
+  "potential": {
+    "title": "Lista de potenciales",
+    "section": "Potencial",
+    "kindRow": "Tipo",
+    "poleRow": "Polo / fase",
+    "voltsRow": "Tensión nominal",
+    "systemRow": "Sistema",
+    "originRow": "Determinado por",
+    "supplyRow": "Alimentación",
+    "sheetRow": "Hojas",
+    "determinedRow": "Potencial",
+    "unspecified": "Sin especificar",
+    "none": "Ninguno",
+    "unset": "Sin definir",
+    "conflict": "Discrepancia",
+    "kind": {
+      "dc": "CC",
+      "ac": "CA",
+      "pe": "Tierra de protección",
+      "signal": "Señal",
+      "unknown": "Desconocido"
+    },
+    "system": {
+      "dc": "CC",
+      "ac1": "CA monofásica",
+      "ac3": "CA trifásica"
+    },
+    "origin": {
+      "entered": "Introducido",
+      "supply": "Fuente",
+      "followed": "Heredado",
+      "unknown": "Sin definir"
+    },
+    "source": {
+      "net_label": "etiqueta de red «{name}»",
+      "mark": "símbolo de alimentación «{name}»",
+      "pin": "pin {pin} de {name}"
+    },
+    "powerMark": "Símbolo de alimentación",
+    "earthMark": "Símbolo de tierra",
+    "separator": ", ",
+    "moreSupplies": "{list} y {count} más",
+    "unnamed": "Red sin nombre",
+    "unnamedAt": "Red sin nombre ({pin})",
+    "notDecidedHint": "El nombre de la red no define el potencial. Seleccione un tipo.",
+    "supplyHint": "La red está conectada a una fuente, por lo que su potencial está determinado.",
+    "threePhaseHint": "En CA trifásica, la tensión nominal es la tensión entre fases.",
+    "placeLabelHint": "Coloque una etiqueta de red para definir el potencial.",
+    "conflictNotice": "Los potenciales de esta red no coinciden.",
+    "others": "Otras especificaciones: {list}",
+    "otherFact": "{value} ({place} en {sheet})",
+    "showInList": "Comprobar en la lista de potenciales",
+    "error": {
+      "negative": "Introduzca una tensión nominal de 0 o más.",
+      "number": "Introduzca un número como tensión nominal."
+    },
+    "netCount": "{count} redes",
+    "filterHint": "Mostrar solo este grupo",
+    "sheetFilter": "Hoja",
+    "allSheets": "Todas las hojas",
+    "close": "Cerrar",
+    "empty": "No hay redes. Aparecen aquí cuando dibuja cables.",
+    "conflictAction": "Los potenciales de esta red no coinciden. Unifíquelos.",
+    "factAt": "{place} en {zone} de {sheet}",
+    "showOnDrawing": "Mostrar en el plano",
+    "filterHidden": "El filtro oculta {count} filas."
   }
 }
