@@ -81,12 +81,12 @@ describe("function and location rows", () => {
 });
 
 describe("function and location of several parts", () => {
-  // ja: 複数の部品を選ぶと、値が違う欄は「複数の値」と表示し、同じ値の欄はその値を入れ、入力前は適用できない
+  // ja: 複数の部品を選ぶと、値が違う欄は「*各種*」と表示し、同じ値の欄はその値を入れ、入力前は適用できない
   it("marks mixed values, fills common ones and waits for an entry", async () => {
     const doc = load("MP1", "MP2");
     doc.selection = new Set(["s1", "s2"]);
     let html = await render(MultiDeviceAspects);
-    expect(html.match(/placeholder="([^"]*)"/g)).toEqual(['placeholder="なし"', 'placeholder="複数の値"']);
+    expect(html.match(/placeholder="([^"]*)"/g)).toEqual(['placeholder="なし"', 'placeholder="*各種*"']);
     expect(html).toMatch(/<button[^>]* disabled[^>]*>適用<\/button>/);
     expect(words(html)).toContain("入力した欄だけを、選択した 2 個に適用します。");
     load("MP1", "MP1");

@@ -57,6 +57,7 @@ import { useVerificationStore } from "../stores/verification";
 import type { EditorController } from "../tools/controller";
 import { useUiStore, type RibbonTab } from "../stores/ui";
 import { smallColumns } from "./ribbonLayout";
+import { useRibbonEditTools } from "./ribbonEditTools";
 import PanelAlignPopover from "./PanelAlignPopover.vue";
 import AddSheetMenu from "./AddSheetMenu.vue";
 import WireTypePicker from "./WireTypePicker.vue";
@@ -124,6 +125,7 @@ const wireNumbers = useWireNumbersStore();
 const potentials = usePotentialsStore();
 const deviceReferences = useDeviceReferenceStore();
 const { t } = useI18n();
+const editTools = useRibbonEditTools(controller);
 
 const reportDialog = useReportDialogStore();
 const pdfBook = usePdfBookStore();
@@ -786,6 +788,8 @@ interface RibbonItem {
    * 「なぜ使えないか」を伝えられないため。
    */
   isDisabled?: () => boolean;
+  /** 表示と非表示を切り替えるボタン (表示クラス)。非表示の間は淡く表示する。 */
+  toggledOn?: () => boolean;
   /** 同じ表示名が並びうるとき(最近使ったファイル)の識別子。既定はlabel。 */
   key?: string;
   /** ツールチップ (使い方、フルパスなどの補足)。 */
@@ -981,6 +985,13 @@ const groups = computed<RibbonGroup[]>(() => [
         isDisabled: schematicOnly,
         title: t("cable.ribbonHint"),
       },
+      // 幅の広い表示名を電線種別の選択と同じ列に置き、タブの幅 (1280 px) を増やさない
+      {
+        label: t("autoTools.reroute"),
+        icon: Waypoints,
+        action: () => autoTool("openReroute"),
+        isDisabled: schematicOnly,
+      },
     ], [
       {
         label: t("harness.ribbonButton"),
@@ -989,12 +1000,6 @@ const groups = computed<RibbonGroup[]>(() => [
         isActive: () => controller.tool === "harness",
         isDisabled: schematicOnly,
         title: t("harness.ribbonHint"),
-      },
-      {
-        label: t("autoTools.reroute"),
-        icon: Waypoints,
-        action: () => autoTool("openReroute"),
-        isDisabled: schematicOnly,
       },
     ]],
   },
@@ -1057,7 +1062,7 @@ const groups = computed<RibbonGroup[]>(() => [
       action: () => controller.setTool("select"),
       isActive: () => controller.tool === "select",
     },
-    small: [[
+    small: [editTools.transformColumn(), [
       { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
       { label: t("renumber.ribbonButton"), icon: Tag, action: () => deviceReferences.openRenumber() },
       {
@@ -1118,8 +1123,26 @@ const groups = computed<RibbonGroup[]>(() => [
   },
 ]);
 
-/** 表示中のタブのグループ。「表示」タブはグループ定義を持たないのでnull (専用の描画)。 */
-const activeGroups = computed<RibbonGroup[] | null>(() => {
+/** 「表示」タブ: ズーム、表示クラス、パネル (画面01)。 */
+const viewGroups = computed<RibbonGroup[]>(() => [
+  editTools.zoomGroup(),
+  {
+    name: t("view.groupLabel"),
+    small: viewClassColumns.map((col) =>
+      col.map((c) => ({
+        label: t(c.labelKey),
+        icon: viewIcons[c.id],
+        title: c.hintKey ? t(c.hintKey) : undefined,
+        toggledOn: () => ui.isClassVisible(c.id),
+        action: () => ui.toggleViewClass(c.id),
+      })),
+    ),
+  },
+  editTools.panelGroup(),
+]);
+
+/** 表示中のタブのグループ。 */
+const activeGroups = computed<RibbonGroup[]>(() => {
   if (activeTab.value === "schematic") return groups.value;
   if (activeTab.value === "panel") return panelGroups.value;
   if (activeTab.value === "home") return homeGroups.value;
@@ -1127,7 +1150,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   if (activeTab.value === "project") return projectGroups.value;
   if (activeTab.value === "report") return reportGroups.value;
   if (activeTab.value === "admin") return adminGroups.value;
-  return null;
+  return viewGroups.value;
 });
 </script>
 
@@ -1146,63 +1169,41 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
     </div>
     <!-- 画面に固定したポップオーバーがボタンから離れないよう、スクロールしたら閉じる -->
     <div class="ribbon-body" @scroll="closeAdd()">
-      <template v-if="activeGroups">
-        <template v-for="(g, i) in activeGroups" :key="g.name">
-          <div v-if="i > 0" class="ribbon-sep" />
-          <div class="ribbon-group">
-            <div class="ribbon-group-body">
-              <div v-if="g.big" class="ribbon-big-wrap">
-                <button
-                  class="ribbon-big"
-                  :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
-                  :title="g.big.title"
-                  @click="onBigClick($event, g.big)"
-                >
-                  <component :is="g.big.icon" :size="26" :color="g.big.color" />
-                  <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
-                </button>
-                <span v-if="g.big.sheetMenu && addOpen" class="ribbon-pop" :style="addAnchor">
-                  <AddSheetMenu @select="addSheet" @close="closeAdd()" />
-                </span>
-              </div>
-              <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
-                <template v-for="s in col" :key="s.key ?? s.label">
-                  <component :is="s.component" v-if="s.component" />
-                  <button
-                    v-else
-                    class="ribbon-small"
-                    :class="{ active: s.isActive?.(), disabled: s.isDisabled?.() }"
-                    :title="s.title"
-                    @click="s.action($event)"
-                  >
-                    <component :is="s.icon" :size="13" class="small-icon" />
-                    {{ s.label }}
-                  </button>
-                </template>
-              </div>
-            </div>
-            <div class="ribbon-group-label">{{ g.name }}</div>
-          </div>
-        </template>
-      </template>
-      <template v-else>
+      <template v-for="(g, i) in activeGroups" :key="g.name">
+        <div v-if="i > 0" class="ribbon-sep" />
         <div class="ribbon-group">
           <div class="ribbon-group-body">
-            <div v-for="(col, ci) in viewClassColumns" :key="ci" class="ribbon-smalls">
+            <div v-if="g.big" class="ribbon-big-wrap">
               <button
-                v-for="c in col"
-                :key="c.id"
-                class="ribbon-small view-toggle"
-                :class="{ on: ui.isClassVisible(c.id) }"
-                :title="c.hintKey ? t(c.hintKey) : undefined"
-                @click="ui.toggleViewClass(c.id)"
+                class="ribbon-big"
+                :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
+                :title="g.big.title"
+                @click="onBigClick($event, g.big)"
               >
-                <component :is="viewIcons[c.id]" :size="13" class="small-icon" />
-                {{ t(c.labelKey) }}
+                <component :is="g.big.icon" :size="26" :color="g.big.color" />
+                <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
               </button>
+              <span v-if="g.big.sheetMenu && addOpen" class="ribbon-pop" :style="addAnchor">
+                <AddSheetMenu @select="addSheet" @close="closeAdd()" />
+              </span>
+            </div>
+            <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
+              <template v-for="s in col" :key="s.key ?? s.label">
+                <component :is="s.component" v-if="s.component" />
+                <button
+                  v-else
+                  class="ribbon-small"
+                  :class="{ active: s.isActive?.(), disabled: s.isDisabled?.(), 'view-toggle': s.toggledOn, on: s.toggledOn?.() }"
+                  :title="s.title"
+                  @click="s.action($event)"
+                >
+                  <component :is="s.icon" :size="13" class="small-icon" />
+                  {{ s.label }}
+                </button>
+              </template>
             </div>
           </div>
-          <div class="ribbon-group-label">{{ t("view.groupLabel") }}</div>
+          <div class="ribbon-group-label">{{ g.name }}</div>
         </div>
       </template>
     </div>
@@ -1268,7 +1269,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
 .ribbon-sep {
   width: 1px;
   background: var(--ribbon-line);
-  margin: 4px 2px;
+  margin: 4px 1px;
 }
 .ribbon-big-wrap { position: relative; display: flex; }
 /* 左パネルやキャンバスより手前、ダイアログ (100) より奥。整列のポップオーバーと同じ層 */
@@ -1307,7 +1308,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   font-size: 10px;
   color: var(--ui-text);
   white-space: nowrap;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border-radius: 4px;
   cursor: pointer;
 }

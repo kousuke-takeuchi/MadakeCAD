@@ -90,7 +90,7 @@ describe("scale in the status bar", () => {
     const html = await statusBar(0.8);
     expect(html).toContain("尺度 1:5");
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain("ズーム 100%");
+    expect(html).toContain("表示倍率 100%");
   });
 
   // ja: 回路図シートでは、表題欄の尺度を表示するだけで一覧は開けない
@@ -98,6 +98,6 @@ describe("scale in the status bar", () => {
     open("schematic");
     const html = await statusBar();
     expect(html).toContain("NTS");
-    expect(html).not.toContain('aria-haspopup="menu"');
+    expect(html).not.toContain("scalebtn");
   });
 });

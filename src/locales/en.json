@@ -290,7 +290,7 @@
     "unnumbered": "Unnumbered",
     "none": "None",
     "stateRow": "Number state",
-    "varies": "Multiple values",
+    "varies": "*Varies*",
     "state": {
       "auto": "Auto",
       "manual": "Manual",
@@ -1935,8 +1935,7 @@
   "statusBar": {
     "grid": "Show grid",
     "snap": "Grid snap",
-    "ortho": "Ortho mode",
-    "zoom": "Zoom {percent}%"
+    "ortho": "Ortho mode"
   },
   "projectPanel": {
     "title": "Project Manager",
@@ -1956,7 +1955,7 @@
     "title": "Electrical ratings",
     "detail": "Details ({count})",
     "none": "None",
-    "mixed": "Multiple values",
+    "mixed": "*Varies*",
     "revert": "Revert to parts database value",
     "partValue": "The parts database value is {value}.",
     "oldValue": "The old value \"{text}\" could not be read. Enter {label}.",
@@ -2440,7 +2439,7 @@
   },
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",
-    "wireHint": "Wire: click to add points. Enter or right-click finishes, Esc cancels, / flips the bend direction",
+    "wireHint": "Wire: click to add points. Enter finishes, right-click opens the menu, Esc cancels, / flips the bend direction",
     "transformSkippedLog": "{count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
   },
   "cable": {
@@ -2984,7 +2983,7 @@
     "locationName": "Location",
     "none": "None",
     "shown": "On drawing",
-    "mixed": "Multiple values",
+    "mixed": "*Varies*",
     "hidden": "Function and location are not shown on the drawing. Change this in \"Reference format\".",
     "invalid": "{field} contains characters that cannot be used. Enter it without =, + and -.",
     "duplicate": "{name} is used by another device. Enter another reference or location.",
@@ -3183,6 +3182,53 @@
       "drop": "Enter a voltage drop limit more than 0 and up to 100.",
       "voltage": "Enter a default source voltage greater than 0."
     }
+  },
+  "editTools": {
+    "rotate": "Rotate",
+    "mirrorX": "Flip horizontal",
+    "mirrorY": "Flip vertical",
+    "cut": "Cut",
+    "copy": "Copy",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "revealSelection": "Zoom to selection",
+    "properties": "Properties",
+    "confirm": "Finish",
+    "backOne": "Remove last point",
+    "cancel": "Cancel",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "fitAll": "Zoom to fit",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "Select items that can be rotated or flipped",
+    "zoomGroup": "Zoom",
+    "windowZoom": "Zoom window",
+    "windowZoomHint": "Zoom window: drag to set the area to show. Press Esc to cancel",
+    "actualSize": "100%",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomLevel": "Zoom level {percent}%",
+    "panelsGroup": "Panels",
+    "panelProject": "Project",
+    "panelProperties": "Properties",
+    "panelAgent": "Agent",
+    "target": "Apply to",
+    "all": "All ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "Parts",
+    "selectedMixed": "{n} selected",
+    "selectedKind": "{kind}: {n} selected",
+    "selectedWires": "Wires: {n} selected",
+    "common": "Common",
+    "kind": "Type",
+    "rotation": "Rotation",
+    "varies": "*Varies*",
+    "partNo": "Part number",
+    "maker": "Manufacturer",
+    "color": "Wire color",
+    "applyNote": "A value you enter is set on all the selected items. One undo restores them.",
+    "applyFailedLog": "The change could not be applied: {message}"
   },
   "placeTools": {
     "ribbon": {

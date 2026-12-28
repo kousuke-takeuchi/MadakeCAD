@@ -7,6 +7,7 @@
 
 select-move-delete
 arrange
+context-menu
 copy-paste
 undo-redo
 zoom-pan

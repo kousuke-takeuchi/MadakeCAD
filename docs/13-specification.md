@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7107 specification clauses** across 6 areas.
+**7159 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5265,6 +5265,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
 - reads the attribute, then the entered value, then the part value <sub>`the value of the drawing beside a case value`</sub>
 - treats a timer coil and a valve as loads and leaves the six-terminal motor out <sub>`roles of the tutorial symbols`</sub>
+- names every editable value as the property panel does, in every language <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5746,6 +5747,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sets the core table of a new part in the same edit <sub>`applying a cable edit`</sub>
 - only changes the part number of a part without a core table <sub>`applying a cable edit`</sub>
 
+### canvasMenu
+
+- lists the items for a selection <sub>`drawing area context menu`</sub>
+- disables what cannot be done <sub>`drawing area context menu`</sub>
+- puts the wire number items first for wires <sub>`drawing area context menu`</sub>
+- lists finish, step back and cancel while drawing <sub>`drawing area context menu`</sub>
+- disables paste and select all when there is nothing for them <sub>`drawing area context menu`</sub>
+- opens towards the inside at the window edges <sub>`drawing area context menu`</sub>
+- moves between the items with the arrow keys and Tab <sub>`drawing area context menu`</sub>
+- wraps at the ends of the menu <sub>`drawing area context menu`</sub>
+
 ### chatDelete
 
 - has a delete button on each row and a delete-all link below <sub>`chat history popup`</sub>
@@ -5795,7 +5807,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
 - shows no print button in the title bar <sub>`controls without a function`</sub>
-- shows only the grid, snap, ortho and message list toggles in the status bar <sub>`controls without a function`</sub>
+- shows only the grid, snap, ortho and message list toggles and the zoom buttons in the status bar <sub>`controls without a function`</sub>
 - shows no fixed MCP port, model label or dropdown mark in the status bar <sub>`controls without a function`</sub>
 - lists only the General and Agent categories in the settings dialog <sub>`controls without a function`</sub>
 - has no place-all entry in the device context menu <sub>`controls without a function`</sub>
@@ -5941,6 +5953,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - each full-screen dialog component calls useModal <sub>`every dialog registers itself`</sub>
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
+
+### multiPanel
+
+- shows the target list, the common fields and the fields of each kind <sub>`properties panel for several items`</sub>
+- shows only wire fields for wires <sub>`properties panel for several items`</sub>
+- offers no part number for supply marks <sub>`properties panel for several items`</sub>
+- offers the same wire sizes as for one wire <sub>`properties panel for several items`</sub>
+- keeps the single item panel for one item <sub>`properties panel for several items`</sub>
+
+### multiProperties
+
+- groups the selection by kind with parts and wires first <sub>`properties of several selected items`</sub>
+- words the heading by what is selected <sub>`properties of several selected items`</sub>
+- finds the common value <sub>`properties of several selected items`</sub>
+- limits the rotation choices <sub>`properties of several selected items`</sub>
+- updates only the wires whose colour or size changes <sub>`properties of several selected items`</sub>
+- sets one part number on every part with its ratings <sub>`properties of several selected items`</sub>
+- keeps an edit made by someone else while the parts are looked up <sub>`properties of several selected items`</sub>
+- leaves supply and earth marks out of the part number <sub>`properties of several selected items`</sub>
+- keeps the typed text while the drawing changes <sub>`properties of several selected items`</sub>
 
 ### numberingRule
 
@@ -6368,6 +6400,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a failure in red with its reason <sub>`update status line`</sub>
 - says quietly that a development build or browser mode does not check <sub>`update status line`</sub>
 - excerpts the first three non-empty note lines and keeps only the date part of the release date <sub>`update status line`</sub>
+
+### useCanvasMenu
+
+- selects an unselected part before showing its menu <sub>`right click on the drawing area`</sub>
+- keeps the selection and shows the empty menu without one <sub>`right click on the drawing area`</sub>
+- keeps the wire items when a wire is clicked in a mixed selection <sub>`right click on the drawing area`</sub>
+- does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
+- ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
 
 ### wireCellText
 
@@ -7842,6 +7882,33 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - zooms in by 1.15 with one notch of the mouse wheel <sub>`sheets and view`</sub>
 - pans without zooming on a trackpad scroll <sub>`sheets and view`</sub>
 - zooms with a pinch gesture <sub>`sheets and view`</sub>
+
+### editTools
+
+- offers no transform without a selection or with only unsuitable items <sub>`edit and view tools of screens 01 and 02`</sub>
+- offers no transform for a single text <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets one rotation on parts, net labels and texts together <sub>`edit and view tools of screens 01 and 02`</sub>
+- offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
+- rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
+- never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
+- keeps the wires of neighbouring parts apart when both are turned <sub>`edit and view tools of screens 01 and 02`</sub>
+- follows both ends of a wire between two turned parts <sub>`edit and view tools of screens 01 and 02`</sub>
+- sends nothing when the rotation does not change <sub>`edit and view tools of screens 01 and 02`</sub>
+- turns a footprint about its centre <sub>`edit and view tools of screens 01 and 02`</sub>
+- converts between the zoom percentage and the view scale <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets the zoom around the centre within the limits <sub>`edit and view tools of screens 01 and 02`</sub>
+- zooms to the dragged window and keeps the tool <sub>`edit and view tools of screens 01 and 02`</sub>
+- ignores a click in window zoom and cancels it with Escape <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not zoom when Escape is pressed during the drag <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not finish a wire on a double click in window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- keeps the text tool and its hint through window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not open a text on a double click in window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- clears the window zoom hint when the tool is chosen again <sub>`edit and view tools of screens 01 and 02`</sub>
+- shows the hidden properties panel when the reference field is asked for <sub>`edit and view tools of screens 01 and 02`</sub>
+- steps back, cancels and finishes a wire being drawn <sub>`edit and view tools of screens 01 and 02`</sub>
+- toggles the project and agent panels of the left dock <sub>`edit and view tools of screens 01 and 02`</sub>
+- remembers whether the properties panel is shown <sub>`edit and view tools of screens 01 and 02`</sub>
 
 ### junctions
 

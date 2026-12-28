@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { isPanelSheet, scaleFactor, SHEET_SCALES } from "../canvas/sheets";
 import { useModal } from "./modalRegistry";
+import ZoomControl from "./ZoomControl.vue";
 import { useDocumentStore } from "../stores/document";
 import { useSheetPaperStore } from "../stores/sheetPaper";
 import { useMessagesStore } from "../stores/messages";
@@ -107,8 +108,9 @@ useModal(() => scaleOpen.value, closeScale);
       </template>
     </span>
     <span v-else class="info">{{ store.activeSheet?.title_block.scale || "1:1" }}</span>
-    <span class="info">{{ t("statusBar.zoom", { percent: Math.round(((controller.vp.scale * scale) / 4) * 100) }) }}</span>
     <span class="info">{{ store.activeSheet?.name ?? "-" }}</span>
+    <span class="sep" />
+    <ZoomControl />
   </div>
 </template>
 

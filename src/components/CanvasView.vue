@@ -9,7 +9,7 @@ import { onFrameImageLoaded } from "../canvas/frameImages";
 import { setActiveStrokeFont, strokeFontLoader, textPenOf, textSpacingOf, textStretchOf } from "../canvas/strokeFont";
 import { AgentOverlay, patchOverlayTargets } from "../canvas/agentOverlay";
 import type { EditorController } from "../tools/controller";
-import { ipc, type Entity, type Patch, type Wire } from "../ipc";
+import { ipc, type Patch } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useChatStore, type ChatToolCall } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
@@ -19,11 +19,9 @@ import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
 import ChatPanel from "./chat/ChatPanel.vue";
 import SearchBar from "./SearchBar.vue";
 import SurferPopup from "./SurferPopup.vue";
+import CanvasContextMenu from "./CanvasContextMenu.vue";
+import { useCanvasMenu } from "./useCanvasMenu";
 import CanvasTextEntry from "./CanvasTextEntry.vue";
-import WireContextMenu from "./WireContextMenu.vue";
-import { wireMenuItems, type WireMenuItem } from "./wireNumberStates";
-import { useWireNumbersStore } from "../stores/wireNumbers";
-import { useConnectionsStore } from "../stores/connections";
 import SimContextMenu from "./SimContextMenu.vue";
 import { shownReference } from "../canvas/deviceTag";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
@@ -61,52 +59,27 @@ function updateProbe(p: { x: number; y: number }) {
   probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load, t("simulation.none")), name, unknown: sim.currentUnknown(id) };
 }
 
-// シミュレーションの右クリックメニュー (パネルが開いているときだけ)。
+// シミュレーションの右クリックメニュー (パネルが開いているときだけ)。それ以外は画面01のメニュー。
 const simMenu = ref<{ x: number; y: number; items: SimMenuItem[] } | null>(null);
 
 function onContextMenu(e: MouseEvent) {
   simMenu.value = null;
-  // 配線・折れ線の作図中の右クリックは「確定」(メニューは出さない)
-  if (controller.onRightClick()) return;
-  wireMenu.value = null;
-  const sheet = store.activeSheet;
-  if (!sheet) return;
+  canvasMenu.close();
+  if (controller.zoomWindow) return controller.toggleZoomWindow();
   const p = toLocal(e);
   const world = controller.vp.toWorld(p);
-  // シミュレーションのパネルが開いている間は、そのメニューを優先する
+  // シミュレーションのパネルが開いている間は、作図中の確定とそのメニューを優先する
   if (sim.panelOpen) {
+    if (controller.onRightClick()) return;
+    const sheet = store.activeSheet;
+    if (!sheet) return;
     const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project);
     if (items.length) simMenu.value = { x: p.x, y: p.y, items };
     return;
   }
-  const id = controller.hitTest(world);
-  if (!id || sheet.entities[id]?.kind !== "wire" || !store.project) return;
-  if (!store.selection.has(id)) store.selection = new Set([id]);
-  wireMenu.value = { x: p.x, y: p.y, items: wireMenuItems(store.project, selectedWires(), wireNumbers.groups) };
-}
-
-const wireMenu = ref<{ x: number; y: number; items: WireMenuItem[] } | null>(null);
-const numbering = useWireNumbersStore();
-
-function selectedWires(): Wire[] {
-  const sheet = store.activeSheet;
-  if (!sheet) return [];
-  return [...store.selection]
-    .map((id) => sheet.entities[id])
-    .filter((e): e is Extract<Entity, { kind: "wire" }> => e?.kind === "wire");
-}
-
-async function onWireMenuPick(item: WireMenuItem) {
-  wireMenu.value = null;
-  const sheet = store.activeSheet;
-  if (!sheet) return;
-  if (item.kind === "connections") void useConnectionsStore().open(sheet.id, selectedWires()[0].id);
-  else if (item.kind === "edit") numbering.focusRequest++;
-  else if (item.kind === "auto") numbering.openFor(sheet, selectedWires().map((w) => w.id));
-  else {
-    const state = item.kind === "fix" ? "issued" : "manual";
-    await store.execute({ type: "set_wire_number_state", ids: item.ids, state }).catch((err) => ui.log(String(err), "error"));
-  }
+  // 配線の作図中はメニュー (確定、1点戻す、キャンセル)。折れ線の作図中の右クリックは「確定」
+  if (!controller.drawingWire && controller.onRightClick()) return;
+  canvasMenu.open(e.clientX, e.clientY, controller.hitTest(world));
 }
 
 function onSimMenuPick(item: SimMenuItem) {
@@ -128,6 +101,8 @@ function onCanvasPointerMove(e: PointerEvent) {
 // 左ドックのエージェントタブが開いている間は入力欄が二重になるので浮きカードを出さない。
 const dockChatOpen = computed(() => chat.panelOpen === "expanded" || ui.leftPanelTab === "chat");
 const controller = inject<EditorController>("controller")!;
+const canvasMenu = useCanvasMenu(controller);
+const openMenu = canvasMenu.menu;
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const wrapRef = ref<HTMLDivElement | null>(null);
 let observer: ResizeObserver | null = null;
@@ -455,7 +430,7 @@ watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDr
       <div>{{ t("simulation.voltages") }} {{ probe.text.volts }}</div>
       <div v-if="probe.text.limit">{{ t("simulation.limit") }} {{ probe.text.limit }} ({{ probe.text.ratio }})</div>
     </div>
-    <WireContextMenu v-if="wireMenu" v-bind="wireMenu" @pick="onWireMenuPick" @close="wireMenu = null" />
+    <CanvasContextMenu v-if="openMenu" v-bind="openMenu" @pick="canvasMenu.pick" @close="canvasMenu.close()" />
     <SimContextMenu v-if="simMenu" :x="simMenu.x" :y="simMenu.y" :items="simMenu.items" @pick="onSimMenuPick" @close="simMenu = null" />
     <CanvasTextEntry />
     <SearchBar />

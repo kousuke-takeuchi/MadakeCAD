@@ -7,7 +7,7 @@
 // chat.panelOpen="expanded" の意味は「左ドックのエージェントタブ表示」。
 // leftPanelTab との同期は ui ストアの openAgentTab / closeAgentTab が行う。
 import { ChevronLeft, ChevronRight, History, LoaderCircle, Minus } from "lucide-vue-next";
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePanelWidth } from "../composables/panelWidth";
 import { usePopover } from "../composables/popover";
@@ -33,6 +33,10 @@ const { width, collapsed, setCollapsed, startResize } = usePanelWidth(
   "madake.leftPanel",
   () => ui.leftPanelRevealRequest,
 );
+
+// 表示タブの「パネル」(画面01) との受け渡し
+watch(collapsed, (value) => (ui.leftPanelCollapsed = value), { immediate: true });
+watch(() => ui.leftPanelCollapseRequest, () => setCollapsed(true));
 
 /** これより狭い左パネルでは、タブ行のバッジを点とアイコンだけにする。 */
 const BADGE_TEXT_MIN_WIDTH = 460;

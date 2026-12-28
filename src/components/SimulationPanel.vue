@@ -11,7 +11,7 @@ import { useDocumentStore } from "../stores/document";
 import { hasNoSource, useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { shownReference } from "../canvas/deviceTag";
-import { drawingValue, roleAttributes } from "../canvas/simCaseView";
+import { drawingValue, roleAttributes, attributeLabelKey } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
 import { diagnosticTitle, severityMark } from "./diagnosticText";
@@ -177,8 +177,10 @@ const valueRows = computed(() => {
   if (!e) return [];
   const inputs = e.device ? store.project?.devices?.[e.device]?.electrical : undefined;
   const caseAttrs = sim.selectedCase?.overrides[shownReference(store.project, e)] ?? {};
-  return roleAttributes(store.resolveInstance(e)).map((attr) => ({
+  const def = store.resolveInstance(e);
+  return roleAttributes(def).map((attr) => ({
     attr,
+    label: t(attributeLabelKey(def, attr)),
     drawing: drawingValue(e.attrs, inputs, attr) ?? "—",
     value: caseAttrs[attr] ?? "",
   }));
@@ -504,7 +506,8 @@ function groupText(g: UnevaluatedGroup): string {
             <span class="case-col">{{ t("simulation.caseValue") }}</span>
           </div>
           <div v-for="r in valueRows" :key="(selectedSymbol?.id ?? '') + r.attr" class="row">
-            <span class="mono attr">{{ r.attr }}</span>
+            <!-- 条件の入力欄で使う属性の名前はツールチップに出す -->
+            <span class="attr" :title="r.attr">{{ r.label }}</span>
             <span class="mono drawing">{{ r.drawing }}</span>
             <input
               class="case-col case-value"

@@ -1,0 +1,19 @@
+/* 配線の線色の見本 (プロパティパネル)。 */
+.swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  flex: none;
+  background: #c00000;
+}
+.swatch[data-color="black"] { background: #202020; }
+.swatch[data-color="white"] { background: #f0f0f0; border: 1px solid #ccc; }
+.swatch[data-color="blue"] { background: #0000c0; }
+.swatch[data-color="yellow"] { background: #c8a800; }
+.swatch[data-color="green"] { background: #008040; }
+.swatch[data-color="orange"] { background: #d07010; }
+.swatch[data-color="purple"] { background: #8020a0; }
+.swatch[data-color="brown"] { background: #805020; }
+.swatch[data-color="gray"] { background: #808080; }
+.swatch[data-color="pink"] { background: #d06090; }
+.swatch[data-color="light_blue"] { background: #2090c0; }

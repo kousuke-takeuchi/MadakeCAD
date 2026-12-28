@@ -4,6 +4,7 @@ import { useFileActions } from "../composables/fileActions";
 import { fileShortcutOf, historyShortcutOf, type FileShortcut } from "./editorShortcuts";
 import { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
+import { savePropertiesOpen, useUiStore } from "../stores/ui";
 import CanvasView from "./CanvasView.vue";
 import SearchResultsPanel from "./SearchResultsPanel.vue";
 import MessagesPanel from "./MessagesPanel.vue";
@@ -67,6 +68,8 @@ import { panelToReveal, revealKey } from "./panelReveal";
 import { anyModalOpen, closeTopModal, topModalAllowsHistory } from "./modalRegistry";
 
 const store = useDocumentStore();
+const ui = useUiStore();
+watch(() => ui.propertiesOpen, savePropertiesOpen);
 const search = useSearchStore();
 const symbolEditor = useSymbolEditorStore();
 const controller = reactive(new EditorController(store)) as EditorController;
@@ -133,6 +136,7 @@ async function onKeyDown(ev: KeyboardEvent) {
   // F2: 選んでいる配線の線番の欄へ移る
   if (ev.key === "F2") {
     ev.preventDefault();
+    ui.propertiesOpen = true;
     useWireNumbersStore().focusRequest++;
     return;
   }
@@ -211,7 +215,7 @@ onBeforeUnmount(() => {
           <PotentialPanel :ref="panelRef(5)" />
         </div>
       </div>
-      <PropertiesPanel />
+      <PropertiesPanel v-show="ui.propertiesOpen" />
     </div>
     <StatusBar />
     <SymbolPickerDialog />
