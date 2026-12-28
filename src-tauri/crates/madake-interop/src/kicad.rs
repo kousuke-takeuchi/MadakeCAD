@@ -264,6 +264,91 @@ fn read_at(e: &SExpr) -> Option<(f64, f64, f64)> {
     Some((at.arg_num(0)?, at.arg_num(1)?, at.arg_num(2).unwrap_or(0.0)))
 }
 
+/// 書き出したファイルの`generator`。
+const GENERATOR: &str = "madakecad";
+/// 書き出した版の後ろに付く目印。KiCadの向きの決まりで書いたファイルを表す。目印の無い
+/// MadakeCADのファイルは、角度をMadakeCADの向き (時計回り) のまま書いていた頃のもの。
+/// KiCadで保存し直したファイルは`generator`がKiCadの名前になるので、KiCadの決まりで読む。
+const ORIENTATION_MARK: &str = "+orientation2";
+
+/// 角度の決まり。
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Angles {
+    /// KiCadが保存したファイル。
+    Kicad,
+    /// MadakeCADがKiCadの決まりで書いたファイル。
+    Own,
+    /// MadakeCADが自分の向きのまま書いていた頃のファイル。
+    OwnOld,
+}
+
+fn angles_of(root: &SExpr) -> Angles {
+    let is = |name: &'static str, test: fn(&str) -> bool| root.child(name).and_then(|g| g.arg_str(0)).is_some_and(test);
+    match (is("generator", |g| g == GENERATOR), is("generator_version", |v| v.ends_with(ORIENTATION_MARK))) {
+        (false, _) => Angles::Kicad,
+        (true, true) => Angles::Own,
+        (true, false) => Angles::OwnOld,
+    }
+}
+
+/// KiCadの向き → 本モデルの (回転, ミラー)。
+///
+/// KiCadは反時計回りに回してから、`mirror y`で左右を、`mirror x`で上下を入れ替える。本モデルは
+/// 左右を入れ替えてから時計回りに回す ([`madake_base::geometry::rotate_local`])。
+fn from_kicad_orientation(angle: u16, mirror_x: bool, mirror_y: bool) -> (u16, bool) {
+    let mirror = mirror_x != mirror_y;
+    let turned = if mirror { angle } else { 360 - angle % 360 };
+    ((turned + if mirror_x { 180 } else { 0 }) % 360, mirror)
+}
+
+/// 本モデルの向き → KiCadの角度 (ミラーは`mirror y`で書く)。[`from_kicad_orientation`]の逆。
+fn kicad_angle(inst: &madake_base::model::SymbolInstance) -> u16 {
+    let rotation = inst.rotation % 360;
+    if inst.mirror { rotation } else { (360 - rotation) % 360 }
+}
+
+/// 同じ部品でも、KiCadのライブラリと本ライブラリでは図形の基準の向きが違うことがある (抵抗器はKiCadでは縦、
+/// 本ライブラリでは横)。ファイルに埋め込まれた定義のピンの位置に合う (回転, ミラー) を返す。
+/// ピンは名前がそろっていれば名前で (ダイオードはピン番号と極の対応が違う)、無ければ番号で対応付ける。
+fn library_orientation(root: &SExpr, sym: &SExpr, lib_id: &str, def: &madake_base::symbol::SymbolDef) -> (u16, bool) {
+    use madake_base::geometry::{rotate_local, Point};
+    let name = sym.child("lib_name").and_then(|n| n.arg_str(0)).unwrap_or(lib_id);
+    let Some(lib) = root.child("lib_symbols").and_then(|l| l.children("symbol").find(|s| s.arg_str(0) == Some(name))) else {
+        return (0, false);
+    };
+    let text = |pin: &SExpr, key: &str| match pin.child(key) {
+        Some(SExpr::List(items)) => match items.get(1) {
+            Some(SExpr::Num(n)) => n.to_string(),
+            Some(SExpr::Str(s) | SExpr::Sym(s)) => s.clone(),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    // KiCadのライブラリの座標は上向きが正
+    let theirs: Vec<(String, String, Point)> = lib
+        .children("symbol")
+        .chain([lib])
+        .flat_map(|unit| unit.children("pin"))
+        .filter_map(|pin| read_at(pin).map(|(x, y, _)| (text(pin, "number"), text(pin, "name"), Point::new(x, -y))))
+        .collect();
+    let by_name = def.pins.iter().all(|p| !p.name.is_empty() && theirs.iter().any(|t| t.1 == p.name));
+    let pairs: Vec<(Point, Point)> = def
+        .pins
+        .iter()
+        .flat_map(|p| theirs.iter().filter(move |t| if by_name { t.1 == p.name } else { t.0 == p.number }).map(|t| (p.at, t.2)))
+        .collect();
+    let score = |(rotation, mirror): (u16, bool)| -> f64 {
+        pairs.iter().map(|(ours, theirs)| { let p = rotate_local(*ours, rotation, mirror); p.x * theirs.x + p.y * theirs.y }).sum()
+    };
+    let mut best = (0, false);
+    for candidate in [(90, false), (180, false), (270, false), (0, true), (90, true), (180, true), (270, true)] {
+        if score(candidate) > score(best) + 1e-6 {
+            best = candidate;
+        }
+    }
+    best
+}
+
 /// ユニット番号の属性は、同じ参照記号に2つ以上のユニットがある部品にだけ残す。
 fn keep_shared_units(sheet: &mut madake_base::model::Sheet) {
     use madake_base::model::Entity;
@@ -296,6 +381,7 @@ pub fn import_kicad_sch(
         return Err(KicadError::NotSchematic);
     }
     let mut report = ImportReport::default();
+    let angles = angles_of(&root);
 
     // 用紙: (paper "A3") または (paper "A4" portrait)
     let (size, orientation) = match root.child("paper") {
@@ -402,6 +488,7 @@ pub fn import_kicad_sch(
     // テキスト
     for t in root.children("text") {
         let (Some(text), Some((x, y, angle))) = (t.arg_str(0), read_at(t)) else { continue };
+        let angle = (angle.rem_euclid(360.0) as u16) % 360;
         let height = t
             .child("effects")
             .and_then(|e| e.child("font"))
@@ -415,7 +502,7 @@ pub fn import_kicad_sch(
                 at: Point::new(x, y),
                 text: text.to_string(),
                 height,
-                rotation: (angle.rem_euclid(360.0) as u16) % 360,
+                rotation: if angles == Angles::OwnOld { angle } else { from_kicad_text_angle(t, angle, angles == Angles::Own) },
                 anchor: madake_base::model::TextAnchor::Start,
                 color: None,
                 bold: false,
@@ -494,6 +581,21 @@ pub fn import_kicad_sch(
                 .push(format!("{lib_id}: 回転角 {angle} を0度に丸めました"));
             0
         };
+        let mirrored = |axis: &str| {
+            sym.children("mirror").any(|m| matches!(m, SExpr::List(items) if items.iter().skip(1).any(|a| *a == SExpr::Sym(axis.to_string()))))
+        };
+        let (rotation, mirror) = if angles == Angles::OwnOld {
+            (rotation, sym.child("mirror").is_some())
+        } else {
+            from_kicad_orientation(rotation, mirrored("x"), mirrored("y"))
+        };
+        let (rotation, mirror) = match madake_base::symbol::resolve_symbol(&symbol_id).filter(|_| own_id.is_none()) {
+            Some(def) => {
+                let (base, flip) = library_orientation(&root, sym, lib_id, &def);
+                ((rotation + if mirror { 360 - base } else { base }) % 360, mirror != flip)
+            }
+            None => (rotation, mirror),
+        };
         let mut attrs = std::collections::BTreeMap::new();
         if symbol_id == madake_base::block::BLOCK_SYMBOL_ID {
             let opt = |n: &str| Some(prop(n)).filter(|v| !v.is_empty());
@@ -531,7 +633,7 @@ pub fn import_kicad_sch(
                 symbol_id,
                 at: Point::new(x, y),
                 rotation,
-                mirror: sym.child("mirror").is_some(),
+                mirror,
                 reference: prop("Reference"),
                 value: prop("Value"),
                 attrs,
@@ -820,6 +922,30 @@ fn with_terminals<'a>(
     std::borrow::Cow::Owned(own)
 }
 
+/// 注記の角度と寄せ方。KiCadの文字は下から上か左から右へだけ読めるので、90度 (上から下) と180度の注記は、
+/// 同じ範囲を占める読める向きで書く。
+fn text_angle(rotation: u16) -> (u16, &'static str) {
+    match rotation % 360 {
+        90 => (90, "right top"),
+        180 => (0, "right top"),
+        270 => (90, "left bottom"),
+        _ => (0, "left bottom"),
+    }
+}
+
+/// [`text_angle`]の逆。KiCadは270度の文字も90度と同じ向きに、180度の文字も0度と同じ向きに描く。
+/// 読めない向きへ戻すのは、自分で書いたファイルだけ。
+fn from_kicad_text_angle(text: &SExpr, angle: u16, own_file: bool) -> u16 {
+    let justify = text.child("effects").and_then(|e| e.child("justify"));
+    let own = own_file && justify.is_some_and(|j| (j.arg_str(0), j.arg_str(1)) == (Some("right"), Some("top")));
+    match (matches!(angle, 90 | 270), own) {
+        (true, false) => 270,
+        (true, true) => 90,
+        (false, true) => 180,
+        (false, false) => 0,
+    }
+}
+
 /// シンボルの文字の角度。KiCadは文字をシンボルと一緒に回すので、90度・270度のシンボルでは90度にして横書きにする。
 fn property_angle(inst: &SymbolInstance) -> i32 {
     if inst.rotation.rem_euclid(180) == 90 {
@@ -832,7 +958,7 @@ fn property_angle(inst: &SymbolInstance) -> i32 {
 /// シンボルの文字の寄せ方。KiCadは寄せ方もシンボルと一緒に回し、裏返すので、図面で左右が入れ替わる向きでは逆にする。
 fn property_justify(inst: &SymbolInstance, anchor: TextAnchor) -> &'static str {
     // KiCadは反時計回りに回してから裏返す。横書きの文字が右から左へ進むことになる向きだけ、左右が入れ替わる
-    let flipped = inst.mirror != matches!(inst.rotation.rem_euclid(360), 90 | 180);
+    let flipped = inst.mirror != matches!(kicad_angle(inst), 90 | 180);
     match (anchor, flipped) {
         (TextAnchor::Middle, _) => "",
         (TextAnchor::Start, false) | (TextAnchor::End, true) => " (justify left)",
@@ -878,7 +1004,7 @@ fn write_kicad_sch(
     let mut report = madake_base::io::ExportReport::default();
     let mut out = String::new();
     out.push_str(&format!(
-        "(kicad_sch (version {KICAD_VERSION}) (generator \"madakecad\") (generator_version \"{}\")\n",
+        "(kicad_sch (version {KICAD_VERSION}) (generator \"{GENERATOR}\") (generator_version \"{}{ORIENTATION_MARK}\")\n",
         env!("CARGO_PKG_VERSION")
     ));
     out.push_str(&format!("  (uuid {})\n", esc(&sheet.id.to_string())));
@@ -1095,12 +1221,12 @@ fn write_kicad_sch(
     // 注記
     for e in sheet.entities.values() {
         if let Entity::Text(t) = e {
+            let (angle, justify) = text_angle(t.rotation);
             out.push_str(&format!(
-                "  (text {} (at {} {} {}) (effects (font (size {} {})) (justify left bottom)) (uuid {}))\n",
+                "  (text {} (at {} {} {angle}) (effects (font (size {} {})) (justify {justify})) (uuid {}))\n",
                 esc(&t.text),
                 num(t.at.x),
                 num(t.at.y),
-                t.rotation,
                 num(t.height),
                 num(t.height),
                 esc(&t.id.to_string())
@@ -1124,7 +1250,7 @@ fn write_kicad_sch(
             esc(&format!("{EXPORT_LIB}{}", def.id)),
             num(inst.at.x),
             num(inst.at.y),
-            inst.rotation
+            kicad_angle(inst)
         ));
         if inst.mirror {
             out.push_str(" (mirror y)");
@@ -1318,12 +1444,12 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // R1 (resistor, 90度回転+ミラー) と J3 (connector_3p)。電源シンボルはNetLabel化
+        // R1 (resistor, KiCadで反時計回りに90度回して上下を反転=本モデルでは左右を反転して270度) と J3 (connector_3p)。電源シンボルはNetLabel化
         assert_eq!(syms.len(), 2, "{syms:?}");
         let r1 = syms.iter().find(|s| s.reference == "R1").unwrap();
         assert_eq!(r1.symbol_id, "resistor");
         assert_eq!(r1.value, "10k");
-        assert_eq!(r1.rotation, 90);
+        assert_eq!(r1.rotation, 270);
         assert!(r1.mirror);
         assert!((r1.at.x - 100.0).abs() < 1e-9 && (r1.at.y - 50.0).abs() < 1e-9);
         let j3 = syms.iter().find(|s| s.reference == "J3").unwrap();
@@ -2284,9 +2410,9 @@ mod caption_direction_tests {
     fn captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part() {
         let expected = [
             (0, false, 0, "right"),
-            (90, false, 90, "left"),
+            (90, false, 90, "right"),
             (180, false, 0, "left"),
-            (270, false, 90, "right"),
+            (270, false, 90, "left"),
             (0, true, 0, "left"),
             (90, true, 90, "right"),
             (180, true, 0, "right"),
@@ -2304,6 +2430,154 @@ mod caption_direction_tests {
             let line = sch.lines().find(|l| l.contains("(property \"Reference\" \"A1\"")).unwrap();
             assert!(line.contains(&format!(" {angle}) (effects")), "{rotation} {mirror}: {line}");
             assert!(line.contains(&format!("(justify {side})")), "{rotation} {mirror}: {line}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod orientation_tests {
+    use super::*;
+    use madake_base::geometry::Point;
+
+    const EIGHT: [(u16, bool); 8] =
+        [(0, false), (90, false), (180, false), (270, false), (0, true), (90, true), (180, true), (270, true)];
+
+    /// KiCadの決まり (反時計回りに回してから、mirror xで上下、mirror yで左右を入れ替える)。座標は下向きが正。
+    fn in_kicad(p: Point, angle: u16, mirror: &str) -> Point {
+        let turned = match angle {
+            90 => Point::new(p.y, -p.x),
+            180 => Point::new(-p.x, -p.y),
+            270 => Point::new(-p.y, p.x),
+            _ => p,
+        };
+        match mirror {
+            "x" => Point::new(turned.x, -turned.y),
+            "y" => Point::new(-turned.x, turned.y),
+            _ => turned,
+        }
+    }
+
+    fn sheet_of(entities: Vec<serde_json::Value>) -> Sheet {
+        let mut sheet = Sheet::new("t", PaperSize::A2, Orientation::Landscape);
+        for e in entities {
+            let e: Entity = serde_json::from_value(e).unwrap();
+            sheet.entities.insert(e.id(), e);
+        }
+        sheet
+    }
+
+    fn symbols_of(sheet: &Sheet) -> Vec<&SymbolInstance> {
+        sheet.entities.values().filter_map(|e| if let Entity::Symbol(s) = e { Some(s) } else { None }).collect()
+    }
+
+    fn eight_parts(symbol_id: &str) -> Sheet {
+        sheet_of(EIGHT.iter().enumerate().map(|(i, (rotation, mirror))| serde_json::json!({
+            "kind": "symbol", "id": madake_base::EntityId::new_v4(), "symbol_id": symbol_id, "reference": format!("S{i}"), "value": "",
+            "at": {"x": 50.0 + 40.0 * i as f64, "y": 100.0}, "rotation": rotation, "mirror": mirror,
+        })).collect())
+    }
+
+    /// In the exported file every part, turned by 0 to 270 degrees and mirrored or not, has its pins where KiCad draws them at the ends of the wires of the drawing, and reading the file back gives the same rotation and mirror (KiCad turns counterclockwise and then mirrors; checked with the netlist of kicad-cli 10).
+    /// 0度から270度まで回した部品は、反転の有無によらず、書き出したファイルをKiCadで開いてもピンが図面と同じ配線の端に付き、読み戻すと回転と反転が元のままになる (KiCadは反時計回りに回してから反転する。kicad-cli 10のネットリストで確認した決まり)。
+    #[test]
+    fn exported_parts_have_their_pins_on_their_wires_in_kicad() {
+        for id in ["diode", "contactor_3p", "terminal_block_3p"] {
+            let sheet = eight_parts(id);
+            let defs = madake_base::symbol::sheet_symbol_defs(&sheet);
+            let (text, _) = export_kicad_sch(&sheet, &defs);
+            let root = parse_sexpr(&text).unwrap();
+            let (project, _) = import_kicad_sch(&text, "t").unwrap();
+            for inst in symbols_of(&sheet) {
+                let reference = |s: &SExpr| s.children("property").find(|p| p.arg_str(0) == Some("Reference")).and_then(|p| p.arg_str(1)) == Some(&inst.reference);
+                let placed = root.children("symbol").find(|s| reference(s)).unwrap();
+                let (x, y, angle) = read_at(placed).unwrap();
+                let mirror = placed.child("mirror").and_then(|m| m.arg_str(0)).unwrap_or("");
+                let def = defs.iter().find(|d| d.id == inst.symbol_id).unwrap();
+                for (pin, (_, at)) in def.pins.iter().zip(madake_base::netlist::pin_positions(inst, def)) {
+                    let p = in_kicad(pin.at, angle as u16, mirror);
+                    assert!((x + p.x - at.x).abs() < 1e-6 && (y + p.y - at.y).abs() < 1e-6, "{id} {} {} pin {}", inst.rotation, inst.mirror, pin.number);
+                }
+                let back = symbols_of(&project.sheets[0]).into_iter().find(|s| s.reference == inst.reference).unwrap();
+                assert_eq!((back.rotation, back.mirror), (inst.rotation, inst.mirror), "{id}");
+            }
+        }
+    }
+
+    /// Parts from KiCad's own library come in with their pins pointing the same way as in KiCad, for all four angles, plain and with `mirror x` or `mirror y`: a resistor that stands upright in KiCad stands upright, and a diode keeps its cathode on the same side.
+    /// KiCadのライブラリの部品は、4つの角度と、反転なし・`mirror x`・`mirror y`の全てで、ピンがKiCadと同じ方を向いて読み込まれる。KiCadで縦の抵抗器は縦に、ダイオードはカソードが同じ側に置かれる。
+    #[test]
+    fn parts_saved_by_kicad_keep_their_direction() {
+        // (lib_id, 本モデルのピン番号ごとのKiCadのピンの位置 (上向きが正), 埋め込まれた定義のピン)
+        let parts = [
+            ("Device:R", [("1", 0.0, 3.81), ("2", 0.0, -3.81)], [("1", "", 0.0, 3.81), ("2", "", 0.0, -3.81)]),
+            ("Device:D", [("1", 3.81, 0.0), ("2", -3.81, 0.0)], [("1", "K", -3.81, 0.0), ("2", "A", 3.81, 0.0)]),
+            ("Connector_Generic:Conn_01x02", [("1", -5.08, 0.0), ("2", -5.08, -2.54)], [("1", "Pin_1", -5.08, 0.0), ("2", "Pin_2", -5.08, -2.54)]),
+        ];
+        for (lib_id, expected, pins) in parts {
+            let pins: String = pins.iter().map(|(no, name, x, y)| format!(r#"(pin passive line (at {x} {y} 0) (length 2.54) (name "{name}") (number "{no}"))"#)).collect();
+            for angle in [0, 90, 180, 270] {
+                for mirror in ["", "x", "y"] {
+                    let flip = if mirror.is_empty() { String::new() } else { format!("(mirror {mirror})") };
+                    let text = format!(
+                        r#"(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (paper "A3")
+                          (lib_symbols (symbol "{lib_id}" (symbol "x_1_1" {pins})))
+                          (symbol (lib_id "{lib_id}") (at 100 100 {angle}) {flip} (unit 1) (property "Reference" "Z1" (at 0 0 0))))"#
+                    );
+                    let (project, _) = import_kicad_sch(&text, "t").unwrap();
+                    let inst = symbols_of(&project.sheets[0])[0];
+                    let def = madake_base::symbol::resolve_symbol(&inst.symbol_id).unwrap();
+                    for ((_, at), (no, x, y)) in madake_base::netlist::pin_positions(inst, &def).iter().zip(expected) {
+                        let p = in_kicad(Point::new(x, -y), angle, mirror);
+                        let (dx, dy) = (at.x - 100.0, at.y - 100.0);
+                        let cos = (dx * p.x + dy * p.y) / (dx.hypot(dy) * p.x.hypot(p.y));
+                        assert!(cos > 0.85, "{lib_id} {angle} {mirror} pin {no}: {dx} {dy} / {p:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A file that an earlier MadakeCAD wrote is recognised by its generator and version and read with the angles of that time; the same drawing saved again by KiCad is read as KiCad shows it.
+    /// 以前のMadakeCADが書き出したファイルは、書き出したアプリの名前と版で見分けて、当時の角度の決まりで読み込まれる。同じ図面をKiCadで保存し直したファイルは、KiCadでの表示どおりに読み込まれる。
+    #[test]
+    fn files_of_earlier_versions_are_read_with_their_own_angles() {
+        let read = |header: &str| {
+            let text = format!(
+                r#"(kicad_sch (version 20250114) {header} (paper "A3")
+                  (symbol (lib_id "MadakeCAD:diode") (at 50 50 90) (property "Reference" "D1" (at 0 0 0)))
+                  (symbol (lib_id "MadakeCAD:diode") (at 90 50 90) (mirror y) (property "Reference" "D2" (at 0 0 0)))
+                  (text "NOTE" (at 10 10 90) (effects (font (size 3 3)) (justify left bottom))))"#
+            );
+            let (project, _) = import_kicad_sch(&text, "t").unwrap();
+            let sheet = &project.sheets[0];
+            let mut parts: Vec<_> = symbols_of(sheet).iter().map(|s| (s.reference.clone(), s.rotation, s.mirror)).collect();
+            parts.sort();
+            let note = sheet.entities.values().find_map(|e| if let Entity::Text(t) = e { Some(t.rotation) } else { None });
+            (parts[0].1, parts[1].1, parts[1].2, note.unwrap())
+        };
+        assert_eq!(read(r#"(generator "madakecad") (generator_version "0.1.0")"#), (90, 90, true, 90));
+        assert_eq!(read(r#"(generator "madakecad")"#), (90, 90, true, 90));
+        assert_eq!(read(r#"(generator "eeschema") (generator_version "9.0")"#), (270, 90, true, 270));
+        let (now, _) = export_kicad_sch(&eight_parts("diode"), &[]);
+        assert_eq!(angles_of(&parse_sexpr(&now).unwrap()), Angles::Own);
+    }
+
+    /// A note turned by 90, 180 or 270 degrees covers the same area of the page in KiCad, which can only draw text that reads from the left or from the bottom, and comes back with its own rotation.
+    /// 90度・180度・270度回した注記は、左からか下からだけ読める文字しか描けないKiCadでも、用紙の同じ範囲に書かれ、読み戻すと元の回転になる。
+    #[test]
+    fn turned_notes_keep_their_place_and_come_back() {
+        for (rotation, written) in [
+            (0, "(at 60 80 0) (effects (font (size 3 3)) (justify left bottom))"),
+            (90, "(at 60 80 90) (effects (font (size 3 3)) (justify right top))"),
+            (180, "(at 60 80 0) (effects (font (size 3 3)) (justify right top))"),
+            (270, "(at 60 80 90) (effects (font (size 3 3)) (justify left bottom))"),
+        ] {
+            let sheet = sheet_of(vec![serde_json::json!({"kind": "text", "id": madake_base::EntityId::new_v4(), "at": {"x": 60.0, "y": 80.0}, "text": "NOTE", "height": 3.0, "rotation": rotation})]);
+            let (text, _) = export_kicad_sch(&sheet, &[]);
+            assert!(text.contains(&format!("(text \"NOTE\" {written}")), "{rotation}: {text}");
+            let (project, _) = import_kicad_sch(&text, "t").unwrap();
+            let back = project.sheets[0].entities.values().find_map(|e| if let Entity::Text(t) = e { Some(t.rotation) } else { None });
+            assert_eq!(back, Some(rotation));
         }
     }
 }

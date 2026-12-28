@@ -35,11 +35,13 @@ Consequences:
 
 - One `.kicad_sch` (KiCad 9 format, version `20250114`) per sheet: paper size/orientation, title block (title, date, effective rev, company).
 - Every symbol used on the sheet is embedded once in `lib_symbols` as `MadakeCAD:<symbol_id>` with its graphics (polyline/circle/arc/rectangle/text, Y flipped to KiCad's symbol-library convention) and pins (length 0, connection point = pin position). KiCad opens the file with no external library.
-- Symbol instances carry `Reference`/`Value` properties, extra attributes as hidden properties, rotation and `(mirror y)` written with the same convention the importer reads, so an export/import round trip keeps placement.
+- Symbol instances carry `Reference`/`Value` properties, extra attributes as hidden properties, and the orientation in KiCad's convention: KiCad turns counterclockwise and then mirrors, MadakeCAD mirrors left-right and then turns clockwise. A mirrored symbol therefore keeps its angle with `(mirror y)`, an unmirrored one is written with 360 minus its angle. Turned notes are written with the angle 0 or 90 that KiCad can draw and a justification that covers the same area.
 - Wires: one two-point `wire` per polyline segment. Junctions, net labels, texts map 1:1.
 - Wire numbers: KiCad has no wire numbers; the number becomes a **label on the longest segment of the net** (only when the net has no label already), so it survives as the net name in KiCad and on re-import.
 - Harness boundaries: dashed closed `polyline` plus a `text` with the name (KiCad has no equivalent object).
 - Importer change: `lib_id` values starting with `MadakeCAD:` resolve directly to the symbol id (static and parametric ids), so MadakeCAD's own exports round-trip without the lib_id mapping table.
+- Importer orientation: `(mirror y)` swaps left and right, `(mirror x)` top and bottom. For parts from KiCad's own libraries the base direction of the embedded definition (`lib_symbols`) is compared with ours by pin name or number, so an upright `Device:R` stays upright.
+- Files of earlier versions: up to 2026-12-28 the angle was written in MadakeCAD's own direction. Such a file has `generator "madakecad"` and a `generator_version` without the suffix `+orientation2`, and is read with that old convention. A file saved again by KiCad has KiCad's generator name and is read as KiCad shows it.
 
 ### 4.2 DXF export (`madake_core::dxf::sheet_to_dxf`, `project_sheet_to_dxf`)
 
