@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6749 specification clauses** across 6 areas.
+**6783 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1949,6 +1949,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Drawing marks never change the netlist. <sub>`drawing_does_not_change_connections`</sub>
 - A rotated symbol draws the line rotated with it. <sub>`rotated_symbol`</sub>
 - The printed sheet (SVG, and PDF made from it) shows the line, the dots and the address. <sub>`svg_draws_the_marks`</sub>
+- Several partners of one terminal are listed on one line, so they never cover the text of the next terminal. <sub>`several_partners_share_one_line`</sub>
+- A partner mark is never placed on the line of a jumper that only passes the terminal; at the end of such a line they share the dot. <sub>`partner_dot_stays_off_a_passing_jumper`</sub>
+- The address stands above the wire on either side, and runs along the wire when the terminals stand side by side. <sub>`addresses_follow_the_paper_direction`</sub>
+- A terminal with swapped sides gets its partner's address on its own internal side. <sub>`a_swapped_terminal_is_marked_on_its_internal_side`</sub>
+- The printed sheet turns the address when the terminals stand side by side. <sub>`svg_turns_the_address`</sub>
 
 ### strip_split_tests
 
@@ -1970,6 +1975,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Input that names no terminal, all terminals, unknown terminals or cannot be read is refused without any change. <sub>`refuses_wrong_input`</sub>
 - A symbol with one terminal cannot be split. <sub>`refuses_one_terminal`</sub>
 - A cable core that ends on a moved terminal ends on the same terminal of the new symbol. <sub>`cable_cores_follow_the_terminal`</sub>
+- In every rotation and mirroring, splitting a fully wired strip in two keeps each remaining terminal on its own wires, and the loose wires touch no terminal. <sub>`a_fully_wired_strip_splits_in_every_orientation`</sub>
+- When wired terminals would have to close a gap, the refusal names the terminals to split off first; doing so keeps every other wire connected. <sub>`a_wired_gap_can_be_split_in_two_steps`</sub>
+- The terminals named in the refusal reach the end of the symbol, on whichever side has to move. <sub>`the_refusal_names_the_terminals_up_to_the_end`</sub>
+- Placing a moved terminal on a wire that belongs to the circuit of another terminal is refused, on the same sheet and on another sheet. <sub>`refuses_a_position_on_another_terminals_circuit`</sub>
+- The specified connection order of a net keeps naming the same terminal when the symbol's pins are counted anew. <sub>`net_order_follows_the_terminals`</sub>
+- A short circuit in a study case stays on the same terminal, whether that terminal stays or moves. <sub>`study_case_faults_follow_the_terminals`</sub>
+- Numbers, jumpers, accessories, swapped terminals, pin groups, cable cores and connection data all move in one step that undo and redo repeat exactly, for one and several levels, on the same sheet and another one. <sub>`everything_moves_in_one_undo_step`</sub>
 
 ### stroke_font
 
@@ -3360,6 +3372,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A plain UTF-8 DXF is read as it is, even when its header names an older code page. <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - A panel sheet at 1:5 keeps real sizes in the model space, and the frame and the drawing limits are five times larger. <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
 - DXF draws both the bar between neighbours and the line between distant terminals, outside the wiring layer. <sub>`dxf_draws_strip_jumpers`</sub>
+- Reading an exported sheet back gives the same wires and connections with and without strip jumpers. <sub>`strip_jumpers_do_not_become_wires_when_read_back`</sub>
 
 ### KiCad import / export
 
@@ -4817,6 +4830,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - labels both ends when the partner is on another symbol <sub>`jumperMarks`</sub>
 - addresses the partner on another sheet <sub>`jumperMarks`</sub>
 - draws nothing for jumpers that connect nothing <sub>`jumperMarks`</sub>
+- lists several partners of one terminal on one line <sub>`jumperMarks`</sub>
+- keeps the partner dot off a jumper line that only passes the terminal <sub>`jumperMarks`</sub>
+- writes the address along the wire when the terminals stand side by side <sub>`jumperMarks`</sub>
+- marks a swapped terminal on its own internal side <sub>`jumperMarks`</sub>
 
 ### leader
 
@@ -5187,6 +5204,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - divides the drawn terminals into moved and kept <sub>`planSplit`</sub>
 - names the problem for empty, all, unknown and unreadable input <sub>`planSplit`</sub>
 - proposes the latter half, and nothing for one terminal <sub>`planSplit`</sub>
+
+### stripSplitWiring
+
+- counts the wires of the moved terminals in every orientation <sub>`wiring of a split terminal strip`</sub>
+- names the terminals that would move while wired and the ones to split off first <sub>`wiring of a split terminal strip`</sub>
+- allows a gap when neither the moving terminals nor their new places are wired <sub>`wiring of a split terminal strip`</sub>
+- treats a label, a junction or another symbol's pin on a terminal as wiring <sub>`wiring of a split terminal strip`</sub>
 
 ### strokeFont
 
@@ -6031,6 +6055,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
 - does not say calculated when no AC load could be calculated <sub>`simulationBand with AC`</sub>
+
+### stripScreens
+
+- proposes the latter half and shows both symbols after splitting <sub>`split symbol dialog`</sub>
+- tells before placing how many wires stay behind <sub>`split symbol dialog`</sub>
+- explains a split that would move wired terminals and disables Place <sub>`split symbol dialog`</sub>
+- says that one terminal cannot be split <sub>`split symbol dialog`</sub>
+- explains the pole numbers for a multi-level strip <sub>`split symbol dialog`</sub>
+- shows the terminal numbers of the new symbol when they were changed <sub>`split symbol dialog`</sub>
+- lists every symbol of the strip and starts with the opened one <sub>`split symbol dialog`</sub>
+- shows all terminals of an undivided strip <sub>`terminal strip section of the properties`</sub>
+- shows the other symbols of a divided strip and what deleting does <sub>`terminal strip section of the properties`</sub>
+- orders the toolbar as designed <sub>`jumper type and internal side in the terminal editor`</sub>
+- offers the types and names the terminals in between <sub>`jumper type and internal side in the terminal editor`</sub>
+- changes the type of an existing jumper and lists it with its type <sub>`jumper type and internal side in the terminal editor`</sub>
+- keeps Apply disabled until the side changes and names swapped terminals <sub>`jumper type and internal side in the terminal editor`</sub>
 
 ### symbolApply
 
@@ -7571,7 +7611,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends one split command at the clicked position and returns to selection <sub>`placing the new symbol of a split terminal strip`</sub>
 - keeps placing after a sheet switch and places on the new sheet <sub>`placing the new symbol of a split terminal strip`</sub>
 - sends nothing when cancelled with Esc <sub>`placing the new symbol of a split terminal strip`</sub>
-- keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
+- shows the reason over the drawing and keeps placing when the position is refused <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 

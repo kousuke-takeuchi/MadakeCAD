@@ -3,8 +3,10 @@
 // 図面で指定する (分けるのは位置をクリックしたとき、split_strip_symbol 1回)。
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Info, TriangleAlert, X } from "lucide-vue-next";
+import { CircleX, Info, X } from "lucide-vue-next";
 import { defaultSplit, planSplit, polesToString, type StripSymbol } from "../canvas/stripSplit";
+import { rowWiring, splitWiring } from "../canvas/stripSplitWiring";
+import { levelLetter } from "../canvas/terminalNo";
 import { useDocumentStore } from "../stores/document";
 import { useTerminalsStore } from "../stores/terminals";
 import type { EditorController } from "../tools/controller";
@@ -49,10 +51,40 @@ function rangeText(poles: readonly number[]): string {
 }
 
 const plan = computed(() => (symbol.value && !onePole.value ? planSplit(input.value, symbol.value.poles) : null));
-const result = computed(() => (plan.value && "moved" in plan.value ? plan.value : null));
+/** 分けるシンボルの行ごとの配線。 */
+const rows = computed(() => {
+  const s = symbol.value;
+  const sheet = doc.project?.sheets.find((x) => x.id === s?.sheetId);
+  const entity = s && sheet?.entities[s.entityId];
+  if (!props.open || !sheet || !entity || entity.kind !== "symbol") return [];
+  const def = doc.resolveInstance(entity);
+  return def ? rowWiring(sheet, entity, def, doc.resolveInstance) : [];
+});
+const wiring = computed(() =>
+  symbol.value && plan.value && "moved" in plan.value ? splitWiring(rows.value, symbol.value.poles, plan.value) : null,
+);
+const result = computed(() =>
+  plan.value && "moved" in plan.value && !wiring.value?.blocked.length ? plan.value : null,
+);
+
+/** 新しいシンボルの端子番号。番号を変更していない端子台では空。 */
+const movedNumbers = computed(() => {
+  const s = symbol.value;
+  const numbers = new Map(terminals.deviceContent?.content.terminals?.map((x) => [x.key, x.number]));
+  if (!s || !result.value || !numbers.size) return "";
+  const levels = Array.from({ length: s.levels }, (_, i) => (s.levels > 1 ? levelLetter(i) : ""));
+  const shown = result.value.moved.flatMap((p) => levels.map((l) => numbers.get(`${p}${l}`) ?? `${p}${l}`));
+  return shown.length > 8 ? t("terminals.split.range", { from: shown[0], to: shown[shown.length - 1] }) : shown.join(", ");
+});
+
 const errorText = computed(() => {
   const p = plan.value;
-  if (!p || "moved" in p || !symbol.value) return "";
+  if (!p || !symbol.value) return "";
+  if ("moved" in p) {
+    const w = wiring.value;
+    if (!w?.blocked.length) return "";
+    return t("terminals.split.error.wired", { terminals: rangeText(w.blocked), first: rangeText(w.first) });
+  }
   if (p.code !== "unknown") return t(`terminals.split.error.${p.code}`);
   return t("terminals.split.error.unknown", {
     terminals: rangeText(p.unknown),
@@ -142,13 +174,21 @@ useModal(() => props.open, close);
         </label>
 
         <div v-if="errorText" class="message err">
-          <TriangleAlert :size="12" /><span>{{ errorText }}</span>
+          <CircleX :size="12" /><span>{{ errorText }}</span>
         </div>
         <div v-if="onePole" class="message info">
           <Info :size="12" /><span>{{ t("terminals.split.onePole") }}</span>
         </div>
         <div v-if="symbol && symbol.levels > 1" class="message info">
           <Info :size="12" /><span>{{ t("terminals.split.levels") }}</span>
+        </div>
+
+        <div v-if="movedNumbers" class="message info">
+          <Info :size="12" /><span>{{ t("terminals.split.numbers", { numbers: movedNumbers }) }}</span>
+        </div>
+        <div v-if="result && wiring?.loose" class="message info">
+          <Info :size="12" />
+          <span>{{ t("terminals.split.wires", { terminals: rangeText(result.moved), count: wiring.loose }) }}</span>
         </div>
 
         <template v-if="result">

@@ -5,6 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type Command, type Project, type Sheet, type SymbolInstance } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useToastsStore } from "../stores/toasts";
 import { EditorController, type StripSplitPlacement } from "./controller";
 
 const sheet = (id: string): Sheet => ({
@@ -84,13 +85,14 @@ describe("placing the new symbol of a split terminal strip", () => {
     expect(sent).toEqual([]);
   });
 
-  // ja: 配置を断られたら、位置の指定を続ける
-  it("keeps placing when the position is refused", async () => {
+  // ja: 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける
+  it("shows the reason over the drawing and keeps placing when the position is refused", async () => {
     const { controller, spy } = setup();
-    spy.mockRejectedValue("この位置では、ほかの端子につながります。");
+    spy.mockRejectedValue("invalid command: この位置では、ほかの端子につながります。");
     click(controller);
     await vi.waitFor(() => expect(spy).toHaveBeenCalled());
-    await Promise.resolve();
+    await vi.waitFor(() => expect(useToastsStore().items).toHaveLength(1));
+    expect(useToastsStore().items[0]).toMatchObject({ kind: "err", body: "この位置では、ほかの端子につながります。" });
     expect(controller.tool).toBe("place");
     expect(controller.placeSplit).not.toBeNull();
   });

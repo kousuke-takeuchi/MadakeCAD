@@ -274,7 +274,6 @@ interface TerminalsState {
 /** 重大度の並び順 (エラー→警告→情報)。 */
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
-/** チャートの行を端子の鍵の順 (極→段) に並べる。 */
 /** 鍵`key`の端子に掛かる、接続するジャンパ。 */
 function rowJumpers(jumpers: readonly StripJumper[], rows: TerminalChart["rows"], key: string): RowJumper[] {
   const numberOf = (k: string) => rows.find((r) => r.key === k)?.terminal;
@@ -285,6 +284,7 @@ function rowJumpers(jumpers: readonly StripJumper[], rows: TerminalChart["rows"]
   });
 }
 
+/** チャートの行を端子の鍵の順 (極→段) に並べる。 */
 function rowsByKey(chart: TerminalChart | null): TerminalChart["rows"] {
   return [...(chart?.rows ?? [])].sort((a, b) => {
     const [poleA, levelA] = parseTerminalNo(a.key ?? "");

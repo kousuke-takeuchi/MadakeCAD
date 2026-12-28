@@ -600,7 +600,13 @@ export class EditorController {
         at,
       });
     } catch (e) {
-      useUiStore().log(String(e), "error");
+      // 断られた理由は、クリックした図面の上に表示する。位置の指定は続ける
+      useToastsStore().push({
+        kind: "err",
+        title: i18n.global.t("terminals.split.refused"),
+        body: inlineErrorText(e, "write"),
+        detail: String(e),
+      });
       return;
     }
     this.setTool("select");

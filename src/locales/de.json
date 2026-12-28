@@ -1132,7 +1132,11 @@
       "range": "{from} bis {to}",
       "onePole": "Ein Symbol mit einer Klemme kann nicht geteilt werden.",
       "levels": "Eine Mehrstockklemmleiste wird nach Polnummern geteilt. Die Stockwerke eines Pols bleiben zusammen.",
+      "wires": "Die Leitungen an den Klemmen {terminals} ({count}) bleiben auf der Zeichnung an ihrer Stelle. Schließen Sie sie nach dem Platzieren am neuen Symbol wieder an.",
+      "numbers": "Eine Klemmleiste mit geänderten Klemmennummern wird nach Polnummern geteilt. Das neue Symbol hat die Klemmennummern {numbers}.",
+      "refused": "Das Symbol wurde nicht geteilt.",
       "error": {
+        "wired": "Die Klemmen {terminals} müssten trotz angeschlossener Leitungen verschoben werden. Diese Teilung ist nicht möglich. Teilen Sie zuerst die Klemmen {first} ab und platzieren Sie sie an der ursprünglichen Position.",
         "unknown": "Klemme {terminals} ist nicht in diesem Symbol. Geben Sie Klemmen aus {range} ein.",
         "empty": "Geben Sie Klemmen ein.",
         "all": "Es können nicht alle Klemmen angegeben werden. Lassen Sie mindestens eine übrig.",

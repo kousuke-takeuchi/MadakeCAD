@@ -1132,7 +1132,11 @@
       "range": "{from} à {to}",
       "onePole": "Un symbole à une seule borne ne peut pas être divisé.",
       "levels": "Un bornier à étages se divise par numéro de pôle. Les étages d'un pôle restent ensemble.",
+      "wires": "Les fils des bornes {terminals} ({count}) restent à leur place sur le schéma. Raccordez-les au nouveau symbole après le placement.",
+      "numbers": "Un bornier dont les numéros de borne ont été modifiés est divisé par numéro de pôle. Le nouveau symbole porte les numéros de borne {numbers}.",
+      "refused": "Le symbole n'a pas été divisé.",
       "error": {
+        "wired": "Les bornes {terminals} devraient être déplacées alors qu'elles sont câblées : cette division est impossible. Séparez d'abord les bornes {first} et placez-les à leur position d'origine.",
         "unknown": "La borne {terminals} n'est pas dans ce symbole. Saisissez des bornes de {range}.",
         "empty": "Saisissez des bornes.",
         "all": "Vous ne pouvez pas indiquer toutes les bornes. Laissez-en au moins une.",

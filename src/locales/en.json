@@ -1132,7 +1132,11 @@
       "range": "{from} to {to}",
       "onePole": "A symbol with one terminal cannot be split.",
       "levels": "A multi-level strip is split by pole number. The levels of one pole stay together.",
+      "wires": "Wires on terminals {terminals} ({count}) stay where they are on the drawing. Reconnect them to the new symbol after placing it.",
+      "numbers": "A strip with changed terminal numbers is split by pole number. The new symbol has terminal numbers {numbers}.",
+      "refused": "The symbol was not split.",
       "error": {
+        "wired": "Terminals {terminals} would have to move while wired, so this split is not possible. First split off terminals {first} and place them at their original position.",
         "unknown": "Terminal {terminals} is not on this symbol. Enter terminals from {range}.",
         "empty": "Enter terminals.",
         "all": "You cannot enter all terminals. Leave at least one.",

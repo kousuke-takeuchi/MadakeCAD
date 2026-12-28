@@ -1132,7 +1132,11 @@
       "range": "{from} a {to}",
       "onePole": "No se puede dividir un símbolo con un solo borne.",
       "levels": "Una regleta de varios niveles se divide por número de polo. Los niveles de un polo no se separan.",
+      "wires": "Los cables de los bornes {terminals} ({count}) permanecen en su posición en el plano. Vuelva a conectarlos al nuevo símbolo después de colocarlo.",
+      "numbers": "Un regletero con números de borne modificados se divide por número de polo. El nuevo símbolo tiene los números de borne {numbers}.",
+      "refused": "No se dividió el símbolo.",
       "error": {
+        "wired": "Los bornes {terminals} tendrían que moverse con cables conectados, por lo que esta división no es posible. Separe primero los bornes {first} y colóquelos en su posición original.",
         "unknown": "El borne {terminals} no está en este símbolo. Introduzca bornes de {range}.",
         "empty": "Introduzca los bornes.",
         "all": "No puede indicar todos los bornes. Deje al menos uno.",

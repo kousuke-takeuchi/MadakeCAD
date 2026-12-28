@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6749仕様項目**。
+全6領域・**6783仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1949,6 +1949,11 @@
 - ジャンパの図形を求めても、接続は変わらない。 <sub>`drawing_does_not_change_connections`</sub>
 - 回転したシンボルでは、線もシンボルと一緒に回る。 <sub>`rotated_symbol`</sub>
 - 書き出した図面 (SVGと、そこから作るPDF) に、線と黒丸と相手先の文字が出る。 <sub>`svg_draws_the_marks`</sub>
+- 1つの端子に相手が複数あるときは1行に続けて書き、隣の端子の文字に重ねない。 <sub>`several_partners_share_one_line`</sub>
+- 途中を通るだけのジャンパの線の上には、相手先の黒丸を置かない。線の端の端子では黒丸を共有する。 <sub>`partner_dot_stays_off_a_passing_jumper`</sub>
+- 相手先の文字は、左右どちらの側でも配線の上に書き、端子が横に並ぶ向きでは配線に沿って書く。 <sub>`addresses_follow_the_paper_direction`</sub>
+- 内外を入れ替えた端子の相手先は、その端子の内部側に書く。 <sub>`a_swapped_terminal_is_marked_on_its_internal_side`</sub>
+- 端子が横に並ぶ向きでは、書き出した図面の相手先の文字も配線に沿って回る。 <sub>`svg_turns_the_address`</sub>
 
 ### strip_split_tests
 
@@ -1970,6 +1975,13 @@
 - 端子なし、すべての端子、無い端子、読めない指定は、何も変えずに断る。 <sub>`refuses_wrong_input`</sub>
 - 端子が1つのシンボルは分けられない。 <sub>`refuses_one_terminal`</sub>
 - 移した端子に着くケーブルの芯は、新しいシンボルの同じ端子に着く。 <sub>`cable_cores_follow_the_terminal`</sub>
+- どの回転と反転でも、すべての端子に配線した端子台を2つに分けると、残る端子は自分の配線につながったままで、外れた配線はどの端子にも着かない。 <sub>`a_fully_wired_strip_splits_in_every_orientation`</sub>
+- 配線した端子が詰まる分け方は、先に分ける端子を知らせて断る。そのとおりに分けると、ほかの配線はつながったまま残る。 <sub>`a_wired_gap_can_be_split_in_two_steps`</sub>
+- 断るときに知らせる端子は、詰まる側の端までのまとまりになる。 <sub>`the_refusal_names_the_terminals_up_to_the_end`</sub>
+- 移す端子が、ほかの端子の回路の配線に着く位置には、同じシートでも別のシートでも配置できない。 <sub>`refuses_a_position_on_another_terminals_circuit`</sub>
+- 残る端子のピンの数え方が変わっても、指定した接続順は同じ端子を指す。 <sub>`net_order_follows_the_terminals`</sub>
+- 計算ケースの短絡の場所は、残る端子でも移す端子でも、同じ端子のままになる。 <sub>`study_case_faults_follow_the_terminals`</sub>
+- 1段でも多段でも、同じシートでも別のシートでも、番号、ジャンパ、付属品、内外スワップ、ピングループ、ケーブルの芯、接続のデータは一緒に移り、元に戻すとやり直しは1回で同じ状態になる。 <sub>`everything_moves_in_one_undo_step`</sub>
 
 ### stroke_font
 
@@ -3360,6 +3372,7 @@
 - UTF-8のDXFは、ヘッダに古い文字コードの指定があってもそのまま読み込まれる。 <sub>`a_utf8_dxf_is_unchanged_whatever_the_header_says`</sub>
 - 尺度1:5の盤レイアウトシートは、盤は実寸のまま、図枠と図面範囲が5倍になる。 <sub>`dxf_at_one_to_five_enlarges_the_border`</sub>
 - DXFは隣の端子の太線と離れた端子の線の両方を、配線のレイヤの外に描く。 <sub>`dxf_draws_strip_jumpers`</sub>
+- 書き出したシートを読み込むと、端子台のジャンパがあってもなくても、配線と接続は同じになる。 <sub>`strip_jumpers_do_not_become_wires_when_read_back`</sub>
 
 ### KiCadインポート / エクスポート
 
@@ -4817,6 +4830,10 @@
 - 別のシンボルの端子には、短い線と相手先の文字を両方の端子に付ける <sub>`jumperMarks`</sub>
 - 別のシートの相手はシート番号で示し、各シートは自分の側だけを描く <sub>`jumperMarks`</sub>
 - 何もつながないジャンパは描かない <sub>`jumperMarks`</sub>
+- 1つの端子に相手が複数あるときは、1行に続けて書く <sub>`jumperMarks`</sub>
+- 途中を通るジャンパの線の上には、相手先の黒丸を置かない <sub>`jumperMarks`</sub>
+- 端子が横に並ぶ向きでは、相手先の文字を配線に沿って書く <sub>`jumperMarks`</sub>
+- 内外を入れ替えた端子の相手先は、その端子の内部側に書く <sub>`jumperMarks`</sub>
 
 ### leader
 
@@ -5187,6 +5204,13 @@
 - 指定した端子を新しいシンボル、残りをいまのシンボルにする <sub>`planSplit`</sub>
 - 空、すべて、無い端子、読めない指定はそれぞれの理由になる <sub>`planSplit`</sub>
 - はじめの指定は後ろ半分で、端子が1つなら空 <sub>`planSplit`</sub>
+
+### stripSplitWiring
+
+- どの回転と反転でも、移す端子に着く配線の数を数え、端から分けるときは詰まる端子がない <sub>`wiring of a split terminal strip`</sub>
+- 配線した端子が詰まる分け方では、詰まる端子と、先に分ける端子を示す <sub>`wiring of a split terminal strip`</sub>
+- 詰まる端子にも詰める先にも配線がなければ、途中の端子を分けられる <sub>`wiring of a split terminal strip`</sub>
+- ネットラベル、接続点、ほかのシンボルのピンだけが着く端子も、配線した端子として扱う <sub>`wiring of a split terminal strip`</sub>
 
 ### strokeFont
 
@@ -6031,6 +6055,22 @@
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
 - 計算できた交流の負荷がないときは、「計算済み」と表示しない <sub>`simulationBand with AC`</sub>
+
+### stripScreens
+
+- 後ろの半分を初期値にして、分けた後の2つのシンボルを表示し、「配置」を使える <sub>`split symbol dialog`</sub>
+- 移す端子に配線があれば、図面に残る配線の本数を配置の前に知らせる <sub>`split symbol dialog`</sub>
+- 配線した端子が詰まる分け方は、理由と先に分ける端子を表示して「配置」を無効にする <sub>`split symbol dialog`</sub>
+- 1極のシンボルは、分けられないことを表示して「配置」を無効にする <sub>`split symbol dialog`</sub>
+- 多段の端子台では、極の番号で分けることを表示する <sub>`split symbol dialog`</sub>
+- 端子番号を変更した端子台では、新しいシンボルの端子番号を表示する <sub>`split symbol dialog`</sub>
+- 開いた端子を描くシンボルを選び、分けたシンボルを一覧にする <sub>`split symbol dialog`</sub>
+- 分けていない端子台は「すべて」と表示し、ほかの端子の行を表示しない <sub>`terminal strip section of the properties`</sub>
+- 分けた端子台は、全体の極数、ほかのシンボルの端子と位置、削除したときの扱いを表示する <sub>`terminal strip section of the properties`</sub>
+- ツールバーは、ジャンパ、内部側、並べ替え、編集、シンボルを分ける、の順に並ぶ <sub>`jumper type and internal side in the terminal editor`</sub>
+- 離れた端子を選択すると、種類の選択と、作成する組、接続しない端子を表示する <sub>`jumper type and internal side in the terminal editor`</sub>
+- ジャンパのある端子を選択すると「変更」になり、表には端子と種類を表示する <sub>`jumper type and internal side in the terminal editor`</sub>
+- 内部側の向きは、変更するまで「適用」を無効にし、内外スワップのある端子を知らせる <sub>`jumper type and internal side in the terminal editor`</sub>
 
 ### symbolApply
 
@@ -7571,7 +7611,7 @@
 - クリックした位置に、分ける指定を1回のコマンドで送り、選択ツールに戻る <sub>`placing the new symbol of a split terminal strip`</sub>
 - シートを切り替えても指定は続き、切り替えた先のシートに配置する <sub>`placing the new symbol of a split terminal strip`</sub>
 - Escで中止すると、何も送らない <sub>`placing the new symbol of a split terminal strip`</sub>
-- 配置を断られたら、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
+- 配置を断られたら、理由を図面の上に通知して、位置の指定を続ける <sub>`placing the new symbol of a split terminal strip`</sub>
 
 ### wireLegendPlacement
 
