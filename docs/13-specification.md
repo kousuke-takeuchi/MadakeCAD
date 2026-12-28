@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7273 specification clauses** across 6 areas.
+**7276 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6381,6 +6381,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps what is typed while the changes are being saved <sub>`sheet properties store`</sub>
 - does not let an earlier save touch a dialog opened for another sheet <sub>`sheet properties store`</sub>
 - keeps the input and shows the reason when the edit is refused <sub>`sheet properties store`</sub>
+
+### simContextMenu
+
+- closes with Escape and does not pass the key to the drawing <sub>`simulation context menu`</sub>
+- stays open for the other keys <sub>`simulation context menu`</sub>
+- takes a click anywhere on the screen as a click outside the menu <sub>`simulation context menu`</sub>
 
 ### simPanel
 

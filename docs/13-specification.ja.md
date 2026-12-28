@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7273仕様項目**。
+全6領域・**7276仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -6381,6 +6381,12 @@
 - 反映している間に入力した内容は、反映が終わっても残り、OKでも閉じない <sub>`sheet properties store`</sub>
 - 反映している間に閉じて別のシートで開き直すと、前の結果は新しいダイアログに影響しない <sub>`sheet properties store`</sub>
 - 断られた編集は理由を表示し、入力を残して開いたままにする <sub>`sheet properties store`</sub>
+
+### simContextMenu
+
+- Esc キーを押すと、シミュレーションの右クリックメニューだけを閉じる <sub>`simulation context menu`</sub>
+- Esc 以外のキーでは、シミュレーションの右クリックメニューを閉じない <sub>`simulation context menu`</sub>
+- 図面の外側をクリックしても閉じるように、クリックを受ける範囲を画面全体にする <sub>`simulation context menu`</sub>
 
 ### simPanel
 

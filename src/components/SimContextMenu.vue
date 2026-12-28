@@ -1,12 +1,23 @@
 <script setup lang="ts">
 // シミュレーションの右クリックメニュー (デザイン: MadakeCAD.pen「シミュレーション 右クリックメニュー」)。
-// 図面の電線・部品の上で開き、短絡・断線を選んでいる計算ケースに足す・外す。
+// 図面の電線・部品の上で開き、短絡・断線を選んでいる計算ケースに足す・外す。Escと外側のクリックで閉じる。
+import { onBeforeUnmount, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SimMenuItem } from "../canvas/simMenu";
 
 defineProps<{ x: number; y: number; items: SimMenuItem[] }>();
 const emit = defineEmits<{ pick: [item: SimMenuItem]; close: [] }>();
 const { t } = useI18n();
+
+/** Escはメニューだけを閉じる (図面側へは渡さない)。 */
+function onKeyDown(ev: KeyboardEvent) {
+  if (ev.key !== "Escape") return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  emit("close");
+}
+onMounted(() => window.addEventListener("keydown", onKeyDown, true));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
 
 function label(item: SimMenuItem): string {
   switch (item.kind) {
@@ -45,7 +56,7 @@ function label(item: SimMenuItem): string {
 
 <style scoped>
 .backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 9;
 }
