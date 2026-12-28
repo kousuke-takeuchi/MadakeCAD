@@ -48,6 +48,11 @@ fn on_every_sheet(mut check: impl FnMut(&str, &SharedDoc, &Project, Uuid)) {
     }
 }
 
+/// ケーブルのあるシートか (並べ直しは断る)。
+fn has_cable(p: &Project, sheet: Uuid) -> bool {
+    p.sheet(sheet).unwrap().entities.values().any(|e| matches!(e, Entity::Cable(_)))
+}
+
 fn now(doc: &SharedDoc) -> Project {
     doc.engine.lock().unwrap().project().clone()
 }
@@ -138,12 +143,20 @@ fn records_of_connections_survive_a_reroute() {
     assert!(edited >= 5, "記録があっても引き直せる配線は引き直す: {edited}");
 }
 
-/// Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing.
-/// 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。
+/// Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged.
+/// 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。ケーブルのあるシートは断り、図面は変わらない。
 #[test]
 fn arranging_any_bundled_sheet_keeps_every_net() {
+    let mut arranged = 0;
     on_every_sheet(|name, doc, before, sheet| {
-        let reply = doc.arrange_sheet(sheet, &Default::default(), EditOrigin::User).unwrap();
+        let reply = doc.arrange_sheet(sheet, &Default::default(), EditOrigin::User);
+        if has_cable(before, sheet) {
+            assert!(reply.is_err(), "{name}");
+            assert_eq!(entities(before, sheet), entities(&now(doc), sheet), "{name}");
+            return;
+        }
+        let reply = reply.unwrap_or_else(|e| panic!("{name}: {e}"));
+        arranged += 1;
         let pins = |p: &Project| nets(p).into_iter().map(|(pins, _)| pins).collect::<BTreeSet<_>>();
         assert_eq!(pins(before), pins(&now(doc)), "{name}");
         assert_eq!(before.wire_numbers, now(doc).wire_numbers, "{name}");
@@ -152,6 +165,7 @@ fn arranging_any_bundled_sheet_keeps_every_net() {
             assert_eq!(entities(before, sheet), entities(&now(doc), sheet), "{name}");
         }
     });
+    assert!(arranged >= 8, "ほとんどのシートは並べ直せるはず: {arranged}");
 }
 
 /// Arranging refuses, naming the connections, when recorded lengths would no longer belong to a connection; otherwise all of them survive.
@@ -159,7 +173,10 @@ fn arranging_any_bundled_sheet_keeps_every_net() {
 #[test]
 fn arranging_never_loses_records_of_connections() {
     let mut refused = 0;
-    on_every_sheet(|name, doc, _, sheet| {
+    on_every_sheet(|name, doc, before, sheet| {
+        if has_cable(before, sheet) {
+            return;
+        }
         let count = with_records(doc);
         if let Err(e) = doc.arrange_sheet(sheet, &Default::default(), EditOrigin::User) {
             assert!(e.contains("並べ直せません") && e.contains(" - "), "{name}: {e}");

@@ -3704,7 +3704,7 @@
 - 同梱の見本、デモ、テンプレートのどのシートを引き直しても、ネット、ラベル、線番は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
 - 同梱のどのシートも、2回目の引き直しでは配線が1本も変わらず、編集も発生しない。 <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - 接続に記録した長さと備考は、引き直したあとも、どれも接続に当たったままになる。 <sub>`records_of_connections_survive_a_reroute`</sub>
-- 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。ケーブルのあるシートは断り、図面は変わらない。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
 - 部品の並べ直しで記録した長さが接続に当たらなくなる場合は、接続を挙げて断る。それ以外では、記録は全て残る。 <sub>`arranging_never_loses_records_of_connections`</sub>
 - シミュレーションのケースで断線にした配線は残し、ケースが指す配線を失わない。 <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
 - 部品を並べ直すと、シミュレーションのケースの地絡と断線は、同じネットまたは同じ端子の新しい配線に移り、1回の「元に戻す」で元の配線に戻る。 <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>

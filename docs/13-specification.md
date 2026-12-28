@@ -3704,7 +3704,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
 - The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
-- Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
+- Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
 - Arranging refuses, naming the connections, when recorded lengths would no longer belong to a connection; otherwise all of them survive. <sub>`arranging_never_loses_records_of_connections`</sub>
 - A wire that a simulation case treats as broken stays, so the case still points at a wire. <sub>`a_wire_with_a_simulated_fault_is_kept`</sub>
 - Arranging the parts gives a simulated short or break to the redrawn wire of the same net or the same pin, in the same undo step. <sub>`arranging_moves_simulated_faults_to_the_new_wires`</sub>
