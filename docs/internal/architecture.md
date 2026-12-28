@@ -106,6 +106,7 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `ngspice.rs` | ngspice探索(env→PATH→OS既定)+`-b`実行+出力パース |
 | `sim.rs` | DC動作点のユーザー向け結果(`SimOpResult`) |
 | `svg.rs` | JIS図枠+全エンティティのSVG出力(印刷品質の正) |
+| `label_place.rs` | 配線に横切られる文字(参照記号・型番・機能ラベル、線番、配線注記)の移し先。SVG・PDF・DXF・KiCadが共用 |
 | `pdf.rs`(`madake-output`) | SVG→PDF変換(svg2pdf、フォント埋め込み) |
 | `reports.rs` | BOM CSV・電線リストCSV |
 | `parts.rs` | 部品DB(SQLite、schema_version管理+マイグレーション) |
@@ -143,7 +144,8 @@ madake-cli (独立バイナリ) ──> reqwestでLink APIを叩くだけ(コア
 | `canvas/viewport.ts` | mm⇔px変換・ズーム・スナップ |
 | `canvas/dynamicSymbol.ts` | 動的シンボルのTS版生成(Rustと座標一致、テストで突き合わせ) |
 | `canvas/viewClasses.ts` | 表示クラス(レイヤ)定義 |
-| `canvas/wireNumbers.ts` | 線番テキストの配置計算(svg.rsと同一ルール) |
+| `canvas/wireNumbers.ts` | 線番のまとまりと、いつもの位置の計算(svg.rsと同一ルール) |
+| `canvas/labelPlacement.ts` | `label_place.rs`と同じ規則の画面側。見本`label_place_cases.json`を両側のテストで共用 |
 | `canvas/agentOverlay.ts` `theme.ts` | AI編集領域パルス・色トークン |
 | `components/` | 画面部品(EditorLayoutが全体、CanvasViewが描画ループ+入力、他は一覧表=ui-screens廃止につき`design/opendesign/`参照) |
 | `composables/` | ファイル操作(fileActions)・ポップオーバー・チャット入力 |

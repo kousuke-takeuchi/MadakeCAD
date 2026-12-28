@@ -932,15 +932,20 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
         report.count("duct");
     }
     for rail in madake_base::panel::rails(sheet) {
-        let (min, max) = madake_base::panel::rail_rect(rail);
-        write_rect(w, ms, LAYER_PANEL, min, max, ph, false);
-        // 取付線 (部品が乗る中心線)
-        w.line(
-            ms,
-            LAYER_PANEL,
-            (min.x, fy(rail.y)),
-            (max.x, fy(rail.y)),
-        );
+        match madake_base::panel::rail_lines_outside_footprints(sheet, rail) {
+            // 部品が載っているレールは、部品の後ろの線を描かない (記号と型番に線が重ならない)
+            Some(lines) => {
+                for (a, b) in lines {
+                    w.line(ms, LAYER_PANEL, (a.x, fy(a.y)), (b.x, fy(b.y)));
+                }
+            }
+            None => {
+                let (min, max) = madake_base::panel::rail_rect(rail);
+                write_rect(w, ms, LAYER_PANEL, min, max, ph, false);
+                // 取付線 (部品が乗る中心線)
+                w.line(ms, LAYER_PANEL, (min.x, fy(rail.y)), (max.x, fy(rail.y)));
+            }
+        }
         report.count("din_rail");
     }
     for fp in madake_base::panel::footprints(sheet) {
@@ -1060,6 +1065,7 @@ pub fn project_sheet_to_dxf(
         &project.devices,
         &secondary_symbols(project),
         &madake_base::strip_drawing::jumper_marks_with_bars(project, sheet_id),
+        madake_base::label_place::Drawn::of_project(project, sheet_id),
     ))
 }
 
@@ -1071,7 +1077,16 @@ pub fn sheet_to_dxf_with_frame(
     ctx: &BindContext,
     wire_parts: &[WirePart],
 ) -> (String, ExportReport) {
-    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default(), &Default::default(), &[])
+    write_dxf(sheet, symbols, frame, ctx, wire_parts, &Default::default(), &Default::default(), &[], Default::default())
+}
+
+/// 文字の寄せ方 → DXFの水平位置 (グループコード72)。
+fn dxf_halign(anchor: madake_base::model::TextAnchor) -> i32 {
+    match anchor {
+        madake_base::model::TextAnchor::Start => 0,
+        madake_base::model::TextAnchor::Middle => 1,
+        madake_base::model::TextAnchor::End => 2,
+    }
 }
 
 /// `devices`は端子番号を引く機器表 (持たない呼び出しではピン番号を書く)。
@@ -1084,6 +1099,7 @@ fn write_dxf(
     devices: &madake_base::device_function::Devices,
     secondary: &std::collections::HashSet<madake_base::model::EntityId>,
     jumper_marks: &[madake_base::strip_drawing::JumperMark],
+    drawn_items: madake_base::label_place::Drawn,
 ) -> (String, ExportReport) {
     // モデル空間は実寸。盤レイアウトの尺度では用紙が映す範囲がS倍になる (AutoCADと同じく図枠を拡大する)
     let k = sheet.scale_factor();
@@ -1394,8 +1410,17 @@ fn write_dxf(
         }
     }
     // 線番。シートが線番を描かない設定なら出さない (SVG・画面と同じ)
-    let numbers = if sheet.hide_wire_numbers { Vec::new() } else { madake_base::svg::number_segments(sheet, symbols) };
-    for (no, a, b) in numbers {
+    // 文字は図面の注記文字高によらず既定の大きさで書くので、置き場所もその大きさで決める
+    let drawn_items = madake_base::label_place::Drawn { annotation_scale: Some(1.0), ..drawn_items };
+    let places = madake_base::label_place::label_places(sheet, symbols, &drawn_items);
+    for t in &places.numbers {
+        let (no, (a, b)) = (t.text.as_str(), t.segment);
+        if t.moved {
+            let at = t.place.at;
+            let (angle, halign) = (if t.place.turned { 90.0 } else { 0.0 }, dxf_halign(t.place.anchor));
+            w.text(ms, LAYER_WIRENO, (at.x, fy(at.y)), madake_base::svg::WIRE_NO_FONT, angle, halign, 0, no);
+            continue;
+        }
         let mid = madake_base::svg::midpoint(&a, &b);
         if (b.x - a.x).abs() >= (b.y - a.y).abs() {
             w.text(
@@ -1495,6 +1520,20 @@ fn write_dxf(
         let cx = (min.x + max.x) / 2.0;
         // 上辺にピンのあるブロックの参照記号・型番は外形の左上の角へ右揃え (DXF 水平位置 72 = 2)
         let (tag_x, tag_halign) = if caption.end { (caption.x, 2) } else { (cx, 1) };
+        // 配線に横切られるので動かした文字は、動かした先へ同じ順に積む (説明・定格の欄はその下)
+        let moved = places.captions.get(&inst.id);
+        let moved_line = |tag: &str| {
+            let m = moved?;
+            let at = match tag {
+                "TAG1" | "TAG2" => m.reference?,
+                "CAT" => m.value?,
+                "DESC1" => m.line_below(1),
+                "RATING1" => m.line_below(2),
+                _ => return None,
+            };
+            // 属性の基準点は文字の高さの中央 (グループコード74 = 2)
+            Some(((at.x, fy(at.y - TEXT_HEIGHT / 2.0)), dxf_halign(m.anchor)))
+        };
         for (i, (tag, value, invisible)) in instance_attributes(inst, &def, devices, secondary.contains(&inst.id)).into_iter().enumerate() {
             let (layer, at) = match tag.as_str() {
                 "TAG1" | "TAG2" => (LAYER_TAGS, (tag_x, fy(caption.top - madake_base::svg::REF_LABEL_DY))),
@@ -1506,6 +1545,8 @@ fn write_dxf(
                 "RATING1" => (LAYER_DESC, (cx, fy(max.y + madake_base::svg::REF_LABEL_DY + 2.0))),
                 _ => (LAYER_SYMS, (x, y - i as f64)),
             };
+            let halign = if matches!(tag.as_str(), "TAG1" | "TAG2" | "CAT") { tag_halign } else { 1 };
+            let (at, halign) = moved_line(&tag).unwrap_or((at, halign));
             w.attrib(
                 &insert,
                 layer,
@@ -1515,7 +1556,7 @@ fn write_dxf(
                 &tag,
                 &value,
                 invisible,
-                if matches!(tag.as_str(), "TAG1" | "TAG2" | "CAT") { tag_halign } else { 1 },
+                halign,
             );
         }
         w.entity("SEQEND", &insert, LAYER_SYMS);
@@ -2554,6 +2595,24 @@ mod tests {
         assert!(back.sheets[0].entities.values().all(|e| !matches!(e, Entity::Symbol(s) if s.attrs.contains_key("TAG2"))));
     }
 
+    /// In the DXF file the reference and the part number of a breaker on vertical wires are right-aligned to its left, and the number between two close wires is turned to run along its wire.
+    /// 縦の配線の途中にある遮断器の参照記号と型番は、DXFでも左側に右揃えで書かれ、狭い配線の間の線番は配線に沿う向きに回る。
+    #[test]
+    fn dxf_moves_crossed_texts_like_the_drawing() {
+        let sheet = crate::label_fixture::motor_starter();
+        let dxf = sheet_to_dxf(&sheet, &defs(&sheet), &[]).0;
+        let recs = entity_records(&dxf);
+        for text in ["CB1", "SAMPLE-CB3"] {
+            let a = recs.iter().find(|r| r.kind == "ATTRIB" && r.get(1) == Some(text)).unwrap();
+            assert_eq!(a.get(72).map(str::trim), Some("2"), "{text}");
+            assert!(a.get(11).unwrap().trim().parse::<f64>().unwrap() < 95.0, "{text}");
+        }
+        let number = recs.iter().find(|r| r.kind == "TEXT" && r.get(1) == Some("R2")).unwrap();
+        assert_eq!(number.get(50).unwrap().trim().parse::<f64>().unwrap(), 90.0);
+        let outer = recs.iter().find(|r| r.kind == "TEXT" && r.get(1) == Some("R1")).unwrap();
+        assert!(outer.get(50).is_none_or(|v| v.trim().parse::<f64>().unwrap() == 0.0));
+    }
+
     fn entity_records(dxf: &str) -> Vec<Record> {
         let recs = records(&parse_pairs(dxf).unwrap());
         let start = recs
@@ -3524,8 +3583,15 @@ mod tests {
             );
         }
         assert!(
-            panel.iter().filter(|r| r.kind == "LWPOLYLINE").count() >= 6,
-            "盤外形・取付板・レール・ダクト・フットプリント・凡例表の枠"
+            panel.iter().filter(|r| r.kind == "LWPOLYLINE").count() >= 5,
+            "盤外形・取付板・ダクト・フットプリント・凡例表の枠"
+        );
+        // 部品が載っているレールは線で書く: 帯の上端 (Y=297-132.5) は、部品の外形 (上端135) に隠れず1本
+        assert!(
+            panel.iter().any(|r| r.kind == "LINE"
+                && r.num(20) == Some(297.0 - 132.5)
+                && (r.num(10), r.num(11)) == (Some(110.0), Some(290.0))),
+            "レールの帯"
         );
         assert_eq!(
             report.counts,
@@ -3542,6 +3608,40 @@ mod tests {
             .collect::<BTreeMap<String, usize>>()
         );
         assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    /// In a DXF a DIN rail stops at the outline of every device on it, so no rail line runs through the reference and the part number.
+    /// DXFのDINレールは、載っている部品の外形で途切れる。レールの線が参照記号と型番に重ならない。
+    #[test]
+    fn a_rail_stops_at_the_outline_of_the_devices_on_it() {
+        let mut sheet = Sheet::new_kind("P", PaperSize::A3, Orientation::Landscape, madake_base::model::SheetKind::Panel);
+        let rail = Entity::DinRail(DinRail { id: Uuid::new_v4(), y: 150.0, x1: 100.0, x2: 300.0 });
+        sheet.entities.insert(rail.id(), rail);
+        for (x, reference) in [(120.0, "K1"), (200.0, "K2")] {
+            let fp = Entity::Footprint(Footprint {
+                device: None,
+                id: Uuid::new_v4(),
+                at: Point::new(x, 120.0),
+                w: 30.0,
+                h: 60.0,
+                rotation: 0,
+                reference: reference.into(),
+                part_no: "SAMPLE-RY".into(),
+                item_no: None,
+            });
+            sheet.entities.insert(fp.id(), fp);
+        }
+        let (dxf, report) = sheet_to_dxf(&sheet, &defs(&sheet), &[]);
+        let ents = entity_records(&dxf);
+        let mut spans: Vec<(i64, i64, i64)> = ents
+            .iter()
+            .filter(|r| r.layer() == LAYER_PANEL && r.kind == "LINE" && r.num(20) == r.num(21))
+            .map(|r| (r.num(20).unwrap() as i64, r.num(10).unwrap() as i64, r.num(11).unwrap() as i64))
+            .filter(|&(y, ..)| y == 297 - 150)
+            .collect();
+        spans.sort();
+        assert_eq!(spans, [(147, 100, 120), (147, 150, 200), (147, 230, 300)], "取付線は部品の間だけ");
+        assert_eq!(report.counts.get("din_rail"), Some(&1));
     }
 
     /// The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline.

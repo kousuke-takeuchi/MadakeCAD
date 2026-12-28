@@ -14,7 +14,7 @@ howto: tutorials/push-button-lamp
 ## Step
 ページの手順1から5を操作する
 ## Expect
-PS1、PB1からPB4、L1、L2と配線が、完成図と同じ接続になる
+PS1、PB1からPB4、L1、L2と配線が、完成図と同じ接続になる。端子以外の終点で `Enter` キーを押すと、配線が確定する
 
 ## Step
 線番を付けて、検証する

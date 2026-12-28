@@ -109,3 +109,15 @@ export function vividWireColorScreen(color: string): string | null {
   }
 }
 
+
+/**
+ * 丸印の半径 (mm)。svg.rsのJUNCTION_DOT_Rと一致。配線の分岐点 (ジャンクション) と、
+ * 引き出し線 (G20) の対象端に同じ大きさで描く。
+ */
+export const JUNCTION_DOT_R_MM = 0.6;
+/** 太い配線のシートで分岐点の丸が線に埋もれないための倍率 (半径 ÷ 配線の太さ)。svg.rs の JUNCTION_DOT_PER_WEIGHT と一致。 */
+export const JUNCTION_DOT_PER_WEIGHT = 0.9;
+/** シートの配線の分岐点の丸の半径 (mm)。svg.rs の junction_dot_r と同じ。 */
+export function junctionDotRMm(sheet: Sheet | null | undefined): number {
+  return Math.max(JUNCTION_DOT_R_MM, JUNCTION_DOT_PER_WEIGHT * wireWeightMm(sheet));
+}

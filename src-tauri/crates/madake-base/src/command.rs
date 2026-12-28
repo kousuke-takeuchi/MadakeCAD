@@ -3589,20 +3589,26 @@ impl Engine {
 
 /// プロジェクトの共通の図番: 空でない図番のうち、使っているシートが最も多いもの
 /// (同数なら前のシートの図番)。2枚以上で使われているか、シートが1枚だけのときに限る。
-fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
+pub(crate) fn common_drawing_no(sheets: &[Sheet]) -> Option<String> {
+    most_used(sheets, |s| s.title_block.drawing_no.as_str())
+        .filter(|&(_, n)| n >= 2 || sheets.len() == 1)
+        .map(|(no, _)| no.to_string())
+}
+
+/// 空でない値のうち、使っているシートが最も多いものと、その枚数 (同数なら前のシートの値)。
+pub(crate) fn most_used<'a>(sheets: &'a [Sheet], value: impl Fn(&'a Sheet) -> &'a str) -> Option<(&'a str, usize)> {
     let mut best: Option<(&str, usize)> = None;
     for sheet in sheets {
-        let no = sheet.title_block.drawing_no.as_str();
+        let no = value(sheet);
         if no.is_empty() {
             continue;
         }
-        let count = sheets.iter().filter(|s| s.title_block.drawing_no == no).count();
+        let count = sheets.iter().filter(|s| value(s) == no).count();
         if best.map_or(true, |(_, n)| count > n) {
             best = Some((no, count));
         }
     }
-    best.filter(|&(_, n)| n >= 2 || sheets.len() == 1)
-        .map(|(no, _)| no.to_string())
+    best
 }
 
 /// `attrs["pin_groups"]` (`"範囲:名前,…"`) の範囲の両端 (端子番号) を`rename`

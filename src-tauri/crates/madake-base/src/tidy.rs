@@ -106,6 +106,16 @@ enum Anchor {
     End,
 }
 
+impl From<crate::model::TextAnchor> for Anchor {
+    fn from(a: crate::model::TextAnchor) -> Self {
+        match a {
+            crate::model::TextAnchor::Start => Anchor::Start,
+            crate::model::TextAnchor::Middle => Anchor::Middle,
+            crate::model::TextAnchor::End => Anchor::End,
+        }
+    }
+}
+
 /// ベースライン位置・文字高さ・寄せ方から文字の外接矩形を作る。
 fn text_box(x: f64, baseline_y: f64, height: f64, anchor: Anchor, text: &str) -> Rect {
     let w = text_width(text, height);
@@ -253,15 +263,34 @@ pub fn inside_dest<'a>(
 /// (参照記号・型番はシンボル外形の上、ネットラベルは基準点の上、線番はその番号を書いた
 /// 配線の代表線分の脇)。シート単体では他シートの行き先が分からないので、旗の中の行き先は自分の`tag_dest`だけ
 /// ([`text_boxes_with_dests`]で自動の行き先を渡せる)。
+///
+/// 配線と重なるので動かした文字 ([`crate::label_place`]) は、動かした先の矩形になる。
 pub fn text_boxes(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<TextBox> {
+    let places = crate::label_place::label_places(sheet, symbols, &Default::default());
+    boxes_at(sheet, symbols, &Default::default(), &places)
+}
+
+/// 配線が無いときの置き場所での[`text_boxes`]。配線をこれから引く処理 (引き直し・並べ直し・下書き) が避ける範囲に使う。
+/// いまの配線に押されて動いた場所を避けると、引き直すたびに文字と配線が入れ替わるため。
+pub fn home_text_boxes(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<TextBox> {
     text_boxes_with_dests(sheet, symbols, &Default::default())
 }
 
-/// [`text_boxes`]に、ラベル名 → 旗の中の自動の行き先 ([`crate::xref::sheet_tag_dests`]) を渡す版。
+/// [`home_text_boxes`]に、ラベル名 → 旗の中の自動の行き先 ([`crate::xref::sheet_tag_dests`]) を渡す版。
 pub fn text_boxes_with_dests(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     dests: &std::collections::BTreeMap<String, String>,
+) -> Vec<TextBox> {
+    boxes_at(sheet, symbols, dests, &Default::default())
+}
+
+/// `places`に無い文字は、これまでの置き場所の矩形にする。
+fn boxes_at(
+    sheet: &Sheet,
+    symbols: &[SymbolDef],
+    dests: &std::collections::BTreeMap<String, String>,
+    places: &crate::label_place::LabelPlaces,
 ) -> Vec<TextBox> {
     use crate::svg::{
         LABEL_FONT, REF_LABEL_DY, VALUE_LABEL_DY, WIRE_NO_FONT, WIRE_NO_GAP,
@@ -278,15 +307,14 @@ pub fn text_boxes_with_dests(
                 };
                 let caption = crate::svg::caption_anchor(s, &def);
                 let caption_anchor = if caption.end { Anchor::End } else { Anchor::Middle };
+                let moved = places.captions.get(&s.id);
+                let line_box = |to: Option<Point>, dy: f64, text: &str| match (moved, to) {
+                    (Some(m), Some(at)) => text_box(at.x, at.y, LABEL_FONT, m.anchor.into(), text),
+                    _ => text_box(caption.x, caption.top - dy, LABEL_FONT, caption_anchor, text),
+                };
                 if s.shows_reference() {
                     boxes.push(TextBox {
-                        rect: text_box(
-                            caption.x,
-                            caption.top - REF_LABEL_DY,
-                            LABEL_FONT,
-                            caption_anchor,
-                            &s.reference,
-                        ),
+                        rect: line_box(moved.and_then(|m| m.reference), REF_LABEL_DY, &s.reference),
                         text: s.reference.clone(),
                         kind: TextKind::Reference,
                         owner: Some(s.id),
@@ -294,13 +322,7 @@ pub fn text_boxes_with_dests(
                 }
                 if !s.value.is_empty() {
                     boxes.push(TextBox {
-                        rect: text_box(
-                            caption.x,
-                            caption.top - VALUE_LABEL_DY,
-                            LABEL_FONT,
-                            caption_anchor,
-                            &s.value,
-                        ),
+                        rect: line_box(moved.and_then(|m| m.value), VALUE_LABEL_DY, &s.value),
                         text: s.value.clone(),
                         kind: TextKind::Value,
                         owner: Some(s.id),
@@ -378,7 +400,18 @@ pub fn text_boxes_with_dests(
     }
     // 線番はSVG出力と同じまとまり ([`crate::svg::wires_by_number`]) ごとに、代表線分の脇へ1回だけ描かれる。
     // 線番を描かないシートでは数えない
-    let numbered = if sheet.hide_wire_numbers { Vec::new() } else { crate::svg::number_segments(sheet, symbols) };
+    let mut number_box = |rect: Rect, no: &str| {
+        boxes.push(TextBox { rect, text: no.to_string(), kind: TextKind::WireNumber, owner: None });
+    };
+    for t in &places.numbers {
+        let (at, font) = (t.place.at, WIRE_NO_FONT * annotation_scale);
+        number_box(if t.place.turned { t.rect } else { text_box(at.x, at.y, font, t.place.anchor.into(), &t.text) }, &t.text);
+    }
+    let numbered = if sheet.hide_wire_numbers || !places.numbers.is_empty() {
+        Vec::new()
+    } else {
+        crate::svg::number_segments(sheet, symbols)
+    };
     for (no, a, b) in numbered {
         let mid = crate::svg::midpoint(&a, &b);
         let (font, gap) = (WIRE_NO_FONT * annotation_scale, WIRE_NO_GAP * annotation_scale);
@@ -387,12 +420,7 @@ pub fn text_boxes_with_dests(
         } else {
             text_box(mid.x - gap, mid.y, font, Anchor::End, no)
         };
-        boxes.push(TextBox {
-            rect,
-            text: no.to_string(),
-            kind: TextKind::WireNumber,
-            owner: None,
-        });
+        number_box(rect, no);
     }
     boxes
 }
@@ -1285,18 +1313,24 @@ mod tests {
         assert_eq!(boxes.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["5", "5"]);
     }
 
-    /// A note placed over the second number of a jumpered net is reported as overlapping text.
-    /// 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。
+    /// A note placed over either number of a jumpered net makes that number move to a free place, so no overlap is reported; a note that covers the whole surroundings of the wires is reported.
+    /// 渡りのネットのどちらの線番に注記を重ねても、線番が空いている場所へ移るので重なりは数えられない。配線の周りを全て覆う注記を重ねると、文字の重なりとして数えられる。
     #[test]
     fn a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap() {
         let sheet = crate::svg::jumpered_numbered_sheet("5", "6");
         let symbols = crate::symbol::sheet_symbol_defs(&sheet);
-        for (no, rect) in wire_number_boxes(&sheet) {
-            let before = label_overlaps(&sheet, &symbols);
+        let before = label_overlaps(&sheet, &symbols);
+        let with = |note: Entity| {
             let mut covered = sheet.clone();
-            let note = note((rect.min.x, rect.max.y), "X", 2.5);
             covered.entities.insert(note.id(), note);
-            assert!(label_overlaps(&covered, &symbols) > before, "線番{no}");
+            covered
+        };
+        for (no, rect) in wire_number_boxes(&sheet) {
+            let covered = with(note((rect.min.x, rect.max.y), "X", 2.5));
+            assert_eq!(label_overlaps(&covered, &symbols), before, "線番{no}");
+            let moved = wire_number_boxes(&covered).into_iter().find(|b| b.0 == no).unwrap().1;
+            assert_ne!(moved.min.x, rect.min.x, "線番{no}");
         }
+        assert!(label_overlaps(&with(note((50.0, 70.0), "XXXX", 40.0)), &symbols) > before);
     }
 }

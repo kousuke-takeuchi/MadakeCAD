@@ -13,6 +13,7 @@ undo-redo
 zoom-pan
 properties
 reference
+text-positions
 search
 messages
 view-classes

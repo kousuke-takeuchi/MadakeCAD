@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::label_place::MovedCaption;
 use crate::device::{DeviceId, FunctionKind, FunctionOrigin};
 use crate::device_function::{self, Devices, Use};
 use crate::diagnostic::{Diagnostic, Severity};
@@ -737,9 +738,18 @@ pub fn contact_map_layout(rows: &[ContactMapRow], center_x: f64, top_y: f64) -> 
 /// コイルの接点マップの基準点 (表の中心X, 表の上端Y)。シンボル外形の下端から
 /// [`CONTACT_MAP_GAP`] だけ空けてぶら下げる。機能ラベルがあれば、その下にぶら下げる。
 pub fn contact_map_origin(inst: &SymbolInstance, def: &SymbolDef) -> Point {
+    contact_map_origin_in(inst, def, None)
+}
+
+/// [`contact_map_origin`]の本体。`moved`は動かした文字 ([`crate::label_place`])。機能ラベルを横へ移したコイルでは、
+/// 表を外形のすぐ下に付ける。
+pub fn contact_map_origin_in(inst: &SymbolInstance, def: &SymbolDef, moved: Option<&MovedCaption>) -> Point {
     let (_, max) = crate::svg::symbol_bounds(inst, def);
     let top = max.y + CONTACT_MAP_GAP;
-    let label = crate::text_style::function_label_placement(inst, def);
+    let label = match moved.and_then(|m| m.function) {
+        Some(_) => None,
+        None => crate::text_style::function_label_placement(inst, def),
+    };
     Point::new(inst.at.x, label.map_or(top, |l| top.max(l.at.y + CONTACT_MAP_LABEL_GAP)))
 }
 
@@ -976,6 +986,52 @@ pub fn coil_location_at(
     note_font: f64,
     wires: &[crate::tidy::Rect],
 ) -> Point {
+    let mut labels: Vec<crate::tidy::Rect> = notes
+        .iter()
+        .map(|note| text_rect(note.at, text_width_at(&note.text, note_font), note_font, note.align))
+        .collect();
+    labels.extend(instance_label_rects(inst, def));
+    coil_location_clear_of(inst, def, text, &labels, wires)
+}
+
+/// 置き場所を決めた後の文字 ([`crate::label_place`]) を避けるときの版。
+pub(crate) fn coil_location_among(
+    inst: &SymbolInstance,
+    def: &SymbolDef,
+    text: &str,
+    texts: &[crate::tidy::Rect],
+    moved: Option<&MovedCaption>,
+    wires: &[crate::tidy::Rect],
+) -> Point {
+    let mut labels = texts.to_vec();
+    match moved {
+        // 動かしたまとまりは`texts`に入っている
+        Some(_) => {}
+        None => labels.extend(instance_label_rects(inst, def)),
+    }
+    coil_location_clear_of(inst, def, text, &labels, wires)
+}
+
+/// 避ける文字の矩形: 全ての配線注記と、動かした線番・シンボルの文字 (動かしていない注記の矩形は[`coil_location_at`]と同じ)。
+pub(crate) fn coil_location_obstacles(places: &crate::label_place::LabelPlaces, note_font: f64) -> Vec<crate::tidy::Rect> {
+    let notes = places.notes.iter().map(|n| {
+        if n.moved {
+            return n.rect;
+        }
+        let align = if n.place.anchor == TextAnchor::Middle { NoteAlign::Center } else { NoteAlign::Left };
+        text_rect(n.place.at, text_width_at(&n.text, note_font), note_font, align)
+    });
+    let numbers = places.numbers.iter().filter(|n| n.moved).map(|n| n.rect);
+    notes.chain(numbers).chain(places.captions.values().map(|c| c.rect)).collect()
+}
+
+fn coil_location_clear_of(
+    inst: &SymbolInstance,
+    def: &SymbolDef,
+    text: &str,
+    labels: &[crate::tidy::Rect],
+    wires: &[crate::tidy::Rect],
+) -> Point {
     let (min, max) = crate::svg::symbol_bounds(inst, def);
     let font = CONTACT_MAP_FONT;
     let width = text_width(text);
@@ -987,11 +1043,6 @@ pub fn coil_location_at(
         Point::new(min.x, below + crate::text_style::FUNCTION_LABEL_DY),
         Point::new(min.x - COIL_LOCATION_GAP - width, inst.at.y),
     ];
-    let mut labels: Vec<crate::tidy::Rect> = notes
-        .iter()
-        .map(|note| text_rect(note.at, text_width_at(&note.text, note_font), note_font, note.align))
-        .collect();
-    labels.extend(instance_label_rects(inst, def));
     let leads = pin_lead_rects(inst, def, width + 2.0 * COIL_LOCATION_GAP);
     let free = |at: &Point, others: &[crate::tidy::Rect]| {
         let probe = text_rect(*at, width, font, NoteAlign::Left);
@@ -1004,7 +1055,7 @@ pub fn coil_location_at(
     };
     candidates
         .iter()
-        .find(|at| free(at, &labels))
+        .find(|at| free(at, labels))
         .or_else(|| candidates.iter().find(|at| free(at, &[])))
         .copied()
         .unwrap_or(candidates[1])

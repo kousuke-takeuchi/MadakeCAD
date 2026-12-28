@@ -2,10 +2,9 @@
 
 use super::*;
 
-/// 交流200Vの1次側 (黒 2sq。単相200Vは2本とも電圧側なので同じ色)、変圧器の2次側 (黄 1.25sq)、保護接地 (緑 2sq)。
+/// 交流200Vの1次側 (黒 2sq。単相200Vは2本とも電圧側なので同じ色)、変圧器の2次側 (黄 1.25sq)、保護接地 (緑 2sq、[`PE`])。
 const AC1: Line = Line("black", 2.0);
 const AC2: Line = Line("yellow", 1.25);
-const PE: Line = Line("green", 2.0);
 
 pub fn project() -> Result<Project> {
     let mut b = Builder::new(3, "制御電源", "SMP-003", "制御電源 (AC200V / DC24V)", &["電源回路", "直流分配"])?;

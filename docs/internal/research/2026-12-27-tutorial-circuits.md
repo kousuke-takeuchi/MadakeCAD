@@ -2,8 +2,8 @@
 
 Date: 2026-12-27 · Japanese: [2026-12-27-tutorial-circuits.ja.md](2026-12-27-tutorial-circuits.ja.md)
 
-Status: the ten circuits were approved on 2026-12-28. Circuits 1, 2, 3 and 8 are built (generator, samples, tests and
-tutorial pages). Circuits 4-7, 9 and 10 wait for the new symbols, whose design needs approval.
+Status: the ten circuits were approved on 2026-12-28. All ten are built (generator, samples, tests and
+tutorial pages). `tests/tutorial_pages.rs` draws every sample from the tables of its page.
 
 ## Purpose
 

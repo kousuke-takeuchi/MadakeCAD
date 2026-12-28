@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7182仕様項目**。
+全6領域・**7202仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -184,6 +184,7 @@
 - ケーブルの芯数より多い配線を割り当てるとERCのErrorになり、そのケーブルを指す。 <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
 - 部品表ではケーブルを型番ごとに数え、全部に長さがあれば合計の長さ、1本でも無ければ本数にする。型番の無いケーブルは載せない。 <sub>`the_bom_counts_cables_per_part_number`</sub>
 - 印刷される図面には、ケーブルの定義線と、シールドがあればシールドの楕円、注記が描かれる。 <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
+- シールドのない定義線ケーブルは、画面と同じく、印刷される図面に楕円を描かない。 <sub>`the_printed_sheet_of_an_unshielded_cable_has_no_ellipse`</sub>
 - 定義線が2点でない・芯数が0のケーブルは拒否される。芯の配線がシートに無い (先に消された) だけなら受け付けてERCに任せる (ケーブルの削除の取り消しが失敗しないように)。 <sub>`a_malformed_cable_is_refused`</sub>
 - 芯の配線が消えた定義線ケーブルでも、ネットリスト・ERC・ケーブル一覧・電線リスト・部品表・印刷図面は落ちずに作れる。名前も変えられ、ケーブルを消してから2回元に戻すとケーブルも配線も戻る。 <sub>`a_definition_cable_whose_wire_is_gone_still_works`</sub>
 - 区間ケーブルは、端の無い芯・同じ配線やピンの使い回し・配線の端が部品を指す/ピンの端が配線を指す芯・定義線用の欄を使った芯・2点未満の区間があれば断る。芯の行き先を持つ定義線ケーブルも断る。行き先の配線・部品・ピンがシートに無いだけなら受け付ける (ERCが知らせる)。 <sub>`a_run_cable_is_checked_when_placed`</sub>
@@ -1284,6 +1285,10 @@
 - 「収まる場合のみ同居」で残りのラングに入らないモジュールは、丸ごと新しいページへ行く。 <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - 「同居し必要なら分割」では、最後のページの残りのラングを分割の単位ごとに埋め、残りは新しいページへ続ける。各片は分割片のシンボルで描かれ続き参照が付き、undo一発ですべて消える。 <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - 「同居し必要なら分割」では、1ページに入らない大きなモジュールは必要な枚数のページに分かれ、どの片も1ページに収まる。 <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- I/O図面の生成で追加したシートの表題欄には、プロジェクトの会社名と共通の図番が入る。元に戻す1回で、シートごと消える。 <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- シートごとに図番が違うプロジェクトでは、生成したシートの図番は空のままになり、ほかのシートの図番と重複しない。 <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- 生成したモジュールは、同じ参照記号で配置済みのモジュールの型番を引き継ぐ。部品表の型番が空にならない。 <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- 機器を母線の近くに置いても、段の見出しは線番に重ならない。1段目ではいつも、間隔が12.5mm以上のときはどの段でも重ならない。 <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - 分割の単位0や、ページにラングが1つも残らない先頭スキップは断られ、図面は変わらない。 <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - 同居できるのは同じラダー形式・同じラング間隔で生成したページだけで、違えば次のモジュールは新しいページから始まる。 <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - 2.5mmグリッドの正の倍数でないラング間隔は断られるので、生成したページは必ずグリッドに乗る。 <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2116,6 +2121,7 @@
 - ダクトは45度のハッチ(斜線)で埋めた矩形として描かれる。 <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - DINレールは取付線を中心にした横帯として描かれる。 <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - フットプリントは外形の矩形として描かれ、その中に参照記号と型番が入る。 <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- 部品は後ろのDINレールを隠す。外形を白で塗ってレールの後に描くので、レールの線が参照記号と型番に重ならない。 <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - 90度回したフットプリントは横倒しに描かれる(幅と高さが入れ替わる)。 <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - 採番したフットプリントにはバルーンが付く(アイテム番号を入れた白丸と、部品へ伸びる短い引出線)。 <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - まだ採番していないフットプリントには図面にバルーンが出ない。 <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -2514,7 +2520,7 @@
 - 自分の tag_dest は、自動の行き先が無くても測られる。 <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
 - 渡りで線番5と6の配線がつながっているとき、描かれる2つの番号が、それぞれの位置で測られる。 <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、描かれる2つの5が両方とも測られる。 <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
-- 渡りのネットの2つ目の線番に注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
+- 渡りのネットのどちらの線番に注記を重ねても、線番が空いている場所へ移るので重なりは数えられない。配線の周りを全て覆う注記を重ねると、文字の重なりとして数えられる。 <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### transform_tests
 
@@ -3403,6 +3409,7 @@
 
 - DXF書き出しのTERM属性は、接点の極の端子番号になる。 <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - DXF書き出しはリレーのコイルにTAG1、接点にTAG2を書き、読み込むとどちらも参照記号になる。 <sub>`contacts_are_written_with_tag2`</sub>
+- 縦の配線の途中にある遮断器の参照記号と型番は、DXFでも左側に右揃えで書かれ、狭い配線の間の線番は配線に沿う向きに回る。 <sub>`dxf_moves_crossed_texts_like_the_drawing`</sub>
 - 書き出したDXFはmm単位のAutoCAD 2000形式(AC1015)で、HEADER/TABLES/BLOCKS/ENTITIES/OBJECTSの各セクションと重複しないハンドルを持つ。 <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - 配線はセグメントごとに1本のLINEとしてWIRESレイヤに書かれ、Y座標はDXFの上向き座標へ反転される。 <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - ブロックは形ごとに別のDXFブロックになる(見本はMDK_block、他はMDK_block_<ハッシュ>)。同じ形は1つを共有し、絵も入る。ピン表を読めないブロックは見本の箱にせず報告する。 <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3431,6 +3438,7 @@
 - DXFの図枠の外枠は、辺ごとの余白に従う。 <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - 尺度1:5の盤レイアウトシートから書き出したDXFは実寸のままなので、読み込むと尺度のない回路図シートになり、図がA0より大きいことを警告する。 <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - 図形・電線品番凡例・盤レイアウトのエンティティもそれぞれのレイヤ(SHAPES / ANNOTATION / PANEL)へ書き出され、書き出し結果の内訳が種別ごとの件数を返す。 <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- DXFのDINレールは、載っている部品の外形で途切れる。レールの線が参照記号と型番に重ならない。 <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - 回転したブロックで左右のピン番号の文字が外形より下へはみ出すとき、DESC1 の属性は外形の下ではなく、いちばん下の番号の文字よりさらに下に置く。 <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - シンボル定義が見つからないシンボルは、黙って消えるのではなく書き出し結果の内訳で報告される。 <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - 回転・ミラーしたシンボルのピンはモデルどおりの用紙座標に着地するので、書き出したDXFでもピンがそのピンへ引いた配線の端と一致し、読み戻すと同じ回転角・ミラーになる。 <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -3488,10 +3496,13 @@
 - 渡りで線番5と6の配線がつながっていても、KiCadには5と6の両方のラベルが書き出される。 <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
 - つながっていない2本の配線がどちらも線番5のとき、KiCadにはそれぞれの配線に5のラベルが書き出される。 <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
 - ネットラベルのあるネットの線番5は書き出されないが、別のネットの線番5はラベルとして書き出される。 <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- 縦の配線の途中にある遮断器の参照記号と型番は、KiCadでも左側に書かれ、線番は自分の配線の上に付いたままになる。 <sub>`kicad_moves_crossed_texts_like_the_drawing`</sub>
 - 線番を描かない設定のシートでも、KiCadではネットの名前になるので、線番は書き出される。 <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
 - KiCadから読み込めない要素は、種類ごとに件数が一覧になる。 <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - 読み込まなかった要素は、日本語の名前と件数を並べた1件の警告でも知らされる。 <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - すべて読み込めるファイルでは、読み込まなかった要素の一覧は空で、警告も出ない。 <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- 縦の配線の線番は、KiCadでも図面と同じく配線の左に書かれ、右隣の配線に掛からない。横の配線のラベルは変わらない。 <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
+- KiCadの回路図でも、回した部品や裏返した部品の参照記号は横書きで、部品から離れる側へ伸びる。KiCadは文字をシンボルと一緒に回して裏返すので、書き出す角度と寄せ方でそれを打ち消す (8通りの向きをKiCad 10の作図で確認した値)。 <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
 - 上辺にピンのあるブロックでは、KiCad の Reference/Value・デバイスXRef・整理用の文字の箱も左上の角 (外形の左・右揃え) に従う。 <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCadへの書き出しは端子台のジャンパを図形だけで描き、配線は増えない。 <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3982,7 +3993,7 @@
 - 整えメトリクスのツール説明には「整えループの目標値として使う」ことと、数える3つの対象が書かれている。 <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics はシートの交差数・ラベル重なり数・シンボル重なり数・グリッド外数をJSONで返す。 <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - 整えメトリクスは数えた問題を1件ずつ (種類・エンティティ・文字・場所) 並べるので、エージェントは直す場所を見つけられる。一覧には上限があり、省いた件数も返す。 <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
-- ほかのシートから表示している線番も、印字する文字として測る。文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
+- ほかのシートから表示している線番も、印字する文字として測る。よける場所がないほど大きい文字が重なっていれば、整えメトリクスと引き直しの前後の数値の両方で重なりに数える。 <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
@@ -4941,6 +4952,16 @@
 - 端子が横に並ぶ向きでは、相手先の文字を配線に沿って書く <sub>`jumperMarks`</sub>
 - 内外を入れ替えた端子の相手先は、その端子の内部側に書く <sub>`jumperMarks`</sub>
 
+### labelPlacement
+
+- プロジェクトの書体で字が見積もりより広く描かれるときは、線番は描かれる幅で測られ、触れてしまう配線をよけて移る <sub>`labelPlaces`</sub>
+- 全ての見本で、画面の文字はSVG・PDF・DXF・KiCadの出力と同じ場所に置かれる <sub>`labelPlaces`</sub>
+- 配線のないシートでは、動かす文字がない <sub>`labelPlaces`</sub>
+- 「すべての配線」に線番を描く設定では、同じ番号でも配線ごとに1か所ずつ置かれる <sub>`labelPlaces`</sub>
+- 部品をドラッグしている間、動かした文字は部品との位置関係を保ったまま一緒に動く <sub>`shiftedCaption`</sub>
+- 画面には、部品の文字が左に右揃えで、狭い配線の間の線番が配線に沿う向きで描かれる <sub>`moved texts on the canvas`</sub>
+- 部品をドラッグしている間、移動先を示す部品の文字は、つかんだときと同じ側に付いたまま動く <sub>`moved texts on the canvas`</sub>
+
 ### leader
 
 - 対象の真上にある注記から引く引き出し線は、注記の下辺の中点から始まり、対象の上辺のいちばん近い点で終わる (Rust側 a_leader_above_its_target_runs_from_the_bottom_edge_to_the_top とparity) <sub>`leaderLine`</sub>
@@ -5055,6 +5076,7 @@
 - レールから離れた場所ではカーソルの位置のまま置かれる (勝手に吸い付かない)。 <sub>`footprint placement and rail snapping`</sub>
 - 未配置部品を置くと、参照記号と型番を持つフットプリントが1つ足される。 <sub>`footprint placement and rail snapping`</sub>
 - 置いたフットプリントをレールの近くへ動かすと、移動量がレールへ吸い付くように直る。 <sub>`footprint placement and rail snapping`</sub>
+- レールの左右の端より外に置く部品 (扉の部品など) は、近い高さのレールに合わせない <sub>`footprint placement and rail snapping`</sub>
 - フットプリントが乗っているレールが分かる (プロパティの「所属レール」)。 <sub>`footprint placement and rail snapping`</sub>
 - プロパティの編集は update_entity コマンドになる (モデルを直接書き換えない)。 <sub>`panel entity properties`</sub>
 - 何も変わっていなければコマンドを送らない (無駄なundo段を作らない)。 <sub>`panel entity properties`</sub>
@@ -5188,6 +5210,7 @@
 - 結果にあっても図面から消えた物は描かずに飛ばす <sub>`simulation overlay painting`</sub>
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
 - 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
+- 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く <sub>`panel sheet with a scale`</sub>
 
 ### search
 

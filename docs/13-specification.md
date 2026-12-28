@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7182 specification clauses** across 6 areas.
+**7202 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -184,6 +184,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Assigning more wires than the cable has cores is an ERC error naming the cable. <sub>`more_assigned_wires_than_cores_is_an_erc_error`</sub>
 - In the BOM, cables are counted per part number: by total length when every cable has a length, otherwise by the number of cables; a cable without a part number is left out. <sub>`the_bom_counts_cables_per_part_number`</sub>
 - The printed sheet draws the cable's definition line, the shield ellipse when it has a shield, and the label. <sub>`the_printed_sheet_draws_the_definition_line_shield_and_label`</sub>
+- The printed sheet of a definition-line cable without a shield has no ellipse, as on the screen. <sub>`the_printed_sheet_of_an_unshielded_cable_has_no_ellipse`</sub>
 - A cable whose definition line does not have two points or that has no cores is refused; a core whose wire is not on the sheet (deleted earlier) is accepted and left to ERC, so undoing a cable deletion never fails. <sub>`a_malformed_cable_is_refused`</sub>
 - A definition-line cable whose core wire was deleted still renders in the netlist, ERC, cable list, wire list, BOM and printed sheet without panicking; it can be renamed, and deleting it then undoing twice brings back both the cable and the wire. <sub>`a_definition_cable_whose_wire_is_gone_still_works`</sub>
 - A run cable is refused when a core lacks an end, reuses a wire or a pin, points a wire end at a part or a pin end at a wire, still uses the definition-line field, or the run has fewer than two points; a definition-line cable with core ends is refused too. An end whose wire, part or pin is not on the sheet is accepted (ERC reports it). <sub>`a_run_cable_is_checked_when_placed`</sub>
@@ -1284,6 +1285,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - With "share if it fits", a module too big for the rungs left goes onto a new page whole. <sub>`share_if_fits_starts_a_new_page_when_the_module_does_not_fit`</sub>
 - With "share and split", the rungs left on the last page are filled in whole split units and the rest of the module continues on a new page, each piece drawn as a split module with continuation references; one undo removes everything. <sub>`share_or_split_fills_the_last_page_and_continues_on_a_new_one`</sub>
 - With "share and split", a module larger than a whole page is spread over as many pages as it needs, each piece no longer than a page. <sub>`share_or_split_spreads_a_big_module_over_several_pages`</sub>
+- Sheets added by the I/O drawing generator carry the company name and the common drawing number of the project in the title block, and one undo removes them. <sub>`a_generated_sheet_shows_the_company_and_the_common_drawing_number`</sub>
+- When every sheet has its own drawing number, a generated sheet leaves the number empty instead of repeating one of them. <sub>`a_generated_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
+- The generated module symbol takes over the part number of the module already placed under the same reference, so the parts list keeps it. <sub>`a_generated_module_takes_over_the_part_number_of_the_placed_module`</sub>
+- The heading of a row stays clear of the wire number even when the device is placed close to the bus: always on the first row, and on every row from a 12.5 mm spacing. <sub>`a_row_heading_stays_clear_of_the_wire_number_near_the_bus`</sub>
 - Splitting is refused for a split unit of zero, and a start skip that leaves no rung on a page is refused too; the drawing is not touched. <sub>`a_zero_split_unit_or_an_oversized_start_skip_is_refused`</sub>
 - Only a page generated with the same ladder style and rung spacing can be shared; otherwise the next module starts a new page. <sub>`a_page_of_another_style_or_spacing_is_not_shared`</sub>
 - A rung spacing that is not a positive multiple of the 2.5 mm grid is refused, so generated pages stay on grid. <sub>`an_off_grid_rung_spacing_is_refused`</sub>
@@ -2116,6 +2121,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A duct is drawn as a rectangle filled with 45-degree hatch lines. <sub>`svg_of_a_panel_sheet_hatches_the_duct`</sub>
 - A DIN rail is drawn as a horizontal band centred on its mounting line. <sub>`svg_of_a_panel_sheet_draws_the_din_rail`</sub>
 - A footprint is drawn as its outline rectangle with the reference designator and the type number inside. <sub>`svg_of_a_panel_sheet_draws_the_footprint_with_its_reference`</sub>
+- A device covers the DIN rail behind it: its outline is filled white and drawn after the rail, so no rail line runs through the reference and the part number. <sub>`svg_draws_a_device_over_the_rail_behind_it`</sub>
 - A footprint turned 90 degrees is drawn lying down (its width and height swap). <sub>`svg_draws_a_rotated_footprint_lying_down`</sub>
 - A numbered footprint carries a balloon: a white circle holding the item number, joined to the part by a short leader line. <sub>`svg_draws_a_balloon_on_a_numbered_footprint`</sub>
 - A footprint that has not been numbered yet has no balloon on the drawing. <sub>`svg_draws_no_balloon_before_numbering`</sub>
@@ -2514,7 +2520,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An own tag_dest is measured too, without any automatic destination. <sub>`an_own_tag_dest_is_measured_without_automatic_ones`</sub>
 - When a jumper joins wires numbered 5 and 6, both printed numbers are measured, each at its own place. <sub>`both_wire_numbers_of_a_jumpered_net_are_measured`</sub>
 - When two unconnected wires both carry number 5, both printed numbers are measured. <sub>`the_same_number_on_two_nets_is_measured_twice`</sub>
-- A note placed over the second number of a jumpered net is reported as overlapping text. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
+- A note placed over either number of a jumpered net makes that number move to a free place, so no overlap is reported; a note that covers the whole surroundings of the wires is reported. <sub>`a_note_over_the_second_number_of_a_jumpered_net_is_an_overlap`</sub>
 
 ### transform_tests
 
@@ -3403,6 +3409,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - The DXF export writes the terminal numbers of the contact's pole in the TERM attributes. <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
 - The DXF export writes TAG1 on the coil of a relay and TAG2 on its contacts, and reading the file back keeps both references. <sub>`contacts_are_written_with_tag2`</sub>
+- In the DXF file the reference and the part number of a breaker on vertical wires are right-aligned to its left, and the number between two close wires is turned to run along its wire. <sub>`dxf_moves_crossed_texts_like_the_drawing`</sub>
 - The exported DXF is an AutoCAD 2000 (AC1015) file in millimetres with HEADER, TABLES, BLOCKS, ENTITIES and OBJECTS sections and unique entity handles. <sub>`export_writes_a_well_formed_ac1015_file`</sub>
 - Wires are written as one LINE per segment on the WIRES layer with the Y axis flipped to DXF's upward convention. <sub>`wires_become_lines_on_the_wires_layer_with_y_flipped`</sub>
 - Each distinct block shape is its own DXF block (MDK_block for the template, MDK_block_<hash> otherwise); equal shapes share one, the picture is in it, and a block whose pin table cannot be read is reported, not drawn as the template. <sub>`each_block_shape_is_its_own_dxf_block`</sub>
@@ -3431,6 +3438,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The DXF frame border follows margins given per side. <sub>`the_dxf_border_follows_margins_per_side`</sub>
 - A DXF written from a panel layout sheet at 1:5 keeps real sizes, so importing it gives a schematic sheet without a scale whose drawing is larger than A0, with a warning. <sub>`a_dxf_of_a_scaled_panel_sheet_comes_back_at_real_size_without_a_scale`</sub>
 - Shapes, the wire part legend and the panel layout entities are exported too, each on its own layer (SHAPES / ANNOTATION / PANEL), and the export report counts what was written per kind. <sub>`shapes_legends_and_panel_layout_are_exported_on_their_own_layers`</sub>
+- In a DXF a DIN rail stops at the outline of every device on it, so no rail line runs through the reference and the part number. <sub>`a_rail_stops_at_the_outline_of_the_devices_on_it`</sub>
 - The DESC1 attribute of a rotated block whose side pin numbers poke out below its outline sits below the lowest of those number texts, not just below the outline. <sub>`the_description_of_a_rotated_block_sits_below_its_pin_numbers`</sub>
 - A symbol whose definition cannot be resolved is reported in the export report instead of disappearing without a word. <sub>`an_unresolvable_symbol_is_reported_as_skipped`</sub>
 - A rotated or mirrored symbol's pins land on exactly the paper positions the model gives them, so the exported pin still meets the wire drawn to it, and reading the file back gives the same rotation and mirror. <sub>`rotated_symbol_pins_meet_their_wires_in_the_exported_dxf`</sub>
@@ -3488,10 +3496,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When a jumper joins wires numbered 5 and 6, the KiCad file has a label for each of the two numbers. <sub>`kicad_labels_both_wire_numbers_of_a_jumpered_net`</sub>
 - When two wires that are not connected both carry number 5, the KiCad file has a label 5 on each of them. <sub>`kicad_labels_the_same_wire_number_on_each_unconnected_net`</sub>
 - Number 5 on a net that has its own net label is left out, but another net also numbered 5 still gets its label. <sub>`kicad_keeps_a_number_that_is_also_written_on_a_labelled_net`</sub>
+- In KiCad the reference and the part number of a breaker on vertical wires are written to its left, and every wire number stays attached to its own wire. <sub>`kicad_moves_crossed_texts_like_the_drawing`</sub>
 - Wire numbers are exported to KiCad even from a sheet set to hide them, because KiCad uses them as net names. <sub>`kicad_keeps_wire_numbers_of_a_sheet_that_hides_them`</sub>
 - Every kind of element the KiCad import cannot bring in is listed with how many there were. <sub>`import_counts_every_kind_it_leaves_out`</sub>
 - The elements left out by the KiCad import are also announced in one warning with their Japanese names. <sub>`import_warns_about_the_elements_it_leaves_out`</sub>
 - A file where everything can be imported has an empty list of left-out elements and no warning about them. <sub>`import_with_nothing_left_out_reports_an_empty_list`</sub>
+- The wire number of a vertical wire is written to its left in KiCad too, as in the drawing, so it does not run into the wire on its right; on a horizontal wire the label is unchanged. <sub>`the_label_of_a_vertical_wire_is_written_to_its_left`</sub>
+- In a KiCad schematic the reference of a turned or mirrored part reads horizontally and grows away from the part: KiCad turns and flips a field together with its symbol, so the exported angle and justification undo that (checked against the KiCad 10 plot for all eight orientations). <sub>`captions_of_turned_and_mirrored_parts_stay_level_and_outside_the_part`</sub>
 - KiCad's Reference/Value, the device XRef and the tidy text boxes all follow the corner placement of a block with top pins: right-justified, left of the box. <sub>`kicad_xref_and_tidy_follow_the_top_left_corner_captions`</sub>
 - KiCad output draws strip jumpers as graphics only, so no wire is added. <sub>`kicad_draws_strip_jumpers_without_wires`</sub>
 
@@ -3982,7 +3993,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The tidy metrics tool tells the agent it is the target to aim at while tidying, and names the three things it counts. <sub>`the_tidy_metrics_tool_is_advertised_as_the_tidy_loop_target`</sub>
 - GET /api/v1/tidy-metrics returns the sheet's crossing, label overlap, symbol overlap and off-grid counts as JSON. <sub>`tidy_metrics_endpoint_returns_the_four_counts`</sub>
 - The tidy metrics also list each counted problem (kind, entities, text, place), so the agent can find what to fix; the list is capped and says how many were left out. <sub>`tidy_metrics_list_each_problem_with_its_place`</sub>
-- A wire number shown from another sheet is measured like any printed text: a text on top of it counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
+- A wire number shown from another sheet is measured like any printed text: a text that leaves it no free place counts as an overlap, in the metrics and before and after a reroute. <sub>`a_number_shown_from_another_sheet_counts_as_an_overlapping_text`</sub>
 
 ### tool_bridge
 
@@ -4941,6 +4952,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - writes the address along the wire when the terminals stand side by side <sub>`jumperMarks`</sub>
 - marks a swapped terminal on its own internal side <sub>`jumperMarks`</sub>
 
+### labelPlacement
+
+- measures a wire number with the font it is drawn with <sub>`labelPlaces`</sub>
+- puts every text of every sample circuit at the same place as the SVG, PDF, DXF and KiCad output <sub>`labelPlaces`</sub>
+- moves nothing on a sheet without wires <sub>`labelPlaces`</sub>
+- places the number once per wire when every wire shows its number <sub>`labelPlaces`</sub>
+- carries the moved text along with the part while the part is dragged <sub>`shiftedCaption`</sub>
+- draws the text block right-aligned at its new place and the number between close wires along its wire <sub>`moved texts on the canvas`</sub>
+- keeps the text on the same side of the part while the part is dragged <sub>`moved texts on the canvas`</sub>
+
 ### leader
 
 - runs from a note's bottom edge to its target's top edge when the note sits above it <sub>`leaderLine`</sub>
@@ -5055,6 +5076,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves the footprint where the cursor is when no rail is near <sub>`footprint placement and rail snapping`</sub>
 - adds one footprint carrying the reference and part number <sub>`footprint placement and rail snapping`</sub>
 - corrects a drag so the moved footprint lands on the rail <sub>`footprint placement and rail snapping`</sub>
+- does not snap a part beside the ends of a rail <sub>`footprint placement and rail snapping`</sub>
 - tells which rail a footprint sits on <sub>`footprint placement and rail snapping`</sub>
 - turns a property edit into one update_entity command <sub>`panel entity properties`</sub>
 - sends no command when nothing changed <sub>`panel entity properties`</sub>
@@ -5188,6 +5210,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - items no longer on the sheet are skipped <sub>`simulation overlay painting`</sub>
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
 - keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
+- draws a filled device over the DIN rail behind it <sub>`panel sheet with a scale`</sub>
 
 ### search
 

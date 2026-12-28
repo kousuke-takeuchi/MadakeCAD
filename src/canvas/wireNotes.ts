@@ -83,12 +83,11 @@ export function wireNoteText(wire: Wire): string {
   return parts.join(" ");
 }
 
-/** ワイヤの代表線分 (最も長い線分。同長なら上・左)。Rust側 svg::longest_segment と同じ。 */
-function longestSegment(points: Point[]): [Point, Point] | null {
-  let best: { len: number; a: Point; b: Point } | null = null;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const a = points[i];
-    const b = points[i + 1];
+/** 代表線分 (最も長い線分。同長なら上・左)。Rust側 svg::longest_segment と同じ。 */
+export function longestSegment<T extends readonly [Point, Point]>(segments: readonly T[]): T | null {
+  let best: { len: number; a: Point; b: Point; seg: T } | null = null;
+  for (const seg of segments) {
+    const [a, b] = seg;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (best) {
       const bm = { x: (best.a.x + best.b.x) / 2, y: (best.a.y + best.b.y) / 2 };
@@ -98,9 +97,9 @@ function longestSegment(points: Point[]): [Point, Point] | null {
         (Math.abs(len - best.len) <= 1e-9 && (m.y < bm.y || (m.y === bm.y && m.x < bm.x)));
       if (!better) continue;
     }
-    best = { len, a, b };
+    best = { len, a, b, seg };
   }
-  return best ? [best.a, best.b] : null;
+  return best ? best.seg : null;
 }
 
 /** シートの配線注記を、ワイヤid順 (決定的) に返す。属性の無いワイヤは含まない。 */
@@ -113,7 +112,7 @@ export function wireNoteLabels(sheet: Sheet): WireNoteLabel[] {
     if (entity.kind !== "wire") continue;
     const text = wireNoteText(entity);
     if (!text) continue;
-    const seg = longestSegment(entity.points);
+    const seg = longestSegment(entity.points.slice(1).map((b, i): [Point, Point] => [entity.points[i], b]));
     if (!seg) continue;
     const [a, b] = seg;
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };

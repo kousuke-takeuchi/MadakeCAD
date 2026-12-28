@@ -17,7 +17,7 @@ use madake_base::model::{Entity, EntityId, Orientation, Sheet, Wire};
 use madake_base::netlist::{extract_netlist, on_wire, pin_positions, transform_local, CONNECT_EPS};
 use madake_base::pin_wiring::world_dir;
 use madake_base::symbol::{DefIndex, PinDir, SymbolDef};
-use madake_base::tidy::{crossing_issues, symbol_bounds, text_boxes, Rect, TextKind};
+use madake_base::tidy::{crossing_issues, home_text_boxes, symbol_bounds, Rect, TextKind};
 
 mod keep;
 
@@ -353,7 +353,7 @@ impl RouteGrid {
             }
         }
         // 文字の枠
-        for b in text_boxes(sheet, defs) {
+        for b in home_text_boxes(sheet, defs) {
             if b.kind != TextKind::WireNumber {
                 grid.mark_rect(&inflate(&b.rect, c));
             }
