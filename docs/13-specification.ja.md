@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7007仕様項目**。
+全6領域・**7023仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5718,6 +5718,8 @@
 - 配線の作図中は、確定、1点戻す、キャンセルだけを出す <sub>`drawing area context menu`</sub>
 - 何も選んでいないときは貼り付け、すべて選択、全体表示を出し、貼るものが無い図面や空の図面では無効にする <sub>`drawing area context menu`</sub>
 - 画面の右と下の端では反対側へ開き、画面より大きいメニューも左上からはみ出さない <sub>`drawing area context menu`</sub>
+- 上下の矢印キーとTabキーは使える項目の間を移り、Escはメニューだけを閉じ、ほかのキーはメニューを閉じて図面の操作になる <sub>`drawing area context menu`</sub>
+- 項目の移動は端で反対側へ戻り、まだ選んでいないときは最初か最後の項目から始まる <sub>`drawing area context menu`</sub>
 
 ### chatDelete
 
@@ -5785,7 +5787,7 @@
 - 参照記号だけの形式で同じ参照記号の部品があると、図面の表示とともに、区別できないことと対処を警告する <sub>`function and location rows`</sub>
 - 機能と位置を付ける形式では図面の表示に位置が付き、警告も案内も表示しない <sub>`function and location rows`</sub>
 - ほかの部品と同じ名前になる位置と、使用できない文字は、適用する前にエラーで知らせる <sub>`function and location rows`</sub>
-- 複数の部品を選ぶと、値が違う欄は「複数の値」と表示し、同じ値の欄はその値を入れ、入力前は適用できない <sub>`function and location of several parts`</sub>
+- 複数の部品を選ぶと、値が違う欄は「*各種*」と表示し、同じ値の欄はその値を入れ、入力前は適用できない <sub>`function and location of several parts`</sub>
 - 適用や元に戻す操作で図面の値が変わると、選択したままでも欄の値が図面の値に変わる <sub>`fields of several parts after an edit`</sub>
 - 区別できない部品があるときに「参照記号だけ」を選ぶと、組と対処を示し、保存できない <sub>`tag style dialog screen`</sub>
 
@@ -5919,6 +5921,7 @@
 
 - 部品と配線を選ぶと、合計の個数、対象と件数、共通の欄、部品と配線の欄を表示し、異なる値は*各種*にする <sub>`properties panel for several items`</sub>
 - 配線だけを選ぶと本数を見出しに表示し、部品の欄は表示しない <sub>`properties panel for several items`</sub>
+- 電源の記号だけを2つ以上選ぶと、値がネットの名前なので、型番の欄を表示しない <sub>`properties panel for several items`</sub>
 - 1つだけを選んでいるときは、複数選択の欄を表示しない <sub>`properties panel for several items`</sub>
 
 ### multiProperties
@@ -5929,6 +5932,9 @@
 - 向きは部品、ネットラベル、盤の部品にだけ指定でき、盤の部品を含むときは0度と90度だけを選べる <sub>`properties of several selected items`</sub>
 - 線色と線径は、値が変わる配線だけを変更する <sub>`properties of several selected items`</sub>
 - 型番は対象の全部の部品に設定し、部品DBの定格も反映し、通知はあとで出す <sub>`properties of several selected items`</sub>
+- 部品DBを調べている間にほかの利用者が部品を変更しても、その変更を残したまま型番だけを変える <sub>`properties of several selected items`</sub>
+- 電源と接地の記号は、値がネットの名前なので、型番の対象に含めない <sub>`properties of several selected items`</sub>
+- 入力の途中で図面が変わっても入力した文字は残り、選び直すか入力を終えると図面の値に戻る <sub>`properties of several selected items`</sub>
 
 ### numberingRule
 
@@ -6317,6 +6323,9 @@
 
 - 選んでいない部品を右クリックすると、その部品だけを選んでから選択中のメニューを出す <sub>`right click on the drawing area`</sub>
 - 選択中の要素を右クリックすると選択を変えず、何も選んでいないときは空白のメニューを出す <sub>`right click on the drawing area`</sub>
+- 配線と部品を一緒に選んで配線を右クリックすると、線番と接続の項目も出し、線番の編集は配線1本だけのときに使える <sub>`right click on the drawing area`</sub>
+- 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す <sub>`right click on the drawing area`</sub>
+- メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない <sub>`right click on the drawing area`</sub>
 
 ### wireCellText
 
@@ -7748,12 +7757,19 @@
 - 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る <sub>`edit and view tools of screens 01 and 02`</sub>
 - 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 180度回す途中の向きでピンが重なる位置に別の部品の配線があっても、その配線はつながらず、動かない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 近くに並ぶ部品の向きを同時にそろえても、それぞれの配線は自分の部品のピンにだけつながる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 2つの部品を結ぶ配線は、両方の部品の向きを変えると、両端がそれぞれの部品のピンに追従する <sub>`edit and view tools of screens 01 and 02`</sub>
 - すでに指定の向きの部品だけのときと、対象が無いときは、何も送らない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 盤の部品の向きは、中心を保ったまま90度になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 倍率100%は1mmあたり4pxで、盤レイアウトでは尺度の分母を掛けた割合になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 倍率を指定すると画面の中央の位置を保ち、上限と下限を超える指定は上限と下限になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 窓ズームでドラッグした範囲が画面いっぱいになり、作図ツールは変わらず、窓ズームは終わる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 窓ズームでクリックしただけのときは表示を変えず、Escキーで取り消せる <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームの範囲をドラッグしている途中でEscキーを使うと、ボタンを離しても表示は変わらない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームの間のダブルクリックは、描きかけの配線を確定しない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 窓ズームの途中でツールを選び直すと、窓ズームの案内がステータスバーから消える <sub>`edit and view tools of screens 01 and 02`</sub>
+- プロパティパネルを非表示にしていても、参照記号の欄へ移る操作でパネルが表示される <sub>`edit and view tools of screens 01 and 02`</sub>
 - 作図中の配線は、1点戻す、キャンセル、確定ができ、点が1つだけの確定は配線を作らない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 表示タブの「プロジェクト」と「エージェント」は、左ドックの表示中の内容を切り替え、表示中のものは閉じるか戻す <sub>`edit and view tools of screens 01 and 02`</sub>
 - プロパティパネルの表示は次の起動でも保ち、保存を読めないときは表示する <sub>`edit and view tools of screens 01 and 02`</sub>

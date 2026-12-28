@@ -1,6 +1,6 @@
 // 作図領域の右クリックメニュー (画面01) の項目と、画面の端での位置。
 import { describe, expect, it } from "vitest";
-import { canvasMenuGroups, menuPosition, type CanvasMenuItem, type CanvasMenuState } from "./canvasMenu";
+import { canvasMenuGroups, menuKeyAction, menuPosition, nextItemIndex, type CanvasMenuItem, type CanvasMenuState } from "./canvasMenu";
 
 const ids = (state: CanvasMenuState) => canvasMenuGroups(state).map((g) => g.map((i) => i.id));
 const disabled = (state: CanvasMenuState) =>
@@ -56,5 +56,27 @@ describe("drawing area context menu", () => {
     expect(menuPosition(100, 100, 200, 300, 1280, 800)).toEqual({ left: 100, top: 100 });
     expect(menuPosition(1270, 790, 200, 300, 1280, 800)).toEqual({ left: 1070, top: 490 });
     expect(menuPosition(150, 100, 200, 900, 300, 800)).toEqual({ left: 4, top: 4 });
+  });
+
+  // ja: 上下の矢印キーとTabキーは使える項目の間を移り、Escはメニューだけを閉じ、ほかのキーはメニューを閉じて図面の操作になる
+  it("moves between the items with the arrow keys and Tab", () => {
+    expect(menuKeyAction("ArrowDown", false, false)).toBe("next");
+    expect(menuKeyAction("Tab", false, true)).toBe("next");
+    expect(menuKeyAction("ArrowUp", false, true)).toBe("previous");
+    expect(menuKeyAction("Tab", true, true)).toBe("previous");
+    expect(menuKeyAction("Escape", false, true)).toBe("dismiss");
+    expect(menuKeyAction("Enter", false, true)).toBe("ignore");
+    expect(menuKeyAction("Enter", false, false)).toBe("close");
+    expect(menuKeyAction("Meta", false, false)).toBe("ignore");
+    expect(menuKeyAction("r", false, true)).toBe("close");
+  });
+
+  // ja: 項目の移動は端で反対側へ戻り、まだ選んでいないときは最初か最後の項目から始まる
+  it("wraps at the ends of the menu", () => {
+    expect(nextItemIndex(-1, 3, "next")).toBe(0);
+    expect(nextItemIndex(-1, 3, "previous")).toBe(2);
+    expect(nextItemIndex(2, 3, "next")).toBe(0);
+    expect(nextItemIndex(0, 3, "previous")).toBe(2);
+    expect(nextItemIndex(0, 0, "next")).toBe(-1);
   });
 });

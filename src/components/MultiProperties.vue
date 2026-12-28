@@ -18,7 +18,9 @@ import {
   rotationChoices,
   selectedEntities,
   targetGroups,
+  useTypedText,
   wireCommands,
+  withPartNo,
   type TargetKind,
   type WireEntity,
 } from "./multiProperties";
@@ -58,7 +60,9 @@ const rotation = computed(() => commonValue(turning.value.map((e) => e.rotation 
 const showRotation = computed(() => turning.value.length > 0);
 
 const reference = computed(() => commonValue(symbols.value.map((e) => shownReference(store.project, e))));
-const partNo = computed(() => commonValue(symbols.value.map((e) => e.value)));
+const parts = computed(() => withPartNo(symbols.value, (e) => store.resolveInstance(e)));
+const partNo = computed(() => commonValue(parts.value.map((e) => e.value)));
+const partNoField = useTypedText(() => partNo.value ?? "", () => [...store.selection].join());
 const color = computed(() => commonValue(wires.value.map((w) => w.color)));
 const sq = computed(() => commonValue(wires.value.map((w) => w.sq)));
 const sqOptions = computed(() => [...new Set([...SQ_VALUES, ...wires.value.map((w) => w.sq)])].sort((a, b) => a - b));
@@ -74,14 +78,14 @@ const wirePartNo = computed(() =>
 /** メーカーは図面に無いので、型番を部品DBで調べて表示する (編集はできない)。 */
 const makers = ref<string[]>([]);
 watch(
-  () => symbols.value.map((e) => e.value.trim()).join("\n"),
+  () => parts.value.map((e) => e.value.trim()).join("\n"),
   async (key) => {
     const values = key ? key.split("\n") : [];
     const found = new Map<string, string>();
     for (const value of new Set(values)) found.set(value, (await lookupPart(value, (q) => ipc.searchParts(q)))?.maker || "—");
     // 調べている間に選び直したら、古い結果は使わない
-    if (key !== symbols.value.map((e) => e.value.trim()).join("\n")) return;
-    makers.value = symbols.value.map((e) => found.get(e.value.trim()) ?? "—");
+    if (key !== parts.value.map((e) => e.value.trim()).join("\n")) return;
+    makers.value = parts.value.map((e) => found.get(e.value.trim()) ?? "—");
   },
   { immediate: true },
 );
@@ -116,7 +120,7 @@ async function setPartNo(value: string) {
   const sheet = store.activeSheet;
   if (!sheet) return;
   // 部品DBを調べる間に選び直しても、入力したときの対象に設定する
-  const picked = symbols.value;
+  const picked = parts.value;
   const { commands, flush } = await partNoCommands(
     {
       find: (sheetId, entityId) => {
@@ -185,21 +189,23 @@ const value = (ev: Event) => (ev.target as HTMLInputElement | HTMLSelectElement)
       <span class="plabel">{{ t("properties.reference") }}</span>
       <span class="pvalue mono" :class="{ varies: reference === null }">{{ reference === null ? t("editTools.varies") : reference || "—" }}</span>
     </div>
-    <div class="prow">
+    <div v-if="parts.length" class="prow">
       <span class="plabel">{{ t("editTools.partNo") }}</span>
       <span class="pvalue">
         <input
           :key="[...store.selection].join()"
           class="bare mono"
           :aria-label="t('editTools.partNo')"
-          :value="partNo ?? ''"
+          :value="partNoField.text.value"
           :placeholder="partNo === null ? t('editTools.varies') : ''"
           spellcheck="false"
+          @input="partNoField.type(value($event))"
           @change="setPartNo(value($event))"
+          @blur="partNoField.clear()"
         />
       </span>
     </div>
-    <div class="prow">
+    <div v-if="parts.length" class="prow">
       <span class="plabel">{{ t("editTools.maker") }}</span>
       <span class="pvalue" :class="{ varies: maker === null }">{{ maker ?? t("editTools.varies") }}</span>
     </div>

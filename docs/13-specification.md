@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7007 specification clauses** across 6 areas.
+**7023 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5718,6 +5718,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - lists finish, step back and cancel while drawing <sub>`drawing area context menu`</sub>
 - disables paste and select all when there is nothing for them <sub>`drawing area context menu`</sub>
 - opens towards the inside at the window edges <sub>`drawing area context menu`</sub>
+- moves between the items with the arrow keys and Tab <sub>`drawing area context menu`</sub>
+- wraps at the ends of the menu <sub>`drawing area context menu`</sub>
 
 ### chatDelete
 
@@ -5919,6 +5921,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - shows the target list, the common fields and the fields of each kind <sub>`properties panel for several items`</sub>
 - shows only wire fields for wires <sub>`properties panel for several items`</sub>
+- offers no part number for supply marks <sub>`properties panel for several items`</sub>
 - keeps the single item panel for one item <sub>`properties panel for several items`</sub>
 
 ### multiProperties
@@ -5929,6 +5932,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - limits the rotation choices <sub>`properties of several selected items`</sub>
 - updates only the wires whose colour or size changes <sub>`properties of several selected items`</sub>
 - sets one part number on every part with its ratings <sub>`properties of several selected items`</sub>
+- keeps an edit made by someone else while the parts are looked up <sub>`properties of several selected items`</sub>
+- leaves supply and earth marks out of the part number <sub>`properties of several selected items`</sub>
+- keeps the typed text while the drawing changes <sub>`properties of several selected items`</sub>
 
 ### numberingRule
 
@@ -6317,6 +6323,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - selects an unselected part before showing its menu <sub>`right click on the drawing area`</sub>
 - keeps the selection and shows the empty menu without one <sub>`right click on the drawing area`</sub>
+- keeps the wire items when a wire is clicked in a mixed selection <sub>`right click on the drawing area`</sub>
+- does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
+- ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
 
 ### wireCellText
 
@@ -7748,12 +7757,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
 - rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
+- never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
+- keeps the wires of neighbouring parts apart when both are turned <sub>`edit and view tools of screens 01 and 02`</sub>
+- follows both ends of a wire between two turned parts <sub>`edit and view tools of screens 01 and 02`</sub>
 - sends nothing when the rotation does not change <sub>`edit and view tools of screens 01 and 02`</sub>
 - turns a footprint about its centre <sub>`edit and view tools of screens 01 and 02`</sub>
 - converts between the zoom percentage and the view scale <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets the zoom around the centre within the limits <sub>`edit and view tools of screens 01 and 02`</sub>
 - zooms to the dragged window and keeps the tool <sub>`edit and view tools of screens 01 and 02`</sub>
 - ignores a click in window zoom and cancels it with Escape <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not zoom when Escape is pressed during the drag <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not finish a wire on a double click in window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- clears the window zoom hint when the tool is chosen again <sub>`edit and view tools of screens 01 and 02`</sub>
+- shows the hidden properties panel when the reference field is asked for <sub>`edit and view tools of screens 01 and 02`</sub>
 - steps back, cancels and finishes a wire being drawn <sub>`edit and view tools of screens 01 and 02`</sub>
 - toggles the project and agent panels of the left dock <sub>`edit and view tools of screens 01 and 02`</sub>
 - remembers whether the properties panel is shown <sub>`edit and view tools of screens 01 and 02`</sub>

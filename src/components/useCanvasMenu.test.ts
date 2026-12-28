@@ -12,12 +12,15 @@ import { useCanvasMenu } from "./useCanvasMenu";
 const part = (id: string): Entity => ({
   kind: "symbol", id, symbol_id: "none", at: { x: 0, y: 0 }, rotation: 0, mirror: false, reference: id, value: "", attrs: {},
 });
+const wire = (id: string): Entity => ({
+  kind: "wire", id, points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], color: "red", sq: 0.75, length_m: null, part_no: null, net: null,
+});
 
 function setup() {
   const store = useDocumentStore();
   const sheet = {
     id: "s1", name: "s1", kind: "schematic", size: "A3", orientation: "Landscape", zone_cols: 4, zone_rows: 6,
-    title_block: {}, revisions: [], entities: { R1: part("R1"), R2: part("R2") },
+    title_block: {}, revisions: [], entities: { R1: part("R1"), R2: part("R2"), w1: wire("w1") },
   } as unknown as Sheet;
   store.project = { format_version: 1, name: "p", title_block: {}, sheets: [sheet] } as unknown as Project;
   store.activeSheetId = "s1";
@@ -50,5 +53,41 @@ describe("right click on the drawing area", () => {
     store.selection = new Set();
     api.open(10, 10, null);
     expect(ids()).toEqual(["paste", "selectAll", "fitAll"]);
+  });
+
+  // ja: 配線と部品を一緒に選んで配線を右クリックすると、線番と接続の項目も出し、線番の編集は配線1本だけのときに使える
+  it("keeps the wire items when a wire is clicked in a mixed selection", () => {
+    const { store, api, ids } = setup();
+    store.selection = new Set(["R1", "w1"]);
+    api.open(10, 10, "w1");
+    expect(ids()).toEqual(expect.arrayContaining(["fix", "unfix", "auto", "connections", "rotate"]));
+    const item = (id: string) => api.menu.value?.groups.flat().find((i) => i.id === id);
+    expect(item("edit")?.disabled).toBe(true);
+    expect(item("connections")?.disabled).toBe(false);
+    api.open(10, 10, "R1");
+    expect(ids()).not.toContain("auto");
+    store.selection = new Set(["w1"]);
+    api.open(10, 10, "w1");
+    expect(item("edit")?.disabled).toBe(false);
+  });
+
+  // ja: 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す
+  it("does not select parts by a right click while placing", () => {
+    const { store, controller, api, ids } = setup();
+    controller.setTool("shape_rect");
+    api.open(10, 10, "R1");
+    expect(store.selection.size).toBe(0);
+    expect(api.menu.value).toBeNull();
+    api.open(10, 10, "w1");
+    expect(ids()).toEqual(["edit", "fix", "unfix", "auto", "connections"]);
+  });
+
+  // ja: メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない
+  it("ignores the connection item when its wire is gone", async () => {
+    const { store, api } = setup();
+    api.open(10, 10, "w1");
+    const item = api.menu.value!.groups.flat().find((i) => i.id === "connections")!;
+    store.selection = new Set();
+    await expect(api.pick(item)).resolves.toBeUndefined();
   });
 });

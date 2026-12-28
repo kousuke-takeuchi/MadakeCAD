@@ -39,19 +39,24 @@ export function useCanvasMenu(controller: EditorController) {
   };
   const wires = () => selected().filter((e): e is Extract<Entity, { kind: "wire" }> => e.kind === "wire") as Wire[];
 
-  function wireItems(): WireMenuItem[] {
+  /** 線番と接続の項目。配線の上で開いたときと、配線だけを選んでいるときに出す。 */
+  function wireItems(hit: string | null): WireMenuItem[] {
     const list = selected();
-    if (!store.project || !list.length || list.some((e) => e.kind !== "wire")) return [];
-    return wireMenuItems(store.project, wires(), labels.groups);
+    const onWire = !!hit && store.activeSheet?.entities[hit]?.kind === "wire";
+    if (!store.project || !list.length || (!onWire && list.some((e) => e.kind !== "wire"))) return [];
+    // 線番の欄は、配線1本だけを選んでいるときに編集できる
+    return wireMenuItems(store.project, wires(), labels.groups).map((w) =>
+      w.kind === "edit" ? { ...w, disabled: list.length !== 1 } : w,
+    );
   }
 
-  function selectionState(): CanvasMenuState {
+  function selectionState(hit: string | null): CanvasMenuState {
     const can = (kind: TransformKind) => canTransform(controller.tool, store.activeSheet, store.selection, kind);
     return {
       kind: "selection",
       transform: { rotate: can("rotate"), mirrorX: can("mirror_x"), mirrorY: can("mirror_y") },
       panelSheet: isPanelSheet(store.activeSheet),
-      wireItems: wireItems(),
+      wireItems: wireItems(hit),
     };
   }
 
@@ -64,10 +69,12 @@ export function useCanvasMenu(controller: EditorController) {
       menu.value = { x, y, groups: canvasMenuGroups({ kind: "drawing" }) };
       return;
     }
+    const drawing = controller.tool !== "select";
+    // 作図ツールの間は、配線の上の右クリックで線番と接続の項目だけを出す (ほかの要素は選ばない)
+    if (drawing && (!hit || sheet.entities[hit]?.kind !== "wire")) return;
     if (hit && !store.selection.has(hit)) store.selection = new Set([hit]);
-    if (controller.tool !== "select") {
-      // 作図ツールの間は、配線の上の右クリックで線番と接続の項目だけを出す
-      const items = hit && sheet.entities[hit]?.kind === "wire" ? wireItems() : [];
+    if (drawing) {
+      const items = wireItems(hit);
       if (!items.length) return;
       const [group] = canvasMenuGroups({
         kind: "selection",
@@ -79,7 +86,7 @@ export function useCanvasMenu(controller: EditorController) {
       return;
     }
     const groups = selected().length
-      ? canvasMenuGroups(selectionState())
+      ? canvasMenuGroups(selectionState(hit))
       : canvasMenuGroups({
           kind: "empty",
           canPaste: !!macros.clipboard && !isPanelSheet(sheet),
@@ -91,8 +98,11 @@ export function useCanvasMenu(controller: EditorController) {
   async function pickWire(item: WireMenuItem) {
     const sheet = store.activeSheet;
     if (!sheet) return;
-    if (item.kind === "connections") void useConnectionsStore().open(sheet.id, wires()[0].id);
-    else if (item.kind === "edit") {
+    if (item.kind === "connections") {
+      // メニューを開いている間に、ほかの利用者が配線を削除することがある
+      const wire = wires()[0];
+      if (wire) void useConnectionsStore().open(sheet.id, wire.id);
+    } else if (item.kind === "edit") {
       ui.propertiesOpen = true;
       numbering.focusRequest++;
     } else if (item.kind === "auto") numbering.openFor(sheet, wires().map((w) => w.id));

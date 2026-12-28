@@ -93,6 +93,28 @@ export function canvasMenuGroups(state: CanvasMenuState): CanvasMenuItem[][] {
   return groups;
 }
 
+/**
+ * メニューを開いている間のキーの働き。`inside`は項目にフォーカスがあるか。
+ * - `next` / `previous`: 使える項目の間を移る
+ * - `dismiss`: メニューだけを閉じる (図面側へは渡さない)
+ * - `close`: メニューを閉じて、図面の操作として扱う (メニューに出しているショートカットが効く)
+ * - `ignore`: 何もしない (修飾キーと、項目を選ぶ Enter / Space)
+ */
+export function menuKeyAction(key: string, shift: boolean, inside: boolean): "next" | "previous" | "dismiss" | "close" | "ignore" {
+  if (["Shift", "Control", "Alt", "Meta"].includes(key)) return "ignore";
+  if (key === "Escape") return "dismiss";
+  if (key === "ArrowDown" || (key === "Tab" && !shift)) return "next";
+  if (key === "ArrowUp" || key === "Tab") return "previous";
+  return inside && (key === "Enter" || key === " ") ? "ignore" : "close";
+}
+
+/** 次にフォーカスする項目の番号。端では反対側へ戻る。`current`が-1なら最初か最後から。項目が無ければ-1。 */
+export function nextItemIndex(current: number, count: number, direction: "next" | "previous"): number {
+  if (!count) return -1;
+  if (direction === "next") return (current + 1) % count;
+  return current <= 0 ? count - 1 : current - 1;
+}
+
 /** メニューが画面の外へ出ないように、左上の位置をずらす (右と下は反対側へ開く)。 */
 export function menuPosition(
   x: number,

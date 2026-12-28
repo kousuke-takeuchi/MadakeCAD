@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { i18n } from "../i18n";
-import type { Entity, Project, Sheet } from "../ipc";
+import type { Entity, Project, Sheet, SymbolDef } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import PropertiesPanel from "./PropertiesPanel.vue";
 
@@ -53,6 +53,15 @@ describe("properties panel for several items", () => {
     expect(html).toContain("線色");
     expect(html).toContain("*各種*");
     expect(html).not.toContain("メーカー");
+    expect(html).not.toContain("複数の値");
+  });
+
+  // ja: 電源の記号だけを2つ以上選ぶと、値がネットの名前なので、型番の欄を表示しない
+  it("offers no part number for supply marks", async () => {
+    useDocumentStore().symbols = [{ id: "none", name: "P", name_ja: "P", category: "power", ref_prefix: "", primitives: [], pins: [], net_from_value: true }] as unknown as SymbolDef[];
+    const html = await render([part("P1", "P24"), part("P2", "N24")]);
+    expect(html).toContain("部品 2 個");
+    expect(html).not.toContain("型番");
   });
 
   // ja: 1つだけを選んでいるときは、複数選択の欄を表示しない

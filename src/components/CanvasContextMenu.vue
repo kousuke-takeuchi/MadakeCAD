@@ -6,7 +6,7 @@ import {
 } from "lucide-vue-next";
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { menuPosition, type CanvasMenuItem } from "./canvasMenu";
+import { menuKeyAction, menuPosition, nextItemIndex, type CanvasMenuItem } from "./canvasMenu";
 
 const props = defineProps<{ x: number; y: number; groups: CanvasMenuItem[][] }>();
 const emit = defineEmits<{ pick: [item: CanvasMenuItem]; close: [] }>();
@@ -28,19 +28,16 @@ async function place() {
   if (el) position.value = menuPosition(props.x, props.y, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight);
 }
 
-/**
- * Escはメニューだけを閉じる。ほかのキーはメニューを閉じて、図面の操作として扱う
- * (メニューに出しているショートカットがそのまま効く)。
- */
 function onKeyDown(ev: KeyboardEvent) {
-  if (["Shift", "Control", "Alt", "Meta"].includes(ev.key)) return;
-  if (ev.key === "Escape") {
-    ev.preventDefault();
-    ev.stopPropagation();
-  }
-  // Enter と Space は、選んでいる項目の操作にする
-  if ((ev.key === "Enter" || ev.key === " ") && menu.value?.contains(document.activeElement)) return;
-  emit("close");
+  const inside = !!menu.value?.contains(document.activeElement);
+  const action = menuKeyAction(ev.key, ev.shiftKey, inside);
+  if (action === "ignore") return;
+  if (action === "close") return emit("close");
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (action === "dismiss") return emit("close");
+  const items = [...(menu.value?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+  items[nextItemIndex(items.indexOf(document.activeElement as HTMLButtonElement), items.length, action)]?.focus();
 }
 
 onMounted(() => {
