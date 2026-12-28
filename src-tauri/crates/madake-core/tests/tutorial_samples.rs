@@ -25,6 +25,25 @@ fn assert_no_problem(p: &Project) {
     assert_eq!(problems, Vec::<String>::new());
 }
 
+/// エラーはなく、警告は `expected` だけである。
+fn assert_only_warnings(p: &Project, expected: &[&str]) {
+    let found: Vec<String> = madake_core::verify::verify_project(p)
+        .into_iter()
+        .filter(|d| d.severity != madake_core::verify::Severity::Info)
+        .map(|d| format!("{:?} {}", d.severity, d.message))
+        .collect();
+    let expected: Vec<String> = expected.iter().map(|m| format!("Warning {m}")).collect();
+    assert_eq!(found, expected);
+}
+
+/// 見本ごとの、意図して残す警告。
+fn intended_warnings(name: &str) -> &'static [&'static str] {
+    match name {
+        "04-motor-starter" => &["G1: 未接続のピン: N"],
+        _ => &[],
+    }
+}
+
 /// ネットを「ネット名 シート番号:参照記号.ピン …」の形にする (ネット名順)。
 fn nets(p: &Project) -> Vec<String> {
     let mut lines: Vec<String> = madake_core::netlist::extract_netlist_project(p)
@@ -83,7 +102,7 @@ fn energized(p: &Project, case: Option<&str>) -> BTreeMap<String, bool> {
     let result = simulate_project(p, None, &opts).unwrap();
     let load = |id| {
         p.sheets.iter().any(|s| {
-            matches!(s.entities.get(&id), Some(Entity::Symbol(s)) if s.symbol_id == "lamp" || s.symbol_id == "relay_coil")
+            matches!(s.entities.get(&id), Some(Entity::Symbol(s)) if ["lamp", "relay_coil", "timer_on_coil"].contains(&s.symbol_id.as_str()))
         })
     };
     result
@@ -147,6 +166,7 @@ fn samples_reopen_with_title_block() {
         ("01-push-button-lamp", "SAMPLE-01", "SMP-001", "押しボタンと表示灯 (AND・OR)"),
         ("02-self-holding-relay", "SAMPLE-02", "SMP-002", "リレーの自己保持回路"),
         ("03-control-power-supply", "SAMPLE-03", "SMP-003", "制御電源 (AC200V / DC24V)"),
+        ("04-motor-starter", "SAMPLE-04", "SMP-004", "三相電動機の直入れ始動回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
@@ -214,7 +234,7 @@ fn drawings_made_by_hand_give_the_same_results() {
                 s.attrs.remove(madake_core::potential::POTENTIAL_ATTR);
             }
         }
-        assert_no_problem(&p);
+        assert_only_warnings(&p, intended_warnings(sample.name));
         let pins = |p: &Project| nets(p).join("\n").replace("K1.A1", "K1.1").replace("K1.A2", "K1.2");
         assert_eq!(pins(&p), pins(&full), "{}", sample.name);
         for case in &full.sim_cases {
@@ -510,4 +530,107 @@ fn emergency_stop_and_reset() {
     assert_eq!(energized(&p, Some("配線の断線")), state(&[("K1", false), ("L1", false), ("L2", true)]));
     let revision: Vec<_> = p.sheets[0].revisions.iter().map(|r| r.mark.as_str()).collect();
     assert_eq!(revision, ["A"]);
+}
+
+/// Circuit 4: the start button energizes the contactor, which holds itself, and the stop button or the thermal relay
+/// releases it. The overload lamp lights only when the thermal relay has tripped.
+/// 回路4は、起動ボタンで電磁接触器が動作して自己保持し、停止ボタンかサーマルリレーで復帰する。
+/// 過負荷の表示灯は、サーマルリレーが動作したときだけ点灯する。
+#[test]
+fn direct_on_line_motor_starter() {
+    let p = build("04-motor-starter");
+    assert_only_warnings(&p, intended_warnings("04-motor-starter"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:CB1.1 1:G1.L1",
+            "10 1:K1.1 1:PB1.2 1:PB2.1",
+            "11 1:K1.2 1:K1.A1 1:PB2.2",
+            "12 1:F1.1 1:K1.2",
+            "13 1:F1.3 1:K1.4",
+            "14 1:F1.5 1:K1.6",
+            "15 1:F1.2 1:M1.U 1:X1.1",
+            "16 1:F1.4 1:M1.V 1:X1.2",
+            "17 1:F1.6 1:M1.W 1:X1.3",
+            "18 1:K1.2 1:L1.1",
+            "19 1:F1.98 1:L2.1",
+            "2 1:CB1.3 1:G1.L2",
+            "3 1:CB1.5 1:G1.L3",
+            "4 1:G1.PE 1:PE1.1 1:PE2.1 1:X1.4",
+            "5 1:F2.2 1:PS1.1",
+            "6 1:CB1.2 1:K1.1",
+            "7 1:CB1.4 1:K1.3",
+            "8 1:CB1.6 1:K1.5",
+            "9 1:F1.96 1:PB1.1",
+            "N24 1:K1.A2 1:L1.2 1:L2.2 1:PS1.2",
+            "P24 1:F1.95 1:F1.97 1:F2.1 1:K1.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "CB1:1 G1:L1 1 黒 2",
+            "CB1:2 K1:1 6 黒 2",
+            "CB1:3 G1:L2 2 黒 2",
+            "CB1:4 K1:3 7 黒 2",
+            "CB1:5 G1:L3 3 黒 2",
+            "CB1:6 K1:5 8 黒 2",
+            "F1:1 K1:2 12 黒 2",
+            "F1:2 X1:1 15 黒 2",
+            "F1:3 K1:4 13 黒 2",
+            "F1:4 X1:2 16 黒 2",
+            "F1:5 K1:6 14 黒 2",
+            "F1:6 X1:3 17 黒 2",
+            "F1:95 K1:23 P24 赤 0.75",
+            "F1:96 PB1:1 9 赤 0.75",
+            "F1:97 F2:1 P24 赤 0.75",
+            "F1:97 K1:23 P24 赤 0.75",
+            "F1:98 L2:1 19 赤 0.75",
+            "F2:2 PS1:1 5 赤 0.75",
+            "G1:PE X1:4 4 緑 2",
+            "K1:13 PB2:1 10 赤 0.75",
+            "K1:14 K1:A1 11 赤 0.75",
+            "K1:24 L1:1 18 赤 0.75",
+            "K1:A1 PB2:2 11 赤 0.75",
+            "K1:A2 L1:2 N24 青 0.75",
+            "L1:2 L2:2 N24 青 0.75",
+            "L2:2 PS1:2 N24 青 0.75",
+            "M1:U X1:1 15 黒 2",
+            "M1:V X1:2 16 黒 2",
+            "M1:W X1:3 17 黒 2",
+            "PB1:2 PB2:1 10 赤 0.75",
+            "PE1:1 X1:4 4 緑 2",
+            "PE2:1 X1:4 4 緑 2",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "CB1 / SAMPLE-CB3P / 配線用遮断器(3極) / 1",
+            "F1 / SAMPLE-THR / サーマルリレー ヒータ(3極) / 1",
+            "F2 / SAMPLE-FU1A / ヒューズ / 1",
+            "G1 / SAMPLE-AC200 / 三相交流電源 / 1",
+            "K1 / SAMPLE-MC-24 / 電磁接触器 主接点(3極) / 1",
+            "L1, L2 / SAMPLE-PL-24 / ランプ / 2",
+            "M1 / SAMPLE-MT075 / 三相電動機 / 1",
+            "PB1 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
+            "PB2 / SAMPLE-PB-A / 押しボタン(a接点) / 1",
+            "PE1, PE2 /  / 保護接地 / 2",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+            "X1 / SAMPLE-TB-4P / 端子台(4極) / 1",
+            "W1 / SAMPLE-CV4C / ケーブル / 1",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+    let off = state(&[("K1", false), ("L1", false), ("L2", false)]);
+    let on = state(&[("K1", true), ("L1", true), ("L2", false)]);
+    assert_eq!(energized(&p, None), off);
+    assert_eq!(energized(&p, Some("PB2を押す")), on);
+    assert_eq!(energized(&p, Some("運転中")), on);
+    assert_eq!(energized(&p, Some("PB1とPB2を同時に押す")), off);
+    assert_eq!(energized(&p, Some("過負荷で停止")), state(&[("K1", false), ("L1", false), ("L2", true)]));
+    // 運転中 (K1を操作) に停止や過負荷が起きると、コイルは通電しなくなる。操作した接点は閉じたままなので、
+    // 運転中の表示灯は点灯したままになる
+    assert_eq!(energized_with(&p, &["K1", "PB1"]), state(&[("K1", false), ("L1", true), ("L2", false)]));
+    assert_eq!(energized_with(&p, &["K1", "F1"]), state(&[("K1", false), ("L1", true), ("L2", true)]));
 }

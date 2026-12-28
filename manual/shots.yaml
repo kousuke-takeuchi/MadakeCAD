@@ -1346,6 +1346,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/03-control-power-supply.mdkproj を開いた状態で撮る"
+  - id: tutorials-motor-starter-wired
+    role: none
+    url: /
+    page: tutorials/motor-starter
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-motor-starter-finished
+    role: none
+    url: /
+    page: tutorials/motor-starter
+    steps: []
+    marks: []
+    manual: "manual/samples/04-motor-starter.mdkproj を開いた状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /
