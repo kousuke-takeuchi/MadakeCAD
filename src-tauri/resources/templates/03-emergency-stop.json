@@ -47,7 +47,7 @@
       "entity": {
         "kind": "symbol",
         "id": "00000000-0000-0000-0000-000000000003",
-        "symbol_id": "switch_spst",
+        "symbol_id": "emergency_stop",
         "at": {
           "x": 150,
           "y": 95
@@ -55,7 +55,7 @@
         "rotation": 90,
         "mirror": false,
         "reference": "ES1",
-        "value": "非常停止 (NC)",
+        "value": "非常停止",
         "attrs": {}
       }
     },
