@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6698 specification clauses** across 6 areas.
+**6705 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -60,6 +60,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - In a drawing with both DC and AC, a fuse without a rating on the AC circuit is reported once. <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
 - Every core of a cable is compared with the ampacity of its own size, and the finding names the cable and the core. <sub>`each_core_is_compared_by_its_own_size`</sub>
 - The voltage drop through a cable uses the size of each core. <sub>`the_drop_uses_the_size_of_each_core`</sub>
+- An on-delay timer with an alternating coil is calculated with its timed contacts before the set time, says so, and operating the timer switches them. <sub>`an_alternating_on_delay_timer_waits_to_be_operated`</sub>
+- A six-terminal motor on an alternating supply is listed as not judged with the reason, never as a load of its first two terminals. <sub>`a_six_terminal_motor_is_not_judged`</sub>
 
 ### autosave
 
@@ -4544,6 +4546,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints the reference alone or with the entered aspects <sub>`device tag`</sub>
 - reads a signed reference back into its parts <sub>`device tag`</sub>
 - uses the Japanese letters when that prefix set is chosen <sub>`device tag`</sub>
+- uses TLR and THR for timers and thermal relays in the Japanese set <sub>`device tag`</sub>
 - lists the devices that the reference alone cannot tell apart <sub>`device tag`</sub>
 - gives split devices their full name in the view that groups by reference <sub>`device tag`</sub>
 - operates only the clicked one of two parts with the same reference <sub>`device tag`</sub>
@@ -4964,6 +4967,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prints each contact's own terminals when one reference is shared by several devices <sub>`機器の機能を持つリレーの端子番号`</sub>
 - shows the common and break terminals of a changeover pole used as a break contact <sub>`機器の機能を持つリレーの端子番号`</sub>
 - writes a dash for a contact without a function <sub>`機器の機能を持つリレーの端子番号`</sub>
+- counts timed and immediate contacts of one timer separately <sub>`timer contact tables`</sub>
+- lists the unused poles of the configuration with timed numbers <sub>`timer contact tables`</sub>
 
 ### renderer
 
@@ -5101,6 +5106,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers role values for bundled symbols that carry no role <sub>`simulation case view helpers`</sub>
 - prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
 - reads the attribute, then the entered value, then the part value <sub>`the value of the drawing beside a case value`</sub>
+- treats a timer coil and a valve as loads and leaves the six-terminal motor out <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5646,6 +5652,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts the devices that change and allows the run <sub>`renumbering caption`</sub>
 - shows the reason and blocks the run for a collision or an empty cell <sub>`renumbering caption`</sub>
 - blocks the run when nothing changes or nothing is listed <sub>`renumbering caption`</sub>
+- lets a lone thermal contact join the heater <sub>`thermal relay symbols`</sub>
 
 ### diagnosticText
 

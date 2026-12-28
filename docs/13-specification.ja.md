@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6698仕様項目**。
+全6領域・**6705仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -60,6 +60,8 @@
 - 直流と交流のある図面で、交流の回路にある定格のないヒューズの指摘は1件だけです。 <sub>`an_ac_fuse_without_a_rating_is_reported_once`</sub>
 - ケーブルの芯は、1本ずつその芯の太さの許容電流と比べ、ケーブルと芯の名前を示して指摘します。 <sub>`each_core_is_compared_by_its_own_size`</sub>
 - ケーブルの電圧降下は、芯ごとの太さで計算します。 <sub>`the_drop_uses_the_size_of_each_core`</sub>
+- 交流のコイルの限時動作タイマは、限時接点を経過前の状態で計算して知らせます。タイマを操作すると切り替えます。 <sub>`an_alternating_on_delay_timer_waits_to_be_operated`</sub>
+- 交流の電源につながる6端子の電動機は、理由を付けて未判定にします。最初の2端子の負荷にはしません。 <sub>`a_six_terminal_motor_is_not_judged`</sub>
 
 ### autosave
 
@@ -4544,6 +4546,7 @@
 - 参照記号だけの形式では参照記号、機能と位置を付ける形式では入力した項目を付けた表示になる <sub>`device tag`</sub>
 - 記号付きの参照記号は機能、位置、参照記号に分けて読み、記号の無い文字は参照記号にする <sub>`device tag`</sub>
 - 日本の慣用では電磁接触器がMC、補助リレーがCR、配線用遮断器がMCCB、表示灯がPLになる <sub>`device tag`</sub>
+- 日本の慣用ではタイマがTLR、サーマルリレーがTHRになり、電磁弁はどちらもSV <sub>`device tag`</sub>
 - 参照記号だけでは区別できない組は、機能と位置を付けた表示で返す <sub>`device tag`</sub>
 - 区別できないデバイスがあるときだけ、参照記号の文字でまとめる処理が読む図面の参照記号を機能と位置付きにする <sub>`device tag`</sub>
 - 計算ケースの右クリックメニューは、同じ参照記号の2台のうち、右クリックした1台だけを指す <sub>`device tag`</sub>
@@ -4964,6 +4967,8 @@
 - 同じ参照記号の機器が分かれていても、接点表は接点ごとに自分の機器の端子を示す (図面の端子番号と同じ) <sub>`機器の機能を持つリレーの端子番号`</sub>
 - c接点の極をb接点として使うと、共通とb側の端子が出る <sub>`機器の機能を持つリレーの端子番号`</sub>
 - 機能の無い接点は番号を作らず「—」になる <sub>`機器の機能を持つリレーの端子番号`</sub>
+- タイマのコイルと接点は1台になり、限時接点と遅延のない接点は別々に1番から数える <sub>`timer contact tables`</sub>
+- 接点構成の未使用の接点は、コイルと同じ区分の限時接点の番号で並ぶ <sub>`timer contact tables`</sub>
 
 ### renderer
 
@@ -5101,6 +5106,7 @@
 - 同梱の電池、ヒューズ、出力機器、リレーのコイル、LED は、役割の指定が無くても役割に合う値を編集できる <sub>`simulation case view helpers`</sub>
 - シンボルに役割の指定があれば、id や分類より指定を使う <sub>`simulation case view helpers`</sub>
 - 計算ケースの「図面の値」は、計算と同じ順に、属性、入力値、部品DBの値から読む <sub>`the value of the drawing beside a case value`</sub>
+- タイマのコイルと電磁弁は負荷、6端子の電動機は計算しないので負荷の値を編集しない <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5646,6 +5652,7 @@
 - 変更する件数を案内し、実行できる <sub>`renumbering caption`</sub>
 - 確定した参照記号や重複と重なるとき、空欄のときは、エラーを示して実行できない <sub>`renumbering caption`</sub>
 - 変更が無いときと対象が無いときは、実行できない <sub>`renumbering caption`</sub>
+- サーマルリレーの接点は、ヒータと同じ参照記号にすると1台になる <sub>`thermal relay symbols`</sub>
 
 ### diagnosticText
 
