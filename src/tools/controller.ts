@@ -1771,7 +1771,9 @@ export class EditorController {
 
   /** ⌘X: 選択範囲を覚えてから削除する (⌘Vで別の場所へ置ける)。 */
   async cutSelection() {
-    if (await this.copySelection()) await this.deleteSelection();
+    const sheetId = this.store.activeSheet?.id;
+    const picked = [...this.store.selection]; // 覚えたものを削除する (待つ間に選び直すことがある)
+    if (await this.copySelection()) await this.deleteItems(sheetId, picked);
   }
 
   /** ⌘D: 選択範囲の複製をカーソルに付けて、置く位置を選ぶ。 */
@@ -1803,8 +1805,10 @@ export class EditorController {
   }
 
   async deleteSelection() {
-    const sheetId = this.store.activeSheet?.id;
-    const picked = [...this.store.selection];
+    await this.deleteItems(this.store.activeSheet?.id, [...this.store.selection]);
+  }
+
+  private async deleteItems(sheetId: string | undefined, picked: string[]) {
     if (!sheetId || !picked.length) return;
     await this.inOrder(async () => {
       const ids = picked.filter((id) => this.sheetById(sheetId)?.entities[id]);
