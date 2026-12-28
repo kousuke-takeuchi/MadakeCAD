@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**6977 specification clauses** across 6 areas.
+**7095 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5243,6 +5243,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - prefers the role of the definition over the id and category <sub>`simulation case view helpers`</sub>
 - reads the attribute, then the entered value, then the part value <sub>`the value of the drawing beside a case value`</sub>
 - treats a timer coil and a valve as loads and leaves the six-terminal motor out <sub>`roles of the tutorial symbols`</sub>
+- names every editable value as the property panel does, in every language <sub>`roles of the tutorial symbols`</sub>
 
 ### simMenu
 
@@ -5710,6 +5711,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sets the core table of a new part in the same edit <sub>`applying a cable edit`</sub>
 - only changes the part number of a part without a core table <sub>`applying a cable edit`</sub>
 
+### canvasMenu
+
+- lists the items for a selection <sub>`drawing area context menu`</sub>
+- disables what cannot be done <sub>`drawing area context menu`</sub>
+- puts the wire number items first for wires <sub>`drawing area context menu`</sub>
+- lists finish, step back and cancel while drawing <sub>`drawing area context menu`</sub>
+- disables paste and select all when there is nothing for them <sub>`drawing area context menu`</sub>
+- opens towards the inside at the window edges <sub>`drawing area context menu`</sub>
+- moves between the items with the arrow keys and Tab <sub>`drawing area context menu`</sub>
+- wraps at the ends of the menu <sub>`drawing area context menu`</sub>
+
 ### chatDelete
 
 - has a delete button on each row and a delete-all link below <sub>`chat history popup`</sub>
@@ -5759,7 +5771,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - shows only add sheet and open in the project manager toolbar <sub>`controls without a function`</sub>
 - shows no print button in the title bar <sub>`controls without a function`</sub>
-- shows only the grid, snap, ortho and message list toggles in the status bar <sub>`controls without a function`</sub>
+- shows only the grid, snap, ortho and message list toggles and the zoom buttons in the status bar <sub>`controls without a function`</sub>
 - shows no fixed MCP port, model label or dropdown mark in the status bar <sub>`controls without a function`</sub>
 - lists only the General and Agent categories in the settings dialog <sub>`controls without a function`</sub>
 - has no place-all entry in the device context menu <sub>`controls without a function`</sub>
@@ -5906,6 +5918,26 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - the scan finds the template and frame template dialogs <sub>`every dialog registers itself`</sub>
 - the editor's key handling keeps no list of dialogs of its own <sub>`every dialog registers itself`</sub>
 
+### multiPanel
+
+- shows the target list, the common fields and the fields of each kind <sub>`properties panel for several items`</sub>
+- shows only wire fields for wires <sub>`properties panel for several items`</sub>
+- offers no part number for supply marks <sub>`properties panel for several items`</sub>
+- offers the same wire sizes as for one wire <sub>`properties panel for several items`</sub>
+- keeps the single item panel for one item <sub>`properties panel for several items`</sub>
+
+### multiProperties
+
+- groups the selection by kind with parts and wires first <sub>`properties of several selected items`</sub>
+- words the heading by what is selected <sub>`properties of several selected items`</sub>
+- finds the common value <sub>`properties of several selected items`</sub>
+- limits the rotation choices <sub>`properties of several selected items`</sub>
+- updates only the wires whose colour or size changes <sub>`properties of several selected items`</sub>
+- sets one part number on every part with its ratings <sub>`properties of several selected items`</sub>
+- keeps an edit made by someone else while the parts are looked up <sub>`properties of several selected items`</sub>
+- leaves supply and earth marks out of the part number <sub>`properties of several selected items`</sub>
+- keeps the typed text while the drawing changes <sub>`properties of several selected items`</sub>
+
 ### numberingRule
 
 - reads numbers and ranges separated by commas, and nothing as no exclusion <sub>`parseExclude`</sub>
@@ -5989,6 +6021,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - overwrites attributes entered another way with the new part's ratings <sub>`attributes after the part number changes`</sub>
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
+
+### placeEditing
+
+- keeps a half-typed height when the text changes on the drawing <sub>`text properties while editing`</sub>
+- keeps both of two quick changes <sub>`text properties while editing`</sub>
+- restores an invalid height without dropping the new text <sub>`text properties while editing`</sub>
+- returns the field to the value on the drawing when the edit is refused <sub>`text properties while editing`</sub>
+- applies the typed text when the selection changes <sub>`text properties while editing`</sub>
+- stays open for Enter and Escape of the input method <sub>`entry field on the canvas`</sub>
+- leaves Shift+Enter as a line break in a multi-line text <sub>`entry field on the canvas`</sub>
+- keeps the whole field inside the drawing area <sub>`entry field on the canvas`</sub>
+- refuses a blank name and restores the old one <sub>`net label properties`</sub>
+
+### placeScreens
+
+- shows the rows of a single text in the designed order <sub>`placement screens`</sub>
+- orders the wire type menu as designed <sub>`placement screens`</sub>
+- leaves Enter and Escape to the input method while composing <sub>`placement screens`</sub>
+- draws no input until an entry starts <sub>`placement screens`</sub>
 
 ### potential
 
@@ -6280,6 +6331,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - never adds a level suffix to a connector, whatever the level count says <sub>`dynamicSymbolId`</sub>
 - has the levels stepper label and hint in both the English and the Japanese catalogue <sub>`段数ステッパーの表示文字列`</sub>
 
+### textEdit
+
+- turns a changed field into one update <sub>`text property edits`</sub>
+- makes no edit when nothing changes <sub>`text property edits`</sub>
+- stores the default colour as no colour <sub>`text property edits`</sub>
+
 ### updateStatus
 
 - says up to date in green with the time of the last check <sub>`update status line`</sub>
@@ -6288,6 +6345,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a failure in red with its reason <sub>`update status line`</sub>
 - says quietly that a development build or browser mode does not check <sub>`update status line`</sub>
 - excerpts the first three non-empty note lines and keeps only the date part of the release date <sub>`update status line`</sub>
+
+### useCanvasMenu
+
+- selects an unselected part before showing its menu <sub>`right click on the drawing area`</sub>
+- keeps the selection and shows the empty menu without one <sub>`right click on the drawing area`</sub>
+- keeps the wire items when a wire is clicked in a mixed selection <sub>`right click on the drawing area`</sub>
+- does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
+- ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
 
 ### wireCellText
 
@@ -7429,6 +7494,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - stays open with the reason when saving fails <sub>`termination rule dialog store`</sub>
 - cannot be cancelled while the rules are being saved <sub>`termination rule dialog store`</sub>
 
+### textEntry
+
+- refuses a name of spaces only and stays open <sub>`text entry on the canvas`</sub>
+- closes without adding anything when left blank <sub>`text entry on the canvas`</sub>
+- changes nothing when cancelled <sub>`text entry on the canvas`</sub>
+- renames a label in one edit and skips an unchanged name <sub>`text entry on the canvas`</sub>
+- keeps a name another client changed while the editor was open <sub>`text entry on the canvas`</sub>
+- says so when the label was deleted during the entry <sub>`text entry on the canvas`</sub>
+- opens a text with line breaks as a multi-line entry <sub>`text entry on the canvas`</sub>
+- ignores a late commit from a replaced editor <sub>`text entry on the canvas`</sub>
+- warns when a new label is connected to nothing <sub>`text entry on the canvas`</sub>
+
 ### toasts
 
 - lists toasts oldest first so that the newest is at the bottom <sub>`toasts`</sub>
@@ -7536,6 +7613,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks for a blank sheet when another sheet of a numbered drawing may lend a number <sub>`線番のまとまりの問い合わせ`</sub>
 - asks for a single labelled sheet of a numbered drawing so that supply names can be drawn <sub>`電源・接地の名前の問い合わせ`</sub>
 - asks for the numbers of connections, also after the rule is set back to one number per net <sub>`電源・接地の名前の問い合わせ`</sub>
+
+### wireType
+
+- starts with red 0.75 sq <sub>`current wire type`</sub>
+- keeps the chosen type for the next start <sub>`current wire type`</sub>
+- falls back to the default when the saved value is broken <sub>`current wire type`</sub>
+- remembers the last three types that were used, newest first <sub>`current wire type`</sub>
+- normalises the colour name and keeps the size of a wire without one <sub>`current wire type`</sub>
 
 ### blockPlacement
 
@@ -7713,6 +7798,33 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - pans without zooming on a trackpad scroll <sub>`sheets and view`</sub>
 - zooms with a pinch gesture <sub>`sheets and view`</sub>
 
+### editTools
+
+- offers no transform without a selection or with only unsuitable items <sub>`edit and view tools of screens 01 and 02`</sub>
+- offers no transform for a single text <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets one rotation on parts, net labels and texts together <sub>`edit and view tools of screens 01 and 02`</sub>
+- offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
+- rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
+- never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
+- keeps the wires of neighbouring parts apart when both are turned <sub>`edit and view tools of screens 01 and 02`</sub>
+- follows both ends of a wire between two turned parts <sub>`edit and view tools of screens 01 and 02`</sub>
+- sends nothing when the rotation does not change <sub>`edit and view tools of screens 01 and 02`</sub>
+- turns a footprint about its centre <sub>`edit and view tools of screens 01 and 02`</sub>
+- converts between the zoom percentage and the view scale <sub>`edit and view tools of screens 01 and 02`</sub>
+- sets the zoom around the centre within the limits <sub>`edit and view tools of screens 01 and 02`</sub>
+- zooms to the dragged window and keeps the tool <sub>`edit and view tools of screens 01 and 02`</sub>
+- ignores a click in window zoom and cancels it with Escape <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not zoom when Escape is pressed during the drag <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not finish a wire on a double click in window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- keeps the text tool and its hint through window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- does not open a text on a double click in window zoom <sub>`edit and view tools of screens 01 and 02`</sub>
+- clears the window zoom hint when the tool is chosen again <sub>`edit and view tools of screens 01 and 02`</sub>
+- shows the hidden properties panel when the reference field is asked for <sub>`edit and view tools of screens 01 and 02`</sub>
+- steps back, cancels and finishes a wire being drawn <sub>`edit and view tools of screens 01 and 02`</sub>
+- toggles the project and agent panels of the left dock <sub>`edit and view tools of screens 01 and 02`</sub>
+- remembers whether the properties panel is shown <sub>`edit and view tools of screens 01 and 02`</sub>
+
 ### junctions
 
 - asks for a dot where a new wire ends on the middle of another wire <sub>`adding junction dots so that edited wires connect`</sub>
@@ -7773,6 +7885,48 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - refuses the panel tools on a schematic sheet <sub>`tools that do not belong to the sheet`</sub>
 - does not start footprint placement on a schematic sheet <sub>`tools that do not belong to the sheet`</sub>
 - keeps select, move and delete available on a panel sheet <sub>`tools that do not belong to the sheet`</sub>
+
+### placeTools
+
+- snaps a click near a wire crossing to the crossing point <sub>`junction placement`</sub>
+- places a junction on a wire at the nearest grid point along the wire <sub>`junction placement`</sub>
+- keeps the junction on a wire that lies off the grid <sub>`junction placement`</sub>
+- uses the nearest point of the wire when snapping is off <sub>`junction placement`</sub>
+- refuses a point with no wire <sub>`junction placement`</sub>
+- refuses a second junction on the same point <sub>`junction placement`</sub>
+- ignores hidden wires <sub>`junction placement`</sub>
+- snaps to the end of a wire <sub>`net label placement`</sub>
+- snaps to a terminal before a wire <sub>`net label placement`</sub>
+- places a label on empty space and marks it as not connected <sub>`net label placement`</sub>
+- refuses a crossing of wires that are not connected <sub>`net label placement`</sub>
+- allows a crossing that already has a junction <sub>`net label placement`</sub>
+- allows a point where wires already meet on a terminal <sub>`net label placement`</sub>
+- judges the connection with hidden wires too <sub>`net label placement`</sub>
+- returns the label that is already at the point <sub>`net label placement`</sub>
+- finds a label by its text, not by the wire beside it <sub>`net label placement`</sub>
+- follows the note height of the sheet when finding a label by its text <sub>`net label placement`</sub>
+- returns the wire nearest to the click <sub>`wire lookup`</sub>
+
+### placeToolsController
+
+- adds one junction at a crossing and stays active <sub>`junction tool`</sub>
+- does not stack junctions on a double click <sub>`junction tool`</sub>
+- keeps a quick click at another position <sub>`junction tool`</sub>
+- shows the hidden display class as soon as its tool is chosen <sub>`junction tool`</sub>
+- places nothing away from wires and says why <sub>`junction tool`</sub>
+- is not available on a panel layout sheet, like the other placement tools <sub>`junction tool`</sub>
+- leaves the tool with Escape <sub>`junction tool`</sub>
+- adds a trimmed net label at the clicked wire and keeps the tool <sub>`net label and text tools`</sub>
+- adds a text of height 3.5 mm <sub>`net label and text tools`</sub>
+- edits an existing text clicked with the text tool <sub>`net label and text tools`</sub>
+- opens the editor on a double click with the select tool <sub>`net label and text tools`</sub>
+- commits the pending entry when the tool changes <sub>`net label and text tools`</sub>
+- draws new wires with the current colour and size and remembers them <sub>`current wire type`</sub>
+- takes the colour and size from a clicked wire and returns to the wire tool <sub>`current wire type`</sub>
+- takes the wire even where another item lies on top of it <sub>`current wire type`</sub>
+- does not remember the type of a wire that could not be added <sub>`current wire type`</sub>
+- remembers the type of the drawn wire, not a type chosen meanwhile <sub>`current wire type`</sub>
+- keeps waiting when the click misses every wire <sub>`current wire type`</sub>
 
 ### reference
 

@@ -6,6 +6,7 @@
 :maxdepth: 1
 
 select-move-delete
+context-menu
 copy-paste
 undo-redo
 zoom-pan
@@ -15,4 +16,5 @@ search
 messages
 view-classes
 shapes
+text
 ```

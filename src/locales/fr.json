@@ -290,7 +290,7 @@
     "unnumbered": "Non numéroté",
     "none": "Aucun",
     "stateRow": "État du numéro",
-    "varies": "Valeurs multiples",
+    "varies": "*Divers*",
     "state": {
       "auto": "Automatique",
       "manual": "Manuel",
@@ -1557,7 +1557,9 @@
     "boldHint": "Makes a heading note bold.",
     "functionRow": "Function label",
     "functionPlaceholder": "Emergency stop button",
-    "functionHint": "What this device does, printed under the symbol (the third text field after the designator and the type number)."
+    "functionHint": "What this device does, printed under the symbol (the third text field after the designator and the type number).",
+    "heightRow": "Height",
+    "rotationRow": "Rotation"
   },
   "relay": {
     "deviceBlockRow": "Physical device block",
@@ -1933,8 +1935,7 @@
   "statusBar": {
     "grid": "Afficher la grille",
     "snap": "Accrochage à la grille",
-    "ortho": "Mode ortho",
-    "zoom": "Zoom {percent} %"
+    "ortho": "Mode ortho"
   },
   "projectPanel": {
     "title": "Gestionnaire de projet",
@@ -1954,7 +1955,7 @@
     "title": "Caractéristiques électriques",
     "detail": "Détails ({count})",
     "none": "Aucune",
-    "mixed": "Plusieurs valeurs",
+    "mixed": "*Divers*",
     "revert": "Revenir à la valeur de la base de pièces",
     "partValue": "La valeur de la base de pièces est {value}.",
     "oldValue": "L'ancienne valeur \"{text}\" n'a pas pu être lue. Saisissez {label}.",
@@ -2432,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",
-    "wireHint": "Fil : cliquez pour ajouter des points. Entrée ou clic droit termine, Échap annule, / inverse le sens du coude",
+    "wireHint": "Fil : cliquez pour ajouter des points. Entrée termine, clic droit ouvre le menu, Échap annule, / inverse le sens du coude",
     "transformSkippedLog": "{count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
   },
   "cable": {
@@ -2972,7 +2973,7 @@
     "locationName": "Emplacement",
     "none": "Aucun",
     "shown": "Sur le plan",
-    "mixed": "Plusieurs valeurs",
+    "mixed": "*Divers*",
     "hidden": "La fonction et l'emplacement ne sont pas affichés sur le plan. Modifiez-le dans « Format du repère ».",
     "invalid": "{field} contient des caractères non autorisés. Saisissez-le sans =, + ni -.",
     "duplicate": "{name} est utilisé par un autre appareil. Saisissez un autre repère ou un autre emplacement.",
@@ -3170,6 +3171,89 @@
       "reduction": "Saisissez un coefficient supérieur à 0 et inférieur ou égal à 1.",
       "drop": "Saisissez une limite supérieure à 0 et inférieure ou égale à 100.",
       "voltage": "Saisissez une tension par défaut supérieure à 0."
+    }
+  },
+  "editTools": {
+    "rotate": "Pivoter",
+    "mirrorX": "Retourner horizontalement",
+    "mirrorY": "Retourner verticalement",
+    "cut": "Couper",
+    "copy": "Copier",
+    "duplicate": "Dupliquer",
+    "delete": "Supprimer",
+    "revealSelection": "Afficher la sélection",
+    "properties": "Propriétés",
+    "confirm": "Terminer",
+    "backOne": "Supprimer le dernier point",
+    "cancel": "Annuler",
+    "paste": "Coller",
+    "selectAll": "Tout sélectionner",
+    "fitAll": "Tout afficher",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "Sélectionnez des éléments qui peuvent être pivotés ou retournés",
+    "zoomGroup": "Zoom",
+    "windowZoom": "Zoom fenêtre",
+    "windowZoomHint": "Zoom fenêtre : faites glisser pour définir la zone. Échap pour annuler",
+    "actualSize": "100%",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomLevel": "Niveau de zoom {percent}%",
+    "panelsGroup": "Panneaux",
+    "panelProject": "Projet",
+    "panelProperties": "Propriétés",
+    "panelAgent": "Agent",
+    "target": "Cible",
+    "all": "Tout ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "Composants",
+    "selectedMixed": "{n} sélectionnés",
+    "selectedKind": "{kind} : {n} sélectionnés",
+    "selectedWires": "Fils : {n} sélectionnés",
+    "common": "Commun",
+    "kind": "Type",
+    "rotation": "Rotation",
+    "varies": "*Divers*",
+    "partNo": "Référence",
+    "maker": "Fabricant",
+    "color": "Couleur du fil",
+    "applyNote": "La valeur saisie s’applique à tous les éléments sélectionnés. Une seule annulation les rétablit.",
+    "applyFailedLog": "La modification n’a pas pu être appliquée : {message}"
+  },
+  "placeTools": {
+    "ribbon": {
+      "junction": "Junction",
+      "net_label": "Net label",
+      "text": "Text"
+    },
+    "hint": {
+      "junction": "Junction: click a wire crossing or a wire. Esc to finish",
+      "net_label": "Net label: click a wire or a point and enter the net name. Enter confirms, Esc finishes",
+      "text": "Text: click a point and enter the text. Enter confirms, Esc finishes",
+      "wire_pick": "Pick from wire: click the wire whose colour and size you want. Esc to finish"
+    },
+    "placeholder": {
+      "net_label": "Net name",
+      "text": "Text"
+    },
+    "blank": {
+      "net_label": "Enter a net name.",
+      "text": "Enter some text."
+    },
+    "junction": {
+      "noWire": "Place a junction on a wire or a wire crossing",
+      "exists": "There is already a junction here"
+    },
+    "labelCrossing": "A net label cannot be placed where unconnected wires cross",
+    "danglingLog": "Net label {name} is not connected to a wire or a terminal",
+    "goneLog": "The entry \"{text}\" was not applied because its target was deleted",
+    "pickNoWire": "Click a wire",
+    "wireType": {
+      "title": "Current wire type",
+      "recent": "Recently used",
+      "color": "Colour",
+      "sq": "Size (sq)",
+      "pick": "Pick from wire"
     }
   }
 }

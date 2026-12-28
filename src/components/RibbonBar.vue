@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // リボン (Pencilデザイン準拠)。タブとグループ構成はAutoCAD Electricalの慣習に合わせる。
 import {
-  Activity, AlignJustify, Cable, ChevronDown, Circle, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
+  Activity, AlignJustify, Cable, ChevronDown, Circle, CircleDot, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
   History, Image, LayoutGrid, LayoutPanelTop, LayoutTemplate, ListOrdered, ListChecks,
   ListFilter, Minus,
@@ -10,7 +10,7 @@ import {
   Table2, TableProperties, Tag, Trash2, Type, Zap,
   type LucideIcon,
 } from "lucide-vue-next";
-import { computed, inject, ref } from "vue";
+import { computed, inject, markRaw, ref, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   panelToolsAllowed,
@@ -52,8 +52,11 @@ import { useVerificationStore } from "../stores/verification";
 import type { EditorController } from "../tools/controller";
 import { useUiStore, type RibbonTab } from "../stores/ui";
 import { smallColumns } from "./ribbonLayout";
+import { useRibbonEditTools } from "./ribbonEditTools";
 import PanelAlignPopover from "./PanelAlignPopover.vue";
 import AddSheetMenu from "./AddSheetMenu.vue";
+import WireTypePicker from "./WireTypePicker.vue";
+import type { PlaceToolId } from "../tools/controller";
 import type { SheetKind } from "../ipc";
 
 const controller = inject<EditorController>("controller")!;
@@ -95,6 +98,7 @@ const wireNumbers = useWireNumbersStore();
 const potentials = usePotentialsStore();
 const deviceReferences = useDeviceReferenceStore();
 const { t } = useI18n();
+const editTools = useRibbonEditTools(controller);
 
 const reportDialog = useReportDialogStore();
 const pdfBook = usePdfBookStore();
@@ -235,6 +239,17 @@ function startShape(tool: ShapeToolId) {
   }
   controller.setTool(tool);
   ui.hint(t(`shapes.startLog.${SHAPE_TOOLS[tool]}`));
+}
+
+/** 接続点、ネットラベル、文字のボタン。盤レイアウトシートでは、押すと理由をログに出す (ツール側のガード)。 */
+function placeToolItem(tool: PlaceToolId, label: string, icon: LucideIcon): RibbonItem {
+  return {
+    label,
+    icon,
+    action: () => controller.setTool(tool),
+    isActive: () => controller.tool === tool,
+    isDisabled: () => !onSchematicSheet.value,
+  };
 }
 
 /** ケーブル定義線のツールに切り替える (リボン「配線」グループ)。配線を横切るドラッグで置く。 */
@@ -740,10 +755,14 @@ interface RibbonItem {
    * 「なぜ使えないか」を伝えられないため。
    */
   isDisabled?: () => boolean;
+  /** 表示と非表示を切り替えるボタン (表示クラス)。非表示の間は淡く表示する。 */
+  toggledOn?: () => boolean;
   /** 同じ表示名が並びうるとき(最近使ったファイル)の識別子。既定はlabel。 */
   key?: string;
   /** ツールチップ (使い方、フルパスなどの補足)。 */
   title?: string;
+  /** ボタンの代わりに置く部品 (現在の電線種別)。 */
+  component?: Component;
 }
 interface RibbonGroup {
   name: string;
@@ -923,6 +942,8 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: [[
+      { label: "wire-type", icon: Route, action: () => {}, component: markRaw(WireTypePicker) },
+      placeToolItem("junction", t("placeTools.ribbon.junction"), CircleDot),
       {
         label: t("cable.ribbonButton"),
         icon: Cable,
@@ -931,6 +952,7 @@ const groups = computed<RibbonGroup[]>(() => [
         isDisabled: schematicOnly,
         title: t("cable.ribbonHint"),
       },
+    ], [
       {
         label: t("harness.ribbonButton"),
         icon: SquareDashed,
@@ -951,6 +973,16 @@ const groups = computed<RibbonGroup[]>(() => [
       isDisabled: schematicOnly,
     },
     small: smallColumns([
+      placeToolItem("net_label", t("placeTools.ribbon.net_label"), Tag),
+      placeToolItem("text", t("placeTools.ribbon.text"), Type),
+      {
+        label: t("wireLegend.ribbonButton"),
+        icon: Table2,
+        action: () => startWireLegend(),
+        isActive: () => controller.tool === "wire_legend",
+        isDisabled: schematicOnly,
+        title: t("wireLegend.ribbonHint"),
+      },
       {
         label: t("wireNumbers.stateDialog.ribbonButton"),
         icon: ListChecks,
@@ -960,14 +992,6 @@ const groups = computed<RibbonGroup[]>(() => [
         label: t("wireNumbers.formatDialog.title"),
         icon: ListFilter,
         action: () => wireNumbers.openFormat(),
-      },
-      {
-        label: t("wireLegend.ribbonButton"),
-        icon: Table2,
-        action: () => startWireLegend(),
-        isActive: () => controller.tool === "wire_legend",
-        isDisabled: schematicOnly,
-        title: t("wireLegend.ribbonHint"),
       },
       {
         label: t("wireParts.ribbonButton"),
@@ -998,7 +1022,7 @@ const groups = computed<RibbonGroup[]>(() => [
       action: () => controller.setTool("select"),
       isActive: () => controller.tool === "select",
     },
-    small: [[
+    small: [editTools.transformColumn(), [
       { label: t("ribbon.buttons.delete"), icon: Trash2, action: () => controller.deleteSelection() },
       { label: t("renumber.ribbonButton"), icon: Tag, action: () => deviceReferences.openRenumber() },
     ]],
@@ -1053,8 +1077,26 @@ const groups = computed<RibbonGroup[]>(() => [
   },
 ]);
 
-/** 表示中のタブのグループ。「表示」タブはグループ定義を持たないのでnull (専用の描画)。 */
-const activeGroups = computed<RibbonGroup[] | null>(() => {
+/** 「表示」タブ: ズーム、表示クラス、パネル (画面01)。 */
+const viewGroups = computed<RibbonGroup[]>(() => [
+  editTools.zoomGroup(),
+  {
+    name: t("view.groupLabel"),
+    small: viewClassColumns.map((col) =>
+      col.map((c) => ({
+        label: t(c.labelKey),
+        icon: viewIcons[c.id],
+        title: c.hintKey ? t(c.hintKey) : undefined,
+        toggledOn: () => ui.isClassVisible(c.id),
+        action: () => ui.toggleViewClass(c.id),
+      })),
+    ),
+  },
+  editTools.panelGroup(),
+]);
+
+/** 表示中のタブのグループ。 */
+const activeGroups = computed<RibbonGroup[]>(() => {
   if (activeTab.value === "schematic") return groups.value;
   if (activeTab.value === "panel") return panelGroups.value;
   if (activeTab.value === "home") return homeGroups.value;
@@ -1062,7 +1104,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   if (activeTab.value === "project") return projectGroups.value;
   if (activeTab.value === "report") return reportGroups.value;
   if (activeTab.value === "admin") return adminGroups.value;
-  return null;
+  return viewGroups.value;
 });
 </script>
 
@@ -1081,61 +1123,41 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
     </div>
     <!-- 画面に固定したポップオーバーがボタンから離れないよう、スクロールしたら閉じる -->
     <div class="ribbon-body" @scroll="closeAdd()">
-      <template v-if="activeGroups">
-        <template v-for="(g, i) in activeGroups" :key="g.name">
-          <div v-if="i > 0" class="ribbon-sep" />
-          <div class="ribbon-group">
-            <div class="ribbon-group-body">
-              <div v-if="g.big" class="ribbon-big-wrap">
+      <template v-for="(g, i) in activeGroups" :key="g.name">
+        <div v-if="i > 0" class="ribbon-sep" />
+        <div class="ribbon-group">
+          <div class="ribbon-group-body">
+            <div v-if="g.big" class="ribbon-big-wrap">
+              <button
+                class="ribbon-big"
+                :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
+                :title="g.big.title"
+                @click="onBigClick($event, g.big)"
+              >
+                <component :is="g.big.icon" :size="26" :color="g.big.color" />
+                <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
+              </button>
+              <span v-if="g.big.sheetMenu && addOpen" class="ribbon-pop" :style="addAnchor">
+                <AddSheetMenu @select="addSheet" @close="closeAdd()" />
+              </span>
+            </div>
+            <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
+              <template v-for="s in col" :key="s.key ?? s.label">
+                <component :is="s.component" v-if="s.component" />
                 <button
-                  class="ribbon-big"
-                  :class="{ active: g.big.isActive?.(), disabled: g.big.isDisabled?.() }"
-                  :title="g.big.title"
-                  @click="onBigClick($event, g.big)"
-                >
-                  <component :is="g.big.icon" :size="26" :color="g.big.color" />
-                  <span>{{ g.big.label }}<ChevronDown v-if="g.big.sheetMenu" :size="8" class="caret" /></span>
-                </button>
-                <span v-if="g.big.sheetMenu && addOpen" class="ribbon-pop" :style="addAnchor">
-                  <AddSheetMenu @select="addSheet" @close="closeAdd()" />
-                </span>
-              </div>
-              <div v-for="(col, ci) in g.small" :key="ci" class="ribbon-smalls">
-                <button
-                  v-for="s in col"
-                  :key="s.key ?? s.label"
+                  v-else
                   class="ribbon-small"
-                  :class="{ active: s.isActive?.(), disabled: s.isDisabled?.() }"
+                  :class="{ active: s.isActive?.(), disabled: s.isDisabled?.(), 'view-toggle': s.toggledOn, on: s.toggledOn?.() }"
                   :title="s.title"
                   @click="s.action()"
                 >
                   <component :is="s.icon" :size="13" class="small-icon" />
                   {{ s.label }}
                 </button>
-              </div>
-            </div>
-            <div class="ribbon-group-label">{{ g.name }}</div>
-          </div>
-        </template>
-      </template>
-      <template v-else>
-        <div class="ribbon-group">
-          <div class="ribbon-group-body">
-            <div v-for="(col, ci) in viewClassColumns" :key="ci" class="ribbon-smalls">
-              <button
-                v-for="c in col"
-                :key="c.id"
-                class="ribbon-small view-toggle"
-                :class="{ on: ui.isClassVisible(c.id) }"
-                :title="c.hintKey ? t(c.hintKey) : undefined"
-                @click="ui.toggleViewClass(c.id)"
-              >
-                <component :is="viewIcons[c.id]" :size="13" class="small-icon" />
-                {{ t(c.labelKey) }}
-              </button>
+              </template>
             </div>
           </div>
-          <div class="ribbon-group-label">{{ t("view.groupLabel") }}</div>
+          <div class="ribbon-group-label">{{ g.name }}</div>
         </div>
       </template>
     </div>
@@ -1240,7 +1262,7 @@ const activeGroups = computed<RibbonGroup[] | null>(() => {
   font-size: 10px;
   color: var(--ui-text);
   white-space: nowrap;
-  padding: 3px 6px;
+  padding: 3px 5px;
   border-radius: 4px;
   cursor: pointer;
 }

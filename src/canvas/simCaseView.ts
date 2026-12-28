@@ -29,6 +29,17 @@ export function roleAttributes(def: SymbolDef | undefined): string[] {
   return [...(role ? ROLE_ATTRIBUTES[role] ?? [] : []), "pin_rating_a"];
 }
 
+/**
+ * 値の欄に出す表示名のi18nキー。プロパティパネルの「電気特性」の同じ項目の名前を使う。
+ * ピン定格は電気特性に無いので、超過の種類の名前を使う。
+ */
+export function attributeLabelKey(def: SymbolDef | undefined, attr: string): string {
+  if (attr === "pin_rating_a") return "simulation.limitKinds.pin_rating";
+  const coil = !!def && relayRole(def.id) === "coil";
+  const field = attr === "voltage" ? "nominal_v" : attr === "current_a" ? (coil ? "coil_a" : "rated_a") : attr === "rating_a" ? "rated_a" : attr;
+  return `electrical.field.${field}`;
+}
+
 /** 属性と同じ値を表す、電気特性の項目 (Rust側 electrical::check_attr)。書いていない属性は同じ名前の項目。 */
 const ATTRIBUTE_FIELDS: Record<string, string[]> = {
   voltage: ["nominal_v"],

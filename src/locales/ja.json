@@ -290,7 +290,7 @@
     "unnumbered": "未採番",
     "none": "なし",
     "stateRow": "線番の状態",
-    "varies": "複数の値",
+    "varies": "*各種*",
     "state": {
       "auto": "自動",
       "manual": "手動",
@@ -1534,19 +1534,19 @@
     "tagChangedLog": "ネットラベル {name}: タグ形状を {tag} にしました"
   },
   "note": {
-    "section": "注記",
+    "section": "文字",
     "textRow": "文字",
     "anchorRow": "基準位置",
-    "anchorHint": "注記の座標に文字のどこを合わせるかです。右側の機器へ寄せて書くときは「右揃え」にすると、文字の長さが変わっても右端がそろいます。",
+    "anchorHint": "配置した位置に文字のどこを合わせるかです。右側の機器へ寄せて書くときは「右揃え」にすると、文字の長さが変わっても右端がそろいます。",
     "anchor": {
       "start": "左揃え",
       "middle": "中央揃え",
       "end": "右揃え"
     },
     "colorRow": "色",
-    "colorHint": "注記の色を決められた名前から選びます。画面と紙でそれぞれ読みやすい色に置き換えて描かれるので、色コードは入力できません。",
+    "colorHint": "文字の色を決められた名前から選びます。画面と紙でそれぞれ読みやすい色に置き換えて描かれるので、色コードは入力できません。",
     "color": {
-      "default": "既定 (黒)",
+      "default": "標準",
       "accent": "強調 (青)",
       "warning": "注意 (赤)",
       "success": "良好 (緑)",
@@ -1554,10 +1554,12 @@
     },
     "boldRow": "太さ",
     "boldLabel": "太字",
-    "boldHint": "見出しになる注記を太字にします。",
+    "boldHint": "見出しなどの文字を太字にします。",
     "functionRow": "機能ラベル",
     "functionPlaceholder": "非常停止ボタン",
-    "functionHint": "機器の役割をシンボルの下に表示します (参照記号・型番に続く3つ目の文字欄)。"
+    "functionHint": "機器の役割をシンボルの下に表示します (参照記号・型番に続く3つ目の文字欄)。",
+    "heightRow": "文字高",
+    "rotationRow": "回転"
   },
   "relay": {
     "deviceBlockRow": "実機ブロック表示",
@@ -1764,7 +1766,7 @@
     },
     "polylineHint": "角を順にクリックし、ダブルクリックかEnterで確定します。",
     "strokeRow": "線の色",
-    "strokeHint": "線の色を決められた名前 (注記と同じ) から選びます。画面と紙でそれぞれ読みやすい色に置き換えて描かれるので、色コードは入力できません。",
+    "strokeHint": "線の色を決められた名前 (文字と同じ) から選びます。画面と紙でそれぞれ読みやすい色に置き換えて描かれるので、色コードは入力できません。",
     "widthRow": "線幅",
     "fillRow": "塗り",
     "fillNone": "なし",
@@ -1933,8 +1935,7 @@
   "statusBar": {
     "grid": "グリッド表示",
     "snap": "グリッドスナップ",
-    "ortho": "直交モード",
-    "zoom": "ズーム {percent}%"
+    "ortho": "直交モード"
   },
   "projectPanel": {
     "title": "プロジェクト マネージャー",
@@ -1954,7 +1955,7 @@
     "title": "電気特性",
     "detail": "詳細 ({count})",
     "none": "なし",
-    "mixed": "複数の値",
+    "mixed": "*各種*",
     "revert": "部品DBの値に戻す",
     "partValue": "部品DBの値は {value} です。",
     "oldValue": "旧形式の値「{text}」を読み取れませんでした。{label}を入力してください。",
@@ -2432,7 +2433,7 @@
   },
   "ui": {
     "welcome": "W: 配線 / Delete: 削除 / Cmd+Z: 元に戻す / F: 全体表示",
-    "wireHint": "配線: クリックで点を追加します。Enter または右クリックで確定、Esc で取り消し、/ で折れ曲がりの向きを切り替えます",
+    "wireHint": "配線: クリックで点を追加します。Enter で確定、右クリックでメニュー、Esc で取り消し、/ で折れ曲がりの向きを切り替えます",
     "transformSkippedLog": "選択した要素のうち{count}個は変更していません。DINレールは回転できません。部品に結び付けた銘板は部品に合わせて移動します"
   },
   "cable": {
@@ -2972,7 +2973,7 @@
     "locationName": "位置",
     "none": "なし",
     "shown": "図面の表示",
-    "mixed": "複数の値",
+    "mixed": "*各種*",
     "hidden": "機能と位置は図面に表示していません。「参照記号の形式」で変更できます。",
     "invalid": "{field}に使用できない文字があります。=、+、- を除いて入力してください。",
     "duplicate": "{name} は別のデバイスで使用しています。別の参照記号か位置を入力してください。",
@@ -3170,6 +3171,89 @@
       "reduction": "低減係数は 0 より大きく 1 以下の数値を入力してください。",
       "drop": "電圧降下の限度は 0 より大きく 100 以下の数値を入力してください。",
       "voltage": "既定の電源電圧は 0 より大きい数値を入力してください。"
+    }
+  },
+  "editTools": {
+    "rotate": "回転",
+    "mirrorX": "左右反転",
+    "mirrorY": "上下反転",
+    "cut": "切り取り",
+    "copy": "コピー",
+    "duplicate": "複製",
+    "delete": "削除",
+    "revealSelection": "選択範囲を表示",
+    "properties": "プロパティ",
+    "confirm": "確定",
+    "backOne": "1 点戻す",
+    "cancel": "キャンセル",
+    "paste": "貼り付け",
+    "selectAll": "すべて選択",
+    "fitAll": "全体表示",
+    "shortcut": "{key}",
+    "shortcutHint": "{name} ({key})",
+    "transformNothingLog": "回転や反転ができる要素を選択してください",
+    "zoomGroup": "ズーム",
+    "windowZoom": "窓ズーム",
+    "windowZoomHint": "窓ズーム: ドラッグで表示する範囲を指定します。Esc でキャンセルします",
+    "actualSize": "100%",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "zoomLevel": "表示倍率 {percent}%",
+    "panelsGroup": "パネル",
+    "panelProject": "プロジェクト",
+    "panelProperties": "プロパティ",
+    "panelAgent": "エージェント",
+    "target": "対象",
+    "all": "すべて ({n})",
+    "kindCount": "{kind} ({n})",
+    "kindPart": "部品",
+    "selectedMixed": "{n} 個を選択",
+    "selectedKind": "{kind} {n} 個",
+    "selectedWires": "配線 {n} 本",
+    "common": "共通",
+    "kind": "種別",
+    "rotation": "回転",
+    "varies": "*各種*",
+    "partNo": "型番",
+    "maker": "メーカー",
+    "color": "線色",
+    "applyNote": "値を入力すると、選択した対象のすべてに設定します。元に戻す操作 1 回で戻ります。",
+    "applyFailedLog": "変更を適用できませんでした: {message}"
+  },
+  "placeTools": {
+    "ribbon": {
+      "junction": "接続点",
+      "net_label": "ネットラベル",
+      "text": "文字"
+    },
+    "hint": {
+      "junction": "接続点: 配線の交差部分か配線の上をクリックします。Esc で終了します",
+      "net_label": "ネットラベル: 配線か位置をクリックして、ネット名を入力します。Enter で確定、Esc で終了します",
+      "text": "文字: 位置をクリックして、文字を入力します。Enter で確定、Esc で終了します",
+      "wire_pick": "配線から取得: 線色と線径を取得する配線をクリックします。Esc で終了します"
+    },
+    "placeholder": {
+      "net_label": "ネット名",
+      "text": "文字"
+    },
+    "blank": {
+      "net_label": "ネット名を入力してください。",
+      "text": "文字を入力してください。"
+    },
+    "junction": {
+      "noWire": "接続点は、配線の上か配線の交差部分に配置してください",
+      "exists": "この位置には接続点があります"
+    },
+    "labelCrossing": "接続されていない配線の交差部分には、ネットラベルを配置できません",
+    "danglingLog": "ネットラベル {name} は、配線にも端子にも接続されていません",
+    "goneLog": "入力先が削除されたため、入力した内容「{text}」は反映されませんでした",
+    "pickNoWire": "配線をクリックしてください",
+    "wireType": {
+      "title": "現在の電線種別",
+      "recent": "最近使った電線",
+      "color": "線色",
+      "sq": "線径 (sq)",
+      "pick": "配線から取得"
     }
   }
 }

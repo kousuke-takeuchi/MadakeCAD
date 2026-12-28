@@ -20,7 +20,9 @@ import { entityKindLabels } from "./entityKindLabels";
 import { mechLinkText as formatMechLinkText } from "./mechLink";
 import StripSymbolSection from "./StripSymbolSection.vue";
 import DeviceAspectRows from "./DeviceAspectRows.vue";
-import MultiDeviceAspects from "./MultiDeviceAspects.vue";
+import MultiProperties from "./MultiProperties.vue";
+import { selectedEntities, targetGroups } from "./multiProperties";
+import { selectionBadge } from "./multiText";
 import { invalidAspect, productOf } from "./deviceReference";
 import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
@@ -29,9 +31,12 @@ import DeviceUsageRow from "./DeviceUsageRow.vue";
 import { referenceState, type ReferenceScope } from "./deviceReference";
 import WireNumberPanel from "./WireNumberPanel.vue";
 import { ipc } from "../ipc";
-import type { Command, CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
+import type { Command, CoreEnd, Entity, TextColorToken } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
-import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
+import { FUNCTION_LABEL_ATTR, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
+import { isComposingKey } from "../composables/composingKey";
+import { WIRE_SQ_CHOICES } from "../stores/wireType";
+import TextProperties from "./TextProperties.vue";
 import { isDeviceBlock, relayRole } from "../canvas/relayXref";
 import { MATES_WITH_ATTR, isConnectorInstance } from "../canvas/mate";
 import { useBlockEditorStore } from "../stores/blockEditor";
@@ -72,6 +77,12 @@ const selected = computed<Entity | null>(() => {
   return sheet.entities[id] ?? null;
 });
 
+/** 複数選択の見出し (「3 個を選択」「配線 5 本」)。2個以上を選んでいなければnull。 */
+const multiBadge = computed(() => {
+  const list = selectedEntities(store.activeSheet, store.selection);
+  return list.length > 1 ? selectionBadge(targetGroups(list), t) : null;
+});
+
 /** 「電気特性」を調べるシンボル (シンボルだけを選んでいるとき)。 */
 const electrical = ref<InstanceType<typeof ElectricalSection> | null>(null);
 const electricalIds = computed(() => {
@@ -108,7 +119,7 @@ function coreEndText(end: CoreEnd | null | undefined): string {
   return (sheet ? coreEndPin(coreEndSheet(store.project, sheet, end), end, store.project) : null) ?? t("cable.endWire");
 }
 
-const sqValues = [0.2, 0.3, 0.5, 0.75, 1.25, 2.0, 3.5, 5.5];
+const sqValues = [0.2, ...WIRE_SQ_CHOICES];
 /** ネットラベルのタグ向き (G3)。空 = 従来どおり文字だけ。 */
 const tagDirs = [
   ["", "netLabel.tagNone"],
@@ -137,12 +148,7 @@ const buf = reactive({
   shapeDashed: false,
   /** ネットラベルのタグ向き ("" / "left" / "right")。 */
   tag: "",
-  /** 注記の基準位置 (G4)。 */
-  anchor: "start" as TextAnchor,
-  /** 注記の色トークン (G4)。生の色コードは入れられない。 */
-  textColor: "default" as TextColorToken,
   /** 注記を太字にするか (G4)。 */
-  bold: false,
   /** シンボルの機能ラベル (G4の第3テキスト欄)。 */
   functionLabel: "",
   /** リレーコイルの実機ブロック表示 (G7)。 */
@@ -226,14 +232,6 @@ const harnessWires = computed(() => {
 });
 
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
-/** 2本以上の配線だけを選んでいるときの配線 (線番の状態をまとめて変えられる)。 */
-const selectedWires = computed<Wire[]>(() => {
-  const sheet = store.activeSheet;
-  if (!sheet || store.selection.size < 2) return [];
-  const picked = [...store.selection].map((id) => sheet.entities[id]);
-  return picked.every((e) => e?.kind === "wire") ? (picked as (Entity & { kind: "wire" })[]) : [];
-});
-
 watch(
   selected,
   (e) => {
@@ -253,10 +251,6 @@ watch(
       buf.functionLabel = e.attrs?.[FUNCTION_LABEL_ATTR] ?? "";
       buf.deviceBlock = isDeviceBlock(e);
       buf.mate = e.attrs?.[MATES_WITH_ATTR] ?? "";
-    } else if (e.kind === "text") {
-      buf.anchor = e.anchor ?? "start";
-      buf.textColor = e.color ?? "default";
-      buf.bold = e.bold ?? false;
     } else if (e.kind === "net_label") {
       buf.name = e.name;
       buf.tag = e.attrs?.tag === "left" || e.attrs?.tag === "right" ? e.attrs.tag : "";
@@ -436,14 +430,15 @@ async function apply() {
     await applySymbol(sheet.id, e.id, edited, [...((await electrical.value?.commands()) ?? []), ...(set ? [set] : [])]);
     return;
   } else if (e.kind === "text") {
-    // 注記の装飾 (G4)。既定色は色指定なし (null) に戻して、旧い図面と同じ形で保存する
-    entity = {
-      ...e,
-      anchor: buf.anchor,
-      color: buf.textColor === "default" ? null : buf.textColor,
-      bold: buf.bold,
-    };
+    // 文字の欄は TextProperties が変更した時点で反映する
+    return;
   } else if (e.kind === "net_label") {
+    // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
+    if (!buf.name.trim()) {
+      buf.name = e.name;
+      ui.log(t("placeTools.blank.net_label"), "warning");
+      return;
+    }
     // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
     const attrs = { ...(e.attrs ?? {}) };
     if (buf.tag) attrs.tag = buf.tag;
@@ -568,16 +563,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   <aside class="panel">
     <div class="panel-head">
       <span>{{ t("properties.title") }}</span>
-      <Pin :size="11" class="muted" />
+      <span v-if="multiBadge" class="badge">{{ multiBadge }}</span>
+      <Pin v-else :size="11" class="muted" />
     </div>
-    <div class="type-row">
+    <MultiProperties v-if="multiBadge" />
+    <div v-else class="type-row">
       <span v-if="selected">{{ mark ? t(mark.kind) : kindLabel[selected.kind] }} (1)</span>
-      <span v-else-if="store.selection.size > 1">{{ t("properties.selectedCount", { count: store.selection.size }) }}</span>
       <span v-else class="muted">{{ t("properties.none") }}</span>
       <ChevronDown :size="11" class="muted" />
     </div>
-
-    <MultiDeviceAspects v-if="store.selection.size > 1 && !selectedWires.length" />
 
     <template v-if="selected?.kind === 'wire'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.general") }}</div>
@@ -997,45 +991,18 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
     </template>
 
     <!-- 注記テキストの装飾 (G4): 基準位置・色トークン・太字 -->
-    <template v-else-if="selected?.kind === 'text'">
-      <div class="sec"><ChevronDown :size="10" /> {{ t("note.section") }}</div>
-      <div class="prow">
-        <span class="plabel">{{ t("note.textRow") }}</span>
-        <span class="pvalue">{{ selected.text }}</span>
-      </div>
-      <div class="prow">
-        <span class="plabel">{{ t("note.anchorRow") }}</span>
-        <span class="pvalue" :title="t('note.anchorHint')">
-          <select v-model="buf.anchor" class="bare" @change="apply">
-            <option v-for="a in TEXT_ANCHORS" :key="a" :value="a">{{ t(`note.anchor.${a}`) }}</option>
-          </select>
-        </span>
-      </div>
-      <div class="prow">
-        <span class="plabel">{{ t("note.colorRow") }}</span>
-        <span class="pvalue" :title="t('note.colorHint')">
-          <span class="swatch" :data-note-color="buf.textColor" />
-          <select v-model="buf.textColor" class="bare" @change="apply">
-            <option v-for="c in TEXT_COLOR_TOKENS" :key="c" :value="c">{{ t(`note.color.${c}`) }}</option>
-          </select>
-        </span>
-      </div>
-      <div class="prow">
-        <span class="plabel">{{ t("note.boldRow") }}</span>
-        <span class="pvalue" :title="t('note.boldHint')">
-          <label class="check">
-            <input v-model="buf.bold" type="checkbox" @change="apply" />
-            {{ t("note.boldLabel") }}
-          </label>
-        </span>
-      </div>
-    </template>
+    <TextProperties
+      v-else-if="selected?.kind === 'text' && store.activeSheet"
+      :key="selected.id"
+      :sheet-id="store.activeSheet.id"
+      :entity="selected"
+    />
 
     <template v-else-if="selected?.kind === 'net_label'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.net") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("properties.netName") }}</span>
-        <span class="pvalue"><input v-model="buf.name" class="bare" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="(e) => !isComposingKey(e) && apply()" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("netLabel.tagRow") }}</span>
@@ -1066,8 +1033,6 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         </span>
       </div>
     </template>
-
-    <WireNumberPanel v-if="selectedWires.length" :wires="selectedWires" />
 
     <!-- 選択が無いときはシート全体の設定 (図面規格) を出す -->
     <template v-if="!selected && store.selection.size === 0">
@@ -1116,12 +1081,13 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       @apply="apply"
     />
 
-    <div v-if="selected && hasApplicableProperties(selected.kind)" class="apply-row">
+    <div v-if="selected && selected.kind !== 'text' && hasApplicableProperties(selected.kind)" class="apply-row">
       <button class="apply" :disabled="applyBlocked" @click="apply">{{ t("properties.apply") }}</button>
     </div>
   </aside>
 </template>
 
+<style scoped src="./wireSwatch.css"></style>
 <style scoped>
 .panel {
   width: 240px;
@@ -1224,24 +1190,6 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
   cursor: pointer;
 }
 .xref-link:hover { text-decoration: underline; }
-.swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 2px;
-  flex: none;
-  background: #c00000;
-}
-.swatch[data-color="black"] { background: #202020; }
-.swatch[data-color="white"] { background: #f0f0f0; border: 1px solid #ccc; }
-.swatch[data-color="blue"] { background: #0000c0; }
-.swatch[data-color="yellow"] { background: #c8a800; }
-.swatch[data-color="green"] { background: #008040; }
-.swatch[data-color="orange"] { background: #d07010; }
-.swatch[data-color="purple"] { background: #8020a0; }
-.swatch[data-color="brown"] { background: #805020; }
-.swatch[data-color="gray"] { background: #808080; }
-.swatch[data-color="pink"] { background: #d06090; }
-.swatch[data-color="light_blue"] { background: #2090c0; }
 /* 注記色トークンの見本 (印刷色。画面のキャンバスは canvas/theme.ts の textColors) */
 .swatch[data-note-color="default"] { background: var(--note-default); }
 .swatch[data-note-color="accent"] { background: var(--note-accent); }
