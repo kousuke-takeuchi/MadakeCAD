@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6698仕様項目**。
+全6領域・**6730仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -699,6 +699,7 @@
 - 部品DBの負荷の交流の電圧は、直流の電圧として電流の計算に使いません。 <sub>`an_ac_part_voltage_gives_no_dc_current`</sub>
 - 部品から写した定格に読み取れない項目があっても、ほかの項目は使います。 <sub>`one_bad_part_rating_does_not_hide_the_others`</sub>
 - 既にある機器の参照記号に変えたコイルは、その機器の値を上書きせず、ない項目だけを足します。 <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
+- 電気の設定の画面が読む値は、検証が使う許容電流の表と、既定の設定と同じになる。 <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
 ### 図枠テンプレート (プロットフレーム)
 
@@ -1199,6 +1200,8 @@
 - 幅か高さの片方しか入っていない部品はフットプリント寸法を持たない扱いになる(外形を描くには両方必要なため)。 <sub>`a_half_filled_footprint_size_is_not_used`</sub>
 - DBパスの既定はOSのアプリデータフォルダで、MADAKE_PARTS_DBで上書きできる。 <sub>`default_path_respects_env_override`</sub>
 - 旧スキーマv7の部品DBは端子の定義の列が足され、登録した端子の定義は読み出せる。 <sub>`a_terminal_definition_is_stored_and_read_back`</sub>
+- 端子の容量を保存すると、本数と線径だけが変わる。空の値は登録を削除する。 <sub>`the_terminal_capacity_is_saved_on_its_own`</sub>
+- 本数0、0以下の線径、登録がない型番は拒否し、何も変わらない。 <sub>`an_impossible_terminal_capacity_is_refused`</sub>
 - 部品は端子に接続できる本数と線径を保持し、以前の部品DBの部品は空欄になる。 <sub>`a_part_keeps_the_capacity_of_its_terminals`</sub>
 - 読み取れない端子の定義を持つ部品は、登録を断る。 <sub>`an_unreadable_terminal_definition_is_refused`</sub>
 - 旧スキーマv6のDBは開いた時点でv7へ移行され、既存データを保持したまま端子台の種別列が使えるようになり、同梱の端子台サンプルに種別が入り、端子台付属品のサンプルが足される。 <sub>`v6_database_migrates_to_v7_with_terminal_kinds_and_accessory_samples`</sub>
@@ -3740,6 +3743,10 @@
 - POST /api/v1/route/reroute は、費用が負のとき、その設定の名前を挙げて400を返す。 <sub>`the_endpoint_refuses_a_negative_cost`</sub>
 - FreeCADのオブジェクトと対応付けた配線は引き直さずに残し、対応付けが配線を失わない。 <sub>`a_wire_linked_to_freecad_is_kept`</sub>
 
+### rules_settings_api
+
+- RESTで登録済みの部品の端子の容量を保存できます。誤った値は拒否し、電気の設定の表と初期値を読めます。 <sub>`terminal_capacity_and_electrical_reference_over_rest`</sub>
+
 ### search_api
 
 - GET /search はプロジェクト全体から全種別を探し、ジャンプ先のシートとゾーンつきで各ヒットを返す。 <sub>`searching_over_the_link_api_returns_located_hits`</sub>
@@ -5919,7 +5926,7 @@
 - 「回路図」タブは、部品を挿入、配線、線番とラベル、編集、図形、検証の順にグループを並べる <sub>`ribbon`</sub>
 - 「回路図」タブには、各グループの操作を決まった順に表示する <sub>`ribbon`</sub>
 - 「プロジェクト」タブは、プロジェクト、シート、作図の開始の順にグループを並べる <sub>`ribbon`</sub>
-- プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
+- プロジェクト情報、参照記号の形式、電気の設定、シートの追加、用紙、改訂欄は「プロジェクト」タブにある <sub>`ribbon`</sub>
 - 部品表、電線リスト、SVG、PDFの書き出しは「回路図」タブに重複して表示しない <sub>`ribbon`</sub>
 
 ### ribbonLayout
@@ -6541,6 +6548,16 @@
 - まとめて実行するコマンドが1つも無ければ、図面には何も送らない <sub>`document store: 版番号の抜けと履歴の状態`</sub>
 - 線番の表の差分で、表の1件が追加・更新・削除される <sub>`useDocumentStore wire number table`</sub>
 
+### electricalSettings
+
+- 設定を持たないプロジェクトは、コアから読んだ初期値で開き、適用も初期値に戻すもできない <sub>`electrical settings dialog store`</sub>
+- 適用すると3つの値を設定するコマンドを1回だけ送って閉じる <sub>`electrical settings dialog store`</sub>
+- 範囲の外の値と空欄は誤りになり、適用できない <sub>`electrical settings dialog store`</sub>
+- 範囲の端の値 (低減係数1、限度100) は受け付ける <sub>`electrical settings dialog store`</sub>
+- 初期値に戻すと下書きだけを初期値にし、適用するまで保存しない <sub>`electrical settings dialog store`</sub>
+- 開いている間にほかの操作で設定が変わると知らせ、適用するとこの画面の値で置き換える <sub>`electrical settings dialog store`</sub>
+- 表の値を読めないときは、ダイアログを開かない <sub>`electrical settings dialog store`</sub>
+
 ### frameTemplates
 
 - ダイアログを開くと同梱とユーザーの図枠が一覧され、いま図面が使っている図枠が選ばれた状態で出る <sub>`frame template dialog store`</sub>
@@ -6996,6 +7013,20 @@
 - プレビューは図面の描画範囲を求め、その中心がキャンバスの中心に来るよう合わせる <sub>`template preview`</sub>
 - 空のテンプレートでもプレビューは既定のビューポートを返す (描画で落ちない) <sub>`template preview`</sub>
 
+### terminalCapacity
+
+- 型番が部品DBにあるかを行に持ち、型番が空なら行はない <sub>`terminal capacity of a part`</sub>
+- 同じ型番の部品はすべてのシートから数え、比較用の複製シートは数えない <sub>`terminal capacity of a part`</sub>
+- リレーのコイルと接点は1個に数え、型番が空の接点にも値を書く <sub>`terminal capacity of a part`</sub>
+- 行の表記は図面の部品が持つ本数と線径で、どちらもなければ空になる <sub>`terminal capacity of a part`</sub>
+- 保存すると部品DBに書き、同じ型番の部品を1回の編集で書き換える <sub>`terminal capacity of a part`</sub>
+- 空欄にして保存すると、部品DBの登録と部品の値を削除する <sub>`terminal capacity of a part`</sub>
+- 反映を選ばないと、部品DBだけに保存して図面は変えない <sub>`terminal capacity of a part`</sub>
+- 部品DBの値が同じでも、図面の部品の値が違えば保存して反映できる <sub>`terminal capacity of a part`</sub>
+- 部品DBに保存できないときは図面を変えず、失敗を表示する <sub>`terminal capacity of a part`</sub>
+- 部品DBに保存できて図面に反映できないときは、そのことを表示し、もう一度保存できる <sub>`terminal capacity of a part`</sub>
+- 本数は1以上の整数、線径は0より大きい数値でなければ保存できない <sub>`terminal capacity of a part`</sub>
+
 ### terminals
 
 - ジャンパ指定は「小さい端子番号が先・昇順・重複なし」に正規化される <sub>`jumper specification`</sub>
@@ -7094,6 +7125,19 @@
 - 内外の入れ替えは端子台の向きの指定として送る <sub>`a strip drawn by several symbols`</sub>
 - 付属品は直前の端子の鍵を付けて端子台に指定する <sub>`a strip drawn by several symbols`</sub>
 - 採番のプレビューは端子台の全端子を対象にする <sub>`a strip drawn by several symbols`</sub>
+
+### terminationRules
+
+- ダイアログはプロジェクトのルールを下書きに複製して開き、変更がないあいだ保存できない <sub>`termination rule dialog store`</sub>
+- 保存すると表全体を置き換えるコマンドを1回だけ送って閉じる <sub>`termination rule dialog store`</sub>
+- 行を上下に移動でき、先頭より上と末尾より下には移動しない <sub>`termination rule dialog store`</sub>
+- すべての行を削除して保存すると、空の表を送る <sub>`termination rule dialog store`</sub>
+- 下限が上限を超える行、負の線径、0以下のストリップ長は誤りになり、保存できない <sub>`termination rule dialog store`</sub>
+- 下限と上限が同じ値の行と、下限が0の行は誤りにならない <sub>`termination rule dialog store`</sub>
+- 先の行が後の行の条件をすべて含むと、後の行は使用されないと知らせる。警告があっても保存できる <sub>`termination rule dialog store`</sub>
+- 線径の条件がある行は、線径の条件がない行を含まない。端子の種類が違う行も含まない <sub>`termination rule dialog store`</sub>
+- 開いている間にほかの操作でルールが変わると知らせ、保存するとこの表で置き換える <sub>`termination rule dialog store`</sub>
+- 保存に失敗したら、ダイアログを開いたまま理由を表示する <sub>`termination rule dialog store`</sub>
 
 ### toasts
 

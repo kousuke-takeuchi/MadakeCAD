@@ -90,7 +90,7 @@ describe("ribbon", () => {
     expect(await buttonLabels("schematic")).toEqual([
       "部品挿入", "回路テンプレート", "マクロとして保存",
       "配線", "ケーブル", "ハーネス",
-      "線番", "線番の状態の変更", "線番の書式", "電線品番凡例", "電線品番表...",
+      "線番", "線番の状態の変更", "線番の書式", "電線品番凡例", "電線品番表...", "端末処理のルール...",
       "選択", "削除", "参照記号の振り直し",
       "矩形", "線", "円", "折れ線",
       "検証", "シミュレーション",
@@ -102,10 +102,10 @@ describe("ribbon", () => {
     expect(await groupNames("project")).toEqual(["プロジェクト", "シート", "作図の開始"]);
   });
 
-  // ja: プロジェクト情報、参照記号の形式、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
-  it("places project information, the reference format and the sheet actions on the project tab", async () => {
+  // ja: プロジェクト情報、参照記号の形式、電気の設定、シートの追加、用紙、改訂欄は「プロジェクト」タブにある
+  it("places project information, the reference format, the electrical settings and the sheet actions on the project tab", async () => {
     expect(await buttonLabels("project")).toEqual([
-      "プロジェクト情報", "参照記号の形式", "シートを追加", "用紙", "改訂欄",
+      "プロジェクト情報", "参照記号の形式", "電気の設定...", "シートを追加", "用紙", "改訂欄",
       "回路テンプレート", "図枠テンプレート", "テンプレートのフォルダ",
     ]);
   });

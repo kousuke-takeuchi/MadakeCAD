@@ -23,6 +23,7 @@ import MultiDeviceAspects from "./MultiDeviceAspects.vue";
 import { invalidAspect, productOf } from "./deviceReference";
 import PartModelRow from "./PartModelRow.vue";
 import DeviceReferenceRows from "./DeviceReferenceRows.vue";
+import TerminalCapacityRow from "./TerminalCapacityRow.vue";
 import DeviceUsageRow from "./DeviceUsageRow.vue";
 import { referenceState, type ReferenceScope } from "./deviceReference";
 import WireNumberPanel from "./WireNumberPanel.vue";
@@ -614,6 +615,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
         <span class="plabel">{{ t("properties.value") }}</span>
         <span class="pvalue"><input v-model="buf.value" class="bare" placeholder="RLY-24V" /></span>
       </div>
+      <TerminalCapacityRow :entity="selected" />
       <PartModelRow :part-no="selected.value" />
       <div class="prow">
         <span class="plabel">{{ t("note.functionRow") }}</span>

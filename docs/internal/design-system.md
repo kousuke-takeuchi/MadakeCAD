@@ -291,6 +291,15 @@ lucideを使用。サイズ: リボン大=26、メニュー/パネル=14、リ�
 
 `PartModelRow.vue`(プロパティの型番の下の行: 未設定 / ファイル名(省略記号、ツールチップにパス) / `warn-fg`の三角とファイル名 / 「部品DBに登録がありません」。右端にリンクボタン「設定...」。ウィンドウのフォーカスとエージェントの部品DBの変更で読み直す)と`PartModelDialog.vue`(幅520、ラベル列130、エラーは`err-bg`、注意は`warn-bg`のメッセージ枠、フッタは保存・キャンセル)。新しい共通クラスは無い。
 
+### 端末処理のルール・端子の容量 (画面38)、電気の設定 (画面42) (2026-12-28)
+
+- 3つのダイアログは`wireNumberDialog.css`の枠に`ruleDialogs.css`を足して使う。誤りのある欄は`--err-fg`の枠、メッセージは`.msgbox`。
+- `TerminationRulesDialog.vue`: 幅800。編集できる表は順序44、線径78、端子の種類104、端末処理134、品番は残り、ストリップ長86、移動66、削除36。品番が収まらないときは末尾を省略し、ツールチップに全体。
+- `TerminalCapacityRow.vue`: プロパティの型番の下の行。値は図面の部品の属性、右に`info`のバッジ「部品DB」とリンク「設定...」。`TerminalCapacityDialog.vue`は幅460、ラベル列160。
+- `ElectricalSettingsDialog.vue`: 幅500。枠線の組3つ、ラベル列120、数値欄は幅88の右寄せ。許容電流の表は同じダイアログの中で2列に開く。「初期値に戻す」はフッタの左端。
+- 電気の設定は`useElectricalSettingsStore().openDialog()`で、どの画面からも開ける。
+- 新しい共通クラスは無い。
+
 ### OpenDesign の共通コンポーネント (2026-12-25 追加)
 
 実装済みの画面を OpenDesign へ移したときに、次の部品を `design/opendesign/app.css` の共通クラスにしました。見た目と状態は `design/opendesign/components.html`、規則は `design/opendesign/DESIGN.md` の表が正です。寸法は実装 (`src/components/`) に合わせています。

@@ -8,7 +8,7 @@ import {
   MousePointer2, Move, Network, Package, Route, Rows3, Ruler, Save, Shapes, ShieldCheck,
   Spline, Square, SquareDashed,
   Table2, TableProperties, Tag, Trash2, Type,
-  type LucideIcon,
+  type LucideIcon, Zap,
 } from "lucide-vue-next";
 import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -43,6 +43,9 @@ import { useTerminalsStore } from "../stores/terminals";
 import { useWireNumbersStore } from "../stores/wireNumbers";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useWirePartTableStore } from "../stores/wireParts";
+import { useTerminationRulesStore } from "../stores/terminationRules";
+import { useElectricalSettingsStore } from "../stores/electricalSettings";
+import { errorText } from "../composables/errorText";
 import { useSimulationStore } from "../stores/simulation";
 import { useVerificationStore } from "../stores/verification";
 import type { EditorController } from "../tools/controller";
@@ -82,6 +85,8 @@ const verification = useVerificationStore();
 const simulation = useSimulationStore();
 const revisions = useRevisionsStore();
 const wirePartTable = useWirePartTableStore();
+const terminationRules = useTerminationRulesStore();
+const electricalSettings = useElectricalSettingsStore();
 const projectInfo = useProjectInfoStore();
 const tagStyle = useTagStyleStore();
 const sheetPaper = useSheetPaperStore();
@@ -156,6 +161,15 @@ function openRevisions() {
 function openProjectInfo() {
   projectInfo.openDialog();
   ui.hint(t("projectInfo.openLog"));
+}
+
+/** 電気の設定のダイアログを開く (画面42)。 */
+async function openElectricalSettings() {
+  try {
+    await electricalSettings.openDialog();
+  } catch (e) {
+    ui.log(errorText(e, "read"), "error");
+  }
 }
 
 /** 用紙変更ダイアログを開く (G15)。 */
@@ -638,7 +652,10 @@ const projectGroups = computed<RibbonGroup[]>(() => [
       color: "var(--acad-blue)",
       action: () => openProjectInfo(),
     },
-    small: [[{ label: t("tagStyle.ribbonButton"), icon: Tag, action: () => tagStyle.openDialog() }]],
+    small: [[
+      { label: t("tagStyle.ribbonButton"), icon: Tag, action: () => tagStyle.openDialog() },
+      { label: t("electricalSettings.ribbonButton"), icon: Zap, action: () => openElectricalSettings(), isActive: () => electricalSettings.open },
+    ]],
   },
   {
     name: t("ribbon.projectGroup.sheet"),
@@ -955,6 +972,12 @@ const groups = computed<RibbonGroup[]>(() => [
         icon: TableProperties,
         action: () => openWirePartTable(),
         isActive: () => wirePartTable.open,
+      },
+      {
+        label: t("terminationRules.ribbonButton"),
+        icon: Cable,
+        action: () => terminationRules.openDialog(),
+        isActive: () => terminationRules.open,
       },
     ]],
   },
