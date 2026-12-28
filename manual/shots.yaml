@@ -1346,6 +1346,90 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/03-control-power-supply.mdkproj を開いた状態で撮る"
+  - id: tutorials-motor-starter-wired
+    role: none
+    url: /
+    page: tutorials/motor-starter
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-motor-starter-finished
+    role: none
+    url: /
+    page: tutorials/motor-starter
+    steps: []
+    marks: []
+    manual: "manual/samples/04-motor-starter.mdkproj を開いた状態で撮る"
+  - id: tutorials-forward-reverse-wired
+    role: none
+    url: /
+    page: tutorials/forward-reverse
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-forward-reverse-finished
+    role: none
+    url: /
+    page: tutorials/forward-reverse
+    steps: []
+    marks: []
+    manual: "manual/samples/05-forward-reverse.mdkproj を開いた状態で撮る"
+  - id: tutorials-timer-flicker-wired
+    role: none
+    url: /
+    page: tutorials/timer-flicker
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-timer-flicker-finished
+    role: none
+    url: /
+    page: tutorials/timer-flicker
+    steps: []
+    marks: []
+    manual: "manual/samples/06-timer-flicker.mdkproj を開いた状態で撮る"
+  - id: tutorials-star-delta-wired
+    role: none
+    url: /
+    page: tutorials/star-delta
+    steps: []
+    marks: []
+    manual: "ページの手順で図面を作成した状態で撮る"
+  - id: tutorials-star-delta-finished
+    role: none
+    url: /
+    page: tutorials/star-delta
+    steps: []
+    marks: []
+    manual: "manual/samples/07-star-delta.mdkproj を開いた状態で撮る"
+  - id: tutorials-plc-io-inputs
+    role: none
+    url: /
+    page: tutorials/plc-io
+    steps: []
+    marks: []
+    manual: "manual/samples/09-plc-io.mdkproj を開いてPLC PLC1のシートを表示した状態で撮る"
+  - id: tutorials-plc-io-outputs
+    role: none
+    url: /
+    page: tutorials/plc-io
+    steps: []
+    marks: []
+    manual: "manual/samples/09-plc-io.mdkproj を開いてPLC PLC2のシートを表示した状態で撮る"
+  - id: tutorials-conveyor-control
+    role: none
+    url: /
+    page: tutorials/conveyor-panel
+    steps: []
+    marks: []
+    manual: "manual/samples/10-conveyor-panel.mdkproj を開いて制御回路のシートを表示した状態で撮る"
+  - id: tutorials-conveyor-layout
+    role: none
+    url: /
+    page: tutorials/conveyor-panel
+    steps: []
+    marks: []
+    manual: "manual/samples/10-conveyor-panel.mdkproj を開いて盤レイアウトのシートを表示した状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /

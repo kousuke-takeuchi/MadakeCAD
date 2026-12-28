@@ -14,7 +14,7 @@ pub fn project() -> Result<Project> {
     b.electrical(&coil, &coil_ratings())?;
     let hold = b.symbol("relay_contact_no", "K1", "", (180.0, 115.0), 0, "自己保持")?;
     let run = b.symbol("relay_contact_no", "K1", "", (130.0, 160.0), 0, "")?;
-    b.relay_terminals(&coil, &[(&hold, FunctionKind::ContactNo, ["13", "14"]), (&run, FunctionKind::ContactNo, ["23", "24"])])?;
+    b.relay_terminals(&coil, &[(&hold, FunctionKind::ContactNo, &["13", "14"]), (&run, FunctionKind::ContactNo, &["23", "24"])])?;
     let l1 = b.symbol("lamp", "L1", "SAMPLE-PL-24", (250.0, 160.0), 0, "運転表示")?;
     b.electrical(&l1, &lamp_ratings())?;
 

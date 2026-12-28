@@ -1376,4 +1376,34 @@ describe("panel sheet with a scale", () => {
       expect(b.x).toBeCloseTo(a.x / 5);
     }
   });
+
+  // ja: 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く
+  it("draws a filled device over the DIN rail behind it", () => {
+    const calls: string[] = [];
+    const vp = new Viewport();
+    vp.scale = 1;
+    vp.originX = 0;
+    vp.originY = 0;
+    const ctx = new Proxy(
+      {
+        canvas: { width: 800, height: 600 },
+        measureText: (t: string) => ({ width: t.length * 6 }),
+        fillRect: (x: number, y: number, w: number, h: number) => calls.push(`fill ${x} ${y} ${w} ${h}`),
+        lineTo: (x: number, y: number) => calls.push(`line ${x} ${y}`),
+      } as Record<string, unknown>,
+      { get: (target, key: string) => (key in target ? target[key] : () => {}) },
+    ) as unknown as CanvasRenderingContext2D;
+    const sheet = {
+      id: "s1", name: "P", kind: "panel", size: "A3", orientation: "Landscape", scale: 1,
+      zone_cols: 4, zone_rows: 6, title_block: {}, revisions: [],
+      entities: {
+        a: { kind: "footprint", id: "a", at: { x: 100, y: 100 }, w: 20, h: 40, rotation: 0, reference: "K1", part_no: "" },
+        r: { kind: "din_rail", id: "r", y: 120, x1: 50, x2: 300 },
+      },
+    } as unknown as Sheet;
+    renderSheet(ctx, sheet, [], vp, { selection: new Set(), cursor: null, hidden: new Set(["frame", "grid"]) });
+    const rail = calls.indexOf("line 300 120");
+    expect(rail).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf("fill 100 100 20 40")).toBeGreaterThan(rail);
+  });
 });

@@ -154,7 +154,7 @@ export function footprintPlaceAt(
   rotation: number,
 ): Point {
   const size = footprintSize({ w: component.w, h: component.h, rotation });
-  const snapped = railSnapY(rails(sheet), cursor.y);
+  const snapped = railSnapY(rails(sheet), cursor.y, [cursor.x - size.w / 2, cursor.x + size.w / 2]);
   const centerY = snapped ?? cursor.y;
   return { x: cursor.x - size.w / 2, y: centerY - size.h / 2 };
 }
@@ -190,7 +190,8 @@ export function footprintAddCommand(
 export function railSnapDelta(sheet: Sheet, fp: Footprint, delta: Point): Point {
   const size = footprintSize(fp);
   const center = fp.at.y + size.h / 2 + delta.y;
-  const snapped = railSnapY(rails(sheet), center);
+  const left = fp.at.x + delta.x;
+  const snapped = railSnapY(rails(sheet), center, [left, left + size.w]);
   return snapped === null ? delta : { x: delta.x, y: delta.y + (snapped - center) };
 }
 

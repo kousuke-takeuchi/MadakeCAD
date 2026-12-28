@@ -18,9 +18,9 @@ pub fn project() -> Result<Project> {
     b.electrical(&l1, &lamp_ratings())?;
     let stopped = b.symbol("relay_contact_nc", "K1", "", (130.0, 200.0), 0, "")?;
     b.relay_terminals(&coil, &[
-        (&hold, FunctionKind::ContactNo, ["13", "14"]),
-        (&ready, FunctionKind::ContactNo, ["23", "24"]),
-        (&stopped, FunctionKind::ContactNc, ["31", "32"]),
+        (&hold, FunctionKind::ContactNo, &["13", "14"]),
+        (&ready, FunctionKind::ContactNo, &["23", "24"]),
+        (&stopped, FunctionKind::ContactNc, &["31", "32"]),
     ])?;
     let l2 = b.symbol("lamp", "L2", "SAMPLE-PL-24", (250.0, 200.0), 0, "停止中")?;
     b.electrical(&l2, &lamp_ratings())?;

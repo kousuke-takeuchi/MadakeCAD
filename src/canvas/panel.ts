@@ -231,11 +231,15 @@ export function numberedRails(sheet: Sheet): { index: number; rail: DinRail }[] 
     .map((rail, i) => ({ index: i + 1, rail }));
 }
 
-/** 部品を落とした高さ`y`に一番近いレールの取付線。近くにレールが無ければnull。 */
-export function railSnapY(rails: DinRail[], y: number): number | null {
+/**
+ * 部品を落とした高さ`y`に一番近いレールの取付線。近くにレールが無ければnull。
+ * `span` (部品の左端と右端) を渡すと、左右の範囲が重なるレールだけを対象にする。
+ */
+export function railSnapY(rails: DinRail[], y: number, span?: [number, number]): number | null {
   let best: number | null = null;
   for (const rail of rails) {
     if (Math.abs(rail.y - y) > RAIL_SNAP_TOLERANCE) continue;
+    if (span && (Math.max(rail.x1, rail.x2) <= span[0] || Math.min(rail.x1, rail.x2) >= span[1])) continue;
     if (best === null || Math.abs(rail.y - y) < Math.abs(best - y)) best = rail.y;
   }
   return best;

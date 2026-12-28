@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use madake_core::connection_data::EndRef;
 use madake_core::device::{DeviceId, Function, FunctionKind, FunctionOrigin};
 use madake_core::electrical::{Field, RatingValue};
 use madake_core::model::*;
@@ -17,7 +18,13 @@ use uuid::Uuid;
 mod c01_push_button_lamp;
 mod c02_self_holding;
 mod c03_control_power;
+mod c04_motor_starter;
+mod c05_forward_reverse;
+mod c06_timer_flicker;
+mod c07_star_delta;
 mod c08_emergency_stop;
+mod c09_plc_io;
+mod c10_conveyor;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -31,7 +38,13 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "01-push-button-lamp", build: c01_push_button_lamp::project },
     Sample { name: "02-self-holding-relay", build: c02_self_holding::project },
     Sample { name: "03-control-power-supply", build: c03_control_power::project },
+    Sample { name: "04-motor-starter", build: c04_motor_starter::project },
+    Sample { name: "05-forward-reverse", build: c05_forward_reverse::project },
+    Sample { name: "06-timer-flicker", build: c06_timer_flicker::project },
+    Sample { name: "07-star-delta", build: c07_star_delta::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
+    Sample { name: "09-plc-io", build: c09_plc_io::project },
+    Sample { name: "10-conveyor-panel", build: c10_conveyor::project },
 ];
 
 /// 見本のファイルを置くフォルダ (リポジトリの `manual/samples/`)。
@@ -79,6 +92,10 @@ pub struct Line(pub &'static str, pub f64);
 /// 見本で使う色の例。直流の制御回路の+側と信号 (赤 0.75sq)、0V側 (青 0.75sq)。
 pub const DC_P: Line = Line("red", 0.75);
 pub const DC_N: Line = Line("blue", 0.75);
+
+/// 三相200Vの主回路 (黒 2sq)、保護接地 (緑 2sq)。
+pub const MAIN: Line = Line("black", 2.0);
+pub const PE: Line = Line("green", 2.0);
 
 /// 見本1つを組み立てる。
 pub struct Builder {
@@ -175,21 +192,23 @@ impl Builder {
     pub fn relay_terminals(
         &mut self,
         coil: &SymbolInstance,
-        contacts: &[(&SymbolInstance, FunctionKind, [&str; 2])],
+        contacts: &[(&SymbolInstance, FunctionKind, &[&str])],
     ) -> Result<()> {
         let id = self.device_of(coil.id)?;
-        let function = |key: String, kind, t: [&str; 2]| Function {
+        let function = |key: String, kind, delay, t: &[&str]| Function {
             key,
             kind,
-            terminals: t.map(String::from).to_vec(),
+            terminals: t.iter().map(|t| t.to_string()).collect(),
             origin: FunctionOrigin::default(),
-            delay: Default::default(),
+            delay,
         };
-        let placed = std::iter::once((coil, FunctionKind::Coil, ["A1", "A2"])).chain(contacts.iter().copied());
-        let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, t))).collect();
+        let placed = std::iter::once((coil, FunctionKind::Coil, &["A1", "A2"][..])).chain(contacts.iter().copied());
+        let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, madake_core::timer::delay_of(&s.symbol_id), t))).collect();
         self.engine.execute(Command::SetDeviceFunctions { id, functions: list.iter().map(|(_, f)| f.clone()).collect() })?;
         for (entity_id, f) in list {
-            self.engine.execute(Command::PlaceFunction { sheet_id: self.sheet, entity_id, function: Some(f.key) })?;
+            let sheets = &self.engine.project().sheets;
+            let sheet_id = sheets.iter().find(|s| s.entities.contains_key(&entity_id)).ok_or("no sheet")?.id;
+            self.engine.execute(Command::PlaceFunction { sheet_id, entity_id, function: Some(f.key) })?;
         }
         Ok(())
     }
@@ -215,11 +234,35 @@ impl Builder {
         Ok(())
     }
 
+    /// 置いた部品を左右反転する (画面の `X` キーと同じ)。
+    pub fn mirrored(&mut self, mut symbol: SymbolInstance) -> Result<SymbolInstance> {
+        symbol.mirror = true;
+        let device = self.device_of(symbol.id)?;
+        symbol.device = Some(device);
+        self.engine.execute(Command::UpdateEntity { sheet_id: self.sheet, entity: Entity::Symbol(symbol.clone()) })?;
+        Ok(symbol)
+    }
+
+    /// 電磁接触器の主接点の端子番号 (1〜6)。
+    pub const MAIN_TERMINALS: &[&str] = &["1", "2", "3", "4", "5", "6"];
+
+    /// 配線を引く。まっすぐな区間の途中の点は、画面で作図した配線と同じように取り除く。
     pub fn wire(&mut self, line: Line, points: &[(f64, f64)]) -> Result<Uuid> {
         let id = self.id();
+        let mut corners: Vec<Point> = Vec::new();
+        for p in points.iter().map(|&(x, y)| pt(x, y)) {
+            if let [.., a, b] = corners[..] {
+                if (a.x == b.x && b.x == p.x) || (a.y == b.y && b.y == p.y) {
+                    corners.pop();
+                }
+            }
+            if corners.last() != Some(&p) {
+                corners.push(p);
+            }
+        }
         self.add(Entity::Wire(Wire {
             id,
-            points: points.iter().map(|&(x, y)| pt(x, y)).collect(),
+            points: corners,
             net_fixed: false,
             number: None,
             net_name: None,
@@ -241,6 +284,62 @@ impl Builder {
             self.add(Entity::Junction(Junction { id, at: pt(x, y) }))?;
         }
         Ok(())
+    }
+
+    /// 定義線を引いてケーブルを指定する (画面の［ケーブル］と同じ。芯は横切った順に割り当たる)。
+    pub fn cable(&mut self, reference: &str, part_no: &str, sq: f64, from: (f64, f64), to: (f64, f64)) -> Result<()> {
+        let id = self.id();
+        self.engine.execute(Command::AddCable {
+            sheet_id: self.sheet,
+            cable: Cable {
+                id,
+                reference: reference.into(),
+                part_no: part_no.into(),
+                core_count: 0,
+                sq,
+                points: vec![pt(from.0, from.1), pt(to.0, to.1)],
+                cores: Vec::new(),
+                shield: None,
+                length_m: None,
+                run: Vec::new(),
+                device: None,
+            },
+        })?;
+        Ok(())
+    }
+
+    /// ネットの接続順を指定する (画面の［接続順の編集］と同じ)。`ends`は端子 (シンボルとピン番号) を順に並べる。
+    pub fn connection_order(&mut self, ends: &[(&SymbolInstance, &str)]) -> Result<()> {
+        let ends = ends
+            .iter()
+            .map(|(symbol, pin)| EndRef { entity: symbol.id, pin: (*pin).into(), side: None, contact: None })
+            .collect();
+        self.engine.execute(Command::SetNetSequence { ends, skip_unfit: false })?;
+        Ok(())
+    }
+
+    /// 配線にネット名を付ける (画面の［ネットラベル］と同じ)。同じ名前の配線は、シートが違っても1つのネットになる。
+    pub fn net_label(&mut self, name: &str, at: (f64, f64)) -> Result<()> {
+        let id = self.id();
+        self.add(Entity::NetLabel(NetLabel { id, at: pt(at.0, at.1), name: name.into(), rotation: 0, attrs: BTreeMap::new() }))
+    }
+
+    /// 図面の注記 (左揃え、高さ3.5mm)。
+    pub fn note(&mut self, at: (f64, f64), words: &str) -> Result<()> {
+        let id = self.id();
+        self.add(Entity::Text(TextEntity {
+            id,
+            at: pt(at.0, at.1),
+            text: words.into(),
+            height: 3.5,
+            rotation: 0,
+            anchor: Default::default(),
+            color: None,
+            bold: false,
+            leader_to: None,
+            spacing: None,
+            stretch: None,
+        }))
     }
 
     /// 計算ケースを追加する。
