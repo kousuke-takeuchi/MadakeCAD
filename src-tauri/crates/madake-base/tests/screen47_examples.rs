@@ -339,7 +339,7 @@ fn proximity_inputs() -> Drawing {
     let mut d = Drawing::new("proximity inputs");
     d.symbol_with("battery", "BT1", 10.0, 42.5, 90, json!({}), "DC24V");
     d.wires("10,35 10,7.5 105,7.5;10,50 10,77.5 105,77.5");
-    d.wires("40,20 47.5,20 47.5,7.5;40,47.5 47.5,47.5 47.5,20;40,30 52.5,30 52.5,77.5;40,57.5 52.5,57.5");
+    d.wires("40,20 47.5,20;40,47.5 47.5,47.5 47.5,7.5;40,30 52.5,30 52.5,77.5;40,57.5 52.5,57.5");
     d.wires("40,25 65,25 65,32.5 85,32.5;40,52.5 65,52.5 65,37.5 85,37.5");
     d.symbol("proximity_pnp", "PX1", 30.0, 25.0);
     d.symbol("proximity_npn", "PX2", 30.0, 52.5);
@@ -367,6 +367,7 @@ fn the_proximity_inputs() {
     };
     assert!((volts(40.0, 25.0) - 24.0).abs() < 0.1, "PNP: {}", volts(40.0, 25.0));
     assert!(volts(40.0, 52.5).abs() < 0.1, "NPN: {}", volts(40.0, 52.5));
+    assert!((volts(40.0, 47.5) - 24.0).abs() < 0.1, "PX2 supply: {}", volts(40.0, 47.5));
 }
 
 fn valve_outputs() -> Drawing {
