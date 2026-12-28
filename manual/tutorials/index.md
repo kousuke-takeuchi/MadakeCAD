@@ -10,4 +10,5 @@ forward-reverse
 timer-flicker
 star-delta
 emergency-stop
+plc-io
 ```

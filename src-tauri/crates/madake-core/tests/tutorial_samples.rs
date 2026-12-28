@@ -40,6 +40,15 @@ fn assert_only_warnings(p: &Project, expected: &[&str]) {
 fn intended_warnings(name: &str) -> &'static [&'static str] {
     match name {
         "04-motor-starter" | "05-forward-reverse" | "07-star-delta" => &["G1: 未接続のピン: N"],
+        // 予備の点は配線しない。出力の負荷は、PLCの内部を計算しないので電源から到達できない扱いになる
+        "09-plc-io" => &[
+            "PLC1: 未接続のピン: 2, 4, 6, 8, 10, 11, 13, 14, 15, 16",
+            "PLC2: 未接続のピン: 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16",
+            "SV1: 電源から到達できません (断線または開路)",
+            "SV2: 電源から到達できません (断線または開路)",
+            "L1: 電源から到達できません (断線または開路)",
+            "L2: 電源から到達できません (断線または開路)",
+        ],
         _ => &[],
     }
 }
@@ -171,6 +180,7 @@ fn samples_reopen_with_title_block() {
         ("06-timer-flicker", "SAMPLE-06", "SMP-006", "限時動作タイマとフリッカの回路"),
         ("07-star-delta", "SAMPLE-07", "SMP-007", "三相電動機のスターデルタ始動回路"),
         ("08-emergency-stop-reset", "SAMPLE-08", "SMP-008", "非常停止とリセットの回路"),
+        ("09-plc-io", "SAMPLE-09", "SMP-009", "PLCの入出力回路"),
     ];
     assert_eq!(samples::SAMPLES.len(), expected.len());
     for (name, no, drawing_no, title) in expected {
@@ -179,7 +189,9 @@ fn samples_reopen_with_title_block() {
         assert_eq!(p.no.as_deref(), Some(no));
         for sheet in &p.sheets {
             let t = &sheet.title_block;
-            assert_eq!((t.company.as_str(), t.drawing_no.as_str(), t.title.as_str()), ("サンプル電機", drawing_no, title));
+            // 生成したI/O図面のシートは、品名がモジュールの参照記号になる
+            let title = sheet.name.strip_prefix("PLC ").map_or_else(|| title.to_string(), |m| format!("PLC I/O {m}"));
+            assert_eq!((t.company.as_str(), t.drawing_no.as_str(), t.title.clone()), ("サンプル電機", drawing_no, title));
         }
     }
 }
@@ -1100,4 +1112,112 @@ fn star_delta_wire_list_follows_the_connection_order() {
         engine.undo().unwrap();
     }
     assert!(has(engine.project(), "K2:1 F1:2 15 "));
+}
+
+/// Circuit 9: each input goes from the plus bus through its device to the PLC point, each output goes from the plus bus
+/// through its load to the PLC point, and no spare point is wired to a bus.
+/// 回路9は、入力が母線P24から機器を通ってPLCの点へ、出力が母線P24から負荷を通ってPLCの点へ接続する。
+/// 予備の点は母線に接続しない。
+#[test]
+fn plc_inputs_and_outputs() {
+    let p = build("09-plc-io");
+    assert_only_warnings(&p, intended_warnings("09-plc-io"));
+    assert_eq!(
+        nets(&p),
+        [
+            "1 1:F1.2 1:PS1.1",
+            "10 3:L1.2 3:PLC2.5",
+            "11 3:L2.2 3:PLC2.7",
+            "2 2:PB1.2 2:PLC1.1",
+            "3 2:PB2.2 2:PLC1.3",
+            "4 2:ES1.2 2:PLC1.5",
+            "5 2:PLC1.7 2:SW1.2",
+            "6 2:PLC1.9 2:PX1.4",
+            "7 2:PLC1.12 2:PX2.4",
+            "8 3:PLC2.1 3:SV1.2",
+            "9 3:PLC2.3 3:SV2.2",
+            "N24 1:PS1.2 2:PX1.3 2:PX2.3",
+            "P24 1:F1.1 2:ES1.1 2:PB1.1 2:PB2.1 2:PX1.1 2:PX2.1 2:SW1.1 3:L1.1 3:L2.1 3:SV1.1 3:SV2.1",
+        ]
+    );
+    assert_eq!(
+        wires(&p),
+        [
+            "F1:1 SW1:1 P24 赤 0.75",
+            "F1:2 PS1:1 1 赤 0.75",
+            "PS1:2 PX1:3 N24 青 0.75",
+            "ES1:1 PB2:1 P24 赤 0.75",
+            "ES1:1 SW1:1 P24 赤 0.75",
+            "ES1:2 PLC1:5 4 赤 0.75",
+            "L2:1 PX2:1 P24 赤 0.75",
+            "PB1:1 PB2:1 P24 赤 0.75",
+            "PB1:1 PX1:1 P24 赤 0.75",
+            "PB1:2 PLC1:1 2 赤 0.75",
+            "PB2:2 PLC1:3 3 赤 0.75",
+            "PLC1:12 PX2:4 7 赤 0.75",
+            "PLC1:7 SW1:2 5 赤 0.75",
+            "PLC1:9 PX1:4 6 赤 0.75",
+            "PX1:1 PX2:1 P24 赤 0.75",
+            "PX1:3 PX2:3 N24 青 0.75",
+            "L1:1 L2:1 P24 赤 0.75",
+            "L1:1 SV2:1 P24 赤 0.75",
+            "L1:2 PLC2:5 10 赤 0.75",
+            "L2:2 PLC2:7 11 赤 0.75",
+            "PLC2:1 SV1:2 8 赤 0.75",
+            "PLC2:3 SV2:2 9 赤 0.75",
+            "SV1:1 SV2:1 P24 赤 0.75",
+        ]
+    );
+    assert_eq!(
+        bom(&p),
+        [
+            "ES1 / SAMPLE-ES-B / 非常停止(きのこ形) / 1",
+            "F1 / SAMPLE-FU2A / ヒューズ / 1",
+            "L1, L2 / SAMPLE-PL-24 / ランプ / 2",
+            "PB1 / SAMPLE-PB-A / 押しボタン(a接点) / 1",
+            "PB2 / SAMPLE-PB-B / 押しボタン(b接点) / 1",
+            "PLC1 /  / PLC入力モジュール(16点) / 1",
+            "PLC2 /  / PLC出力モジュール(16点) / 1",
+            "PS1 / SAMPLE-PS24 / 直流電源 / 1",
+            "PX1, PX2 / SAMPLE-PX-PNP / 近接スイッチ(直流3線式 PNP) / 2",
+            "SV1, SV2 / SAMPLE-SV-24 / 電磁弁(ソレノイドコイル) / 2",
+            "SW1 / SAMPLE-SW / スイッチ / 1",
+        ]
+    );
+    assert_eq!(rail_volts(&p), dc24());
+}
+
+/// Circuit 9: the assignment table of the drawing is the table of the two CSV files next to it, and it shows the device
+/// connected to each used point.
+/// 回路9の割付表は、図面の隣の2つのCSVの内容と同じで、使っている点には接続した機器が表示される。
+#[test]
+fn plc_assignment_table_matches_the_csv_files() {
+    let p = build("09-plc-io");
+    for module in ["PLC1", "PLC2"] {
+        let path = samples::default_dir().join(format!("09-plc-io-{module}.csv"));
+        let csv = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(madake_core::plc::assignments_csv(&p, module), csv, "{module}");
+    }
+    let used = |module: &str| -> Vec<String> {
+        madake_core::plc::plc_points(&p, module)
+            .into_iter()
+            .filter(|point| !point.target.is_empty())
+            .map(|point| format!("{} {} {}", point.address, point.signal_name, point.target))
+            .collect()
+    };
+    assert_eq!(
+        used("PLC1"),
+        [
+            "X0 起動押しボタン PB1:2",
+            "X2 停止押しボタン PB2:2",
+            "X4 非常停止 ES1:2",
+            "X6 自動運転 SW1:2",
+            "X10 ワーク検出 PX1:4",
+            "X13 シリンダ前進端 PX2:4",
+        ]
+    );
+    assert_eq!(
+        used("PLC2"),
+        ["Y0 シリンダ前進 SV1:2", "Y2 シリンダ後退 SV2:2", "Y4 運転表示 L1:2", "Y6 異常表示 L2:2"]
+    );
 }

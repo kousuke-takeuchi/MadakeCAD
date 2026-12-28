@@ -23,6 +23,7 @@ mod c05_forward_reverse;
 mod c06_timer_flicker;
 mod c07_star_delta;
 mod c08_emergency_stop;
+mod c09_plc_io;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -41,6 +42,7 @@ pub const SAMPLES: &[Sample] = &[
     Sample { name: "06-timer-flicker", build: c06_timer_flicker::project },
     Sample { name: "07-star-delta", build: c07_star_delta::project },
     Sample { name: "08-emergency-stop-reset", build: c08_emergency_stop::project },
+    Sample { name: "09-plc-io", build: c09_plc_io::project },
 ];
 
 /// 見本のファイルを置くフォルダ (リポジトリの `manual/samples/`)。

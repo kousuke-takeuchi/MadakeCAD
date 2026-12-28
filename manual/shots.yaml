@@ -1402,6 +1402,20 @@ shots:
     steps: []
     marks: []
     manual: "manual/samples/07-star-delta.mdkproj を開いた状態で撮る"
+  - id: tutorials-plc-io-inputs
+    role: none
+    url: /
+    page: tutorials/plc-io
+    steps: []
+    marks: []
+    manual: "manual/samples/09-plc-io.mdkproj を開いてPLC PLC1のシートを表示した状態で撮る"
+  - id: tutorials-plc-io-outputs
+    role: none
+    url: /
+    page: tutorials/plc-io
+    steps: []
+    marks: []
+    manual: "manual/samples/09-plc-io.mdkproj を開いてPLC PLC2のシートを表示した状態で撮る"
   - id: tutorials-emergency-stop-wired
     role: none
     url: /
