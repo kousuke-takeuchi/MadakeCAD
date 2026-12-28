@@ -52,7 +52,7 @@ import { WheelClassifier, type PinchInput, type WheelInput } from "../canvas/whe
 import { panelMisfit, paperInSheetMm } from "../canvas/sheetFit";
 import { inSheetSize, scaleFactor } from "../canvas/sheets";
 import { inTitleBlock } from "../canvas/titleBlockHit";
-import { watch } from "vue";
+import { toRaw, watch } from "vue";
 import { boxMode, boxSelect, defaultGeometry, type EntityGeometry } from "./boxSelect";
 import {
   applyPlan,
@@ -267,10 +267,8 @@ export class EditorController {
   private cursorRaw: Pt | null = null;
   /** Alt (Option) を押している間は、部品を動かしても配線を追従させない。 */
   private altHeld = false;
-  /** 移動ドラッグ中の計画 (追従する配線のプレビュー用)。 */
-  private movePlan: TransformPlan | null = null;
-  /** `movePlan`を計算したときに、Altキー (配線を追従させない) を押していたか。 */
-  private movePlanAlt = false;
+  /** 最後に計算した移動ドラッグの計画と、そのときの条件 (`movePlan`)。 */
+  private planned: { key: unknown[]; plan: TransformPlan | null } | null = null;
   /** シートごとの表示位置 (シートを切り替えても拡大率と位置を覚えておく)。 */
   private views = new Map<string, { scale: number; originX: number; originY: number }>();
   private wheel = new WheelClassifier();
@@ -389,7 +387,7 @@ export class EditorController {
     this.endZoomWindow();
     this.dragMode = "none";
     this.moveDelta = { x: 0, y: 0 };
-    this.movePlan = null;
+    this.planned = null;
     // 入力中の名前や文字は、入力を始めたシートへ確定する
     void useTextEntryStore().commit();
     if (this.tool !== "select" && !this.placeSplit) this.setTool("select");
@@ -673,7 +671,7 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
     try {
-      await this.store.execute({
+      await this.send({
         type: "split_strip_symbol",
         sheet_id: split.sheetId,
         entity_id: split.entityId,
@@ -792,9 +790,9 @@ export class EditorController {
     const args = this.macroApplyArgs(at);
     if (!args) return;
     try {
-      const patch =
-        args.kind === "library"
-          ? await ipc.applyMacro(
+      await this.inOrder(async () => {
+        const patch = await (args.kind === "library"
+          ? ipc.applyMacro(
               args.macroId,
               args.variant,
               args.valueSet,
@@ -802,15 +800,16 @@ export class EditorController {
               args.at,
               args.rotation,
             )
-          : await ipc.applyMacroInline(
+          : ipc.applyMacroInline(
               args.macro,
               args.variant,
               args.valueSet,
               args.sheetId,
               args.at,
               args.rotation,
-            );
-      this.store.applyEdit(patch);
+            ));
+        this.store.applyEdit(patch);
+      });
     } catch (e) {
       // 利用者には失敗したことと対処をトーストで伝え、元の理由は一覧の行に残す
       useToastsStore().push({
@@ -1071,7 +1070,7 @@ export class EditorController {
           const command = dimensionAddCommand(sheet, this.dimFirst, anchor);
           this.dimFirst = null;
           if (command) {
-            void this.store.execute(command).then(() => useUiStore().log(i18n.global.t("panelMarks.dimension.placedLog")));
+            void this.send(command).then(() => useUiStore().log(i18n.global.t("panelMarks.dimension.placedLog")));
           }
         }
         break;
@@ -1114,7 +1113,13 @@ export class EditorController {
     if (this.placingJunctions.some((p) => samePoint(p, target.at))) return;
     this.placingJunctions.push(target.at);
     try {
-      await this.run([this.junctionCommand(sheet.id, target.at)]);
+      await this.inOrder(async () => {
+        // 前の編集で配線が動いていたら、いまの図面で位置を決め直す
+        const now = this.sheetById(sheet.id);
+        const spot = now && junctionTarget(this.placeContext(now), world);
+        if (spot && "at" in spot) await this.run([this.junctionCommand(sheet.id, spot.at)]);
+        else if (spot) useUiStore().log(i18n.global.t(`placeTools.junction.${spot.error}`), "warning");
+      });
     } finally {
       this.placingJunctions = this.placingJunctions.filter((p) => !samePoint(p, target.at));
     }
@@ -1177,12 +1182,7 @@ export class EditorController {
           x: world.x - this.dragStartWorld.x,
           y: world.y - this.dragStartWorld.y,
         });
-        const delta = this.railSnappedDelta(snapped);
-        // 位置がグリッド1つ分動いたときだけ計算し直す
-        const still = this.movePlan && delta.x === this.moveDelta.x && delta.y === this.moveDelta.y;
-        this.moveDelta = delta;
-        if (!still || this.altHeld !== this.movePlanAlt) this.movePlan = this.planMove();
-        this.movePlanAlt = this.altHeld;
+        this.moveDelta = this.railSnappedDelta(snapped);
         break;
       }
       case "rubber":
@@ -1202,7 +1202,10 @@ export class EditorController {
 
   async onPointerUp() {
     const sheet = this.store.activeSheet;
-    switch (this.dragMode) {
+    // 編集が図面に入るのを待つ間に、次のドラッグを始められるようにする (待った後で終わりにすると、次のドラッグが消える)
+    const mode = this.dragMode;
+    this.dragMode = "none";
+    switch (mode) {
       case "zoom_window": {
         const a = this.dragStartWorld;
         const b = this.rubberEnd;
@@ -1216,7 +1219,7 @@ export class EditorController {
       case "move": {
         const delta = this.moveDelta;
         this.moveDelta = { x: 0, y: 0 };
-        this.movePlan = null;
+        this.planned = null;
         if (delta.x !== 0 || delta.y !== 0) {
           await this.commitTransform({ kind: "translate", dx: delta.x, dy: delta.y }, !this.altHeld);
         }
@@ -1249,7 +1252,7 @@ export class EditorController {
                 : dinRailAddCommand(sheet, this.dragStartWorld, this.rubberEnd);
           if (command) {
             const added = this.tool; // 待つ間に選択ツールへ戻ることがある
-            await this.store.execute(command);
+            await this.send(command);
             useUiStore().log(i18n.global.t(`panel.added.${added}`));
             if (command.type === "add_entity" && command.entity.kind === "panel_outline") {
               this.warnOutlineMisfit(command.sheet_id, command.entity);
@@ -1267,7 +1270,7 @@ export class EditorController {
             { x: this.rubberEnd.x, y: this.rubberEnd.y },
           ]);
           if (command) {
-            await this.store.execute(command);
+            await this.send(command);
             useUiStore().log(i18n.global.t(`shapes.added.${kind}`));
           }
         }
@@ -1278,7 +1281,7 @@ export class EditorController {
         if (sheet) {
           const command = cableAddCommand(sheet, this.dragStartWorld, this.rubberEnd, this.store.project?.devices);
           if (command && command.type === "add_cable") {
-            await this.store.execute(command);
+            await this.send(command);
             const after = this.store.activeSheet;
             const placed = after?.entities[command.cable.id];
             const cores = placed && placed.kind === "cable" ? placed.cores.length : 0;
@@ -1293,7 +1296,7 @@ export class EditorController {
           const command = harnessAddCommand(sheet, this.dragStartWorld, this.rubberEnd);
           if (command && command.type === "add_entity" && command.entity.kind === "harness") {
             const { id, name } = command.entity;
-            await this.store.execute(command);
+            await this.send(command);
             const after = this.store.activeSheet;
             const count = after ? harnessWireCount(after, id) : 0;
             useUiStore().log(i18n.global.t("harness.createdLog", { name, count }));
@@ -1302,7 +1305,6 @@ export class EditorController {
         break;
       }
     }
-    this.dragMode = "none";
     this.requestRedraw();
   }
 
@@ -1610,27 +1612,40 @@ export class EditorController {
     return this.commitTransform((sheet, ids) => ({ kind, pivot: selectionPivot(sheet, ids, this.boxOf, kind) }), true);
   }
 
-  /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */
-  private editQueue: Promise<void> = Promise.resolve();
-
   /** 前の編集が図面に反映されてから`edit`を始める。 */
-  private inOrder(edit: () => Promise<void>): Promise<void> {
-    const step = this.editQueue.then(edit);
-    this.editQueue = step.catch(() => undefined);
-    return step;
+  private inOrder<T>(edit: () => Promise<T>): Promise<T> {
+    return this.store.inOrder(edit);
   }
 
-  /** 移動ドラッグ中の計画 (追従する配線をプレビューに出す)。 */
-  private planMove(): TransformPlan | null {
+  /** コマンドを1つ、前の編集のあとに実行する。 */
+  private send(command: Command) {
+    return this.inOrder(() => this.store.execute(command));
+  }
+
+  /**
+   * 移動ドラッグ中の計画 (追従する配線をプレビューに出す)。描くときに求めるので、計算が追いつかない
+   * 大きな図面でも、途中の位置の計算はたまらない。移動量・図面・選択・Altキーが同じなら計算し直さない。
+   */
+  private get movePlan(): TransformPlan | null {
     const sheet = this.store.activeSheet;
-    if (!sheet || (this.moveDelta.x === 0 && this.moveDelta.y === 0)) return null;
-    return planTransform(
-      sheet,
-      this.store.resolveInstance,
-      [...this.store.selection],
-      { kind: "translate", dx: this.moveDelta.x, dy: this.moveDelta.y },
-      { follow: !this.altHeld, boxOf: this.boxOf },
-    );
+    const { x: dx, y: dy } = this.moveDelta;
+    if (!sheet || (dx === 0 && dy === 0)) return null;
+    const key = [dx, dy, this.altHeld, sheet.id, this.store.revision, this.store.selection];
+    if (this.planned?.key.every((v, i) => v === key[i])) return this.planned.plan;
+    const plan = this.planFor(sheet, [...this.store.selection], { kind: "translate", dx, dy }, !this.altHeld);
+    this.planned = { key, plan };
+    return plan;
+  }
+
+  /** 変形の計画。図面を調べる回数が多いので、変更の監視 (Vueの代理オブジェクト) を外した図面で計算する。 */
+  private planFor(sheet: Sheet, ids: string[], t: Transform | ReadonlyMap<string, Transform>, follow: boolean): TransformPlan {
+    const resolve = (inst: SymbolInstance) => toRaw(this.store.resolveInstance(inst));
+    return planTransform(toRaw(sheet), resolve, ids, t, { follow, boxOf: this.boxOf });
+  }
+
+  /** 決まったときに表示していたシート (順番を待つ間に、タブを切り替えたりシートを削除したりすることがある)。 */
+  private sheetById(id: string | undefined): Sheet | undefined {
+    return this.store.project?.sheets.find((s) => s.id === id);
   }
 
   /**
@@ -1642,22 +1657,29 @@ export class EditorController {
     follow: boolean,
   ): Promise<void> {
     // キーを続けて押したとき、前の編集が届く前の図面から次を計算すると配線がピンから外れる。順に流す
-    return this.inOrder(() => this.commitTransformNow(transform, follow));
+    // 動かすものは、操作した時点のシートと選択で決める
+    const sheetId = this.store.activeSheet?.id;
+    const picked = [...this.store.selection];
+    return this.inOrder(() => this.commitTransformNow(sheetId, picked, transform, follow));
   }
 
   private async commitTransformNow(
+    sheetId: string | undefined,
+    picked: string[],
     transform: Transform | ((sheet: Sheet, ids: string[]) => Transform),
     follow: boolean,
   ) {
-    const sheet = this.store.activeSheet;
-    const ids = [...this.store.selection];
+    const sheet = this.sheetById(sheetId);
+    // 待つ間に削除されたものは除く
+    const ids = picked.filter((id) => sheet?.entities[id]);
     if (!sheet || !ids.length) return;
     const t = typeof transform === "function" ? transform(sheet, ids) : transform;
-    const plan = planTransform(sheet, this.store.resolveInstance, ids, t, { follow, boxOf: this.boxOf });
+    const plan = this.planFor(sheet, ids, t, follow);
     // 回転・反転を受け付けない要素 (DINレールの回転、部品に結び付いた銘板) はそのまま残し、その数を伝える
+    // (配線・接続点・ラベルが残るのは、動かない部品につながっているため)
     if (t.kind !== "translate") {
       const done = new Set(plan.updates.map((e) => e.id));
-      const skipped = ids.filter((id) => sheet.entities[id] && !done.has(id)).length;
+      const skipped = ids.filter((id) => !done.has(id) && !["wire", "junction", "net_label"].includes(sheet.entities[id].kind)).length;
       if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }), "warning");
     }
     await this.commitPlan(sheet, plan, t);
@@ -1668,11 +1690,12 @@ export class EditorController {
    * それぞれ自分の位置で回し、ピンにつながった配線は追従する。全部で1回の編集。
    */
   setRotation(ids: string[], degrees: number): Promise<void> {
-    return this.inOrder(() => this.setRotationNow(ids, degrees));
+    const sheetId = this.store.activeSheet?.id;
+    return this.inOrder(() => this.setRotationNow(sheetId, ids, degrees));
   }
 
-  private async setRotationNow(ids: string[], degrees: number) {
-    const sheet = this.store.activeSheet;
+  private async setRotationNow(sheetId: string | undefined, ids: string[], degrees: number) {
+    const sheet = this.sheetById(sheetId);
     if (!sheet) return;
     const turns = new Map<string, Transform>();
     const texts: Entity[] = [];
@@ -1687,7 +1710,7 @@ export class EditorController {
       if (count) turns.set(id, { kind: "rotate", pivot: e.kind === "footprint" ? selectionPivot(sheet, [id]) : e.at, turns: count });
     }
     if (!turns.size && !texts.length) return;
-    const plan = planTransform(sheet, this.store.resolveInstance, [...turns.keys()], turns, { follow: true, boxOf: this.boxOf });
+    const plan = this.planFor(sheet, [...turns.keys()], turns, true);
     await this.commitPlan(sheet, { ...plan, updates: [...plan.updates, ...texts] }, { kind: "rotate", pivot: { x: 0, y: 0 } });
   }
 
@@ -1764,7 +1787,7 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     if (!sheet || this.store.selection.size === 0) return false;
     const ids = [...this.store.selection];
-    const copied = await useMacrosStore().copy(sheet.id, ids);
+    const copied = await this.inOrder(() => useMacrosStore().copy(sheet.id, ids));
     if (!copied) return false;
     useUiStore().log(i18n.global.t("macros.copiedLog", { count: ids.length }));
     return true;
@@ -1780,14 +1803,15 @@ export class EditorController {
   }
 
   async deleteSelection() {
-    const sheet = this.store.activeSheet;
-    if (!sheet || !this.store.selection.size) return;
-    await this.store.execute({
-      type: "delete_entities",
-      sheet_id: sheet.id,
-      ids: [...this.store.selection],
+    const sheetId = this.store.activeSheet?.id;
+    const picked = [...this.store.selection];
+    if (!sheetId || !picked.length) return;
+    await this.inOrder(async () => {
+      const ids = picked.filter((id) => this.sheetById(sheetId)?.entities[id]);
+      if (ids.length) await this.store.execute({ type: "delete_entities", sheet_id: sheetId, ids });
     });
-    this.store.selection = new Set();
+    // 待つ間に選び直したものは、選んだままにする
+    this.store.selection = new Set([...this.store.selection].filter((id) => !picked.includes(id)));
     this.requestRedraw();
   }
 
@@ -1795,8 +1819,8 @@ export class EditorController {
    * 参照記号の自動採番 (接頭辞 + 既存最大値+1)。**プロジェクト全体**で数える:
    * シートごとに数えると2枚目の最初のリレーもK1になり、帳票で1枚目のK1と同じ機器になる。
    */
-  nextReference(prefix: string): string {
-    return nextProjectReference(this.store.project, prefix, this.store.activeSheetId);
+  nextReference(prefix: string, sheetId: string | null = this.store.activeSheetId): string {
+    return nextProjectReference(this.store.project, prefix, sheetId);
   }
 
   /**
@@ -1839,7 +1863,7 @@ export class EditorController {
     const sheet = this.store.activeSheet;
     const component = this.placeFootprint;
     if (!sheet || !component) return;
-    await this.store.execute(footprintAddCommand(sheet, component, at, this.placeRotation));
+    await this.send(footprintAddCommand(sheet, component, at, this.placeRotation));
     // 選択ツールへ戻ると案内が消えるので、結果のメッセージはそのあとに出す
     this.setTool("select");
     useUiStore().log(
@@ -1858,7 +1882,7 @@ export class EditorController {
   private async commitPanelLegend(at: Pt) {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
-    await this.store.execute(panelLegendAddCommand(sheet, at));
+    await this.send(panelLegendAddCommand(sheet, at));
     this.setTool("select");
     useUiStore().log(i18n.global.t("panel.legendPlacedLog"));
     this.requestRedraw();
@@ -1871,7 +1895,7 @@ export class EditorController {
   private async commitWireLegend(at: Pt) {
     const sheet = this.store.activeSheet;
     if (!sheet) return;
-    await this.store.execute(wireLegendAddCommand(sheet, at));
+    await this.send(wireLegendAddCommand(sheet, at));
     this.setTool("select");
     useUiStore().log(i18n.global.t("wireLegend.placedLog"));
     this.requestRedraw();
@@ -1901,7 +1925,7 @@ export class EditorController {
         rotation,
         mirror,
         // 値がネット名になる印 (電源の印) は部品ではないので、参照記号を振らない
-        reference: reserved ?? (def.net_from_value ? "" : this.nextReference(prefixFor(this.store.project?.prefix_set, def.id, def.ref_prefix))),
+        reference: reserved ?? (def.net_from_value ? "" : this.nextReference(prefixFor(this.store.project?.prefix_set, def.id, def.ref_prefix), sheet.id)),
         value: placePart?.value ?? "",
         attrs: placePart?.attrs ?? {},
       };
@@ -1967,7 +1991,7 @@ export class EditorController {
         pts.map((p) => ({ x: p.x, y: p.y })),
       );
       if (command) {
-        await this.store.execute(command);
+        await this.send(command);
         useUiStore().log(i18n.global.t("shapes.added.polyline"));
       }
     }
@@ -2069,9 +2093,12 @@ export class EditorController {
         ctx.strokeStyle = theme.selection;
         ctx.setLineDash([4, 3]);
         ctx.lineWidth = 1.5;
+        const plan = this.movePlan;
+        const rigid = new Set(plan?.rigidIds);
         for (const id of this.store.selection) {
           const e = sheet.entities[id];
-          if (!e) continue;
+          // 選んだ配線でも、動かない部品につながっているものは追従する形で出す (下)
+          if (!e || (plan && !rigid.has(id))) continue;
           if (e.kind === "wire" || e.kind === "harness" || e.kind === "shape" || isCable(e)) {
             ctx.beginPath();
             (isCable(e) && isRunCable(e) ? (e.run ?? []) : e.points).forEach((p, i) => {
@@ -2107,10 +2134,10 @@ export class EditorController {
           });
           ctx.stroke();
         };
-        for (const w of this.movePlan?.changedWires ?? []) {
-          if (!this.store.selection.has(w.id)) stroke(w.points);
+        for (const w of plan?.changedWires ?? []) {
+          if (!rigid.has(w.id) || !this.store.selection.has(w.id)) stroke(w.points);
         }
-        for (const w of this.movePlan?.links ?? []) stroke(w.points);
+        for (const w of plan?.links ?? []) stroke(w.points);
         ctx.setLineDash([]);
       }
     }

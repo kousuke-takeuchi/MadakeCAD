@@ -425,8 +425,6 @@ export function planTransform(
     if (next) changed(next);
   };
 
-  selected.forEach((id) => applyRigid(id, transformOf(id)!));
-
   /** 動く部品の元のピンと、その部品の変換。 */
   const oldPins: OldPin[] = [];
   const stayingPins: Point[] = [];
@@ -471,20 +469,23 @@ export function planTransform(
   }
 
   const plan: TransformPlan = { rigidIds, updates, changedWires, pinsAfter, links: [], ties: [], stale: [] };
-  if (!opts.follow) return plan;
+  if (!opts.follow) {
+    selected.forEach((id) => applyRigid(id, transformOf(id)!));
+    return plan;
+  }
 
   const everyWire = ordered.filter((e): e is WireEntity => e.kind === "wire" && e.points.length >= 2);
-  const wires = everyWire.filter((w) => !selected.has(w.id));
   const isDot = (w: WireEntity) => w.points.every((p) => same(p, w.points[0]));
   const marksOf = ordered.filter((e) => e.kind === "junction" || e.kind === "net_label");
 
   // 1) 両端とも同じ変換で動くものにつながった配線は、形を変えずに一緒に運ぶ。運ぶ配線の上に端がある配線も同じ
   //    (長さの無い配線が動かないピンの上にある場合は、ピン同士をつないでいた配線なので引き伸ばす側に回す。
   //    途中に動かないピンが載っている配線も、運ぶとそのピンから離れるので引き伸ばす)。
-  //    選んだ配線は、選ばなくても運ぶ配線なら、そこから枝分かれする配線を連れていく
   const carried = new Map<string, Transform>();
   const carriedWires: { id: string; points: Point[]; by: Transform }[] = [];
   const taken = new Set<string>();
+  /** 部品と一緒に選んで動かす接続点とネットラベル。 */
+  const movingDots: OldPin[] = [];
   const carry = (w: WireEntity, by: Transform) => {
     if (taken.has(w.id)) return;
     taken.add(w.id);
@@ -493,28 +494,46 @@ export function planTransform(
   };
   /** 位置`p`にある端を動かす変換 (動かなければundefined)。 */
   const ridingBy = (p: Point): Transform | undefined =>
-    (oldPins.find((o) => same(o.at, p)) ?? carriedWires.find((w) => onPath(p, w.points)))?.by;
+    (oldPins.find((o) => same(o.at, p)) ?? carriedWires.find((w) => onPath(p, w.points)) ?? movingDots.find((d) => same(d.at, p)))?.by;
   const riding = (p: Point) => !!ridingBy(p);
   /** 同じ位置にある、`by`とは別に動く部品の変換 (長さの無い配線がつなぐ相手)。 */
   const otherAt = (p: Point, by: Transform) => oldPins.find((o) => o.by !== by && same(o.at, p))?.by;
-  const carriesAlong = (w: WireEntity, by: Transform) => (selected.has(w.id) ? transformOf(w.id) === by : !stayingPins.some((q) => onMiddle(q, w.points)));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const w of everyWire) {
-      if (taken.has(w.id)) continue;
-      const by = ridingBy(w.points[0]);
-      if (!by || ridingBy(w.points[w.points.length - 1]) !== by || !carriesAlong(w, by)) continue;
-      if (isDot(w) && (stayingPins.some((q) => same(q, w.points[0])) || otherAt(w.points[0], by))) continue;
-      carry(w, by);
-      grew = true;
+  const carryAll = () => {
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const w of everyWire) {
+        if (taken.has(w.id)) continue;
+        const by = ridingBy(w.points[0]);
+        if (!by || ridingBy(w.points[w.points.length - 1]) !== by || (selected.has(w.id) && transformOf(w.id) !== by)) continue;
+        if (stayingPins.some((q) => onMiddle(q, w.points))) continue;
+        if (isDot(w) && (stayingPins.some((q) => same(q, w.points[0])) || otherAt(w.points[0], by))) continue;
+        carry(w, by);
+        grew = true;
+      }
     }
-  }
+  };
+  carryAll();
   // 動く部品のピンだけを結ぶ配線の集まり (スターの中性点など) は、ピンの無い分かれ目も含めて丸ごと運ぶ
   for (const { members, by } of islands(everyWire, marksOf.map((e) => e.at), oldPins, stayingPins)) {
     if (members.some((w) => selected.has(w.id) && transformOf(w.id) !== by)) continue;
     if (landsOnOthers(members, by, everyWire, marksOf, stayingPins, (p) => oldPins.some((o) => same(o.at, p)))) continue;
     for (const w of members) carry(w, by);
   }
+  // 部品と一緒に選んだ配線・接続点・ラベルのうち、動かないものにつながっているものは、選んでいないときと同じに
+  // 扱う (動く側の端だけが付いてくる)。残りは選んだとおりに動かし、つながっている配線の端を連れていく
+  if (oldPins.length) {
+    for (const id of heldBack(everyWire, marksOf, selected, taken, oldPins, stayingPins)) {
+      const e = sheet.entities[id];
+      const [by, at] = [transformOf(id)!, e.kind === "junction" || e.kind === "net_label" ? e.at : null];
+      // その場で向きだけを変えるラベルは、つながりが変わらない
+      if (!at || !same(transformPoint(at, by), at)) selected.delete(id);
+    }
+    for (const w of everyWire) if (selected.has(w.id)) carry(w, transformOf(w.id)!);
+    for (const e of marksOf) if (selected.has(e.id)) movingDots.push({ at: e.at, by: transformOf(e.id)! });
+    carryAll();
+  }
+  const wires = everyWire.filter((w) => !selected.has(w.id));
+  selected.forEach((id) => applyRigid(id, transformOf(id)!));
   carried.forEach((by, id) => applyRigid(id, by));
   // 運ぶ配線の上の接続点とネットラベルも一緒に運ぶ
   for (const e of marksOf) {
@@ -552,9 +571,9 @@ export function planTransform(
     ...joints.still,
     ...restingEnds.map((end) => ({ at: end.at, net: joints.netOf(end.owner) })),
   ]);
-  for (const w of wires) {
-    const by = carried.get(w.id);
-    if (!by) continue;
+  for (const w of everyWire) {
+    if (!taken.has(w.id)) continue;
+    const by = transformOf(w.id) ?? carried.get(w.id)!;
     const path = w.points.map((p) => transformPoint(p, by));
     const ends = [path[0], path[path.length - 1]];
     if (strangers.touched(path, joints.netOf(w.id), ends) === 0) continue;
@@ -762,6 +781,56 @@ function boxOf(points: Point[]): Reach {
 }
 
 const inBox = (p: Point, b: Reach) => p.x >= b.x && p.x <= b.x1 && p.y >= b.y && p.y <= b.y1;
+
+/**
+ * 選んだ配線・接続点・ネットラベルのうち、動かないものにつながっているもののid。
+ *
+ * 配線は、端が動かないピンや、選んでいない配線 (その端か途中) に載っていれば当てはまる。途中では、動かないピンと、
+ * 動かない配線の途中でもある接続点・ラベルに載っているときに当てはまる (選んでいない配線の端が途中に載っている
+ * だけなら、その端が付いてくるので当てはまらない)。当てはまった配線は、途中につながるものを動かさない側になる。
+ */
+function heldBack(
+  wires: WireEntity[],
+  marks: Extract<Entity, { kind: "junction" | "net_label" }>[],
+  selected: ReadonlySet<string>,
+  taken: ReadonlySet<string>,
+  oldPins: OldPin[],
+  stayingPins: Point[],
+): Set<string> {
+  const held = new Set<string>();
+  const still = (w: WireEntity) => held.has(w.id) || !(selected.has(w.id) || taken.has(w.id));
+  const picked = marks.filter((e) => selected.has(e.id));
+  const heldAt = (p: Point, end: boolean): boolean => {
+    if (oldPins.some((o) => same(o.at, p))) return false;
+    if (stayingPins.some((q) => same(q, p))) return true;
+    const tip = end && !picked.some((e) => same(e.at, p));
+    return wires.some(
+      (w) =>
+        still(w) &&
+        (onMiddle(p, w.points) || (tip && !held.has(w.id) && (same(w.points[0], p) || same(w.points[w.points.length - 1], p)))),
+    );
+  };
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const w of wires) {
+      if (!selected.has(w.id) || taken.has(w.id) || held.has(w.id)) continue;
+      const stays =
+        heldAt(w.points[0], true) ||
+        heldAt(w.points[w.points.length - 1], true) ||
+        stayingPins.some((q) => onMiddle(q, w.points)) ||
+        marks.some((e) => onMiddle(e.at, w.points) && heldAt(e.at, false));
+      if (!stays) continue;
+      held.add(w.id);
+      grew = true;
+    }
+    for (const e of picked) {
+      if (held.has(e.id) || !heldAt(e.at, false)) continue;
+      held.add(e.id);
+      grew = true;
+    }
+  }
+  return held;
+}
 
 /** 集まりを丸ごと動かすと、ピンの無い分かれ目や端が、動かないピン・接続点・ラベル・ほかの配線の上に載るか。 */
 function landsOnOthers(

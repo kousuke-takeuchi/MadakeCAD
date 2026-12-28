@@ -4,6 +4,7 @@
 
 import { deviceDescriptions } from "../canvas/panelMarks";
 import { defineStore } from "pinia";
+import { toRaw } from "vue";
 import { useProjectFileStore } from "./projectFile";
 import { useToastsStore } from "./toasts";
 import { useWirePartTableStore } from "./wireParts";
@@ -59,6 +60,9 @@ export interface SheetAnnotations {
   /** 参照記号 → 回路図の説明 (盤の銘板の1行目、M4 §8)。 */
   deviceDescriptions: Map<string, string>;
 }
+
+/** 編集を1つずつ順に流すための列 (ストアごと)。 */
+const editQueues = new WeakMap<object, Promise<void>>();
 
 interface DocumentState {
   project: Project | null;
@@ -445,6 +449,24 @@ export const useDocumentStore = defineStore("document", {
     },
 
     /**
+     * 前の編集が図面に反映されてから`edit`を始める。図面を見て内容を決める編集 (追従する配線、接続点、
+     * 参照記号) と元に戻す操作を、操作した順に1つずつ流す。`edit`の中からもう一度呼ばないこと (終わらなくなる)。
+     * 失敗しても、次の編集は始まる。
+     */
+    inOrder<T>(edit: () => Promise<T>): Promise<T> {
+      const store = toRaw(this) as object;
+      const step = (editQueues.get(store) ?? Promise.resolve()).then(edit);
+      editQueues.set(
+        store,
+        step.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+      return step;
+    },
+
+    /**
      * コマンドを実行する。patchは戻り値で即時適用(イベントは重複適用されない)。
      * 呼び出し側が結果 (変更されたエンティティ) を要約できるよう、適用したpatchを返す。
      */
@@ -481,12 +503,12 @@ export const useDocumentStore = defineStore("document", {
      * どちらの呼び出し元も、続けて描き直すだけでよい)。
      */
     async undo() {
-      await this.stepHistory(() => ipc.undo(), "toast.undoFailed");
+      await this.inOrder(() => this.stepHistory(() => ipc.undo(), "toast.undoFailed"));
     },
 
     /** 元に戻した編集をやり直す。失敗したときの扱いは`undo`と同じ。 */
     async redo() {
-      await this.stepHistory(() => ipc.redo(), "toast.redoFailed");
+      await this.inOrder(() => this.stepHistory(() => ipc.redo(), "toast.redoFailed"));
     },
 
     /** 履歴を1段動かす。失敗しても可否は読み直す (それより前の編集が戻せなくなることがある)。 */
