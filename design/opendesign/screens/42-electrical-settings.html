@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>42 電気の設定</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+  .decisions { margin: 0; padding-left: 18px; max-width: 900px; font-size: var(--fs-label); line-height: 1.8; }
+  .row + .row { margin-top: 20px; }
+  .opt, .frow > .muted { white-space: nowrap; }
+  .half { display: flex; gap: 12px; align-items: flex-start; }
+  .half .tbl { flex: 1; }
+  .half .tbl td { padding: 2px 8px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>42 電気の設定<span class="new-tag">承認 2026-12-28</span></h1>
+  <p class="lead">電線の許容電流、電圧降下、既定の電源電圧を、プロジェクトごとに設定するダイアログです。数値は、いまのコードにある値だけを表示しています。</p>
+  <section>
+    <p class="frame-title">入口: リボン「プロジェクト」タブの「プロジェクト」</p>
+    <div class="ribbon" style="width:640px"><div class="ribbon-tabs"><span class="ribbon-tab">ホーム</span><span class="ribbon-tab active">プロジェクト</span><span class="ribbon-tab">回路図</span></div><div class="ribbon-body"><div class="rgroup"><div class="rgroup-body"><span class="rbig"><i data-i="file-text" data-s="26" class="c-blue"></i>プロジェクト情報</span><div class="rsmalls"><span class="rsmall active"><i data-i="zap" data-s="13"></i>電気の設定...</span></div></div><div class="rgroup-label">プロジェクト</div></div><div class="rsep"></div><div class="rgroup"><div class="rgroup-body"><span class="rbig"><i data-i="file-plus" data-s="26" class="c-edit"></i><span>シートを追加 <span class="caret">▼</span></span></span><div class="rsmalls"><span class="rsmall"><i data-i="layout-template" data-s="13"></i>用紙</span><span class="rsmall"><i data-i="file-clock" data-s="13"></i>改訂欄</span></div></div><div class="rgroup-label">シート</div></div></div></div>
+    <p class="frame-note">画面 41 の電圧降下の一覧からも開けます。アプリ全体の「設定」(画面 10) とは別のダイアログです。</p>
+  </section>
+  <section>
+    <p class="frame-title">電気の設定のダイアログ</p>
+    <div class="row">
+      <div style="width:556px">
+        <p class="frame-title">初期値のまま</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:500px">
+          <div class="dhead">電気の設定<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">このプロジェクトの検証とシミュレーションに使用します。</p>
+          <div class="gbox"><div class="gtitle">電線の許容電流</div>
+          <div class="frow"><label>許容電流の表:</label><span>ビニル絶縁銅電線 60℃</span><span class="btn link"><i data-i="chevron-right" data-s="11"></i>表の値を表示</span></div>
+          <div><div class="frow"><label>低減係数:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">1</span><span class="muted">0 より大きく 1 以下</span></div><div class="fhint" style="margin-top:3px">表の許容電流に掛けます。周囲温度と電線を束ねる本数を考慮した値を入力してください。1 は低減なしです。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電圧降下</div>
+          <div><div class="frow"><label>電圧降下の限度:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">3</span><span class="muted">%</span></div><div class="fhint" style="margin-top:3px">電源電圧に対する割合です。電源から負荷までの直流と単相は往復の合計、三相は線間の値で判定します。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電源</div>
+          <div><div class="frow"><label>既定の電源電圧:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">24</span><span class="muted">V</span></div><div class="fhint" style="margin-top:3px">電圧が未入力の直流電源に使用します。</div></div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn dim" style="margin-right:auto">初期値に戻す</span><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:556px">表示している値は、いまのプログラムの初期値です。規格の値ではありません。変更がないあいだ「適用」は無効です。</p>
+      </div>
+      <div style="width:556px">
+        <p class="frame-title">値を変更した状態</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:500px">
+          <div class="dhead">電気の設定<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">このプロジェクトの検証とシミュレーションに使用します。</p>
+          <div class="gbox"><div class="gtitle">電線の許容電流</div>
+          <div class="frow"><label>許容電流の表:</label><span>ビニル絶縁銅電線 60℃</span><span class="btn link"><i data-i="chevron-right" data-s="11"></i>表の値を表示</span></div>
+          <div><div class="frow"><label>低減係数:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">0.7</span><span class="muted">0 より大きく 1 以下</span></div><div class="fhint" style="margin-top:3px">表の許容電流に掛けます。周囲温度と電線を束ねる本数を考慮した値を入力してください。1 は低減なしです。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電圧降下</div>
+          <div><div class="frow"><label>電圧降下の限度:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">2.5</span><span class="muted">%</span></div><div class="fhint" style="margin-top:3px">電源電圧に対する割合です。電源から負荷までの直流と単相は往復の合計、三相は線間の値で判定します。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電源</div>
+          <div><div class="frow"><label>既定の電源電圧:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">24</span><span class="muted">V</span></div><div class="fhint" style="margin-top:3px">電圧が未入力の直流電源に使用します。</div></div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">初期値に戻す</span><span class="btn primary">適用</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:556px">「適用」を押すと保存し、検証結果とシミュレーションを「未実行」にします。元に戻す 1 回で戻ります。<br>「初期値に戻す」は 3 つの値を 1、3、24 にします。「適用」を押すまで保存しません。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:556px">
+        <p class="frame-title">許容電流の表を開いた状態</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:500px">
+          <div class="dhead">電気の設定<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">このプロジェクトの検証とシミュレーションに使用します。</p>
+          <div class="gbox"><div class="gtitle">電線の許容電流</div>
+          <div class="frow"><label>許容電流の表:</label><span>ビニル絶縁銅電線 60℃</span><span class="btn link"><i data-i="chevron-down" data-s="11"></i>表を閉じる</span></div>
+          <div class="half"><table class="tbl"><tr><th style="text-align:right">線径 sq</th><th style="text-align:right">許容電流 A</th></tr><tr><td class="num">0.3</td><td class="num">3</td></tr><tr><td class="num">0.5</td><td class="num">5</td></tr><tr><td class="num">0.75</td><td class="num">12</td></tr><tr><td class="num">1.25</td><td class="num">16</td></tr><tr><td class="num">2</td><td class="num">22</td></tr><tr><td class="num">3.5</td><td class="num">33</td></tr><tr><td class="num">5.5</td><td class="num">45</td></tr><tr><td class="num">8</td><td class="num">57</td></tr><tr><td class="num">14</td><td class="num">83</td></tr></table><table class="tbl"><tr><th style="text-align:right">線径 sq</th><th style="text-align:right">許容電流 A</th></tr><tr><td class="num">22</td><td class="num">115</td></tr><tr><td class="num">38</td><td class="num">165</td></tr><tr><td class="num">60</td><td class="num">225</td></tr><tr><td class="num">80</td><td class="num">275</td></tr><tr><td class="num">100</td><td class="num">320</td></tr><tr><td class="num">150</td><td class="num">405</td></tr><tr><td class="num">200</td><td class="num">490</td></tr><tr><td class="num">250</td><td class="num">560</td></tr><tr><td class="num">325</td><td class="num">660</td></tr></table></div>
+          <p class="cap">導体の最高許容温度 60℃、周囲温度 30℃、気中 1 条布設の値です。表にない線径は、1 つ細い線径の値を使用します。0.3 sq より細い電線と 325 sq より太い電線は判定しません。</p>
+          <div><div class="frow"><label>低減係数:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">1</span><span class="muted">0 より大きく 1 以下</span></div><div class="fhint" style="margin-top:3px">表の許容電流に掛けます。周囲温度と電線を束ねる本数を考慮した値を入力してください。1 は低減なしです。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電圧降下</div>
+          <div><div class="frow"><label>電圧降下の限度:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">3</span><span class="muted">%</span></div><div class="fhint" style="margin-top:3px">電源電圧に対する割合です。電源から負荷までの直流と単相は往復の合計、三相は線間の値で判定します。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電源</div>
+          <div><div class="frow"><label>既定の電源電圧:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">24</span><span class="muted">V</span></div><div class="fhint" style="margin-top:3px">電圧が未入力の直流電源に使用します。</div></div>
+          </div>
+          </div>
+          <div class="dfoot std"><span class="btn dim" style="margin-right:auto">初期値に戻す</span><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:556px">2 つ目のダイアログは開きません。表は表示だけです。値は変更できません。</p>
+      </div>
+      <div style="width:556px">
+        <p class="frame-title">入力の誤り</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:500px">
+          <div class="dhead">電気の設定<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">このプロジェクトの検証とシミュレーションに使用します。</p>
+          <div class="gbox"><div class="gtitle">電線の許容電流</div>
+          <div class="frow"><label>許容電流の表:</label><span>ビニル絶縁銅電線 60℃</span><span class="btn link"><i data-i="chevron-right" data-s="11"></i>表の値を表示</span></div>
+          <div><div class="frow"><label>低減係数:</label><span class="input mono bad" style="flex:none;width:88px;justify-content:flex-end">1.2</span><span class="muted">0 より大きく 1 以下</span></div><div class="fhint" style="margin-top:3px">表の許容電流に掛けます。周囲温度と電線を束ねる本数を考慮した値を入力してください。1 は低減なしです。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電圧降下</div>
+          <div><div class="frow"><label>電圧降下の限度:</label><span class="input mono bad" style="flex:none;width:88px;justify-content:flex-end">0</span><span class="muted">%</span></div><div class="fhint" style="margin-top:3px">電源電圧に対する割合です。電源から負荷までの直流と単相は往復の合計、三相は線間の値で判定します。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電源</div>
+          <div><div class="frow"><label>既定の電源電圧:</label><span class="input mono bad" style="flex:none;width:88px;justify-content:flex-end"></span><span class="muted">V</span></div><div class="fhint" style="margin-top:3px">電圧が未入力の直流電源に使用します。</div></div>
+          </div>
+          <div class="msgbox err"><i data-i="circle-x" data-s="12"></i><span>低減係数は 0 より大きく 1 以下の数値を入力してください。<br>電圧降下の限度は 0 より大きく 100 以下の数値を入力してください。<br>既定の電源電圧は 0 より大きい数値を入力してください。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">初期値に戻す</span><span class="btn primary dim">適用</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+        <p class="frame-note" style="width:556px">誤りがあるあいだ「適用」は無効です。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:556px">
+        <p class="frame-title">開いているあいだに、ほかの操作で設定が変わった状態</p>
+        <div class="scrim-wrap"><div class="dialog" style="width:500px">
+          <div class="dhead">電気の設定<i data-i="x" data-s="13"></i></div>
+          <div class="dbody">
+          <p class="cap">このプロジェクトの検証とシミュレーションに使用します。</p>
+          <div class="gbox"><div class="gtitle">電線の許容電流</div>
+          <div class="frow"><label>許容電流の表:</label><span>ビニル絶縁銅電線 60℃</span><span class="btn link"><i data-i="chevron-right" data-s="11"></i>表の値を表示</span></div>
+          <div><div class="frow"><label>低減係数:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">0.7</span><span class="muted">0 より大きく 1 以下</span></div><div class="fhint" style="margin-top:3px">表の許容電流に掛けます。周囲温度と電線を束ねる本数を考慮した値を入力してください。1 は低減なしです。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電圧降下</div>
+          <div><div class="frow"><label>電圧降下の限度:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">3</span><span class="muted">%</span></div><div class="fhint" style="margin-top:3px">電源電圧に対する割合です。電源から負荷までの直流と単相は往復の合計、三相は線間の値で判定します。</div></div>
+          </div>
+          <div class="gbox"><div class="gtitle">電源</div>
+          <div><div class="frow"><label>既定の電源電圧:</label><span class="input mono" style="flex:none;width:88px;justify-content:flex-end">24</span><span class="muted">V</span></div><div class="fhint" style="margin-top:3px">電圧が未入力の直流電源に使用します。</div></div>
+          </div>
+          <div class="msgbox warn"><i data-i="triangle-alert" data-s="12"></i><span>電気の設定がほかの操作で変更されました。「適用」を押すと、この画面の値で置き換えます。</span></div>
+          </div>
+          <div class="dfoot std"><span class="btn" style="margin-right:auto">初期値に戻す</span><span class="btn primary">適用</span> <span class="btn">キャンセル</span></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="frame-title">利用者の判断が必要な点 (推奨案で作図)</p>
+    <ul class="decisions">
+      <li>許容電流の表: 選択肢ではなく文字で表示します (推奨)。表が 1 つだけで、選択しても何も変わらないためです。2 つ目の表を追加したときに選択欄にします。</li>
+      <li>低減係数: 1 つの欄に、すべての条件を合わせた値を入力します (推奨)。AutoCAD Electrical は、周囲温度と本数の係数を分けて入力します。</li>
+      <li>設定の場所: プロジェクト情報の隣の独立したダイアログです (推奨)。値がプロジェクトごとに違うため、アプリ全体の設定には入れません。</li>
+    </ul>
+  </section>
+  <section>
+    <p class="frame-title">いまのコードにないデータと処理<span class="need-tag">データが必要</span></p>
+    <ul class="decisions">
+      <li>2 つ目以降の許容電流の表。追加する表と出典は、利用者の確認が必要です。</li>
+      <li>周囲温度、電線を束ねる本数、ダクトなどの条件ごとの低減係数。</li>
+      <li>配線や盤ごとの低減係数。いまはプロジェクト全体で 1 つです。</li>
+      <li>交流の既定の電源電圧。いまの値は直流電源だけに使用します。</li>
+    </ul>
+  </section>
+</div>
+<script src="../assets/icons.js"></script>
+</body>
+</html>
