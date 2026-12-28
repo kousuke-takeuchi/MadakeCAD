@@ -545,8 +545,11 @@ export class EditorController {
   /** シート上の全シンボルのピン位置 (用紙mm)。 */
   private allPins(): Point[] {
     const sheet = this.store.activeSheet;
+    return sheet ? this.pinsOf(sheet) : [];
+  }
+
+  private pinsOf(sheet: Sheet): Point[] {
     const pins: Point[] = [];
-    if (!sheet) return pins;
     for (const e of Object.values(sheet.entities)) {
       if (e.kind !== "symbol") continue;
       const def = this.store.resolveInstance(e);
@@ -1604,6 +1607,13 @@ export class EditorController {
   /** 編集を1つずつ順に流すための列 (前の編集が図面に反映されてから次を計算する)。 */
   private editQueue: Promise<void> = Promise.resolve();
 
+  /** 前の編集が図面に反映されてから`edit`を始める。 */
+  private inOrder(edit: () => Promise<void>): Promise<void> {
+    const step = this.editQueue.then(edit);
+    this.editQueue = step.catch(() => undefined);
+    return step;
+  }
+
   /** 移動ドラッグ中の計画 (追従する配線をプレビューに出す)。 */
   private planMove(): TransformPlan | null {
     const sheet = this.store.activeSheet;
@@ -1626,9 +1636,7 @@ export class EditorController {
     follow: boolean,
   ): Promise<void> {
     // キーを続けて押したとき、前の編集が届く前の図面から次を計算すると配線がピンから外れる。順に流す
-    const step = this.editQueue.then(() => this.commitTransformNow(transform, follow));
-    this.editQueue = step.catch(() => undefined);
-    return step;
+    return this.inOrder(() => this.commitTransformNow(transform, follow));
   }
 
   private async commitTransformNow(
@@ -1654,9 +1662,7 @@ export class EditorController {
    * それぞれ自分の位置で回し、ピンにつながった配線は追従する。全部で1回の編集。
    */
   setRotation(ids: string[], degrees: number): Promise<void> {
-    const step = this.editQueue.then(() => this.setRotationNow(ids, degrees));
-    this.editQueue = step.catch(() => undefined);
-    return step;
+    return this.inOrder(() => this.setRotationNow(ids, degrees));
   }
 
   private async setRotationNow(ids: string[], degrees: number) {
@@ -1852,32 +1858,42 @@ export class EditorController {
     this.requestRedraw();
   }
 
-  private async commitPlace(at: Pt) {
+  private commitPlace(at: Pt): Promise<void> {
     if (this.placeSplit) return this.commitStripSplit(at, this.placeSplit);
     const sheet = this.store.activeSheet;
     const ghost = this.ghostInstance();
     const def = ghost ? this.store.resolveInstance(ghost) : undefined;
-    if (!sheet || !ghost || !def) return;
-    const entity: Entity = {
-      kind: "symbol",
-      id: crypto.randomUUID(),
-      symbol_id: ghost.symbol_id,
-      at,
-      rotation: this.placeRotation,
-      mirror: this.placeMirror,
-      // 値がネット名になる印 (電源の印) は部品ではないので、参照記号を振らない
-      reference: this.placeReference ?? (def.net_from_value ? "" : this.nextReference(prefixFor(this.store.project?.prefix_set, def.id, def.ref_prefix))),
-      value: this.placePart?.value ?? "",
-      attrs: this.placePart?.attrs ?? {},
-    };
+    if (!sheet || !ghost || !def) return Promise.resolve();
+    // クリックした時点の向き・部品・予約接点を使う (順番を待つ間に道具が変わることがある)
+    const rotation = this.placeRotation;
+    const mirror = this.placeMirror;
+    const placePart = this.placePart;
+    const reserved = this.placeReference;
     const label = this.placeLabel;
-    await this.store.execute({ type: "add_entity", sheet_id: sheet.id, entity });
-    if (this.placeReference) {
-      // 予約接点は1個ずつ: 置いたら選択ツールへ戻る (同じ接点を二重に置かない)
-      this.setTool("select");
-      useUiStore().log(i18n.global.t("devices.placedLog", { label: label ?? entity.reference }));
-    }
-    this.requestRedraw();
+    // 参照記号は前の部品が図面に入ってから決める (先に決めると、続けたクリックで番号が重なる)
+    return this.inOrder(async () => {
+      // 予約接点は1個だけ: 前のクリックで置き終えていたら、続きのクリックでは置かない
+      if (reserved && this.placeReference !== reserved) return;
+      const entity: Entity = {
+        kind: "symbol",
+        id: crypto.randomUUID(),
+        symbol_id: ghost.symbol_id,
+        at,
+        rotation,
+        mirror,
+        // 値がネット名になる印 (電源の印) は部品ではないので、参照記号を振らない
+        reference: reserved ?? (def.net_from_value ? "" : this.nextReference(prefixFor(this.store.project?.prefix_set, def.id, def.ref_prefix))),
+        value: placePart?.value ?? "",
+        attrs: placePart?.attrs ?? {},
+      };
+      if (!(await this.run([{ type: "add_entity", sheet_id: sheet.id, entity }]))) return;
+      if (reserved) {
+        // 予約接点は1個ずつ: 置いたら選択ツールへ戻る (同じ接点を二重に置かない)
+        this.setTool("select");
+        useUiStore().log(i18n.global.t("devices.placedLog", { label: label ?? entity.reference }));
+      }
+      this.requestRedraw();
+    });
   }
 
   /**
@@ -1886,13 +1902,13 @@ export class EditorController {
    * そこへ接続点を足す (配線と接続点で1回の編集)。途中どうしが交差しただけではつながない。
    * 確定後も配線ツールのまま。
    */
-  private async commitWire() {
-    const sheet = this.store.activeSheet;
+  private commitWire(): Promise<void> {
+    const sheetId = this.store.activeSheet?.id;
     const pts = expandAnchors(this.wireAnchors);
     this.wireAnchors = [];
-    if (!sheet || pts.length < 2) {
+    if (!sheetId || pts.length < 2) {
       this.requestRedraw();
-      return;
+      return Promise.resolve();
     }
     const entity: Entity = {
       kind: "wire",
@@ -1904,12 +1920,17 @@ export class EditorController {
       part_no: null,
       net: null,
     };
-    const commands: Command[] = [{ type: "add_entity", sheet_id: sheet.id, entity }];
-    for (const at of missingJunctions(sheet, [{ id: entity.id, points: pts }], this.allPins())) {
-      commands.push(this.junctionCommand(sheet.id, at));
-    }
-    if (await this.run(commands)) useWireTypeStore().used({ color: entity.color, sq: entity.sq });
-    this.requestRedraw();
+    // 分岐は前の配線が図面に入ってから調べる (先に調べると、続けて描いた分岐に接続点が付かない)
+    return this.inOrder(async () => {
+      const sheet = this.store.project?.sheets.find((s) => s.id === sheetId);
+      if (!sheet) return;
+      const commands: Command[] = [{ type: "add_entity", sheet_id: sheetId, entity }];
+      for (const at of missingJunctions(sheet, [{ id: entity.id, points: pts }], this.pinsOf(sheet))) {
+        commands.push(this.junctionCommand(sheetId, at));
+      }
+      if (await this.run(commands)) useWireTypeStore().used({ color: entity.color, sq: entity.sq });
+      this.requestRedraw();
+    });
   }
 
   /**

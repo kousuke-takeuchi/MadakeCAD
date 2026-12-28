@@ -1556,6 +1556,7 @@
     "boldLabel": "太字",
     "boldHint": "見出しなどの文字を太字にします。",
     "functionRow": "機能ラベル",
+    "valuePlaceholder": "例: RLY-24V",
     "functionPlaceholder": "例: 非常停止ボタン",
     "functionHint": "機器の役割をシンボルの下に表示します (参照記号・型番に続く3つ目の文字欄)。",
     "heightRow": "文字高",
