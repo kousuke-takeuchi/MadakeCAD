@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7021 specification clauses** across 6 areas.
+**7042 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5989,6 +5989,18 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not keep an old part's value for an item the new part lacks <sub>`attributes after the part number changes`</sub>
 - does not modify the attributes it was given <sub>`attributes after the part number changes`</sub>
 
+### placeEditing
+
+- keeps a half-typed height when the text changes on the drawing <sub>`text properties while editing`</sub>
+- keeps both of two quick changes <sub>`text properties while editing`</sub>
+- restores an invalid height without dropping the new text <sub>`text properties while editing`</sub>
+- returns the field to the value on the drawing when the edit is refused <sub>`text properties while editing`</sub>
+- applies the typed text when the selection changes <sub>`text properties while editing`</sub>
+- stays open for Enter and Escape of the input method <sub>`entry field on the canvas`</sub>
+- leaves Shift+Enter as a line break in a multi-line text <sub>`entry field on the canvas`</sub>
+- keeps the whole field inside the drawing area <sub>`entry field on the canvas`</sub>
+- refuses a blank name and restores the old one <sub>`net label properties`</sub>
+
 ### placeScreens
 
 - shows the rows of a single text in the designed order <sub>`placement screens`</sub>
@@ -7447,6 +7459,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - closes without adding anything when left blank <sub>`text entry on the canvas`</sub>
 - changes nothing when cancelled <sub>`text entry on the canvas`</sub>
 - renames a label in one edit and skips an unchanged name <sub>`text entry on the canvas`</sub>
+- keeps a name another client changed while the editor was open <sub>`text entry on the canvas`</sub>
+- says so when the label was deleted during the entry <sub>`text entry on the canvas`</sub>
+- opens a text with line breaks as a multi-line entry <sub>`text entry on the canvas`</sub>
 - ignores a late commit from a replaced editor <sub>`text entry on the canvas`</sub>
 - warns when a new label is connected to nothing <sub>`text entry on the canvas`</sub>
 
@@ -7817,13 +7832,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - places a label on empty space and marks it as not connected <sub>`net label placement`</sub>
 - refuses a crossing of wires that are not connected <sub>`net label placement`</sub>
 - allows a crossing that already has a junction <sub>`net label placement`</sub>
+- allows a point where wires already meet on a terminal <sub>`net label placement`</sub>
+- judges the connection with hidden wires too <sub>`net label placement`</sub>
 - returns the label that is already at the point <sub>`net label placement`</sub>
 - finds a label by its text, not by the wire beside it <sub>`net label placement`</sub>
+- follows the note height of the sheet when finding a label by its text <sub>`net label placement`</sub>
+- returns the wire nearest to the click <sub>`wire lookup`</sub>
 
 ### placeToolsController
 
 - adds one junction at a crossing and stays active <sub>`junction tool`</sub>
 - does not stack junctions on a double click <sub>`junction tool`</sub>
+- keeps a quick click at another position <sub>`junction tool`</sub>
+- shows the hidden display class as soon as its tool is chosen <sub>`junction tool`</sub>
 - places nothing away from wires and says why <sub>`junction tool`</sub>
 - is not available on a panel layout sheet, like the other placement tools <sub>`junction tool`</sub>
 - leaves the tool with Escape <sub>`junction tool`</sub>
@@ -7834,6 +7855,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - commits the pending entry when the tool changes <sub>`net label and text tools`</sub>
 - draws new wires with the current colour and size and remembers them <sub>`current wire type`</sub>
 - takes the colour and size from a clicked wire and returns to the wire tool <sub>`current wire type`</sub>
+- takes the wire even where another item lies on top of it <sub>`current wire type`</sub>
+- does not remember the type of a wire that could not be added <sub>`current wire type`</sub>
+- remembers the type of the drawn wire, not a type chosen meanwhile <sub>`current wire type`</sub>
 - keeps waiting when the click misses every wire <sub>`current wire type`</sub>
 
 ### reference

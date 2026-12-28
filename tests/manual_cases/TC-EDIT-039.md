@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-032
+id: TC-EDIT-039
 title: 文字を配置してダブルクリックで変更できる
 objective: 文字の配置、取り消し、変更を確認する
 priority: high

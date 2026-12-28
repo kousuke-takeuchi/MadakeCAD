@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-033
+id: TC-EDIT-040
 title: 文字のプロパティを変更できる
 objective: 文字高、色、回転の変更と元に戻す操作を確認する
 priority: medium

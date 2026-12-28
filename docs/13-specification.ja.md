@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7021仕様項目**。
+全6領域・**7042仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5989,6 +5989,18 @@
 - 新しい部品に無い項目は、前の部品から入った値を残さない <sub>`attributes after the part number changes`</sub>
 - 計算に使った元の属性は書き換えない <sub>`attributes after the part number changes`</sub>
 
+### placeEditing
+
+- 文字の内容が図面に反映されても、入力中の文字高は残る <sub>`text properties while editing`</sub>
+- 続けて変更した2つの項目は、どちらも図面に残る <sub>`text properties while editing`</sub>
+- 文字高が正の数でないときは元の値に戻し、同時に変えた文字の内容は反映する <sub>`text properties while editing`</sub>
+- 図面に反映できなかったときは、欄を図面にある値に戻す <sub>`text properties while editing`</sub>
+- 入力欄を離れる前に選択が変わっても、入力した内容を反映する <sub>`text properties while editing`</sub>
+- 変換を確定する Enter と変換を取り消す Esc では、入力欄を閉じない <sub>`entry field on the canvas`</sub>
+- 複数行の文字では、Shift+Enter で改行し、Enter で確定する <sub>`entry field on the canvas`</sub>
+- 作図領域の端に近い位置でも、入力欄の全体が見える <sub>`entry field on the canvas`</sub>
+- プロパティでネットラベルの名前を空白にしても反映せず、元の名前に戻して理由を表示する <sub>`net label properties`</sub>
+
 ### placeScreens
 
 - 文字を1個選ぶと、文字、文字高、色、回転の順に欄を表示し、色の既定は「標準」と表示する <sub>`placement screens`</sub>
@@ -7447,6 +7459,9 @@
 - 空のまま入力欄を離れたときは、何も置かずに閉じる <sub>`text entry on the canvas`</sub>
 - 取り消すと図面は変わらない <sub>`text entry on the canvas`</sub>
 - 名前の変更はほかの属性を残して1回の編集になり、同じ名前なら編集しない <sub>`text entry on the canvas`</sub>
+- 名前を変えずに閉じたときは、開いている間にほかの操作で変わった名前を元に戻さない <sub>`text entry on the canvas`</sub>
+- 入力中にラベルが削除されたときは、入力した内容を反映できなかったことを知らせる <sub>`text entry on the canvas`</sub>
+- 改行のある文字は、改行を残したまま変更できる複数行の入力になる <sub>`text entry on the canvas`</sub>
 - 古い入力欄の確定は、あとから開いた入力欄に影響しない <sub>`text entry on the canvas`</sub>
 - どこにもつながらないラベルを置いたときは、接続されていないことを知らせる <sub>`text entry on the canvas`</sub>
 
@@ -7817,13 +7832,19 @@
 - 配線も端子もない所にもラベルを置けるが、接続のないラベルとして扱う <sub>`net label placement`</sub>
 - 接続されていない配線の交差部分には、両方がつながってしまうのでラベルを置かない <sub>`net label placement`</sub>
 - 接続点のある交差部分には、ラベルを置ける <sub>`net label placement`</sub>
+- 端子の上で配線が交わる所は、接続点がなくても端子でつながっているので、ラベルを置ける <sub>`net label placement`</sub>
+- 配線を非表示にしていても、配線の上に置いたラベルは接続ありとして扱い、つながっていない交差には置かない <sub>`net label placement`</sub>
 - すでにラベルがある位置をクリックすると、そのラベルを返す <sub>`net label placement`</sub>
 - ラベルの文字の上をクリックすると、そのラベルを掴む。文字から離れた配線の上は掴まない <sub>`net label placement`</sub>
+- 注記文字高を小さくしたシートでは、小さく描かれた文字の範囲だけでラベルを掴む <sub>`net label placement`</sub>
+- 2本の配線が近いときは、クリックに近い方の配線を選ぶ <sub>`wire lookup`</sub>
 
 ### placeToolsController
 
 - 配線の交差部分をクリックすると接続点を1回の編集で置き、ツールは続く <sub>`junction tool`</sub>
 - 図面に反映する前に続けてクリックしても、接続点は重ならない <sub>`junction tool`</sub>
+- 前の接続点が図面に反映される前でも、別の位置のクリックは接続点になる <sub>`junction tool`</sub>
+- 非表示にした配線は、接続点のツールを選んだ時点で表示に戻る。ネットラベルと文字も同じ <sub>`junction tool`</sub>
 - 配線のない所をクリックすると、何も置かずに理由を表示する <sub>`junction tool`</sub>
 - 盤レイアウトシートでは、接続点、ネットラベル、文字のツールに切り替わらない <sub>`junction tool`</sub>
 - Esc で選択ツールへ戻る <sub>`junction tool`</sub>
@@ -7834,6 +7855,9 @@
 - ツールを替えると、入力中の内容を確定してから替える <sub>`net label and text tools`</sub>
 - 新しく引く配線は、現在の電線種別の線色と線径になり、最近使った電線に残る <sub>`current wire type`</sub>
 - 配線から取得は、クリックした配線の線色と線径を設定して、元のツールへ戻る <sub>`current wire type`</sub>
+- 接続点やほかの要素と重なる所でも、クリックした配線の線色と線径を取得する <sub>`current wire type`</sub>
+- 配線を図面に反映できなかったときは、最近使った電線に残さない <sub>`current wire type`</sub>
+- 配線を反映している間に線色を変えても、最近使った電線には引いた配線の線色が残る <sub>`current wire type`</sub>
 - 配線のない所をクリックすると、設定を変えずに取得を続ける <sub>`current wire type`</sub>
 
 ### reference
