@@ -14,6 +14,7 @@ use crate::device::{Device, DeviceId, Function, FunctionKind, FunctionOrigin};
 use crate::diagnostic::Diagnostic;
 use crate::model::{Entity, EntityId, Project, Sheet, SymbolInstance};
 use crate::relay_xref::{allocate_contacts, parse_contact_config, relay_role, ContactConfig, RelayRole};
+use crate::timer::{delay_of, Delay};
 
 /// 機器表。
 pub type Devices = BTreeMap<DeviceId, Device>;
@@ -57,6 +58,14 @@ impl Use {
         let borrowed = !exact && matches!(self, Use::No | Use::Nc) && f.kind == FunctionKind::ContactCo;
         let count = if f.kind == FunctionKind::ContactCo { 3 } else { self.pins().len() };
         (f.kind == kind || borrowed) && f.terminals.len() == count
+    }
+}
+
+/// シンボル`symbol_id`のピン番号 (機能の`terminals`の並び)。タイマのc接点は15・18・16。
+fn pins_of(symbol_id: &str, used: Use) -> &'static [&'static str] {
+    match used {
+        Use::Co if !delay_of(symbol_id).is_none() => &["15", "18", "16"],
+        _ => used.pins(),
     }
 }
 
@@ -122,16 +131,21 @@ fn placed<'a>(devices: &'a Devices, s: &SymbolInstance) -> Option<(&'a Device, O
     Some((device, function))
 }
 
+/// 機能`f`に、シンボル`symbol_id` (使い方`used`) を置けるか。接点は遅延の区分も合うもの。
+fn fits_symbol(symbol_id: &str, used: Use, f: &Function, exact: bool) -> bool {
+    used.fits(f, exact) && (matches!(used, Use::Coil | Use::Main) || f.delay == delay_of(symbol_id))
+}
+
 /// 機能の端子番号を、シンボル`s`のピン番号ごとにしたもの。機能が無ければNone (ピン番号のまま書く)。
 pub fn pin_labels(devices: &Devices, s: &SymbolInstance) -> Option<Vec<(&'static str, String)>> {
     let used = use_of(&s.symbol_id)?;
-    let f = placed(devices, s)?.1.filter(|f| used.fits(f, false))?;
+    let f = placed(devices, s)?.1.filter(|f| fits_symbol(&s.symbol_id, used, f, false))?;
     let terminals: Vec<&String> = match (used, f.kind, f.terminals.as_slice()) {
         (Use::No, FunctionKind::ContactCo, [com, no, _]) => vec![com, no],
         (Use::Nc, FunctionKind::ContactCo, [com, _, nc]) => vec![com, nc],
         _ => f.terminals.iter().collect(),
     };
-    Some(used.pins().iter().copied().zip(terminals.into_iter().cloned()).collect())
+    Some(pins_of(&s.symbol_id, used).iter().copied().zip(terminals.into_iter().cloned()).collect())
 }
 
 /// 接点表に書くシンボル`s`の端子。機能を持つ機器の、機能の無い接点は[`crate::relay_xref::CONTACT_UNUSED`]。
@@ -142,7 +156,7 @@ pub(crate) fn contact_text(devices: &Devices, s: &SymbolInstance) -> Option<Stri
         return None;
     }
     let used = use_of(&s.symbol_id)?;
-    Some(match function.filter(|f| used.fits(f, false)) {
+    Some(match function.filter(|f| fits_symbol(&s.symbol_id, used, f, false)) {
         Some(f) if f.kind == FunctionKind::ContactCo && used != Use::Co => {
             pin_labels(devices, s)?.into_iter().map(|p| p.1).collect::<Vec<_>>().join("-")
         }
@@ -169,7 +183,7 @@ pub(crate) fn valid_terminals(f: &Function) -> bool {
 
 /// 同じ種類・同じ端子の機能が2つある (2つのシンボルが同じ番号になる)。
 pub(crate) fn repeats_terminals(functions: &[Function]) -> bool {
-    functions.iter().enumerate().any(|(i, f)| functions[..i].iter().any(|g| g.kind == f.kind && g.terminals == f.terminals))
+    functions.iter().enumerate().any(|(i, f)| functions[..i].iter().any(|g| g.kind == f.kind && g.terminals == f.terminals && g.delay == f.delay))
 }
 
 /// 部品の端子の定義 (JSON) を読む。`[{"kind":"contact_no","terminals":["13","14"]}]`の形で、c接点の
@@ -181,13 +195,15 @@ pub fn parse_template(raw: &str) -> Option<Vec<Function>> {
     struct Entry {
         kind: FunctionKind,
         terminals: Vec<String>,
+        #[serde(default)]
+        delay: Delay,
     }
     let entries: Vec<Entry> = serde_json::from_str(raw).ok()?;
     let functions: Vec<Function> = entries
         .into_iter()
         .map(|e| {
             let terminals = e.terminals.iter().map(|t| t.trim().to_string()).collect();
-            let mut f = Function { key: String::new(), kind: e.kind, terminals, origin: FunctionOrigin::Part };
+            let mut f = Function { key: String::new(), kind: e.kind, terminals, origin: FunctionOrigin::Part, delay: e.delay };
             f.key = function_text(&f);
             f
         })
@@ -205,10 +221,19 @@ pub fn parse_template(raw: &str) -> Option<Vec<Function>> {
 pub(crate) struct Member<'a> {
     pub symbol: &'a SymbolInstance,
     pub used: Use,
+    /// タイマのコイルと限時接点の遅延の区分。
+    pub delay: Delay,
     /// 整え案のシートはシートごとに別々に割り当てる (元のシートはNone)。
     pub layer: Option<usize>,
     /// この編集で入ったか、置き場が変わった。同じ機能を求めたら、前からあるシンボルが優先。
     pub newcomer: bool,
+}
+
+impl Member<'_> {
+    /// 機能`f`に置けるか (接点は遅延の区分も合うもの)。`exact`は同じ種類だけ。
+    fn fits(&self, f: &Function, exact: bool) -> bool {
+        fits_symbol(&self.symbol.symbol_id, self.used, f, exact)
+    }
 }
 
 /// 属性`attr`の値。コイルのもの、次に読み順で先のものを使う。
@@ -225,29 +250,34 @@ fn attr<'a>(members: &[Member<'a>], attr: &str) -> impl Iterator<Item = &'a str>
 }
 
 /// 鍵から接点の極の順番を読む (「13-14」は1番目のa接点の形、「21-22」は2番目のb接点の形)。
-fn pole_of(key: &str) -> Option<(usize, Use)> {
+/// 末尾の5〜8はタイマの限時接点 (「17-18」「15-16」) で、3番目の値がtrue。
+fn pole_of(key: &str) -> Option<(usize, Use, bool)> {
     let parts: Vec<&str> = key.split('-').collect();
     let (position, _) = parts.first()?.split_at_checked(parts[0].len().checked_sub(1)?)?;
     let position: usize = position.parse().ok()?;
-    let kind = match parts.as_slice() {
-        [a, b] if a.ends_with('3') && b.ends_with('4') => Use::No,
-        [a, b] if a.ends_with('1') && b.ends_with('2') => Use::Nc,
-        [a, _, _] if a.ends_with('1') => Use::Co,
+    let (kind, timed) = match parts.as_slice() {
+        [a, b] if a.ends_with('3') && b.ends_with('4') => (Use::No, false),
+        [a, b] if a.ends_with('1') && b.ends_with('2') => (Use::Nc, false),
+        [a, _, _] if a.ends_with('1') => (Use::Co, false),
+        [a, b] if a.ends_with('7') && b.ends_with('8') => (Use::No, true),
+        [a, b] if a.ends_with('5') && b.ends_with('6') => (Use::Nc, true),
+        [a, _, _] if a.ends_with('5') => (Use::Co, true),
         _ => return None,
     };
-    Some((position, kind))
+    Some((position, kind, timed))
 }
 
-fn generated(position: usize, used: Use) -> Function {
+fn generated(position: usize, used: Use, delay: Delay) -> Function {
     let n = |d: u8| format!("{position}{d}");
+    let timed = !delay.is_none();
     let (kind, terminals) = match used {
         Use::Coil => (FunctionKind::Coil, vec!["A1".to_string(), "A2".to_string()]),
-        Use::No => (FunctionKind::ContactNo, vec![n(3), n(4)]),
-        Use::Nc => (FunctionKind::ContactNc, vec![n(1), n(2)]),
-        Use::Co => (FunctionKind::ContactCo, vec![n(1), n(4), n(2)]),
+        Use::No => (FunctionKind::ContactNo, if timed { vec![n(7), n(8)] } else { vec![n(3), n(4)] }),
+        Use::Nc => (FunctionKind::ContactNc, if timed { vec![n(5), n(6)] } else { vec![n(1), n(2)] }),
+        Use::Co => (FunctionKind::ContactCo, if timed { vec![n(5), n(8), n(6)] } else { vec![n(1), n(4), n(2)] }),
         Use::Main => unreachable!("接点構成に主接点は無い"),
     };
-    let mut f = Function { key: String::new(), kind, terminals, origin: FunctionOrigin::Generated };
+    let mut f = Function { key: String::new(), kind, terminals, origin: FunctionOrigin::Generated, delay };
     f.key = function_text(&f);
     f
 }
@@ -302,17 +332,20 @@ fn from_config(config: ContactConfig, current: &[Function], members: &[Member]) 
     let mut left = config;
     let contacts: Vec<&Member> =
         members.iter().filter(|m| m.layer.is_none() && m.used != Use::Coil && m.used != Use::Main).collect();
-    let mut poles: BTreeMap<usize, Use> = BTreeMap::new();
+    // タイマの未使用の接点は、コイルと同じ区分の限時接点
+    let coil = members.iter().find(|m| m.layer.is_none() && m.used == Use::Coil).map_or(Delay::None, |m| m.delay);
+    // 鍵は (限時接点か, 番号)。遅延のない接点と限時接点は、番号を別々に数える
+    let mut poles: BTreeMap<(bool, usize), (Use, Delay)> = BTreeMap::new();
     let mut placed = vec![false; contacts.len()];
     for newcomer in [false, true] {
         for (i, m) in contacts.iter().enumerate().filter(|(_, m)| m.newcomer == newcomer) {
             let Some(key) = m.symbol.function.as_deref() else { continue };
             // 部品の番号 (「53-54」など) は、接点構成の極の順番としては読まない
             let own = current.iter().any(|f| f.key == key && f.origin == FunctionOrigin::Generated);
-            let Some((position, kind)) = pole_of(key).filter(|(p, _)| *p >= 1 && (own || *p <= total)) else { continue };
-            let fits = kind == m.used || (kind == Use::Co && matches!(m.used, Use::No | Use::Nc));
-            if fits && !poles.contains_key(&position) && take(&mut left, kind) {
-                poles.insert(position, kind);
+            let Some((position, kind, timed)) = pole_of(key).filter(|(p, ..)| *p >= 1 && (own || *p <= total)) else { continue };
+            let fits = (kind == m.used || (kind == Use::Co && matches!(m.used, Use::No | Use::Nc))) && timed == !m.delay.is_none();
+            if fits && !poles.contains_key(&(timed, position)) && take(&mut left, kind) {
+                poles.insert((timed, position), (kind, m.delay));
                 placed[i] = true;
             }
         }
@@ -326,10 +359,12 @@ fn from_config(config: ContactConfig, current: &[Function], members: &[Member]) 
         co: rest.co - allocation.shortage.co,
     };
     let mut skipped = BTreeSet::new();
-    let mut position = 1;
+    let mut next = [1usize; 2];
     for (m, _) in contacts.iter().zip(&placed).filter(|(_, placed)| !**placed) {
-        while poles.contains_key(&position) {
-            position += 1;
+        let timed = !m.delay.is_none();
+        let position = &mut next[usize::from(timed)];
+        while poles.contains_key(&(timed, *position)) {
+            *position += 1;
         }
         let own = match m.used {
             Use::No => &mut quota.no,
@@ -338,20 +373,25 @@ fn from_config(config: ContactConfig, current: &[Function], members: &[Member]) 
         };
         if *own > 0 {
             *own -= 1;
-            poles.insert(position, m.used);
+            poles.insert((timed, *position), (m.used, m.delay));
         } else {
-            skipped.insert(position);
+            skipped.insert((timed, *position));
         }
-        position += 1;
+        *position += 1;
     }
     let spare = allocation.spare;
     for (used, count) in [(Use::No, spare.no), (Use::Nc, spare.nc), (Use::Co, spare.co)] {
         for _ in 0..count {
-            let free = (1..).find(|p| !poles.contains_key(p) && !skipped.contains(p)).expect("空いた番号");
-            poles.insert(free, used);
+            let timed = !coil.is_none();
+            let free = (1..)
+                .find(|p| !poles.contains_key(&(timed, *p)) && !skipped.contains(&(timed, *p)))
+                .expect("空いた番号");
+            poles.insert((timed, free), (used, coil));
         }
     }
-    std::iter::once(generated(0, Use::Coil)).chain(poles.into_iter().map(|(p, u)| generated(p, u))).collect()
+    std::iter::once(generated(0, Use::Coil, coil))
+        .chain(poles.into_iter().map(|((_, p), (u, delay))| generated(p, u, delay)))
+        .collect()
 }
 
 /// `functions`の中で、`key`の機能が同じ種類の何番目か。
@@ -375,7 +415,7 @@ fn place(derived: &[Function], current: &[Function], members: &[Member]) -> Vec<
         for newcomer in [false, true] {
             for (i, m) in here().filter(|(_, m)| m.newcomer == newcomer) {
                 let Some(key) = m.symbol.function.as_deref() else { continue };
-                if let Some(f) = derived.iter().find(|f| f.key == key && m.used.fits(f, false)) {
+                if let Some(f) = derived.iter().find(|f| f.key == key && m.fits(f, false)) {
                     if taken.insert(&f.key) {
                         keys[i] = Some(f.key.clone());
                     }
@@ -389,7 +429,7 @@ fn place(derived: &[Function], current: &[Function], members: &[Member]) -> Vec<
                 continue;
             }
             let Some((kind, n)) = ordinal(current, key) else { continue };
-            if let Some(f) = derived.iter().filter(|f| f.kind == kind).nth(n).filter(|f| m.used.fits(f, false)) {
+            if let Some(f) = derived.iter().filter(|f| f.kind == kind).nth(n).filter(|f| m.fits(f, false)) {
                 if taken.insert(&f.key) {
                     keys[i] = Some(f.key.clone());
                 }
@@ -400,7 +440,7 @@ fn place(derived: &[Function], current: &[Function], members: &[Member]) -> Vec<
                 if keys[i].is_some() {
                     continue;
                 }
-                if let Some(f) = derived.iter().find(|f| m.used.fits(f, exact) && !taken.contains(f.key.as_str())) {
+                if let Some(f) = derived.iter().find(|f| m.fits(f, exact) && !taken.contains(f.key.as_str())) {
                     taken.insert(&f.key);
                     keys[i] = Some(f.key.clone());
                 }
@@ -427,7 +467,12 @@ pub(crate) fn assign(current: &[Function], members: &[Member]) -> (Vec<Function>
         let short = allocate_contacts(config, count_contacts(members.iter())).shortage;
         // a接点が借りていた極がc接点に要るときなど、接点構成で足りるのに置けなければ作り直す
         let fits = without.no + without.nc + without.co <= short.no + short.nc + short.co;
-        if fits && relay.iter().all(|f| f.origin == FunctionOrigin::Generated) && covers(config, &relay) {
+        // コイルを限時動作と限時復帰で置き換えたら、未使用の接点の区分も作り直す
+        let same_delay = members
+            .iter()
+            .filter(|m| m.layer.is_none() && m.used == Use::Coil)
+            .all(|m| relay.iter().any(|f| f.kind == FunctionKind::Coil && f.delay == m.delay));
+        if fits && same_delay && relay.iter().all(|f| f.origin == FunctionOrigin::Generated) && covers(config, &relay) {
             (relay, keys)
         } else {
             let made = from_config(config, &relay, members);

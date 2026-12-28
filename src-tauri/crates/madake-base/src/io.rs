@@ -444,6 +444,14 @@ pub const MIGRATION_STEPS: &[MigrationStep] = &[
         typed: Some(crate::mech::migrate),
     },
     added(crate::numbering_rule::NUMBER_POTENTIAL_FORMAT, "numbering per connection and potential name in wire numbers"),
+    // 内容は変えないが、前の版のビルドで開けるファイルを残す
+    MigrationStep {
+        to: crate::timer::TIMER_DELAY_FORMAT,
+        about: "delay of a device function (timer contacts)",
+        changes_meaning: true,
+        raw: None,
+        typed: None,
+    },
 ];
 
 /// v35: 配線に書いた線番を線番の表へ移す (文字は変えない)。線番の無い配線に、ラベルでつながるほかのシートの

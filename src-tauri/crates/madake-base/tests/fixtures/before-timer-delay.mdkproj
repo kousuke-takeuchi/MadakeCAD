@@ -1,0 +1,126 @@
+{
+  "format_version": 45,
+  "name": "timer delay",
+  "sheets": [
+    {
+      "id": "9ffb0cac-32ec-46d3-950c-30d8cb36aa57",
+      "name": "Sheet1",
+      "kind": "schematic",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {
+        "company": "",
+        "title": "",
+        "drawing_no": "",
+        "scale": "",
+        "date": "",
+        "designed": "",
+        "drawn": "",
+        "checked": "",
+        "approved": "",
+        "rev": ""
+      },
+      "revisions": [],
+      "annotation_text_mm": null,
+      "entities": {
+        "00000000-0000-0000-0000-000000000001": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000001",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 20.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {
+            "function_template": "[{\"kind\":\"coil\",\"terminals\":[\"A1\",\"A2\"]},{\"kind\":\"contact_co\",\"terminals\":[\"11\",\"14\",\"12\"]},{\"kind\":\"contact_no\",\"terminals\":[\"23\",\"24\"]}]"
+          },
+          "device": "6d646b64-6576-6963-6500-000000000000",
+          "function": "A1-A2"
+        },
+        "00000000-0000-0000-0000-000000000002": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000002",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 60.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {},
+          "device": "6d646b64-6576-6963-6500-000000000000",
+          "function": "23-24"
+        },
+        "00000000-0000-0000-0000-000000000003": {
+          "kind": "symbol",
+          "id": "00000000-0000-0000-0000-000000000003",
+          "symbol_id": "relay_contact_nc",
+          "at": {
+            "x": 100.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {},
+          "device": "6d646b64-6576-6963-6500-000000000000",
+          "function": "11-12-14"
+        }
+      }
+    }
+  ],
+  "wire_parts": [],
+  "plc_assignments": [],
+  "frame_template": null,
+  "no": null,
+  "mech_links": [],
+  "plc_generate": null,
+  "devices": {
+    "6d646b64-6576-6963-6500-000000000000": {
+      "id": "6d646b64-6576-6963-6500-000000000000",
+      "tag": {
+        "product": "K1"
+      },
+      "kind": "relay",
+      "functions": [
+        {
+          "key": "A1-A2",
+          "kind": "coil",
+          "terminals": [
+            "A1",
+            "A2"
+          ],
+          "origin": "part"
+        },
+        {
+          "key": "11-12-14",
+          "kind": "contact_co",
+          "terminals": [
+            "11",
+            "14",
+            "12"
+          ],
+          "origin": "part"
+        },
+        {
+          "key": "23-24",
+          "kind": "contact_no",
+          "terminals": [
+            "23",
+            "24"
+          ],
+          "origin": "part"
+        }
+      ]
+    }
+  }
+}

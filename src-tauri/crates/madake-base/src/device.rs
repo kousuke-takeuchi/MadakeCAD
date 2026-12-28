@@ -189,6 +189,9 @@ pub struct Function {
     pub terminals: Vec<String>,
     #[serde(default)]
     pub origin: FunctionOrigin,
+    /// 遅延の区分 (タイマのコイルと限時接点、v46)。
+    #[serde(default, skip_serializing_if = "crate::timer::Delay::is_none")]
+    pub delay: crate::timer::Delay,
 }
 
 /// 機器。

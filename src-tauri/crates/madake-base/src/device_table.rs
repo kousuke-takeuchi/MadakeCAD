@@ -684,6 +684,7 @@ impl<'a> Table<'a> {
                 kind: FunctionKind::Pin,
                 terminals: Vec::new(),
                 origin: FunctionOrigin::Generated,
+                delay: Default::default(),
             })
             .collect();
         let Some(device) = self.project.devices.get_mut(&id) else { return };
@@ -732,6 +733,7 @@ impl<'a> Table<'a> {
                 Member {
                     symbol: s,
                     used: device_function::use_of(&s.symbol_id).expect("上で絞った"),
+                    delay: crate::timer::delay_of(&s.symbol_id),
                     layer: project.sheets[loc.0].is_variant().then_some(loc.0),
                     newcomer: self.newcomers.contains(loc),
                 }

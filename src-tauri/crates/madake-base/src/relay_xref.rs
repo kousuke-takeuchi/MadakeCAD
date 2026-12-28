@@ -22,6 +22,7 @@ use crate::diagnostic::{Diagnostic, Severity};
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Project, Sheet, SheetId, SymbolInstance, XrefStyle};
 use crate::symbol::SymbolDef;
+use crate::timer::{delay_of, Delay};
 use crate::wire_note::{NoteAlign, WireNote};
 
 /// 接点構成を持たせるシンボル属性のキー。部品DBの`contact_config`列を配置時に写す。
@@ -82,6 +83,11 @@ pub fn relay_role(symbol_id: &str) -> Option<RelayRole> {
         CONTACT_NO_SYMBOL_ID => Some(RelayRole::ContactNo),
         CONTACT_NC_SYMBOL_ID => Some(RelayRole::ContactNc),
         CONTACT_CO_SYMBOL_ID => Some(RelayRole::ContactCo),
+        // タイマのコイルと限時接点は、リレーのコイルと接点 (区別は遅延の区分 [`delay_of`])
+        "timer_on_coil" | "timer_off_coil" => Some(RelayRole::Coil),
+        "timer_on_contact_no" | "timer_off_contact_no" => Some(RelayRole::ContactNo),
+        "timer_on_contact_nc" | "timer_off_contact_nc" => Some(RelayRole::ContactNc),
+        "timer_on_contact_co" | "timer_off_contact_co" => Some(RelayRole::ContactCo),
         _ => None,
     }
 }
@@ -104,6 +110,9 @@ pub struct RelayFunction {
     pub sheet_name: String,
     /// ゾーンアドレス (例 "C2")。
     pub zone: String,
+    /// タイマのコイルと限時接点の遅延の区分。
+    #[serde(default, skip_serializing_if = "Delay::is_none")]
+    pub delay: Delay,
 }
 
 impl RelayFunction {
@@ -135,8 +144,8 @@ pub struct RelayTerminals {
     pub coil: Option<String>,
     /// 接点ごとの端子。
     pub contacts: BTreeMap<EntityId, String>,
-    /// まだ使っていない接点の (種別, 端子)。
-    pub spare: Vec<(RelayRole, String)>,
+    /// まだ使っていない接点の (種別, 端子, 遅延の区分)。
+    pub spare: Vec<(RelayRole, String, Delay)>,
 }
 
 /// 接点構成 (部品DBの実装数)。使用中の接点の数を数えるときにも使う。
@@ -201,6 +210,9 @@ pub struct ContactMapRow {
     pub role: RelayRole,
     /// 図面に置かれている接点のentity id。未使用行はNone。
     pub entity_id: Option<EntityId>,
+    /// タイマの限時接点の遅延の区分。
+    #[serde(default, skip_serializing_if = "Delay::is_none")]
+    pub delay: Delay,
 }
 
 /// 接点構成の文字列を読む。例 `"2NO+2NC"` → a接点2・b接点2、`"2CO"` → c接点2。
@@ -249,7 +261,26 @@ pub fn terminal_pair(position: usize, role: RelayRole) -> String {
     }
 }
 
+/// タイマの限時接点の端子対 (IEC 60947-5-1の限時機能の番号)。b接点は5/6、a接点は7/8、c接点は「15-16-18」の形。
+pub fn timed_terminal_pair(position: usize, role: RelayRole) -> String {
+    match role {
+        RelayRole::Coil => "A1-A2".to_string(),
+        RelayRole::ContactNo => format!("{position}7-{position}8"),
+        RelayRole::ContactNc => format!("{position}5-{position}6"),
+        RelayRole::ContactCo => format!("{position}5-{position}6-{position}8"),
+    }
+}
+
 impl RelayDevice {
+    /// 遅延のない接点と限時接点を別々に数えた、読み順で`position`番目の接点の端子対。
+    fn pair(position: usize, role: RelayRole, delay: Delay) -> String {
+        if delay.is_none() {
+            terminal_pair(position, role)
+        } else {
+            timed_terminal_pair(position, role)
+        }
+    }
+
     /// 接点構成 (読めなければNone)。
     pub fn contact_config(&self) -> Option<ContactConfig> {
         parse_contact_config(&self.contact_config_raw)
@@ -268,27 +299,34 @@ impl RelayDevice {
     /// コイルの下に描く接点マップ。配置済みの接点を図面の読み順に並べ、接点構成が
     /// 分かっていれば残りの未使用接点を [`CONTACT_UNUSED`] の行として続ける。
     pub fn contact_map(&self) -> Vec<ContactMapRow> {
+        // [遅延のない接点, 限時接点] の数
+        let mut counted = [0usize; 2];
         let mut rows: Vec<ContactMapRow> = self
             .contacts
             .iter()
-            .enumerate()
-            .map(|(i, c)| ContactMapRow {
-                terminals: self
-                    .terminals
-                    .as_ref()
-                    .and_then(|t| t.contacts.get(&c.entity_id).cloned())
-                    .unwrap_or_else(|| terminal_pair(i + 1, c.role)),
-                address: c.address(),
-                role: c.role,
-                entity_id: Some(c.entity_id),
+            .map(|c| {
+                let position = &mut counted[usize::from(!c.delay.is_none())];
+                *position += 1;
+                ContactMapRow {
+                    terminals: self
+                        .terminals
+                        .as_ref()
+                        .and_then(|t| t.contacts.get(&c.entity_id).cloned())
+                        .unwrap_or_else(|| Self::pair(*position, c.role, c.delay)),
+                    address: c.address(),
+                    role: c.role,
+                    entity_id: Some(c.entity_id),
+                    delay: c.delay,
+                }
             })
             .collect();
         if let Some(t) = &self.terminals {
-            rows.extend(t.spare.iter().map(|(role, terminals)| ContactMapRow {
+            rows.extend(t.spare.iter().map(|(role, terminals, delay)| ContactMapRow {
                 terminals: terminals.clone(),
                 address: CONTACT_UNUSED.to_string(),
                 role: *role,
                 entity_id: None,
+                delay: *delay,
             }));
             return rows;
         }
@@ -301,13 +339,18 @@ impl RelayDevice {
             (RelayRole::ContactNc, spare.nc),
             (RelayRole::ContactCo, spare.co),
         ];
+        // タイマの未使用の接点は、コイルと同じ区分の限時接点
+        let delay = self.coils.first().map_or(Delay::None, |c| c.delay);
         for (role, count) in spare {
             for _ in 0..count {
+                let position = &mut counted[usize::from(!delay.is_none())];
+                *position += 1;
                 rows.push(ContactMapRow {
-                    terminals: terminal_pair(rows.len() + 1, role),
+                    terminals: Self::pair(*position, role, delay),
                     address: CONTACT_UNUSED.to_string(),
                     role,
                     entity_id: None,
+                    delay,
                 });
             }
         }
@@ -403,6 +446,7 @@ fn collect_devices<'a>(devices: &Devices, sheets: impl Iterator<Item = (usize, &
                 sheet_no,
                 sheet_name: sheet.name.clone(),
                 zone: crate::xref::zone_at(sheet, s.at),
+                delay: delay_of(&s.symbol_id),
             };
             match role {
                 RelayRole::Coil => device.coils.push(function),
@@ -480,7 +524,7 @@ fn relay_terminals(
                 FunctionKind::ContactCo => RelayRole::ContactCo,
                 _ => return None,
             };
-            Some((role, device_function::function_text(f)))
+            Some((role, device_function::function_text(f), f.delay))
         })
         .collect();
     let coil = relay
@@ -563,7 +607,7 @@ pub fn sheet_device_blocks(project: &Project, sheet_id: SheetId) -> BTreeMap<Ent
     let devices = devices_seen_from(project, sheet_id);
     for entity in sheet.entities.values() {
         let Entity::Symbol(s) = entity else { continue };
-        if s.symbol_id != COIL_SYMBOL_ID || !is_device_block(s) {
+        if relay_role(&s.symbol_id) != Some(RelayRole::Coil) || !is_device_block(s) {
             continue;
         }
         let reference = s.reference.trim();
@@ -1728,12 +1772,14 @@ mod tests {
                 address: "/2.B3".into(),
                 role: RelayRole::ContactNo,
                 entity_id: None,
+                delay: Default::default(),
             },
             ContactMapRow {
                 terminals: "21-22".into(),
                 address: CONTACT_UNUSED.into(),
                 role: RelayRole::ContactNc,
                 entity_id: None,
+                delay: Default::default(),
             },
         ];
         let layout = contact_map_layout(&rows, 100.0, 60.0);
@@ -2074,6 +2120,7 @@ mod tests {
                 address: "/1.B3".into(),
                 role: RelayRole::ContactNo,
                 entity_id: None,
+                delay: Default::default(),
             }],
         };
         let layout = device_block_layout(&block);
@@ -2100,6 +2147,7 @@ mod tests {
                 address: "/1.B3".into(),
                 role: RelayRole::ContactNo,
                 entity_id: None,
+                delay: Default::default(),
             }],
         };
         let layout = device_block_layout(&block);
@@ -2125,6 +2173,7 @@ mod tests {
                     address: format!("/1.B{}", i + 1),
                     role: RelayRole::ContactNo,
                     entity_id: None,
+                    delay: Default::default(),
                 })
                 .collect(),
         }
@@ -2167,6 +2216,7 @@ mod tests {
                     address: "/1.B3".into(),
                     role: RelayRole::ContactCo,
                     entity_id: None,
+                    delay: Default::default(),
                 }],
                 ..demo_block("", 0)
             },
@@ -2255,6 +2305,7 @@ mod tests {
                 address: "/1.B3".into(),
                 role: RelayRole::ContactNo,
                 entity_id: None,
+                delay: Default::default(),
             }],
         };
         let layout = device_block_layout(&block);
@@ -2307,12 +2358,14 @@ mod tests {
                     address: "/1.B3".into(),
                     role: RelayRole::ContactNo,
                     entity_id: None,
+                    delay: Default::default(),
                 },
                 ContactMapRow {
                     terminals: "21-22".into(),
                     address: CONTACT_UNUSED.into(),
                     role: RelayRole::ContactNc,
                     entity_id: None,
+                    delay: Default::default(),
                 },
             ],
         };

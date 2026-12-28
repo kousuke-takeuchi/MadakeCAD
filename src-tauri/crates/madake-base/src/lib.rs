@@ -88,6 +88,7 @@ pub mod terminal_chart;
 pub mod text_color;
 pub mod text_style;
 pub mod tidy;
+pub mod timer;
 pub mod transform;
 pub mod variants;
 pub mod verify;
