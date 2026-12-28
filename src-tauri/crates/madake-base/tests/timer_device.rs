@@ -143,3 +143,23 @@ fn a_drawing_of_format_45_is_converted_and_kept() {
     assert_eq!(again.project.devices, loaded.project.devices);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// When a part with a terminal definition replaces the contact configuration, each drawn contact moves to the terminal of its own delay, whatever the order of the definition.
+/// 接点構成のタイマを端子の定義のある部品に変更すると、定義の並びによらず、それぞれの接点が同じ遅延の区分の端子に移ります。
+#[test]
+fn a_definition_set_later_keeps_the_order_within_each_delay() {
+    let mut engine = placed(&[
+        ("timer_on_coil", json!({"contact_config": "3NO"})),
+        ("relay_contact_no", json!({})),
+        ("timer_on_contact_no", json!({})),
+        ("timer_on_contact_no", json!({})),
+    ]);
+    assert_eq!(labels(&engine), ["A1 A2", "13 14", "17 18", "27 28"]);
+    let template = r#"[{"kind":"coil","terminals":["A1","A2"],"delay":"on"},{"kind":"contact_no","terminals":["57","58"],"delay":"on"},{"kind":"contact_no","terminals":["67","68"],"delay":"on"},{"kind":"contact_no","terminals":["13","14"]}]"#;
+    let sheet_id = engine.project().sheets[0].id;
+    let mut coil = engine.project().sheets[0].entities[&id(1)].clone();
+    let Entity::Symbol(s) = &mut coil else { panic!("symbol") };
+    s.attrs = [("function_template".to_string(), template.to_string())].into();
+    engine.execute(Command::UpdateEntity { sheet_id, entity: coil }).unwrap();
+    assert_eq!(labels(&engine), ["A1 A2", "13 14", "57 58", "67 68"]);
+}

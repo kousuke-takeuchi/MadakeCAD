@@ -394,11 +394,11 @@ fn from_config(config: ContactConfig, current: &[Function], members: &[Member]) 
         .collect()
 }
 
-/// `functions`の中で、`key`の機能が同じ種類の何番目か。
-fn ordinal(functions: &[Function], key: &str) -> Option<(FunctionKind, usize)> {
+/// `functions`の中で、`key`の機能が、同じ種類で遅延の区分も同じ機能の何番目か。
+fn ordinal(functions: &[Function], key: &str) -> Option<((FunctionKind, Delay), usize)> {
     let at = functions.iter().position(|f| f.key == key)?;
-    let kind = functions[at].kind;
-    Some((kind, functions[..at].iter().filter(|f| f.kind == kind).count()))
+    let group = (functions[at].kind, functions[at].delay);
+    Some((group, functions[..at].iter().filter(|f| (f.kind, f.delay) == group).count()))
 }
 
 /// シンボル (`members`の順 = 読み順) ごとに、一覧`derived`の機能の鍵を決める。`current`は前の一覧。
@@ -428,8 +428,8 @@ fn place(derived: &[Function], current: &[Function], members: &[Member]) -> Vec<
             if derived.iter().any(|f| f.key == key) {
                 continue;
             }
-            let Some((kind, n)) = ordinal(current, key) else { continue };
-            if let Some(f) = derived.iter().filter(|f| f.kind == kind).nth(n).filter(|f| m.fits(f, false)) {
+            let Some((group, n)) = ordinal(current, key) else { continue };
+            if let Some(f) = derived.iter().filter(|f| (f.kind, f.delay) == group).nth(n).filter(|f| m.fits(f, false)) {
                 if taken.insert(&f.key) {
                     keys[i] = Some(f.key.clone());
                 }
