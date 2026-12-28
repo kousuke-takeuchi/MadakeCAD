@@ -77,6 +77,7 @@ pub mod sheet_names;
 pub mod sim;
 pub mod spice;
 pub mod strip;
+pub mod strip_split;
 pub mod strip_content;
 pub mod strip_drawing;
 pub mod supply_net;

@@ -457,6 +457,15 @@ pub enum Command {
         #[serde(default)]
         end_b: Option<crate::model::CoreEnd>,
     },
+    /// 端子台のシンボル1つを2つに分ける ([`crate::strip_split`])。`poles`は新しいシンボルに描く端子の
+    /// 極の番号 (例 "5-8"、"1-4,9")。番号・ジャンパ・付属品は変わらない。配線は図面に残る。
+    SplitStripSymbol {
+        sheet_id: SheetId,
+        entity_id: EntityId,
+        poles: String,
+        to_sheet_id: SheetId,
+        at: crate::geometry::Point,
+    },
     /// 端子台の内部側の向きと、内外を入れ替える端子を置き換える。
     SetStripSides {
         id: crate::device::DeviceId,
@@ -2140,6 +2149,15 @@ impl Engine {
                     *follow_wires,
                 )?;
                 self.apply_all(&commands)
+            }
+            Command::SplitStripSymbol { sheet_id, entity_id, poles, to_sheet_id, at } => {
+                let split = crate::strip_split::plan(&self.project, *sheet_id, *entity_id, poles, *to_sheet_id, *at)?;
+                let (mut ops, mut inverse) = self.apply_all(&split.commands)?;
+                let (data_ops, data_inverse) =
+                    crate::connection_data::move_pins(&mut self.project, *entity_id, &split.pins);
+                ops.extend(data_ops);
+                inverse.extend(data_inverse);
+                Ok((ops, inverse))
             }
             Command::SetWireParts { wire_parts } => {
                 let old = self.project.wire_parts.clone();
