@@ -7,12 +7,20 @@ import { useDocumentStore } from "../stores/document";
 import { usePartsStore } from "../stores/parts";
 import { useTerminalCapacityStore } from "../stores/terminalCapacity";
 import { capacityText } from "./capacityText";
+import { MAX_SQ_ATTR, MAX_WIRES_ATTR } from "./terminalCapacity";
 
 const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }> }>();
 const capacity = useTerminalCapacityStore();
 const parts = usePartsStore();
 const { t } = useI18n();
 const store = useDocumentStore();
+
+/** 図面の部品の値が部品DBと同じか。違うときは「部品DB」と表示しない (検証は図面の値を使う)。 */
+const fromDb = computed(() => {
+  const same = (attr: string | undefined, db: string | undefined) => (attr ? Number(attr) : null) === (db ? Number(db) : null);
+  const attrs = props.entity.attrs ?? {};
+  return same(attrs[MAX_WIRES_ATTR], capacity.row?.wires) && same(attrs[MAX_SQ_ATTR], capacity.row?.sq);
+});
 
 /** 接地や電源の印は部品ではない (値はネット名) ので、行を表示しない。 */
 const netMark = computed(() => {
@@ -39,7 +47,7 @@ if (typeof window !== "undefined") {
         <template v-else>
           <template v-if="capacityText(entity, t)">
             <span class="mono">{{ capacityText(entity, t) }}</span>
-            <span class="badge">{{ t("terminalCapacity.fromDb") }}</span>
+            <span v-if="fromDb" class="badge">{{ t("terminalCapacity.fromDb") }}</span>
           </template>
           <span v-else class="badge warn">{{ t("terminalCapacity.unset") }}</span>
           <button class="link" @click="capacity.openFor(capacity.row.partNo)">{{ t("terminalCapacity.configure") }}</button>

@@ -295,7 +295,7 @@ lucideを使用。サイズ: リボン大=26、メニュー/パネル=14、リ�
 
 - 3つのダイアログは`wireNumberDialog.css`の枠に`ruleDialogs.css`を足して使う。誤りのある欄は`--err-fg`の枠、メッセージは`.msgbox`。
 - `TerminationRulesDialog.vue`: 幅800。編集できる表は順序44、線径78、端子の種類104、端末処理134、品番は残り、ストリップ長86、移動66、削除36。品番が収まらないときは末尾を省略し、ツールチップに全体。
-- `TerminalCapacityRow.vue`: プロパティの型番の下の行。値は図面の部品の属性、右に`info`のバッジ「部品DB」とリンク「設定...」。`TerminalCapacityDialog.vue`は幅460、ラベル列160。
+- `TerminalCapacityRow.vue`: プロパティの型番の下の行。値は図面の部品の属性、右に`info`のバッジ「部品DB」 (部品DBの値と同じときだけ) とリンク「設定...」。`TerminalCapacityDialog.vue`は幅460、ラベル列160。
 - `ElectricalSettingsDialog.vue`: 幅500。枠線の組3つ、ラベル列120、数値欄は幅88の右寄せ。許容電流の表は同じダイアログの中で2列に開く。「初期値に戻す」はフッタの左端。
 - 電気の設定は`useElectricalSettingsStore().openDialog()`で、どの画面からも開ける。
 - 新しい共通クラスは無い。

@@ -44,7 +44,7 @@ describe("terminal capacity of a part", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.restoreAllMocks();
-    useDocumentStore().project = project([[symbol("a", "SAMPLE-TB25"), symbol("b", "sample-tb25 ")], [symbol("c", "SAMPLE-TB25"), symbol("x", "SAMPLE-TB99")]]);
+    useDocumentStore().project = project([[symbol("a", "SAMPLE-TB25"), symbol("b", "SAMPLE-TB25 ")], [symbol("c", "SAMPLE-TB25"), symbol("x", "SAMPLE-TB99")]]);
   });
 
   // ja: 型番が部品DBにあるかを行に持ち、型番が空なら行はない
@@ -60,7 +60,7 @@ describe("terminal capacity of a part", () => {
   // ja: 同じ型番の部品はすべてのシートから数え、比較用の複製シートは数えない
   it("counts the placed parts across sheets without comparison copies", () => {
     const list = [[symbol("a", "P")], [symbol("b", "P")], [symbol("a2", "P")]];
-    const placed = placedParts(project(list, {}, 2), "p");
+    const placed = placedParts(project(list, {}, 2), "P");
     expect(placed.count).toBe(2);
     expect(placed.symbols).toHaveLength(3);
   });
@@ -72,6 +72,29 @@ describe("terminal capacity of a part", () => {
     const placed = placedParts(project(list, relay), "P");
     expect(placed.count).toBe(1);
     expect(placed.symbols.map((s) => s.entity.id)).toEqual(["coil", "no"]);
+  });
+
+  // ja: 型番は部品DBと同じく大文字と小文字を区別し、違う型番の部品には値を書かない
+  it("matches the part number exactly like the parts database", () => {
+    const placed = placedParts(project([[symbol("a", "SAMPLE-A1"), symbol("b", "sample-a1"), symbol("c", " SAMPLE-A1 ")]]), "SAMPLE-A1");
+    expect(placed.symbols.map((s) => s.entity.id)).toEqual(["a", "c"]);
+  });
+
+  // ja: 1台の機器に型番が2種類あるときは、型番が空の接点にどちらの値も書かない
+  it("leaves a contact without a part number alone when its device has two part numbers", () => {
+    const contactor = { d1: { id: "d1", kind: "contactor" } };
+    const list = [[symbol("coil", "P", { device: "d1" }), symbol("aux", "Q", { device: "d1" }), symbol("no", "", { device: "d1" })]];
+    for (const [partNo, id] of [["P", "coil"], ["Q", "aux"]]) {
+      expect(placedParts(project(list, contactor), partNo).symbols.map((s) => s.entity.id)).toEqual([id]);
+    }
+  });
+
+  // ja: 部分表示のブロックは1個に数え、端子ごとに描いた端子台は端子の数だけ数える
+  it("counts the partial views of a block as one part and terminals one by one", () => {
+    const count = (kind: string) =>
+      placedParts(project([[symbol("a", "P", { device: "d1" })], [symbol("b", "P", { device: "d1" })]], { d1: { id: "d1", kind } }), "P").count;
+    expect(count("block")).toBe(1);
+    expect(count("terminal_strip")).toBe(2);
   });
 
   // ja: 行の表記は図面の部品が持つ本数と線径で、どちらもなければ空になる
@@ -170,5 +193,35 @@ describe("terminal capacity of a part", () => {
     }
     store.edit({ wires: "1", sq: "-1" });
     expect([store.wiresBad, store.sqBad, store.canSave]).toEqual([false, true, false]);
+  });
+
+  // ja: 部品DBへの保存中はキャンセルできず、反映する部品と値は保存を始めたときのまま変わらない
+  it("keeps the part and the values of the save that is running", async () => {
+    const set = fakeDb();
+    let finish = () => {};
+    set.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const sent = spyBatch();
+    const store = useTerminalCapacityStore();
+    await store.openFor("SAMPLE-TB25");
+    store.edit({ wires: "2" });
+    const saving = store.save();
+    store.cancel();
+    expect(store.open).toBe(true);
+    store.edit({ wires: "9", reflect: false });
+    store.partNo = "SAMPLE-TB99";
+    finish();
+    expect(await saving).toBe(3);
+    expect(attrsSent(sent[0])).toEqual(["a", "b", "c"].map((id) => [id, { terminal_max_wires: "2" }]));
+  });
+
+  // ja: ［設定...］を押したときに部品DBの登録がなくなっていたら、画面を開かず、行に登録がないと表示する
+  it("updates the row instead of opening when the part is gone", async () => {
+    fakeDb();
+    const store = useTerminalCapacityStore();
+    await store.loadRow("SAMPLE-TB25");
+    fakeDb(null);
+    await store.openFor("SAMPLE-TB25");
+    expect(store.open).toBe(false);
+    expect(store.row).toEqual({ partNo: "SAMPLE-TB25", registered: false });
   });
 });

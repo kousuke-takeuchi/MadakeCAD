@@ -7,9 +7,6 @@ import type { Command, Project } from "../ipc";
 export const MAX_WIRES_ATTR = "terminal_max_wires";
 export const MAX_SQ_ATTR = "terminal_max_sq";
 
-/** 1台の機器を複数のシンボルで描く種類 (部品表と同じく1個に数える)。 */
-const ONE_BODY_KINDS = ["relay", "contactor", "breaker", "switch"];
-
 type Symbol = Extract<Project["sheets"][number]["entities"][string], { kind: "symbol" }>;
 
 export interface PlacedPart {
@@ -20,16 +17,23 @@ export interface PlacedPart {
 }
 
 export function placedParts(project: Project | null | undefined, partNo: string): PlacedPart {
-  const wanted = partNo.trim().toLowerCase();
+  // 部品DBと部品表は型番の大文字と小文字を区別する
+  const wanted = partNo.trim();
   const all = (project?.sheets ?? []).flatMap((sheet) =>
     Object.values(sheet.entities).flatMap((entity) => (entity.kind === "symbol" ? [{ sheet, entity }] : [])),
   );
-  const matches = (s: Symbol) => !!wanted && s.value.trim().toLowerCase() === wanted;
+  const matches = (s: Symbol) => !!wanted && s.value.trim() === wanted;
+  // 1台の機器を複数のシンボルで描くとき (リレー、部分表示のブロックなど) は1個。端子台だけは端子ごとに1個 (部品表と同じ)
   const oneBody = (s: Symbol): string | null => {
     const kind = s.device ? project?.devices?.[s.device]?.kind : undefined;
-    return s.device && (ONE_BODY_KINDS.includes(kind ?? "") || relayRole(s.symbol_id)) ? s.device : null;
+    return s.device && ((kind && kind !== "terminal_strip") || relayRole(s.symbol_id)) ? s.device : null;
   };
   const devices = new Set(all.filter((x) => matches(x.entity)).flatMap((x) => oneBody(x.entity) ?? []));
+  // 別の型番も持つ機器では、型番が空のシンボルがどちらの部品か分からないので書かない
+  for (const { entity } of all) {
+    const body = oneBody(entity);
+    if (body && entity.value.trim() && !matches(entity)) devices.delete(body);
+  }
   const chosen = all.filter(
     ({ entity }) => matches(entity) || (!entity.value.trim() && devices.has(oneBody(entity) ?? "")),
   );
