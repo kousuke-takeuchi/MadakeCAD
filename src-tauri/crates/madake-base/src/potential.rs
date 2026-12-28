@@ -613,6 +613,8 @@ fn conflicts(
 ) -> (Vec<usize>, Vec<Diagnostic>) {
     use Clash::{Conflict, Parallel};
     let mut found: BTreeMap<usize, (Fact, Fact, Clash)> = BTreeMap::new();
+    // 電源の両側の指定の差が、電源の電圧と合わないネット → −側の指定
+    let mut lows: BTreeMap<usize, Fact> = BTreeMap::new();
     let differ = |a: f64, b: f64| (a - b).abs() > a.abs().max(1.0) * 1e-6;
     for (ni, own) in facts.iter().enumerate() {
         let strong: Vec<&Fact> = own.iter().filter(|f| f.strong).collect();
@@ -652,6 +654,9 @@ fn conflicts(
                 None => v > 0.0 && differ(e, v) && (direct == 1 || e > v),
             };
             if wrong {
+                if let (false, Some(low)) = (found.contains_key(plus), entered_volts(*minus)) {
+                    lows.insert(*plus, low.clone());
+                }
                 found.entry(*plus).or_insert((high.clone(), (*fact).clone(), Conflict));
             }
         }
@@ -670,7 +675,15 @@ fn conflicts(
         .into_iter()
         .map(|(ni, (a, b, clash))| {
             let name = &netlist.nets[ni].name;
+            let low = lows.get(&ni);
             let (severity, message) = match clash {
+                // aは+側の指定、bは電源の+側の端子
+                Conflict if low.is_some() => {
+                    let low = low.expect("直前に確かめた");
+                    let difference = a.volts.unwrap_or(0.0) - low.volts.unwrap_or(0.0);
+                    let source = b.volts.unwrap_or(0.0);
+                    (Severity::Error, format!("ネット「{name}」に指定した電位が、電源{}の電圧と一致しません: 電源の電圧は {source} V、+側と−側の指定の差は {difference} V です。+側は {}、−側は {}", b.reference, a.describe(), low.describe()))
+                }
                 Conflict => (Severity::Error, format!("ネット「{name}」の電位が一致しません: {} と {}", a.describe(), b.describe())),
                 Parallel => (Severity::Warning, format!("ネット「{name}」に、電圧の違う電源が並列につながっています: {} と {}", a.describe(), b.describe())),
             };
@@ -679,7 +692,7 @@ fn conflicts(
                 code: CONFLICT.into(),
                 message,
                 sheet_id: a.sheet_id,
-                entity_ids: if a.entity_id == b.entity_id { vec![a.entity_id] } else { vec![a.entity_id, b.entity_id] },
+                entity_ids: if a.entity_id == b.entity_id { vec![a.entity_id] } else { std::iter::once(a.entity_id).chain(low.map(|f| f.entity_id)).chain([b.entity_id]).collect() },
             }
         })
         .collect();

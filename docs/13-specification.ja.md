@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**6751仕様項目**。
+全6領域・**6762仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1335,6 +1335,7 @@
 - 1つの電源の+と−、直流と交流の電源、または異なる相をつなぐとエラーになります。 <sub>`joining_different_supply_potentials_is_an_error`</sub>
 - 直列の電池、同じ向きの並列の電池、0V側の保護接地は、エラーにしません。 <sub>`ordinary_dc_arrangements_are_not_errors`</sub>
 - 電源の両側に電圧を指定したときは、その差が電源の電圧と合わなければエラーになります。 <sub>`entered_voltages_must_match_the_source_between_them`</sub>
+- 電源の両側に同じ電圧を指定すると、エラーは電源の電圧、指定の差、両側の場所を示し、3つとも選択できます。 <sub>`the_same_voltage_on_both_sides_of_a_source_names_what_conflicts`</sub>
 - 相の電位は遮断器の先のネットに引き継ぎ、接点を通じて2つの電源が届くネットはエラーにせず不明にします。 <sub>`a_potential_follows_protective_devices_without_raising_errors`</sub>
 - 整流器や変圧器を置いただけでは、電位の食い違いにしません。 <sub>`a_rectifier_or_transformer_raises_no_conflict`</sub>
 - 種類に合わない項目を持つ電位の指定は受け付けません。 <sub>`a_potential_definition_is_checked`</sub>
@@ -1544,7 +1545,10 @@
 - 部品の極数を超えて使えばやはりエラーになり、メッセージにc接点と示される。 <sub>`using_more_changeover_contacts_than_the_part_has_is_an_error`</sub>
 - c接点の図記号が使っている極は、a接点が借りることはできない。 <sub>`a_make_contact_cannot_borrow_a_pole_already_in_use`</sub>
 - 接点マップの表はコイルの真下に中央揃えで置かれ、接点1個につき1行ずつ下へ伸びる。 <sub>`contact_map_table_is_centred_under_the_coil`</sub>
-- 接点マップはコイルの外形の下にぶら下がり、コイル所在の文字は接点シンボルの右脇に置かれる。 <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- 接点マップはコイルの外形の下にぶら下がり、横向きの接点のコイル所在は、配線が右へ出るので外形のすぐ上に置かれる。 <sub>`annotations_are_anchored_to_the_symbol_outline`</sub>
+- コイル所在は、どの接点の図記号でも、回転やミラーをしても、ピンの配線にも、接点自身の参照記号・型番・機能ラベルにも重ならない。 <sub>`coil_location_keeps_off_the_wires_and_the_contacts_own_labels`</sub>
+- 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。離れた配線では動かない。 <sub>`coil_location_keeps_off_other_wires_of_the_sheet`</sub>
+- 機能ラベルのあるコイルでは、ラベルはいつもの位置に書かれ、接点マップはその下にぶら下がる。ラベルが無ければ、これまでどおり外形の2.5mm下になる。 <sub>`the_contact_map_hangs_below_the_function_label`</sub>
 - 切換接点のコイル所在は、上の配線に付く注記と重ならないよう逃げる (G22の衝突の再現)。 <sub>`coil_location_moves_off_a_colliding_wire_note`</sub>
 - 上も塞がっているときは、コイル所在は外形の下へ逃げる。 <sub>`coil_location_falls_back_below_when_above_is_also_occupied`</sub>
 - 接点自身に型番が書かれているときは、コイル所在はその文字の上へは逃げず、さらに先の外形の反対側へ回る (G22)。 <sub>`coil_location_does_not_escape_onto_the_instances_own_value_label`</sub>
@@ -2027,7 +2031,8 @@
 - 他のシートに相手がいないネットラベルには、クロスリファレンスの文字が出ない。 <sub>`svg_omits_cross_reference_when_there_is_no_counterpart`</sub>
 - プロジェクトの文脈なしにシート単体を書き出したときは、クロスリファレンスを描かない。 <sub>`svg_of_a_lone_sheet_has_no_cross_reference`</sub>
 - コイルのあるシートには、コイルの下に接点マップ(端子対と所在の行)が描かれる。 <sub>`svg_draws_the_contact_map_under_the_coil`</sub>
-- 接点のあるシートには、その脇にコイルの住所が丸括弧付きで描かれる。 <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- 接点のあるシートには、そのすぐ上にコイルの住所が丸括弧付きで描かれ、接点の右へ出る配線には重ならない。 <sub>`svg_draws_the_coil_location_beside_the_contact`</sub>
+- コイルの機能ラベルは、コイルと接点マップの間に印字され、接点マップと重ならない。 <sub>`svg_prints_the_coil_function_label_above_the_contact_map`</sub>
 - シート単体の書き出しでは相手のシートが分からないので、接点マップは描かれない。 <sub>`svg_of_a_lone_sheet_has_no_contact_map`</sub>
 - `hide_reference`属性が`"true"`のシンボルは、参照記号をデータには持ったまま印字しないので、嵌合するプラグ/ソケットの片方が同じ記号を二重に描かない。 <sub>`svg_does_not_print_a_hidden_designator`</sub>
 - `device_block`属性が`"true"`のコイルは、小さなコイル図形と別表の接点マップの代わりに、参照記号・型番・接点イメージをまとめた1つの外形として描かれる (G7)。 <sub>`svg_draws_a_device_block_for_a_flagged_coil`</sub>
@@ -2262,6 +2267,7 @@
 - 同梱テンプレートはどれも検証でエラー0・ERC警告0になる(浮いたピンの無い、そのまま使える出発点)。 <sub>`every_bundled_template_verifies_without_errors_or_erc_warnings`</sub>
 - モータ起動回路は、電池からの24Vと0Vの母線とモータの主回路を、どれもモータの電流が流れるので2sqで描き、制御の配線を0.75sqで描く。 <sub>`the_motor_starter_rails_are_two_square_on_both_sides`</sub>
 - モータ起動回路の0V側は、電池とモータの間が端から端まで2sqで、コンタクタのコイルは別の0.75sqの接続になる。 <sub>`the_motor_starter_return_has_one_size_per_connection`</sub>
+- 非常停止回路は、非常停止を専用のb接点の図記号で描き、24V側とリセットボタンの間につなぐ。操作するとリレーが復帰する。 <sub>`the_emergency_stop_template_uses_the_emergency_stop_symbol`</sub>
 - 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。 <sub>`the_same_template_can_be_applied_twice`</sub>
 - テンプレートは複数シートのプロジェクトでも、指定したシートにだけ入る。 <sub>`a_template_lands_on_the_requested_sheet`</sub>
 - 知らないテンプレートidはidを添えたエラーで拒否され、図面は変わらない。 <sub>`an_unknown_template_id_is_refused`</sub>
@@ -4933,6 +4939,14 @@
 - 1.25mm より遠いとき、グリッド上のピンの近くのとき、シートが無いときは何も返さない (グリッドへ吸着する) <sub>`snapping the wire tool to off-grid pins`</sub>
 - グリッド外のピンが2つ近くにあれば、近いほうを返す <sub>`snapping the wire tool to off-grid pins`</sub>
 
+### relayMarks
+
+- コイル所在の文字は、接点を回転・ミラーしても、ピンから出る配線に重ならない。 <sub>`relayMarks`</sub>
+- 縦向きの接点のコイル所在は、これまでどおり右の中央に置かれる。 <sub>`relayMarks`</sub>
+- 接点のすぐ上を別の配線が通るときは、コイル所在は接点の下に置かれる。機能ラベルがあれば、さらにその下に置かれる。 <sub>`relayMarks`</sub>
+- どこも塞がっているときは、注記と重なっても配線に重ならない場所を選ぶ。 <sub>`relayMarks`</sub>
+- コイルの機能ラベルがあるときは接点マップがその下にぶら下がり、無いときは外形のすぐ下にぶら下がる。 <sub>`relayMarks`</sub>
+
 ### relayXref
 
 - 同じ参照記号を持つコイルと接点は、1つのリレーデバイスとしてまとめられる。 <sub>`relayXref`</sub>
@@ -4952,7 +4966,7 @@
 - 「2CO」のリレーに接点を1つだけ描いたときは、残り1極がc接点の未使用行として並ぶ <sub>`relayXref`</sub>
 - c接点の極はa接点・b接点としても描けるので、「2CO」のリレーはa接点2個の使い方も受け付ける <sub>`relayXref`</sub>
 - 接点マップの表はコイルの真下に中央揃えで置かれ、接点1個につき1行ずつ下へ伸びる。 <sub>`relayXref`</sub>
-- 接点マップはコイルの外形の下にぶら下がり、コイル所在の文字は接点シンボルの右脇に置かれる。 <sub>`relayXref`</sub>
+- 接点マップはコイルの外形の下にぶら下がり、左右のピンから配線が出る接点のコイル所在は外形のすぐ上に置かれる。 <sub>`relayXref`</sub>
 - 切換接点のコイル所在は、上の配線に付く注記と重ならないよう逃げる (G22の衝突の再現)。 <sub>`relayXref`</sub>
 - 上も塞がっているときは、コイル所在は外形の下へ逃げる。 <sub>`relayXref`</sub>
 - 接点自身に型番が書かれているときは、コイル所在はその文字の上へは逃げず、さらに先の外形の反対側へ回る (G22)。 <sub>`relayXref`</sub>

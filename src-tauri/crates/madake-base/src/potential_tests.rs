@@ -205,6 +205,25 @@ fn entered_voltages_must_match_the_source_between_them() {
     assert!(r.conflicts[0].message.contains("48 V"), "{}", r.conflicts[0].message);
 }
 
+/// When both sides of a source are given the same voltage, the error names the source voltage, the entered difference and both sides, and selects all three.
+/// 電源の両側に同じ電圧を指定すると、エラーは電源の電圧、指定の差、両側の場所を示し、3つとも選択できます。
+#[test]
+fn the_same_voltage_on_both_sides_of_a_source_names_what_conflicts() {
+    let mut p = project(1);
+    let source = part(&mut p, 0, "battery", "PS1", "DC24V", &[], &[("1", "P24"), ("2", "N24")]);
+    let plus = define(&mut p, 0, "P24", P24);
+    let minus = define(&mut p, 0, "N24", P24);
+    let r = project_potentials(&p);
+    assert_eq!(r.conflicts.len(), 1, "{:?}", messages(&r));
+    let d = &r.conflicts[0];
+    assert_eq!((d.code.as_str(), d.severity), ("potential.conflict", crate::verify::Severity::Error));
+    assert_eq!(d.entity_ids, [plus, minus, source]);
+    for word in ["電源PS1", "電源の電圧は 24 V", "指定の差は 0 V", "+側は 直流 + 24 V (シート「1」のネットラベル「P24」)", "−側は 直流 + 24 V (シート「1」のネットラベル「N24」)"] {
+        assert!(d.message.contains(word), "{word}: {}", d.message);
+    }
+    assert!(!d.message.contains("と 直流"), "同じ文字の電位を並べない: {}", d.message);
+}
+
 /// A phase follows a breaker to the net behind it, and two supplies that could reach one net through switches are not an error.
 /// 相の電位は遮断器の先のネットに引き継ぎ、接点を通じて2つの電源が届くネットはエラーにせず不明にします。
 #[test]

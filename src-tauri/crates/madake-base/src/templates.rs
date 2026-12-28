@@ -456,6 +456,43 @@ mod tests {
         assert_eq!(found, [(names("BT1", "M1"), vec![2.0]), (names("KM1", "M1"), vec![0.75])]);
     }
 
+    /// The emergency stop template draws the emergency stop with its own break-contact symbol, wired between the 24 V side and the reset button; operating it drops the relay.
+    /// 非常停止回路は、非常停止を専用のb接点の図記号で描き、24V側とリセットボタンの間につなぐ。操作するとリレーが復帰する。
+    #[test]
+    fn the_emergency_stop_template_uses_the_emergency_stop_symbol() {
+        let (mut engine, sheet_id) = engine();
+        apply_by_id(&mut engine, "emergency_stop", sheet_id);
+        let project = engine.project();
+        let stop = project.sheet(sheet_id).unwrap().entities.values().find_map(|e| match e {
+            Entity::Symbol(s) if s.reference == "ES1" => Some(s.symbol_id.as_str()),
+            _ => None,
+        });
+        assert_eq!(stop, Some("emergency_stop"));
+
+        let nets = crate::netlist::extract_netlist_project(project).nets;
+        let with = |pin: &str| -> Vec<String> {
+            let net = nets.iter().find(|n| n.members.iter().any(|m| m.net.pins.iter().any(|p| p.reference == "ES1" && p.pin == pin)));
+            let mut all: Vec<String> =
+                net.unwrap().members.iter().flat_map(|m| m.net.pins.iter().map(|p| format!("{}.{}", p.reference, p.pin))).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(with("1"), ["ES1.1", "F1.2", "K1.1"], "24V側");
+        assert_eq!(with("2"), ["ES1.2", "K1.1", "PB1.1"], "リセット側");
+
+        let coil_current = |operated: &[&str]| {
+            let opts = crate::sim::SimOptions { operated: operated.iter().map(|r| r.to_string()).collect(), ..Default::default() };
+            let result = crate::project_sim::simulate_project(project, None, &opts).ok()?;
+            let coil = result.components.iter().find(|c| c.reference == "K1" && c.amps.is_some_and(|a| a.abs() > 1e-3));
+            Some(coil.is_some())
+        };
+        // ngspiceの無い環境では計算を確かめない
+        let Some(reset) = coil_current(&["PB1"]) else { return };
+        assert!(reset, "リセットを押すとリレーが動作する");
+        assert_eq!(coil_current(&["PB1", "ES1"]), Some(false), "非常停止を操作すると復帰する");
+        assert_eq!(coil_current(&["K1"]), Some(true), "自己保持の状態");
+    }
+
     /// The same template can be applied twice: the second copy gets fresh entity ids instead of colliding with the first.
     /// 同じテンプレートは2回適用できる(2回目は新しいidが振られ、1回目と衝突しない)。
     #[test]
