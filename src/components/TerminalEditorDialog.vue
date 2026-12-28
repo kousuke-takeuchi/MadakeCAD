@@ -1273,7 +1273,7 @@ watch(
 }
 .popover-desc { font-size: 10px; color: var(--ui-muted); }
 .popover-radios { display: flex; gap: 10px; }
-.popover-radio { display: flex; align-items: center; gap: 4px; color: var(--ui-text); }
+.popover-radio { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ui-text); }
 .popover-radio input { margin: 0; }
 .popover-preview {
   display: flex;

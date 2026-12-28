@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-032
+id: TC-EDIT-041
 title: 配線と重なる文字が空いている場所に表示される
 objective: 参照記号、型番、配線注記が配線と接続点に重ならないことを確認する
 priority: high

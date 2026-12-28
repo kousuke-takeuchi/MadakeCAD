@@ -2157,7 +2157,13 @@
       "solvedBothText": "Gleichstrom-Arbeitspunkt und Wechselstromberechnung. Blatt „{sheet}“, {time}.",
       "solvedAcText": "Wechselstromberechnung. Blatt „{sheet}“, {time}.",
       "notEvaluated": "Nicht bewertet",
-      "notEvaluatedAc": "Für keine Wechselstromlast konnte der Strom berechnet werden. Die Gründe stehen in der Liste unter „nicht bewertet“. Blatt „{sheet}“, {time}."
+      "notEvaluatedAc": "Für keine Wechselstromlast konnte der Strom berechnet werden. Die Gründe stehen in der Liste unter „nicht bewertet“. Blatt „{sheet}“, {time}.",
+      "solvedTextProject": "DC-Arbeitspunkt. Gesamtes Projekt, {time}.",
+      "solvedBothTextProject": "DC-Arbeitspunkt und AC-Berechnung. Gesamtes Projekt, {time}.",
+      "solvedAcTextProject": "AC-Berechnung. Gesamtes Projekt, {time}.",
+      "notEvaluatedAcProject": "Für keine AC-Last wurde ein Strom berechnet. Die Gründe stehen unter „nicht bewertet“. Gesamtes Projekt, {time}.",
+      "notCalculated": "Nicht berechnet",
+      "noSource": "Es gibt keine berechenbare Stromversorgung."
     },
     "noResult": "Es liegt kein Ergebnis vor. Spannungs- und Stromwerte werden nicht angezeigt.",
     "warnings": "Hinweise ({count})",
@@ -2170,7 +2176,9 @@
       "reference": "Betriebsmittelkennzeichen",
       "part": "Bauteil",
       "rating": "Bemessungswert",
-      "judgement": "Bewertung"
+      "judgement": "Bewertung",
+      "sheet": "Blatt",
+      "action": "Maßnahme"
     },
     "none": "Keine",
     "withinRating": "Innerhalb des Bemessungswerts",
@@ -2185,7 +2193,80 @@
       "open": "Geöffnet, es fließt kein Strom."
     },
     "caseGroup": "Berechnungsfälle",
-    "unknownLoads": "Verbraucher mit unbekanntem Strom: {count}. Die Ströme der Quellen, Sicherungen und Leitungen enthalten sie nicht."
+    "unknownLoads": "Verbraucher mit unbekanntem Strom: {count}. Die Ströme der Quellen, Sicherungen und Leitungen enthalten sie nicht.",
+    "view": {
+      "label": "Anzeigen:",
+      "project": "Gesamtes Projekt"
+    },
+    "tabs": {
+      "ratings": "Bemessungsprüfung",
+      "drops": "Spannungsfall",
+      "skipped": "Nicht berechnete Bauteile"
+    },
+    "unstable": {
+      "title": "Die Kontaktzustände werden nicht stabil.",
+      "passes": "Angezeigt wird das Ergebnis der Berechnung {count}.",
+      "note": "Dies tritt z. B. auf, wenn eine Spule durch ihren eigenen Kontakt abgeschaltet wird. Legen Sie den Zustand des Geräts fest, um einen stabilen Zustand zu berechnen.",
+      "more": "{count} weitere anzeigen",
+      "reveal": "In Zeichnung anzeigen",
+      "row": "Der Zustand ist nicht stabil.",
+      "separator": ", "
+    },
+    "skipped": {
+      "none": "Alle Bauteile wurden berechnet.",
+      "reasons": {
+        "no_current": "Weder Strom noch Leistung eingegeben",
+        "no_power_factor": "Kein Leistungsfaktor eingegeben",
+        "not_fed": "Nicht mit einer berechenbaren Versorgung verbunden",
+        "unreadable_supply": "Wert der Versorgung nicht lesbar",
+        "alternating": "Mit einer AC-Versorgung verbunden",
+        "open_contact": "Hinter einem offenen Kontakt",
+        "other": "Bedingungen für die Berechnung nicht erfüllt"
+      },
+      "actions": {
+        "no_current": "Geben Sie Strom oder Leistung ein.",
+        "no_power_factor": "Geben Sie den Leistungsfaktor ein.",
+        "not_fed": "Prüfen Sie die Verdrahtung zur Versorgung.",
+        "unreadable_supply": "Geben Sie die Versorgungsspannung ein.",
+        "alternating": "Prüfen Sie Spannung und Frequenz der Versorgung.",
+        "open_contact": "Prüfen Sie die Kontaktzustände.",
+        "other": "Prüfen Sie Bauteilwerte und Verdrahtung.",
+        "unreadableNamed": "Geben Sie die Spannung der Versorgung {supply} ein."
+      }
+    },
+    "drops": {
+      "limit": "Der Grenzwert beträgt {limit} % der Versorgungsspannung.",
+      "limitChange": "Er kann in den elektrischen Einstellungen geändert werden.",
+      "basis": "Berechnet mit geschlossenen Kontakten und Schaltern. Betätigte und offene Geräte, Kurzschlüsse und Unterbrechungen aus den Bedingungen werden nicht berücksichtigt.",
+      "loading": "Spannungsfall wird berechnet...",
+      "approximate": "Näherung",
+      "settings": "Elektrische Einstellungen...",
+      "supplyVolts": "Versorgungsspannung",
+      "loadVolts": "Lastspannung",
+      "drop": "Spannungsfall",
+      "share": "Anteil",
+      "over": "Grenzwert {limit} % überschritten.",
+      "within": "Im Grenzwert",
+      "overBadge": "Grenzwert überschritten",
+      "none": "Es gibt keine Lasten zur Prüfung des Spannungsfalls.",
+      "section": "Abschnitt (Versorgung bis Last)",
+      "length": "Länge",
+      "range": "{from} bis {to}",
+      "total": "Summe (Hin und Rück)",
+      "totalLine": "Summe (Außenleiter)",
+      "reasons": {
+        "no_length": "Eine Leitung hat keine Länge.",
+        "no_size": "Eine Leitung hat keinen Querschnitt.",
+        "no_current": "Kein Stromwert eingegeben.",
+        "no_supply": "Die speisende Versorgung ist nicht eindeutig.",
+        "not_energized": "Auch bei geschlossenen Kontakten fließt kein Strom.",
+        "unreadable_supply": "Versorgungsspannung nicht lesbar.",
+        "partial_current": "Mit einer Versorgung verbunden, an der eine Last mit unbekanntem Strom liegt.",
+        "shared_neutral": "Der Neutralleiter wird von mehreren Phasen genutzt, daher nicht berechenbar.",
+        "unbalanced": "Einphasige Last an Drehstromleitungen ist unsymmetrisch, daher nicht berechenbar.",
+        "transformer_capacity": "Beim Strom der Transformatorleistung wird der Grenzwert überschritten."
+      }
+    }
   },
   "verification": {
     "title": "Prüfung",

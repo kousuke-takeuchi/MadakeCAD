@@ -183,6 +183,7 @@ impl Builder {
             kind,
             terminals: t.map(String::from).to_vec(),
             origin: FunctionOrigin::default(),
+            delay: Default::default(),
         };
         let placed = std::iter::once((coil, FunctionKind::Coil, ["A1", "A2"])).chain(contacts.iter().copied());
         let list: Vec<_> = placed.map(|(s, kind, t)| (s.id, function(format!("t{}", t[0]), kind, t))).collect();

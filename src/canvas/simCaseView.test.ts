@@ -74,3 +74,14 @@ describe("the value of the drawing beside a case value", () => {
     expect(drawingValue({ part_ratings: "x" }, undefined, "current_a")).toBeNull();
   });
 });
+
+describe("roles of the tutorial symbols", () => {
+  const of = (id: string, category: string) => roleAttributes({ id, category, pins: [] } as unknown as SymbolDef);
+
+  // ja: タイマのコイルと電磁弁は負荷、6端子の電動機は計算しないので負荷の値を編集しない
+  it("treats a timer coil and a valve as loads and leaves the six-terminal motor out", () => {
+    expect(of("timer_on_coil", "relay")).toContain("current_a");
+    expect(of("solenoid_valve", "output")).toContain("current_a");
+    expect(of("motor_3ph_6t", "output")).toEqual(["pin_rating_a"]);
+  });
+});

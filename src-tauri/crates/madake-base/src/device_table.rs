@@ -181,6 +181,19 @@ pub(crate) fn is_breaker(symbol_id: &str) -> bool {
     matches!(symbol_id, "breaker_1p" | "breaker_2p" | "breaker_3p")
 }
 
+/// サーマルリレーのヒータ (主回路) のシンボル。
+pub(crate) const OVERLOAD_HEATER_ID: &str = "thermal_overload_3p";
+
+/// サーマルリレーの接点のシンボルか。
+pub(crate) fn is_overload_contact(symbol_id: &str) -> bool {
+    matches!(symbol_id, "thermal_overload_contact_nc" | "thermal_overload_contact_no")
+}
+
+/// 別のシンボルで描く接点を持つ本体 (補助接点を持てる遮断器、サーマルリレーのヒータ) か。
+pub(crate) fn has_aux_contacts(symbol_id: &str) -> bool {
+    is_breaker(symbol_id) || symbol_id == OVERLOAD_HEATER_ID
+}
+
 /// 接点ブロックを持てる押しボタンのシンボルか。
 pub(crate) fn is_push_button(symbol_id: &str) -> bool {
     matches!(symbol_id, "pushbutton_no" | "pushbutton_nc" | "emergency_stop")
@@ -254,7 +267,7 @@ impl Defs {
         if crate::mate::is_mate_half(&s.symbol_id) {
             return ShareClass::Mate;
         }
-        if is_breaker(&s.symbol_id) {
+        if has_aux_contacts(&s.symbol_id) {
             return ShareClass::Breaker;
         }
         if is_push_button(&s.symbol_id) {
@@ -667,7 +680,12 @@ impl<'a> Table<'a> {
         // 主接点のある電磁接触器は、コイルや補助接点の並び順によらず電磁接触器
         let kinds: Vec<DeviceKind> = list.iter().map(|l| self.defs.kind(symbol(self.project, *l))).collect();
         // 補助接点が先に並んでいても、本体が種類を決める
-        let kind = [DeviceKind::Contactor, DeviceKind::Breaker].into_iter().find(|k| kinds.contains(k)).unwrap_or(kinds[0]);
+        // サーマルリレーは、接点が先に並んでいてもリレーにしない (主回路のヒータが本体)
+        let overload = list.iter().any(|l| symbol(self.project, *l).symbol_id == OVERLOAD_HEATER_ID);
+        let kind = [DeviceKind::Contactor, DeviceKind::Breaker]
+            .into_iter()
+            .find(|k| kinds.contains(k))
+            .unwrap_or(if overload { DeviceKind::General } else { kinds[0] });
         let project: &Project = self.project;
         let value = list
             .iter()
@@ -684,6 +702,7 @@ impl<'a> Table<'a> {
                 kind: FunctionKind::Pin,
                 terminals: Vec::new(),
                 origin: FunctionOrigin::Generated,
+                delay: Default::default(),
             })
             .collect();
         let Some(device) = self.project.devices.get_mut(&id) else { return };
@@ -732,6 +751,7 @@ impl<'a> Table<'a> {
                 Member {
                     symbol: s,
                     used: device_function::use_of(&s.symbol_id).expect("上で絞った"),
+                    delay: crate::timer::delay_of(&s.symbol_id),
                     layer: project.sheets[loc.0].is_variant().then_some(loc.0),
                     newcomer: self.newcomers.contains(loc),
                 }

@@ -32,7 +32,7 @@ import { ipc } from "../ipc";
 import type { Command, CoreEnd, Entity, TextAnchor, TextColorToken, Wire } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_ANCHORS, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
-import { COIL_SYMBOL_ID, isDeviceBlock } from "../canvas/relayXref";
+import { isDeviceBlock, relayRole } from "../canvas/relayXref";
 import { MATES_WITH_ATTR, isConnectorInstance } from "../canvas/mate";
 import { useBlockEditorStore } from "../stores/blockEditor";
 import { portPinCount } from "../canvas/blockEditor";
@@ -534,7 +534,7 @@ const isBlock = computed(
 
 /** 選択中がリレーコイルか (実機ブロック切替 (G7) を出す条件)。 */
 const isRelayCoil = computed(
-  () => selected.value?.kind === "symbol" && selected.value.symbol_id === COIL_SYMBOL_ID,
+  () => selected.value?.kind === "symbol" && relayRole(selected.value.symbol_id) === "coil",
 );
 
 /** 選択中が嵌合コネクタ一族か (嵌合相手欄 (G14) を出す条件)。 */

@@ -103,3 +103,42 @@ fn a_coil_with_plain_terminals_keeps_its_kicad_symbol() {
     assert!(text.contains("(lib_id \"MadakeCAD:relay_coil\")"));
     assert_eq!(text, to_kicad(&project));
 }
+
+/// タイマ (限時接点と遅延のない接点) と、画面47のほかの記号を置いた図面。
+fn tutorial_symbols() -> Project {
+    let mut engine = Engine::new(Project::new("t"));
+    let sheet_id = engine.project().sheets[0].id;
+    let drawn = [
+        ("timer_on_coil", "K1"),
+        ("timer_on_contact_no", "K1"),
+        ("relay_contact_no", "K1"),
+        ("timer_on_contact_co", "K1"),
+        ("thermal_overload_3p", "F1"),
+        ("thermal_overload_contact_nc", "F1"),
+        ("motor_3ph_6t", "M1"),
+        ("proximity_npn", "PX1"),
+        ("proximity_pnp", "PX2"),
+        ("solenoid_valve", "SV1"),
+    ];
+    for (n, (symbol_id, reference)) in drawn.into_iter().enumerate() {
+        let attrs = if n == 0 { json!({"contact_config": "2NO+1CO"}) } else { json!({}) };
+        let entity = serde_json::from_value(json!({"kind": "symbol", "id": Uuid::from_u128(n as u128 + 1), "symbol_id": symbol_id,
+            "at": {"x": 30.0 + 35.0 * n as f64, "y": 50.0}, "reference": reference, "value": "", "attrs": attrs}))
+        .unwrap();
+        engine.execute(Command::AddEntity { sheet_id, entity }).unwrap();
+    }
+    engine.project().clone()
+}
+
+/// A timer and the other symbols added for the tutorial circuits come back from KiCad and DXF as the same symbols with the same terminals.
+/// タイマと、サンプル回路用に追加した記号は、KiCadとDXFから読み込み直しても、同じ記号と端子番号になります。
+#[test]
+fn the_tutorial_symbols_survive_a_kicad_and_a_dxf_round_trip() {
+    let project = tutorial_symbols();
+    let (kicad_read, report) = kicad::import_kicad_sch(&to_kicad(&project), "p").unwrap();
+    assert!(report.skipped.is_empty(), "{report:?}");
+    assert_eq!(printed(&opened(kicad_read)), printed(&project));
+    let text = dxf::project_sheet_to_dxf(&project, project.sheets[0].id, &defs(&project)).unwrap().0;
+    let dxf_read = dxf::import_dxf(&text, "p", &Default::default()).unwrap().0;
+    assert_eq!(printed(&opened(dxf_read)), printed(&project));
+}

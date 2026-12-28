@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // シミュレーション結果パネル (デザイン: design/opendesign/screens/06-results.html)。
 // 見出し: 計算ケースのチップ、定格超過と未評価の件数 (押すと絞り込み)、「図面に重ねる」。条件バー。計算状態の帯と注意。
+// 安定しない接点の注意。「表示」(一覧に表示するシート) と一覧の切り替え (画面41)。
 // 本体: 部品ごとの結果の表 (行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
 import { ChevronDown, ChevronRight, CircleDashed, CircleX, Copy, Info, Layers, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
 import { computed, inject, nextTick, ref, toRaw, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
-import { useSimulationStore, type SimConditionChip } from "../stores/simulation";
+import { hasNoSource, useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { shownReference } from "../canvas/deviceTag";
 import { drawingValue, roleAttributes } from "../canvas/simCaseView";
@@ -17,6 +18,10 @@ import { diagnosticTitle, severityMark } from "./diagnosticText";
 import { JUDGEMENT_FILTERS, shownReason, simRows, tableItems, unknownLoadCount, type Judgement, type SimRow, type UnevaluatedGroup } from "./resultTables";
 import SolveBand from "./SolveBand.vue";
 import { simulationBand } from "./solveBand";
+import SimNotCalculated from "./SimNotCalculated.vue";
+import SimUnstable from "./SimUnstable.vue";
+import SimVoltageDrops from "./SimVoltageDrops.vue";
+import { inSheet, ratingRows, sheetOfEntity, viewSheets } from "./simPanel";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
@@ -31,7 +36,38 @@ function judgementLabel(j: Exclude<Judgement, "ok">): string {
   if (j === "unevaluated") return t("verification.unevaluated");
   return j === "over" ? t("simulation.findings") : t(`verification.severity.${j}`);
 }
-const allRows = computed(() => (sim.result ? simRows(toRaw(sim.result)) : []));
+const sheets = computed(() => viewSheets(store.project, sim.calcSheet));
+/** 一覧に表示するシート (null = プロジェクト全体)。 */
+const viewSheet = computed(() => sheets.value.find((s) => s.id === sim.viewSheet) ?? null);
+const sheetOf = computed(() => sheetOfEntity(sheets.value));
+const rated = computed(() => (sim.result ? ratingRows(simRows(toRaw(sim.result)), toRaw(sim.result)) : { rows: [], unstable: new Set<string>() }));
+const allRows = computed(() => inSheet(rated.value.rows, viewSheet.value, (r) => r.entity_ids[0]));
+const skipped = computed(() => inSheet(sim.result?.not_calculated ?? [], viewSheet.value, (p) => p.entity_id));
+const allDrops = computed(() => inSheet(sim.drops?.loads ?? [], viewSheet.value, (l) => l.entity_id));
+/** 「電圧降下」の見出しの件数の印で隠した区分。 */
+const hiddenDrops = ref(new Set<"over" | "unevaluated">());
+const dropCounts = computed(() => ({
+  over: allDrops.value.filter((l) => l.over).length,
+  unevaluated: allDrops.value.filter((l) => l.reason).length,
+}));
+const shownDrops = computed(() =>
+  allDrops.value.filter((l) => !(l.over && hiddenDrops.value.has("over")) && !(l.reason && hiddenDrops.value.has("unevaluated"))),
+);
+function toggleDrops(kind: "over" | "unevaluated") {
+  const next = new Set(hiddenDrops.value);
+  if (!next.delete(kind)) next.add(kind);
+  hiddenDrops.value = next;
+}
+const tabs = computed(() => [
+  { id: "ratings" as const, count: allRows.value.length },
+  // 受け取るまで件数は出さない (0件と区別する)
+  { id: "drops" as const, count: sim.drops ? allDrops.value.length : null },
+  { id: "skipped" as const, count: skipped.value.length },
+]);
+const noSource = computed(() => hasNoSource(sim.result));
+function chooseView(ev: Event) {
+  sim.viewSheet = (ev.target as HTMLSelectElement).value || null;
+}
 const counts = computed(() => {
   const out: Record<Judgement, number> = { over: 0, error: 0, warning: 0, info: 0, unevaluated: 0, ok: 0 };
   for (const r of allRows.value) out[r.judgement] += 1;
@@ -61,7 +97,8 @@ const band = computed(() =>
     error: sim.error,
     stale: sim.stale,
     hasResult: sim.result !== null,
-    sheetName: store.project?.sheets.find((s) => s.id === sim.sheetId)?.name ?? "",
+    sheetName: store.project?.sheets.find((s) => s.id === sim.calcSheet)?.name ?? "",
+    project: sim.calcSheet === null,
     ranAt: sim.ranAt,
     ac: sim.result?.ac,
     status: sim.result?.status,
@@ -71,11 +108,16 @@ const band = computed(() =>
 const showAssumptions = ref(false);
 const showWarnings = ref(false);
 const assumptions = computed(() => sim.result?.assumptions ?? []);
-const warnings = computed(() => sim.result?.warnings ?? []);
+/** 安定しない接点の注意は専用の欄で示すので、「注意」には重ねない。 */
+const warnings = computed(() => {
+  const own = sim.result?.unstable ? (sim.result.findings ?? []).filter((f) => f.code === "sim.contacts_unstable").map((f) => f.message) : [];
+  return (sim.result?.warnings ?? []).filter((w) => !own.includes(w));
+});
 watch(
   () => sim.result,
   () => {
     hidden.value = new Set();
+    hiddenDrops.value = new Set();
     openedGroups.value = new Set();
     showAssumptions.value = false;
     showWarnings.value = warnings.value.length <= 3;
@@ -198,8 +240,9 @@ async function add() {
 const picked = ref("");
 function pick(r: SimRow) {
   picked.value = r.key;
-  if (!store.project?.sheets.some((s) => s.id === sim.sheetId)) return;
-  if (sim.sheetId !== store.activeSheetId) store.activeSheetId = sim.sheetId;
+  const sheet = sheetOf.value(r.entity_ids[0]);
+  if (!sheet) return;
+  if (sheet.id !== store.activeSheetId) store.activeSheetId = sheet.id;
   controller.reveal(r.entity_ids);
 }
 
@@ -208,10 +251,10 @@ const targets = useAtRun(
   () => sim.result,
   () => sim.stale,
   () => {
-    const entities = toRaw(store.project)?.sheets.find((s) => s.id === sim.sheetId)?.entities ?? {};
+    const entityOf = sheetOfEntity(toRaw(store.project)?.sheets ?? []);
     return new Map(
-      allRows.value.map((r) => {
-        const e = entities[r.entity_ids[0]];
+      rated.value.rows.map((r) => {
+        const e = entityOf(r.entity_ids[0])?.entities[r.entity_ids[0]];
         return [r.key, { e, def: e?.kind === "symbol" ? store.resolveInstance(e) : undefined }] as const;
       }),
     );
@@ -251,7 +294,7 @@ function groupText(g: UnevaluatedGroup): string {
   <div v-if="sim.panelOpen" class="panel simulation">
     <div class="head">
       <span class="title">{{ t("simulation.title") }}</span>
-      <span v-if="sim.result" class="chip">{{ t("simulation.source", { volts: sim.result.voltage }) }}</span>
+      <span v-if="sim.result && !noSource" class="chip">{{ t("simulation.source", { volts: sim.result.voltage }) }}</span>
       <input
         v-if="renaming !== null"
         ref="renameInput"
@@ -284,7 +327,21 @@ function groupText(g: UnevaluatedGroup): string {
       <button class="icon" :title="t('simulation.duplicateCase')" :disabled="!sim.selectedCase" @click="sim.duplicateCase()"><Copy :size="12" /></button>
       <button class="icon" :title="t('simulation.deleteCase')" :disabled="!sim.selectedCase" @click="sim.deleteCase()"><Trash2 :size="12" /></button>
       <span v-if="renameRefused" class="cond-error">{{ t("simulation.caseNameTaken") }}</span>
-      <template v-for="j in JUDGEMENT_FILTERS" :key="j">
+      <template v-if="sim.tab === 'drops'">
+        <button
+          v-for="kind in (['over', 'unevaluated'] as const).filter((k) => dropCounts[k])"
+          :key="kind"
+          class="badge"
+          :class="[kind === 'over' ? 'error' : 'unevaluated', { off: hiddenDrops.has(kind), sel: !hiddenDrops.has(kind) }]"
+          :aria-pressed="!hiddenDrops.has(kind)"
+          :title="t('verification.filterHint')"
+          @click="toggleDrops(kind)"
+        >
+          <component :is="kind === 'over' ? CircleX : CircleDashed" :size="10" />
+          {{ kind === "over" ? t("simulation.drops.overBadge") : t("verification.unevaluated") }} {{ dropCounts[kind] }}
+        </button>
+      </template>
+      <template v-for="j in sim.tab === 'drops' ? [] : JUDGEMENT_FILTERS" :key="j">
         <button
           v-if="counts[j]"
           class="badge"
@@ -332,6 +389,23 @@ function groupText(g: UnevaluatedGroup): string {
     <ul v-if="showAssumptions && assumptions.length" class="assumptions">
       <li v-for="(a, i) in assumptions" :key="i">{{ a }}</li>
     </ul>
+    <SimUnstable v-if="sim.result && !sim.error && !sim.stale" />
+    <div v-if="sim.result && !sim.error" class="view">
+      <span class="muted">{{ t("simulation.view.label") }}</span>
+      <select class="view-select" :aria-label="t('simulation.view.label')" :value="viewSheet?.id ?? ''" @change="chooseView">
+        <option v-if="!sim.calcSheet" value="">{{ t("simulation.view.project") }}</option>
+        <hr v-if="!sim.calcSheet" />
+        <option v-for="s in sheets" :key="s.id" :value="s.id">{{ s.name }}</option>
+      </select>
+      <button
+        v-for="tab in tabs"
+        :key="tab.id"
+        class="tab"
+        :class="{ on: sim.tab === tab.id }"
+        :aria-pressed="sim.tab === tab.id"
+        @click="sim.showTab(tab.id)"
+      >{{ t(`simulation.tabs.${tab.id}`) }}{{ tab.count === null ? "" : ` ${tab.count}` }}</button>
+    </div>
     <div v-if="warnings.length" class="warnings">
       <button class="warnings-head" :aria-expanded="showWarnings" @click="showWarnings = !showWarnings">
         <component :is="showWarnings ? ChevronDown : ChevronRight" :size="11" />
@@ -343,8 +417,10 @@ function groupText(g: UnevaluatedGroup): string {
         </div>
       </template>
     </div>
-    <div v-if="unknownLoads" class="unknown-loads">{{ t("simulation.unknownLoads", { count: unknownLoads }) }}</div>
+    <div v-if="unknownLoads && sim.tab === 'ratings'" class="unknown-loads">{{ t("simulation.unknownLoads", { count: unknownLoads }) }}</div>
     <div v-if="sim.error" class="no-result">{{ t("simulation.noResult") }}</div>
+    <SimNotCalculated v-else-if="sim.result && sim.tab === 'skipped'" :parts="skipped" :sheet-column="!viewSheet" />
+    <SimVoltageDrops v-else-if="sim.result && sim.tab === 'drops'" :loads="shownDrops" :sheet-column="!viewSheet" />
     <div v-else-if="sim.result" class="body">
       <div class="col results">
         <div v-if="!allRows.length" class="hint pad">{{ t("simulation.noDevices") }}</div>
@@ -353,6 +429,7 @@ function groupText(g: UnevaluatedGroup): string {
             <tr>
               <th class="mark-col" />
               <th>{{ t("simulation.columns.reference") }}</th>
+              <th v-if="!viewSheet">{{ t("simulation.columns.sheet") }}</th>
               <th>{{ t("simulation.columns.part") }}</th>
               <th class="num">{{ t("simulation.voltages") }}</th>
               <th class="num">{{ t("simulation.current") }}</th>
@@ -364,7 +441,7 @@ function groupText(g: UnevaluatedGroup): string {
             <template v-for="{ key, row: r, group } in items" :key="key">
               <tr v-if="group" class="group-row">
                 <td class="mark-col"><span class="mark unevaluated"><CircleDashed :size="12" /></span></td>
-                <td colspan="6">
+                <td :colspan="viewSheet ? 6 : 7">
                   <button class="group-head" :aria-expanded="group.open" @click="toggleGroup(group.key)">
                     <component :is="group.open ? ChevronDown : ChevronRight" :size="11" />{{ groupText(group) }} ({{ group.count }})
                   </button>
@@ -381,15 +458,18 @@ function groupText(g: UnevaluatedGroup): string {
                 @keydown.space.prevent="pick(r)"
               >
                 <td class="mark-col">
-                  <span v-if="r.judgement !== 'ok'" class="mark" :class="r.judgement">
+                  <span v-if="rated.unstable.has(r.entity_ids[0])" class="mark warning"><TriangleAlert :size="12" /></span>
+                  <span v-else-if="r.judgement !== 'ok'" class="mark" :class="r.judgement">
                     <component :is="icons[r.judgement]" :size="12" :aria-label="judgementLabel(r.judgement)" />
                   </span>
                 </td>
                 <td class="mono" :class="{ dim: !r.reference }">{{ r.reference || t("simulation.none") }}</td>
+                <td v-if="!viewSheet" class="sheet-name" :title="sheetOf(r.entity_ids[0])?.name">{{ sheetOf(r.entity_ids[0])?.name }}</td>
                 <td class="part">{{ partName(r) }}</td>
                 <td v-for="(value, i) in cells(r)" :key="i" class="num mono" :class="{ dim: value === null }">{{ value ?? t("simulation.none") }}</td>
                 <td class="verdict">
-                  <span v-if="r.judgement === 'ok'" class="ok-note">{{ t("simulation.withinRating") }}</span>
+                  <span v-if="rated.unstable.has(r.entity_ids[0])" class="unstable-note">{{ t("simulation.unstable.row") }}</span>
+                  <span v-else-if="r.judgement === 'ok'" class="ok-note">{{ t("simulation.withinRating") }}</span>
                   <span v-for="(f, i) in r.findings" :key="i" class="finding" :data-code="f.code">
                     <span class="summary">{{ diagnosticTitle(f.code, t) }}</span>
                     <span class="msg">{{ f.message }}</span>
@@ -652,6 +732,13 @@ span.badge { cursor: default; }
 }
 .body.all { border-top: 1px solid var(--ribbon-line); }
 .col.left-border { border-left: 1px solid var(--ribbon-line); }
+.view { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--ribbon-line); }
+.muted { font-size: 10px; color: var(--ui-muted); }
+.view-select { width: 170px; font-size: 10px; padding: 1px 4px; border: 1px solid var(--ribbon-line); border-radius: 3px; background: var(--input-bg); color: var(--ui-text); }
+.tab { font-size: 10px; padding: 2px 8px; border: 1px solid var(--ribbon-line); border-radius: 999px; background: var(--input-bg); color: var(--ui-muted); cursor: pointer; }
+.tab.on { background: var(--sel-blue); border-color: var(--acad-blue); color: var(--ui-text); font-weight: 600; }
+.sheet-name { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unstable-note { color: var(--warn-fg); }
 .col-head { font-size: 10px; font-weight: 600; color: var(--ui-muted); }
 .pad { padding: 0 10px 3px; }
 .ok-note { font-size: 10px; color: var(--ok-fg); }

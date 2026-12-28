@@ -59,5 +59,5 @@ KiCadの線番は、配線に接続するラベルとして配線の上に配置
 
 ## テストケース
 
-```{testcase-links} TC-EDIT-032 TC-EDIT-033 TC-EDIT-034
+```{testcase-links} TC-EDIT-041 TC-EDIT-042 TC-EDIT-043
 ```

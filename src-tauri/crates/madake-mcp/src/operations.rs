@@ -91,6 +91,27 @@ impl SharedDoc {
         Ok((snapshot.revision, result))
     }
 
+    /// 負荷ごとの電圧降下。検証と同じ値。`sheet_id` は整えバリアントのときだけそのシートを判定する。
+    /// `case_id` のケースの属性の置き換えを当てる。`detail` の負荷は区間の内訳も返す。
+    pub fn voltage_drops(
+        &self,
+        sheet_id: Option<SheetId>,
+        case_id: Option<EntityId>,
+        detail: Option<EntityId>,
+    ) -> Result<(u64, Arc<madake_core::voltage_drop::VoltageDrops>), String> {
+        let snapshot = self.snapshot();
+        if sheet_id.is_some() {
+            sheet_of(&snapshot.project, sheet_id)?;
+        }
+        let options = madake_core::project_sim::options_for_view(&snapshot.project, sheet_id, case_id, SimOptions::default())?;
+        let key = Key::VoltageDrops(sheet_id, format!("{:?} {detail:?}", options.overrides));
+        let result = self.derived(&snapshot, key, |project| {
+            let drops = madake_core::voltage_drop::voltage_drops(project, sheet_id, &options.overrides, detail);
+            Ok::<_, String>((drops, true))
+        })?;
+        Ok((snapshot.revision, result))
+    }
+
     /// 帳票1種のファイルの中身と、行数 (CSV) かページ数 (PDF)。部品表は部品DBを引き、PDFは図枠を描くので
     /// 覚えず、ほかのCSVは版ごとに覚える。
     pub fn report_bytes(

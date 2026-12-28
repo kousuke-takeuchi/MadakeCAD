@@ -255,7 +255,7 @@ const SIM_ALPHA = 0.55;
 const SIM_UNDERLAY_PX = 7;
 
 function simColor(level: OverlayItem["level"]): string {
-  return level === "over" ? theme.simOver : theme.simNear;
+  return level === "over" ? theme.simOver : level === "path" ? theme.selection : theme.simNear;
 }
 
 /** 重ね表示で線として塗る点の並び (電線と、区間のあるケーブルの区間)。線でなければnull。 */

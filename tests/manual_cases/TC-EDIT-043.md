@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-034
+id: TC-EDIT-043
 title: 間隔の狭い縦の配線で文字が配線に沿って表示される
 objective: 5 mm間隔の縦の配線で、線番と配線注記を読めることを確認する
 priority: high

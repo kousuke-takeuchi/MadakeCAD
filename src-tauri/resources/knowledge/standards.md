@@ -12,17 +12,17 @@ MadakeCADに同梱される作図知識。エージェントのシステムプ�
 
 - 電気用図記号の日本産業規格はJIS C 0617シリーズで、国際規格IEC 60617に整合している。
   MadakeCADのシンボルライブラリはこの系統の形状に従う。
-- 使えるシンボルIDは`list_symbols`で確認する(同梱47種)。カテゴリ別の一覧:
+- 使えるシンボルIDは`list_symbols`で確認する(同梱74種)。カテゴリ別の一覧:
 
   | カテゴリ | シンボルID |
   |---|---|
   | 電源・変換・接地 | `battery` / `ac_source` / `transformer` / `rectifier_bridge` / `ground` / `earth_protective` / `frame_ground` |
-  | 保護 | `fuse` / `breaker_1p` / `breaker_2p` / `breaker_3p` / `disconnector_1p` / `disconnector_3p` |
-  | 操作スイッチ | `switch_spst` / `switch_spdt` / `switch_3pos` / `pushbutton_no` / `pushbutton_nc` / `emergency_stop` / `limit_switch_no` / `limit_switch_nc` |
-  | リレー・電磁接触器 | `relay_coil` / `relay_contact_no` / `relay_contact_nc` / `relay_contact_co` / `contactor_3p` |
+  | 保護 | `fuse` / `breaker_1p` / `breaker_2p` / `breaker_3p` / `disconnector_1p` / `disconnector_3p` / `thermal_overload_3p` |
+  | 操作スイッチ | `switch_spst` / `switch_spdt` / `switch_3pos` / `pushbutton_no` / `pushbutton_nc` / `emergency_stop` / `limit_switch_no` / `limit_switch_nc` / `proximity_npn` / `proximity_pnp` |
+  | リレー・電磁接触器 | `relay_coil` / `relay_contact_no` / `relay_contact_nc` / `relay_contact_co` / `contactor_3p` / `timer_on_coil` / `timer_off_coil` / `timer_on_contact_no` / `timer_on_contact_nc` / `timer_on_contact_co` / `timer_off_contact_no` / `timer_off_contact_nc` / `timer_off_contact_co` / `thermal_overload_contact_nc` / `thermal_overload_contact_no` |
   | 半導体 | `diode` / `zener_diode` / `led` |
   | 受動部品 | `resistor` / `resistor_variable` / `varistor` / `capacitor` / `capacitor_polarized` / `inductor` |
-  | 負荷・報知 | `lamp` / `motor` / `motor_3ph` / `motor_1ph` / `motor_dc` / `bell` |
+  | 負荷・報知 | `lamp` / `motor` / `motor_3ph` / `motor_1ph` / `motor_dc` / `motor_3ph_6t` / `bell` / `solenoid_valve` |
   | 計測器 | `voltmeter` / `ammeter` / `current_transformer` |
   | 端子・接続器 | `terminal` / `connector_plug` / `connector_socket` |
 
@@ -30,7 +30,7 @@ MadakeCADに同梱される作図知識。エージェントのシステムプ�
 - **多極機器の端子番号は極ごと**に1/2・3/4・5/6(`breaker_3p`・`disconnector_3p`・
   `contactor_3p`)。切替接点(`relay_contact_co`)は11(共通)・12(b)・14(a)、
   三相電動機(`motor_3ph`)はU・V・W、変流器(`current_transformer`)はP1/P2・S1/S2。
-- 一覧に無い機器(サーマルリレー・近接センサ・タイマの限時接点など)は、
+- 一覧に無い機器(光電センサ・圧力スイッチ・カウンタなど)は、
   **勝手に似た記号で代用しない**。ユーザーに確認するか、既存記号の組み合わせで
   表せる範囲にとどめること。
 - **接点は非励磁・非操作の状態で描く**(リレーが動いていない、ボタンを押していない状態)。
@@ -38,6 +38,10 @@ MadakeCADに同梱される作図知識。エージェントのシステムプ�
 - **リレーはコイルと接点を離して描いてよい**。コイル(`relay_coil`)と接点
   (`relay_contact_no`)には同じ参照記号(例: K1)を付ける。これは重複ではなく、
   MadakeCADの検証も同一参照として許容する(どのコイルの接点かを参照記号で辿る)。
+- タイマは限時動作(`timer_on_*`)と限時復帰(`timer_off_*`)で記号が違う。コイルと接点に
+  同じ参照記号を付けると1台になる。瞬時接点は`relay_contact_no`などを使う。
+- サーマルリレーはヒータ(`thermal_overload_3p`)と接点(`thermal_overload_contact_nc` /
+  `thermal_overload_contact_no`)に同じ参照記号を付けて1台にする。
 - 電源は`battery`(値= 電圧。既定24V)、接地・共通線は`ground`で表す。
 
 ## 2. 参照記号(部品記号)

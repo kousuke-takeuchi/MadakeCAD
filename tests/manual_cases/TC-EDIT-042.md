@@ -1,5 +1,5 @@
 ---
-id: TC-EDIT-033
+id: TC-EDIT-042
 title: ドラッグ中に文字の位置が変わらない
 objective: シンボルの移動中に、図面の文字の位置が次々に変わらないことを確認する
 priority: high

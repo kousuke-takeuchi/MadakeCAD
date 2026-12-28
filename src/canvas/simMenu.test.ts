@@ -113,6 +113,19 @@ describe("simulation right-click menu", () => {
     }
   });
 
+  // ja: サーマルリレーのヒータでは、同じ機器の接点が図面にあるときだけ「操作した状態にする」も出る
+  it("offers to operate a thermal relay from its heater when one of its contacts is drawn", () => {
+    const heaterDef = part({ category: "protection", id: "thermal_overload_3p" });
+    const heater = { ...sym, id: "h", symbol_id: "thermal_overload_3p", device: "d1" } as SymbolInstance;
+    const contact = { ...sym, id: "c", symbol_id: "thermal_overload_contact_nc", device: "d1" } as SymbolInstance;
+    const here = { id: "s", entities: { h: heater } } as unknown as Sheet;
+    const on = (c: SymbolInstance) => ({ sheets: [here, { id: "t", entities: { c } }], devices: {} }) as unknown as Project;
+    const offered = (project?: Project) => simMenuItems("h", here, () => heaterDef, at(0, 10), null, project).map((i) => i.kind);
+    expect(offered(on(contact))).toEqual(["operate", "open_switch"]);
+    expect(offered(on({ ...contact, device: "d2" } as SymbolInstance))).toEqual(["open_switch"]);
+    expect(offered()).toEqual(["open_switch"]);
+  });
+
   // ja: すでに操作指定があるヒューズでは「操作を解除」が出る
   it("offers to release a fuse the case already operates", () => {
     const c = { ...caseWith([]), operated: ["F1"] };

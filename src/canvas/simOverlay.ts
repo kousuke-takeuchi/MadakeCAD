@@ -4,7 +4,8 @@
 
 import type { EntityLoad, Sheet, SimOpResult } from "../ipc";
 
-export type OverlayLevel = "none" | "near" | "over";
+/** path = 「電圧降下」で選んだ負荷までの配線。 */
+export type OverlayLevel = "none" | "near" | "over" | "path";
 
 /** この負荷率から「注意」(橙)。 */
 export const NEAR_RATIO = 0.8;
@@ -36,6 +37,14 @@ export function buildOverlay(result: SimOpResult, sheet: Sheet): Map<string, Ove
     out.set(l.entity_id, { entityId: l.entity_id, kind: l.kind, level, label: level === "over" ? overLabel(l) : null });
   }
   return out;
+}
+
+/** `wireIds` の配線を強調に足す (定格の超過と注意の色はそのまま)。 */
+export function addPath(items: Map<string, OverlayItem>, wireIds: readonly string[], sheet: Sheet): Map<string, OverlayItem> {
+  for (const id of wireIds) {
+    if (id in sheet.entities && !items.has(id)) items.set(id, { entityId: id, kind: "wire", level: "path", label: null });
+  }
+  return items;
 }
 
 /** 電流の文字。0.01 A より小さい電流は小数第3位まで出し、流れていない電流と区別する。 */

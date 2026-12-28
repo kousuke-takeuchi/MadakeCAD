@@ -38,6 +38,17 @@ const JAPANESE: Record<string, string> = {
   breaker_2p: "MCCB",
   breaker_3p: "MCCB",
   lamp: "PL",
+  timer_on_coil: "TLR",
+  timer_off_coil: "TLR",
+  timer_on_contact_no: "TLR",
+  timer_off_contact_no: "TLR",
+  timer_on_contact_nc: "TLR",
+  timer_off_contact_nc: "TLR",
+  timer_on_contact_co: "TLR",
+  timer_off_contact_co: "TLR",
+  thermal_overload_3p: "THR",
+  thermal_overload_contact_nc: "THR",
+  thermal_overload_contact_no: "THR",
 };
 
 /** 新しく置く部品の接頭文字。`library`はシンボル定義の接頭文字。 */

@@ -2157,7 +2157,13 @@
       "solvedBothText": "Point de fonctionnement CC et calcul CA. Feuille « {sheet} », {time}.",
       "solvedAcText": "Calcul CA. Feuille « {sheet} », {time}.",
       "notEvaluated": "Non évalué",
-      "notEvaluatedAc": "Aucune charge en courant alternatif n’a pu être calculée. Les raisons figurent dans la liste comme non évaluées. Feuille « {sheet} », {time}."
+      "notEvaluatedAc": "Aucune charge en courant alternatif n’a pu être calculée. Les raisons figurent dans la liste comme non évaluées. Feuille « {sheet} », {time}.",
+      "solvedTextProject": "Point de fonctionnement CC. Projet entier, {time}.",
+      "solvedBothTextProject": "Point de fonctionnement CC et calcul CA. Projet entier, {time}.",
+      "solvedAcTextProject": "Calcul CA. Projet entier, {time}.",
+      "notEvaluatedAcProject": "Aucune charge CA n'a de courant calculé. Les motifs figurent comme non évalués. Projet entier, {time}.",
+      "notCalculated": "Non calculé",
+      "noSource": "Aucune alimentation calculable."
     },
     "noResult": "Aucun résultat. Les valeurs de tension et de courant ne sont pas affichées.",
     "warnings": "Remarques ({count})",
@@ -2170,7 +2176,9 @@
       "reference": "Repère",
       "part": "Composant",
       "rating": "Valeur assignée",
-      "judgement": "Résultat"
+      "judgement": "Résultat",
+      "sheet": "Feuille",
+      "action": "Action"
     },
     "none": "Aucun",
     "withinRating": "Dans la valeur assignée",
@@ -2185,7 +2193,80 @@
       "open": "Ouvert, aucun courant ne circule."
     },
     "caseGroup": "Cas de calcul",
-    "unknownLoads": "Charges dont le courant est inconnu : {count}. Les courants des alimentations, des fusibles et des fils ne les comprennent pas."
+    "unknownLoads": "Charges dont le courant est inconnu : {count}. Les courants des alimentations, des fusibles et des fils ne les comprennent pas.",
+    "view": {
+      "label": "Afficher :",
+      "project": "Projet entier"
+    },
+    "tabs": {
+      "ratings": "Contrôle des calibres",
+      "drops": "Chute de tension",
+      "skipped": "Composants non calculés"
+    },
+    "unstable": {
+      "title": "L'état des contacts ne se stabilise pas.",
+      "passes": "Résultat du calcul n° {count} affiché.",
+      "note": "Cela se produit par exemple quand une bobine est coupée par son propre contact. Fixez l'état de l'appareil pour calculer un état stable.",
+      "more": "Afficher {count} de plus",
+      "reveal": "Afficher dans le dessin",
+      "row": "L'état n'est pas stable.",
+      "separator": ", "
+    },
+    "skipped": {
+      "none": "Aucun composant non calculé.",
+      "reasons": {
+        "no_current": "Ni courant ni puissance saisis",
+        "no_power_factor": "Facteur de puissance non saisi",
+        "not_fed": "Non relié à une alimentation calculable",
+        "unreadable_supply": "Valeur de l'alimentation illisible",
+        "alternating": "Relié à une alimentation CA",
+        "open_contact": "Derrière un contact ouvert",
+        "other": "Conditions de calcul non remplies"
+      },
+      "actions": {
+        "no_current": "Saisissez le courant ou la puissance.",
+        "no_power_factor": "Saisissez le facteur de puissance.",
+        "not_fed": "Vérifiez le câblage jusqu'à l'alimentation.",
+        "unreadable_supply": "Saisissez la tension d'alimentation.",
+        "alternating": "Vérifiez la tension et la fréquence de l'alimentation.",
+        "open_contact": "Vérifiez l'état des contacts.",
+        "other": "Vérifiez les valeurs et le câblage.",
+        "unreadableNamed": "Saisissez la tension de l'alimentation {supply}."
+      }
+    },
+    "drops": {
+      "limit": "La limite est de {limit} % de la tension d'alimentation.",
+      "limitChange": "Modifiable dans les réglages électriques.",
+      "basis": "Calculé avec les contacts et interrupteurs fermés. Les appareils actionnés ou ouverts, courts-circuits et coupures des conditions ne sont pas appliqués.",
+      "loading": "Calcul de la chute de tension...",
+      "approximate": "approximation",
+      "settings": "Réglages électriques...",
+      "supplyVolts": "Tension d'alimentation",
+      "loadVolts": "Tension à la charge",
+      "drop": "Chute de tension",
+      "share": "Part",
+      "over": "Limite de {limit} % dépassée.",
+      "within": "Dans la limite",
+      "overBadge": "Limite dépassée",
+      "none": "Aucune charge à contrôler.",
+      "section": "Tronçon (alimentation vers charge)",
+      "length": "Longueur",
+      "range": "{from} à {to}",
+      "total": "Total (aller-retour)",
+      "totalLine": "Total (entre phases)",
+      "reasons": {
+        "no_length": "Un fil n'a pas de longueur.",
+        "no_size": "Un fil n'a pas de section.",
+        "no_current": "Aucun courant saisi.",
+        "no_supply": "Impossible de déterminer une seule alimentation.",
+        "not_energized": "Aucun courant même avec les contacts fermés.",
+        "unreadable_supply": "Tension d'alimentation illisible.",
+        "partial_current": "Relié à une alimentation avec une charge de courant inconnu.",
+        "shared_neutral": "Le neutre est partagé par plusieurs phases, calcul impossible.",
+        "unbalanced": "Charge monophasée sur fils triphasés non équilibrée, calcul impossible.",
+        "transformer_capacity": "Au courant de la capacité du transformateur, la limite est dépassée."
+      }
+    }
   },
   "verification": {
     "title": "Vérification",

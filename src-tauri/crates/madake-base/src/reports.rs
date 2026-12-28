@@ -247,6 +247,7 @@ struct Device {
     main_symbol_id: String,
     /// 接点でないシンボル (コイル、主接点、遮断器、押しボタンなど) を持つ。
     body: bool,
+    coil_symbol_id: String,
 }
 
 /// 部品の行の、参照記号と数量。
@@ -271,7 +272,10 @@ impl Device {
             self.symbol_id = s.symbol_id.clone();
         }
         self.has_coil |= coil;
-        let main = s.symbol_id == "contactor_3p" || crate::device_table::is_breaker(&s.symbol_id);
+        if coil && self.coil_symbol_id.is_empty() {
+            self.coil_symbol_id = s.symbol_id.clone();
+        }
+        let main = s.symbol_id == "contactor_3p" || crate::device_table::has_aux_contacts(&s.symbol_id);
         if main && self.main_symbol_id.is_empty() {
             self.main_symbol_id = s.symbol_id.clone();
         }
@@ -291,7 +295,8 @@ impl Device {
         let symbol_id = if !self.main_symbol_id.is_empty() {
             self.main_symbol_id.clone()
         } else if self.has_coil {
-            crate::relay_xref::COIL_SYMBOL_ID.to_string()
+            // タイマはタイマのコイルの記号
+            self.coil_symbol_id.clone()
         } else {
             self.symbol_id.clone()
         };
@@ -358,7 +363,10 @@ fn base_bom_rows_with(
                 let reference = s.reference.trim();
                 if !reference.is_empty() {
                     let relay = crate::relay_xref::relay_role(&s.symbol_id);
+                    // サーマルリレーは、ヒータと接点で1台
                     let shared = relay.is_some()
+                        || crate::device_table::is_overload_contact(&s.symbol_id)
+                        || s.symbol_id == crate::device_table::OVERLOAD_HEATER_ID
                         || s.device.is_some_and(|d| {
                             project.devices.get(&d).is_some_and(|d| {
                                 matches!(d.kind, DeviceKind::Contactor | DeviceKind::Breaker | DeviceKind::Switch)
