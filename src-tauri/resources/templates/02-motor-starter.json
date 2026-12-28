@@ -2,8 +2,8 @@
   "id": "motor_starter",
   "name": "Motor starter",
   "name_ja": "モータ起動回路",
-  "description": "A self-holding motor starter: breaker, contactor main contact, thermal overload, motor, start pushbutton and the contactor coil with its own holding contact.",
-  "description_ja": "自己保持式のモータ起動回路。遮断器(QF1)・コンタクタ主接点・サーマル・モータの主回路と、起動押しボタン・コンタクタコイル・自己保持接点の制御回路が入ります。",
+  "description": "A self-holding motor starter: breaker, contactor main contact, thermal overload relay (the three poles of its heater in series), motor, start pushbutton, and the contactor coil with its own holding contact and the thermal relay contact 95-96.",
+  "description_ja": "自己保持式のモータ起動回路です。主回路は遮断器(QF1)、コンタクタ主接点、サーマルリレーのヒータ(F1、3極を直列)、モータです。制御回路は起動押しボタン、コンタクタコイル、自己保持接点、サーマルリレーのb接点(95-96)です。",
   "commands": [
     {
       "type": "add_entity",
@@ -65,12 +65,12 @@
       "entity": {
         "kind": "symbol",
         "id": "00000000-0000-0000-0000-000000000004",
-        "symbol_id": "switch_spst",
+        "symbol_id": "thermal_overload_3p",
         "at": {
           "x": 150,
           "y": 125
         },
-        "rotation": 90,
+        "rotation": 0,
         "mirror": false,
         "reference": "F1",
         "value": "サーマル 2.5A",
@@ -150,6 +150,24 @@
         "mirror": false,
         "reference": "KM1",
         "value": "自己保持",
+        "attrs": {}
+      }
+    },
+    {
+      "type": "add_entity",
+      "sheet_id": "00000000-0000-0000-0000-000000000000",
+      "entity": {
+        "kind": "symbol",
+        "id": "00000000-0000-0000-0000-000000000032",
+        "symbol_id": "thermal_overload_contact_nc",
+        "at": {
+          "x": 220,
+          "y": 160
+        },
+        "rotation": 90,
+        "mirror": false,
+        "reference": "F1",
+        "value": "",
         "attrs": {}
       }
     },
@@ -274,6 +292,14 @@
           },
           {
             "x": 150,
+            "y": 107.5
+          },
+          {
+            "x": 145,
+            "y": 107.5
+          },
+          {
+            "x": 145,
             "y": 117.5
           }
         ],
@@ -292,8 +318,16 @@
         "id": "00000000-0000-0000-0000-000000000014",
         "points": [
           {
-            "x": 150,
+            "x": 155,
             "y": 132.5
+          },
+          {
+            "x": 155,
+            "y": 140
+          },
+          {
+            "x": 150,
+            "y": 140
           },
           {
             "x": 150,
@@ -389,15 +423,7 @@
           },
           {
             "x": 220,
-            "y": 172.5
-          },
-          {
-            "x": 125,
-            "y": 172.5
-          },
-          {
-            "x": 125,
-            "y": 180
+            "y": 152.5
           }
         ],
         "color": "blue",
@@ -448,6 +474,115 @@
           {
             "x": 220,
             "y": 115
+          }
+        ],
+        "color": "blue",
+        "sq": 0.75,
+        "length_m": null,
+        "part_no": null,
+        "net": null
+      }
+    },
+    {
+      "type": "add_entity",
+      "sheet_id": "00000000-0000-0000-0000-000000000000",
+      "entity": {
+        "kind": "wire",
+        "id": "00000000-0000-0000-0000-000000000029",
+        "points": [
+          {
+            "x": 145,
+            "y": 132.5
+          },
+          {
+            "x": 145,
+            "y": 135
+          },
+          {
+            "x": 137.5,
+            "y": 135
+          },
+          {
+            "x": 137.5,
+            "y": 112.5
+          },
+          {
+            "x": 150,
+            "y": 112.5
+          },
+          {
+            "x": 150,
+            "y": 117.5
+          }
+        ],
+        "color": "black",
+        "sq": 2.0,
+        "length_m": null,
+        "part_no": null,
+        "net": null
+      }
+    },
+    {
+      "type": "add_entity",
+      "sheet_id": "00000000-0000-0000-0000-000000000000",
+      "entity": {
+        "kind": "wire",
+        "id": "00000000-0000-0000-0000-000000000030",
+        "points": [
+          {
+            "x": 150,
+            "y": 132.5
+          },
+          {
+            "x": 150,
+            "y": 135
+          },
+          {
+            "x": 162.5,
+            "y": 135
+          },
+          {
+            "x": 162.5,
+            "y": 112.5
+          },
+          {
+            "x": 155,
+            "y": 112.5
+          },
+          {
+            "x": 155,
+            "y": 117.5
+          }
+        ],
+        "color": "black",
+        "sq": 2.0,
+        "length_m": null,
+        "part_no": null,
+        "net": null
+      }
+    },
+    {
+      "type": "add_entity",
+      "sheet_id": "00000000-0000-0000-0000-000000000000",
+      "entity": {
+        "kind": "wire",
+        "id": "00000000-0000-0000-0000-000000000031",
+        "points": [
+          {
+            "x": 220,
+            "y": 167.5
+          },
+          {
+            "x": 220,
+            "y": 172.5
+          },
+          {
+            "x": 125,
+            "y": 172.5
+          },
+          {
+            "x": 125,
+            "y": 180
           }
         ],
         "color": "blue",
