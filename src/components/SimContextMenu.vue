@@ -1,13 +1,27 @@
 <script setup lang="ts">
 // シミュレーションの右クリックメニュー (デザイン: MadakeCAD.pen「シミュレーション 右クリックメニュー」)。
 // 図面の電線・部品の上で開き、短絡・断線を選んでいる計算ケースに足す・外す。Escと外側のクリックで閉じる。
-import { onBeforeUnmount, onMounted } from "vue";
+// x, y は画面の座標。下のパネルや画面の端で切れないように、メニュー全体が画面に収まる位置へ寄せる。
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SimMenuItem } from "../canvas/simMenu";
+import { positionInside } from "../composables/popover";
 
-defineProps<{ x: number; y: number; items: SimMenuItem[] }>();
+const props = defineProps<{ x: number; y: number; items: SimMenuItem[] }>();
 const emit = defineEmits<{ pick: [item: SimMenuItem]; close: [] }>();
 const { t } = useI18n();
+
+const menu = ref<HTMLDivElement | null>(null);
+const position = ref({ x: props.x, y: props.y });
+async function place() {
+  position.value = { x: props.x, y: props.y };
+  await nextTick();
+  const el = menu.value;
+  if (!el) return;
+  const size = { width: el.offsetWidth, height: el.offsetHeight };
+  position.value = positionInside(props, size, { width: window.innerWidth, height: window.innerHeight });
+}
+watch(() => [props.x, props.y, props.items], () => void place());
 
 /** Escはメニューだけを閉じる (図面側へは渡さない)。 */
 function onKeyDown(ev: KeyboardEvent) {
@@ -16,7 +30,10 @@ function onKeyDown(ev: KeyboardEvent) {
   ev.stopPropagation();
   emit("close");
 }
-onMounted(() => window.addEventListener("keydown", onKeyDown, true));
+onMounted(() => {
+  window.addEventListener("keydown", onKeyDown, true);
+  void place();
+});
 onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
 
 function label(item: SimMenuItem): string {
@@ -43,7 +60,7 @@ function label(item: SimMenuItem): string {
 
 <template>
   <div class="backdrop" @click="emit('close')" @contextmenu.prevent="emit('close')" />
-  <div class="menu" :style="{ left: x + 'px', top: y + 'px' }">
+  <div ref="menu" class="menu" :style="{ left: position.x + 'px', top: position.y + 'px' }">
     <button
       v-for="(item, i) in items"
       :key="i"
@@ -58,11 +75,11 @@ function label(item: SimMenuItem): string {
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9;
+  z-index: 40;
 }
 .menu {
-  position: absolute;
-  z-index: 10;
+  position: fixed;
+  z-index: 41;
   display: flex;
   flex-direction: column;
   min-width: 150px;

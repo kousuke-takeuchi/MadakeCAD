@@ -96,7 +96,14 @@ manual/.venv/bin/python tools/manual/manual_shots.py
 - 画像は `manual/_images/<id>.png` に出力します。撮れなかった項目は、最後まで実行したあと、終了コード1と理由で分かります。
 - 表示言語は、ツールが `GET /api/v1/settings` の応答を差し替えて日本語にします。`PUT` は送らないので、利用者の設定ファイルは変わりません。
 - 撮影に使うデータ（部品DBの3件、マクロ「自己保持回路」、計算ケース）は、手順2で入ります。内容は `tests/manual_cases/_demo/README.md` のとおりです。
-- 会話履歴、部品DB、マクロには、このMacの実際のデータが表示されます。コミットする前に画像を確認します。
+- 会話履歴、部品DB、マクロには、このMacの実際のデータが表示されます。空のフォルダを利用者フォルダとして起動すると、表示されません。手順2と3を次のように実行します。コミットする前に画像を確認します。
+
+  ```bash
+  export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" PATH="$HOME/.cargo/bin:$PATH"
+  export HOME="$(mktemp -d)"
+  scripts/seed-demo.sh --app-data
+  npm run tauri dev
+  ```
 
 ### 通常の実行では撮らない項目
 

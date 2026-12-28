@@ -559,13 +559,15 @@ function groupText(g: UnevaluatedGroup): string {
   background: var(--palette-bg);
   border-top: 1px solid var(--ribbon-line);
 }
+/* 閉じるボタンは右上に固定する。ほかの項目が2行に折り返しても動かない */
 .head {
+  position: relative;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  padding: 6px 10px;
+  padding: 6px 34px 6px 10px;
   background: var(--palette-head);
 }
 .title { font-size: 11px; font-weight: 600; color: var(--ui-text); }
@@ -613,7 +615,7 @@ span.badge { cursor: default; }
   cursor: pointer;
 }
 .link.muted { color: var(--ui-muted); font-weight: normal; }
-.close { border: none; background: transparent; color: var(--ui-muted); display: flex; cursor: pointer; }
+.close { position: absolute; top: 8px; right: 10px; border: none; background: transparent; color: var(--ui-muted); display: flex; cursor: pointer; }
 .conditions {
   display: flex;
   align-items: center;

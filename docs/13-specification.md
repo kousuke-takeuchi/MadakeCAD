@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7283 specification clauses** across 6 areas.
+**7284 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6392,6 +6392,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - closes with Escape and does not pass the key to the drawing <sub>`simulation context menu`</sub>
 - stays open for the other keys <sub>`simulation context menu`</sub>
 - takes a click anywhere on the screen as a click outside the menu <sub>`simulation context menu`</sub>
+- is shown in full above the panel below when it is opened at the bottom of the drawing <sub>`simulation context menu`</sub>
 
 ### simPanel
 

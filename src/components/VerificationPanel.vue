@@ -165,13 +165,15 @@ function pick(r: FindingRow) {
   background: var(--palette-bg);
   border-top: 1px solid var(--ribbon-line);
 }
+/* 閉じるボタンは右上に固定する。ほかの項目が2行に折り返しても動かない */
 .head {
+  position: relative;
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  padding: 6px 10px;
+  padding: 6px 34px 6px 10px;
   background: var(--palette-head);
 }
 .title {
@@ -219,6 +221,9 @@ ul.note { padding-left: 26px; }
   cursor: pointer;
 }
 .close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
   border: none;
   background: transparent;
   color: var(--ui-muted);

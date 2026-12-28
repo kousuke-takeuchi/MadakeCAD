@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7283仕様項目**。
+全6領域・**7284仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -6392,6 +6392,7 @@
 - Esc キーを押すと、シミュレーションの右クリックメニューだけを閉じる <sub>`simulation context menu`</sub>
 - Esc 以外のキーでは、シミュレーションの右クリックメニューを閉じない <sub>`simulation context menu`</sub>
 - 図面の外側をクリックしても閉じるように、クリックを受ける範囲を画面全体にする <sub>`simulation context menu`</sub>
+- 図面の下端で開いても、下のパネルに隠れず、メニュー全体が画面に収まる位置に表示する <sub>`simulation context menu`</sub>
 
 ### simPanel
 

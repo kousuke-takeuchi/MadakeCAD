@@ -74,7 +74,7 @@ function onContextMenu(e: MouseEvent) {
     const sheet = store.activeSheet;
     if (!sheet) return;
     const items = simMenuItems(controller.hitTest(world), sheet, store.resolveInstance, world, sim.selectedCase, store.project);
-    if (items.length) simMenu.value = { x: p.x, y: p.y, items };
+    if (items.length) simMenu.value = { x: e.clientX, y: e.clientY, items };
     return;
   }
   // 配線の作図中はメニュー (確定、1点戻す、キャンセル)。折れ線の作図中の右クリックは「確定」

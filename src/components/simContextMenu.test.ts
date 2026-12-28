@@ -58,4 +58,10 @@ describe("simulation context menu", () => {
   it("takes a click anywhere on the screen as a click outside the menu", () => {
     expect(source).toMatch(/\.backdrop \{[^}]*position: fixed;/);
   });
+
+  // ja: 図面の下端で開いても、下のパネルに隠れず、メニュー全体が画面に収まる位置に表示する
+  it("is shown in full above the panel below when it is opened at the bottom of the drawing", () => {
+    expect(source).toMatch(/\.menu \{[^}]*position: fixed;/);
+    expect(source).toMatch(/positionInside\(props, size, /);
+  });
 });
