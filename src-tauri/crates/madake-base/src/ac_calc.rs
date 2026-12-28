@@ -994,7 +994,7 @@ impl Calc<'_> {
             return;
         }
         if def.id == crate::verify::SIX_LEAD_MOTOR_ID {
-            return self.fail(id, &touched, crate::verify::SIX_LEAD_MOTOR_REASON);
+            return self.fail(id, &touched, SkipReason::Other, crate::verify::SIX_LEAD_MOTOR_REASON);
         }
         if crate::mate::is_mate_half(&def.id) {
             return self.fail(id, &touched, SkipReason::Other, "コネクタの相手側につながる負荷の電流は計算していないため、判定していません");

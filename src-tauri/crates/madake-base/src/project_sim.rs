@@ -201,7 +201,7 @@ pub(crate) fn simulate_with_defs(
     }
     // 画面は、計算できる電源がないときも、計算していない部品と理由を示す
     let without_source = || {
-        let ac = alternate(&[]);
+        let ac = alternate(&DeckOptions::default());
         // 交流の計算ができていれば、その値は残す
         let mut result = if ac.active && in_view(&ac) { ac_calc::simulation_of(&ac) } else { no_source_result() };
         note_unreadable(&mut result, unreadable, sheet_name);
@@ -409,7 +409,8 @@ fn list_parts(
         let Some(def) = index.get(s) else { continue };
         let role = effective_role(&def);
         let dead = reach.is_some_and(|r| r.dead.contains(&s.id));
-        if !(role == Some(SimRole::Load) || (role == Some(SimRole::Converter) && dead)) {
+        let six_lead = def.id == crate::verify::SIX_LEAD_MOTOR_ID;
+        if !(six_lead || role == Some(SimRole::Load) || (role == Some(SimRole::Converter) && dead)) {
             continue;
         }
         let entry = |reason, supply: Option<String>, message: Option<String>| NotCalculated {
@@ -432,6 +433,11 @@ fn list_parts(
             continue;
         }
         if ac.handled.contains(&s.id) {
+            continue;
+        }
+        // 6端子の電動機は、つなぎ方に関係なく計算の対象外
+        if six_lead {
+            list.push(entry(SkipReason::Other, None, Some(crate::verify::SIX_LEAD_MOTOR_REASON.into())));
             continue;
         }
         let reason = match reach {

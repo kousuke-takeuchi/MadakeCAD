@@ -409,6 +409,20 @@ fn the_six_terminal_motor_is_left_out_of_the_direct_current() {
     assert!(r.findings.iter().any(|f| f.code == "sim.not_judged" && f.reference == "M1"), "{:?}", r.findings);
 }
 
+/// The six-terminal motor is in the list of parts that are not calculated, with the reason, also in direct current.
+/// 6端子の電動機は、直流の計算でも、理由と一緒に「計算していない部品」の一覧に入ります。
+#[test]
+fn the_six_terminal_motor_is_listed_as_not_calculated() {
+    let d = star_delta();
+    if madake_base::ngspice::find_ngspice().is_none() {
+        return;
+    }
+    let r = madake_base::project_sim::simulate_project(d.engine.project(), None, &SimOptions::default()).unwrap();
+    let motor: Vec<_> = r.not_calculated.iter().filter(|n| n.reference == "M1").collect();
+    assert_eq!(motor.len(), 1, "{:?}", r.not_calculated);
+    assert!(motor[0].message.as_deref().is_some_and(|m| m.starts_with("6端子の電動機")), "{motor:?}");
+}
+
 /// A timer held operated whose immediate break contact cuts its own coil never settles, and the finding names the timer.
 /// 操作したタイマの遅延のないb接点が自分のコイルを切る回路は状態が定まらず、指摘がそのタイマを示します。
 #[test]
