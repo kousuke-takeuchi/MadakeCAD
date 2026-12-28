@@ -90,6 +90,20 @@ describe("project info dialog store", () => {
     expect(openWithDrawingNumbers(["", "B-9", "A-1", "A-1", "B-9"], 2).draft.drawingNo).toBe("B-9");
   });
 
+  // ja: 整えの案が元のシートと同じ図番を持っていても、共通の図番とは数えない
+  it("does not count the variants of a sheet when it looks for the shared drawing number", () => {
+    const doc = useDocumentStore();
+    const p = project();
+    const [first] = p.sheets;
+    p.sheets.push({ ...first, id: "s2", name: "Sheet2", title_block: { ...first.title_block, drawing_no: "NO-2" } });
+    p.sheets.push({ ...first, id: "v1", name: "案1", variant_of: "s1" });
+    doc.project = p;
+    doc.activeSheetId = "s1";
+    const info = useProjectInfoStore();
+    info.openDialog();
+    expect(info.draft.drawingNo).toBe("");
+  });
+
   // ja: どのシートの図番も違うか空なら、共通の図番は無いので図番は空になる
   it("leaves the drawing number empty when no two sheets share one", () => {
     expect(openWithDrawingNumbers(["A-1", "A-2", ""], 0).draft.drawingNo).toBe("");

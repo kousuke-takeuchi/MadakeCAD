@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7202仕様項目**。
+全6領域・**7206仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -244,6 +244,8 @@
 - 写しの内容は、その後の編集・元に戻す・やり直し・図面の入れ替えで変わりません。 <sub>`a_snapshot_keeps_its_content`</sub>
 - 写しを持つものがなくなると、編集は図面を複製せずその場で書き換えます。 <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
 - まとめた編集が失敗しても、図面と前に取った写しはそのままです。 <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
+- 追加したシートの表題欄は、回路図でも盤レイアウトでも、プロジェクトの会社名と共通の図番で始まる。シートごとの欄は空のままで、元に戻す1回でシートごと消える。 <sub>`a_new_sheet_starts_with_the_project_wide_title_block_values`</sub>
+- シートごとに図番が違うときは、追加したシートの図番は空になる。整えの案が同じ図番を持っていても、共通の図番とは数えない。 <sub>`a_new_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
 - ライブラリに無いシンボルidは、描かれない幽霊エンティティとして保存されるのではなく拒否され、図面は何も変わらない。 <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - 極数可変シンボルを範囲外の極数 (0極や上限超え) で頼むと、使える範囲を書いたメッセージで拒否される。 <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - ふつうの配置はこれまでどおり通る: 同梱シンボル・範囲内の極数可変シンボル・属性で形が決まるブロック。 <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -3189,6 +3191,7 @@
 - 経路探索は、配置の段から渡された表題欄の矩形に入らない。自由に引いた配線の途中に表題欄を置き直すと、配線はそれを避けて回る。 <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
 - 依頼に表題欄が無いとき、新しいシートの品名はシート名になり、他の欄は全て空のままになる。 <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
 - 依頼の title_block に書いた欄は、品名も含めて既定を置き換え、書かなかった欄は既定のままになる。 <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- 下書きの表題欄は、開いているプロジェクトの会社名と共通の図番で始まる。計画の中での位置と、依頼に書いた表題欄はそれより優先する。 <sub>`a_draft_starts_with_the_project_wide_title_block_values`</sub>
 - 表題欄に無い欄名を書いた依頼は断られ、その欄名が文に出る。 <sub>`an_unknown_title_block_field_is_refused`</sub>
 - 表題欄の自由な欄の名前が a-z・0-9・_ の1〜32文字でなければ、set_title_block と同じく断られ、文に title_block.fields が出る。 <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
 - planned_sheets があると、図番は「k/n」(計画のn枚の中でこのシートが何番目か。名前は前後の空白を無視して比べ、文字列の項目でも詳しい項目でも同じ) になり、計画が1項目だけなら「1/1」になる。 <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
@@ -7219,6 +7222,7 @@
 - 開くと、プロジェクト名・番号と現在のシートの表題欄が下書きへ複製される <sub>`project info dialog store`</sub>
 - 図番には表示中のシートの図番ではなく、最も多くのシートで使われている共通の図番が入る <sub>`project info dialog store`</sub>
 - 同じ枚数で使われている図番が2つあれば、前のシートの図番が入る <sub>`project info dialog store`</sub>
+- 整えの案が元のシートと同じ図番を持っていても、共通の図番とは数えない <sub>`project info dialog store`</sub>
 - どのシートの図番も違うか空なら、共通の図番は無いので図番は空になる <sub>`project info dialog store`</sub>
 - 何も変えずに保存してもコマンドは送られない <sub>`project info dialog store`</sub>
 - 変えた欄だけがset_project_metaコマンドに載り、他の欄はundefinedのまま(触っていないシートの値を壊さない) <sub>`project info dialog store`</sub>

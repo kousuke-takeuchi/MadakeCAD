@@ -26,6 +26,11 @@
 
 ## 手順
 
+:::{admonition} 画面写真（準備中）
+:class: shot-todo
+`sheets-properties`: シートのプロパティの画面。
+:::
+
 :::{div} steps
 1. 画面を開きます。
 2. 変更する項目を入力します。

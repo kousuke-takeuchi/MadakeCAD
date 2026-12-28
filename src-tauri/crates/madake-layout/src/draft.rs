@@ -203,11 +203,11 @@ impl DraftTitleBlock {
 }
 
 impl DraftRequest {
-    /// 新しいシートの表題欄。品名=シート名、`planned_sheets` があれば計画の中での位置から図番「k/n」
-    /// (このシートの名前が計画に無ければ既定の空)、最後に依頼の上書き (図番を書けば「k/n」より優先)。
-    fn new_title_block(&self) -> TitleBlock {
+    /// 新しいシートの表題欄。会社名と共通の図番=開いているプロジェクトのもの、品名=シート名、`planned_sheets` があれば計画の中での位置から図番「k/n」
+    /// (このシートの名前が計画に無ければ共通の図番のまま)、最後に依頼の上書き (図番を書けば「k/n」より優先)。
+    fn new_title_block(&self, open: &Project) -> TitleBlock {
         let name = self.name.trim();
-        let mut tb = TitleBlock { title: name.to_string(), ..TitleBlock::default() };
+        let mut tb = TitleBlock { title: name.to_string(), ..madake_base::command::shared_title_block(&open.sheets) };
         if let Some(k) = self.planned_sheets.iter().position(|p| p.name().trim() == name) {
             tb.drawing_no = format!("{}/{}", k + 1, self.planned_sheets.len());
         }
@@ -3798,7 +3798,7 @@ pub(crate) fn plan_in(
     let model = build_model(source, open, req)?;
     let Settled { layout, mut sheet, wired, labelled, partial, rejections, tag_history, .. } = settle(&model, open, req, template, opts)?;
     let route_log = build_route_log(&model, &layout, &rejections, &tag_history, partial);
-    sheet.title_block = req.new_title_block();
+    sheet.title_block = req.new_title_block(open);
     Ok(DraftPlan {
         sheet,
         units: model.units.len(),
@@ -5180,6 +5180,27 @@ mod wire_tests {
         assert_eq!(serde_json::to_value(&tb).unwrap(), every, "every field of title_block is written to the sheet");
         let only_company = title_of(&request_with(serde_json::json!({"title_block": {"company": "Example Works"}})).unwrap());
         assert_eq!((only_company.title.as_str(), only_company.company.as_str()), ("Function", "Example Works"));
+    }
+
+    /// The draft starts with the company name and the common drawing number of the open project; the place among the planned sheets and the request's own title_block win over them.
+    /// 下書きの表題欄は、開いているプロジェクトの会社名と共通の図番で始まる。計画の中での位置と、依頼に書いた表題欄はそれより優先する。
+    #[test]
+    fn a_draft_starts_with_the_project_wide_title_block_values() {
+        let mut project = open();
+        for sheet in &mut project.sheets {
+            sheet.title_block.company = "Example Works".into();
+            sheet.title_block.drawing_no = "EX-10".into();
+            sheet.title_block.drawn = "R. Baker".into();
+        }
+        let of = |extra: serde_json::Value| {
+            let req = request_with(extra).unwrap();
+            let tb = plan_function_sheet(&fixture_source(), &project, &req).expect("the request is valid").sheet.title_block;
+            (tb.company, tb.drawing_no, tb.title, tb.drawn)
+        };
+        let expect = |company: &str, no: &str| (company.to_string(), no.to_string(), "Function".to_string(), String::new());
+        assert_eq!(of(serde_json::json!({})), expect("Example Works", "EX-10"));
+        assert_eq!(of(serde_json::json!({"planned_sheets": ["A", "Function"]})), expect("Example Works", "2/2"));
+        assert_eq!(of(serde_json::json!({"title_block": {"company": "Other", "drawing_no": ""}})), expect("Other", ""));
     }
 
     /// A title_block field that does not exist is refused, and the message names it.

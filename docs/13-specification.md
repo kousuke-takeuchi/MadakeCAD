@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7202 specification clauses** across 6 areas.
+**7206 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -244,6 +244,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A picture keeps the content it was taken with while the drawing is edited, undone, redone and replaced. <sub>`a_snapshot_keeps_its_content`</sub>
 - Once no picture is held, an edit changes the drawing in place instead of copying it. <sub>`an_edit_without_a_snapshot_copies_nothing`</sub>
 - A batch that fails leaves both the drawing and an earlier picture as they were. <sub>`a_failed_batch_keeps_the_drawing_and_the_snapshot`</sub>
+- A new sheet of either kind starts with the company name and the common drawing number of the project, the sheet-specific fields stay empty, and one undo removes it. <sub>`a_new_sheet_starts_with_the_project_wide_title_block_values`</sub>
+- When every sheet has its own drawing number, a new sheet leaves the number empty, even while variants of one sheet repeat its number. <sub>`a_new_sheet_does_not_repeat_a_sheet_specific_drawing_number`</sub>
 - A symbol whose id is not in the library is refused instead of being stored as an invisible entity, and the sheet is left untouched. <sub>`an_unknown_symbol_id_is_refused_and_changes_nothing`</sub>
 - A parametric symbol asked for outside its pole range (0 poles, or more than the limit) is refused with a message that says the range. <sub>`a_pole_count_outside_the_range_is_refused`</sub>
 - Every ordinary placement still goes through: bundled symbols, parametric symbols inside their range, and a block defined by its attributes. <sub>`valid_symbol_ids_are_still_accepted`</sub>
@@ -3189,6 +3191,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The router stays out of the title block rectangle that the layout hands it: a title block put over the middle of a wire that ran freely makes the wire go round it. <sub>`the_router_keeps_out_of_the_title_block_the_layout_reports`</sub>
 - Without a title_block in the request, the drawing title of the new sheet is the sheet name and every other title block field is empty. <sub>`the_drawing_title_is_the_sheet_name_by_default`</sub>
 - Fields given in title_block replace the defaults, the title included; fields not given keep the default. <sub>`title_block_fields_in_the_request_override_the_defaults`</sub>
+- The draft starts with the company name and the common drawing number of the open project; the place among the planned sheets and the request's own title_block win over them. <sub>`a_draft_starts_with_the_project_wide_title_block_values`</sub>
 - A title_block field that does not exist is refused, and the message names it. <sub>`an_unknown_title_block_field_is_refused`</sub>
 - A free title block field whose name is not 1 to 32 characters of a-z, 0-9 and _ is refused, as set_title_block refuses it, and the message names title_block.fields. <sub>`a_bad_free_field_name_in_title_block_is_refused`</sub>
 - With planned_sheets, the drawing number is "k/n": this sheet's place among the n planned entries (names compared without surrounding spaces, strings and objects alike); a single planned entry gives "1/1". <sub>`the_drawing_number_is_the_position_among_the_planned_sheets`</sub>
@@ -7219,6 +7222,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - opens with the project's name/number and the active sheet's title block <sub>`project info dialog store`</sub>
 - shows the drawing number shared by the most sheets, not the one of the active sheet <sub>`project info dialog store`</sub>
 - shows the drawing number of the earlier sheet when two are used equally often <sub>`project info dialog store`</sub>
+- does not count the variants of a sheet when it looks for the shared drawing number <sub>`project info dialog store`</sub>
 - leaves the drawing number empty when no two sheets share one <sub>`project info dialog store`</sub>
 - sends no command when nothing changed <sub>`project info dialog store`</sub>
 - sends only the changed fields, leaving the rest undefined <sub>`project info dialog store`</sub>
