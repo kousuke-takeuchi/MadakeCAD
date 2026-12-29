@@ -104,19 +104,24 @@ pub fn imported_terminals(
     (attrs, read(EXPORTED_FUNCTION))
 }
 
-/// 読み込んだファイルのピン番号 (シンボルのピンの順) を、接点の端子番号として残す。
+/// 読み込んだファイルのピン番号 (シンボルのピン番号との組) を、接点の端子番号として残す。
 ///
 /// 機器の部品や接点構成から決まる番号と違うとき (コイルがファイルに無い、手で指定した番号など) だけ、
 /// その機器の機能を手で指定した一覧にする。`project` は機器表を作った後のもの。同じなら何も変えない。
-pub fn keep_terminals(project: &mut Project, file: &BTreeMap<EntityId, Vec<String>>) {
+pub fn keep_terminals(project: &mut Project, file: &BTreeMap<EntityId, Vec<(String, String)>>) {
     let mut changes: BTreeMap<DeviceId, Vec<(EntityId, Function)>> = BTreeMap::new();
     let mut differs: BTreeSet<DeviceId> = BTreeSet::new();
-    for (&id, numbers) in file {
+    for (&id, pairs) in file {
         let Some(s) = symbol_in(project, id) else { continue };
         let (Some(used), Some(device)) = (use_of(&s.symbol_id), s.device) else { continue };
         let pins = pins_of(&s.symbol_id, used);
+        let numbers: Vec<String> =
+            pins.iter().filter_map(|pin| pairs.iter().find(|(raw, _)| raw == pin)).map(|(_, n)| n.clone()).collect();
         // ピン番号のままのシンボルは、端子番号を持っていなかった
-        if numbers.len() != pins.len() || numbers.iter().zip(pins.iter()).all(|(n, p)| n == p) {
+        if numbers.len() != pins.len()
+            || numbers.iter().any(|n| n.trim().is_empty())
+            || numbers.iter().zip(pins.iter()).all(|(n, p)| n == p)
+        {
             continue;
         }
         let kind = match used {
@@ -127,13 +132,13 @@ pub fn keep_terminals(project: &mut Project, file: &BTreeMap<EntityId, Vec<Strin
             Use::Main => FunctionKind::MainPole,
         };
         let shown = pin_labels(&project.devices, s);
-        if !shown.is_some_and(|l| l.iter().map(|p| &p.1).eq(numbers)) {
+        if !shown.is_some_and(|l| l.iter().map(|p| &p.1).eq(&numbers)) {
             differs.insert(device);
         }
         let mut f = Function {
             key: String::new(),
             kind,
-            terminals: numbers.clone(),
+            terminals: numbers,
             origin: FunctionOrigin::Manual,
             delay: delay_of(&s.symbol_id),
         };
@@ -144,7 +149,7 @@ pub fn keep_terminals(project: &mut Project, file: &BTreeMap<EntityId, Vec<Strin
         let mut functions: Vec<Function> = Vec::new();
         let mut keys: BTreeMap<EntityId, String> = BTreeMap::new();
         for (id, mut f) in members {
-            if let Some(same) = functions.iter().find(|o| o.terminals == f.terminals) {
+            if let Some(same) = functions.iter().find(|o| (o.kind, o.delay, &o.terminals) == (f.kind, f.delay, &f.terminals)) {
                 keys.insert(id, same.key.clone());
                 continue;
             }
