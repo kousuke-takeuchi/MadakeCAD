@@ -11,7 +11,7 @@ fn main() -> ExitCode {
     let matches = help::command(help::requested_lang(&args)).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let client = match HttpClient::new(cli.port) {
-        Ok(c) => c.lang(cli.lang),
+        Ok(c) => c.lang(cli.request_lang()),
         Err(e) => {
             eprintln!("madake: {}", e.message(cli.lang));
             return ExitCode::FAILURE;

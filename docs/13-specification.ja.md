@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7390仕様項目**。
+全6領域・**7395仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4575,6 +4575,7 @@
 - madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。 <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
 - --lang を省くと日本語で、--lang en はサブコマンドの前にも後にも書ける。 <sub>`lang_is_a_global_option`</sub>
+- --json では、どちらの言語でもアプリへの依頼は同じで、--lang を指定してもJSONは変わらない。 <sub>`json_output_does_not_depend_on_the_language`</sub>
 - --lang en では、madakeコマンド自身が出すエラーと返事が英語になる。 <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link APIクライアント
@@ -4637,12 +4638,16 @@
 - 計算できた負荷がない交流の結果は、未評価と理由を表示します。 <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
 - --lang en ではすべての要約・表・注意が英語になり、日本語は利用者が入力した名前だけになる。 <sub>`every_summary_is_in_english`</sub>
 - --lang を指定しないと、要約は日本語のまま。 <sub>`every_summary_is_japanese_by_default`</sub>
+- 英語の出力は、アプリと同じ用語 (Electrical check) を使い、数と単位の間を空ける。 <sub>`english_output_uses_the_terms_of_the_app`</sub>
 - 英語の文の数え方は、1件は単数形、それ以外は複数形にする。 <sub>`english_counts_use_singular_and_plural`</sub>
 
 ### help
 
 - --lang en では、コマンド全体とすべてのサブコマンドのヘルプに日本語が出ない。 <sub>`every_help_screen_has_english_text`</sub>
 - 英語のコマンド定義は日本語と同じ引数を受け付け、違うのは説明の文だけになる。 <sub>`english_help_keeps_the_arguments`</sub>
+- 日本語の説明があるサブコマンドとオプションには、必ず英語の説明がある。オプションを追加して訳を忘れると分かる。 <sub>`every_option_has_its_own_english_help`</sub>
+- 英語の説明の文に選べる値を書くオプションでは、受け付ける値がすべて文に書いてある。 <sub>`english_help_names_every_accepted_value`</sub>
+- 英語の説明も日本語と同じく、一括PDFの帳票は並べた順に付くと書く。 <sub>`english_help_says_reports_follow_the_given_order`</sub>
 - --lang en か --lang=en と指定したときだけ、ヘルプが英語になる。 <sub>`help_language_is_read_before_parsing`</sub>
 
 

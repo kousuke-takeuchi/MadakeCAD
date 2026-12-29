@@ -19,7 +19,7 @@ Connection、Project、Sheets などの項目名が英語で表示される。�
 ## Step
 madake verify --lang en を実行する
 ## Expect
-指摘の内容と Electrical verification: の行が英語で表示される
+指摘の内容と Electrical check: の行が英語で表示される
 
 ## Step
 madake --lang en export bom bom.csv --terminal TB1 を実行する
@@ -30,6 +30,11 @@ Invalid options: で始まる英語のエラーが表示され、終了コード
 madake --lang en export --help を実行する
 ## Expect
 使い方と各オプションの説明が英語で表示される
+
+## Step
+madake verify --lang en --json を実行する
+## Expect
+madake verify --json と同じJSONが表示される。指摘の内容は日本語のまま表示される
 
 ## Step
 madake status を実行する

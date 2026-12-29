@@ -375,7 +375,7 @@ pub fn parts_in(lang: Lang, parts: &Value) -> String {
         .map(|p| {
             let current = p["rated_current_a"]
                 .as_f64()
-                .map(|a| format!("{a}A"))
+                .map(|a| tr!(lang, "{a}A", "{a} A"))
                 .unwrap_or_default();
             format!(
                 "{:<20} {:<10} {} [{}] {} {}",
@@ -399,22 +399,22 @@ pub fn verification_in(lang: Lang, report: &Value) -> String {
     let solve = &report["solve"];
     let cause = text(solve, "cause");
     let (state, calculated) = match text(solve, "state").as_str() {
-        "solved" => (lang.pick("計算済み", "Calculated").to_string(), true),
+        "solved" => (lang.pick("計算済み", "calculated").to_string(), true),
         "failed" => (
-            lang.pick("計算できませんでした (近似計算で判定)", "Calculation failed (judged by an approximate calculation)").to_string(),
+            lang.pick("計算できませんでした (近似計算で判定)", "calculation failed (judged by approximate calculation)").to_string(),
             false,
         ),
         _ if cause == "no_solver" => (
-            lang.pick("近似計算 (ngspice が見つかりません)", "Approximate calculation (ngspice was not found)").to_string(),
+            lang.pick("近似計算 (ngspice が見つかりません)", "approximate calculation (ngspice was not found)").to_string(),
             false,
         ),
         _ => {
             let reason = text(solve, "reason");
-            (tr!(lang, "評価していません ({reason})", "Not evaluated ({reason})"), true)
+            (tr!(lang, "評価していません ({reason})", "not evaluated ({reason})"), true)
         }
     };
     let list = diagnostics(lang, &report["diagnostics"], calculated);
-    let line = tr!(lang, "電気検証: {state}", "Electrical verification: {state}");
+    let line = tr!(lang, "電気検証: {state}", "Electrical check: {state}");
     if list.is_empty() { line } else { format!("{list}\n{line}") }
 }
 
@@ -542,7 +542,7 @@ pub fn net_order_in(lang: Lang, view: &Value) -> String {
         lang.pick("順序", "Order"),
         lang.pick("端子", "Terminal"),
         lang.pick("部品", "Part"),
-        lang.pick("シート・位置", "Sheet / location"),
+        lang.pick("シート・位置", "Sheet / position"),
     ];
     let (body, list) = (table(&headers, &rows), connections_in(lang, view));
     tr!(lang, "順序: {order}\n\n{body}\n\n{list}", "Order: {order}\n\n{body}\n\n{list}")
@@ -1831,6 +1831,22 @@ mod tests {
         for (ja, en) in every_summary(Lang::Ja).iter().zip(every_summary(Lang::En)) {
             assert_ne!(*ja, en);
         }
+    }
+
+    /// English output uses the same words as the app: electrical check, and a space between a number and its unit.
+    /// 英語の出力は、アプリと同じ用語 (Electrical check) を使い、数と単位の間を空ける。
+    #[test]
+    fn english_output_uses_the_terms_of_the_app() {
+        let verify = |solve: Value| verification_in(Lang::En, &report_of(json!([]), solve));
+        assert!(verify(json!({"state": "solved"})).ends_with("\nElectrical check: calculated"));
+        assert_eq!(verify(json!({"state": "failed"})), "Electrical check: calculation failed (judged by approximate calculation)");
+        assert_eq!(
+            verify(json!({"state": "not_run", "cause": "no_solver"})),
+            "Electrical check: approximate calculation (ngspice was not found)"
+        );
+        assert!(verify(json!({"state": "not_run", "reason": "x"})).ends_with("Electrical check: not evaluated (x)"));
+        assert!(net_order_in(Lang::En, &json!({"terminals": []})).contains("Sheet / position"));
+        assert!(parts_in(Lang::En, &json!([{"part_no": "P1", "rated_current_a": 1.5}])).ends_with("1.5 A"));
     }
 
     /// Counts in English sentences use the singular for one and the plural otherwise.

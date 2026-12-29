@@ -268,6 +268,13 @@ pub enum Commands {
     Redo,
 }
 
+impl Cli {
+    /// アプリに頼む文章の言語。JSONは `--lang` で変えないため、`--json` では既定 (日本語) のまま。
+    pub fn request_lang(&self) -> Lang {
+        if self.json { Lang::Ja } else { self.lang }
+    }
+}
+
 /// `madake wire-number-state` の状態。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum WireNumberStateArg {
@@ -862,7 +869,7 @@ fn resolve_sim_case_in(lang: Lang, snapshot: &Value, wanted: &str) -> Result<Str
     Err(CliError::Usage(tr!(
         lang,
         "計算ケース「{wanted}」がありません (あるケース: {names})",
-        "Calculation case \"{wanted}\" does not exist (available cases: {names})."
+        "Study case \"{wanted}\" does not exist (available cases: {names})."
     )))
 }
 
@@ -2273,6 +2280,15 @@ mod tests {
         assert_eq!(parse(&["madake", "--lang", "en", "status"]).lang, Lang::En);
         assert_eq!(parse(&["madake", "status", "--lang", "en"]).lang, Lang::En);
         assert!(Cli::try_parse_from(["madake", "--lang", "fr", "status"]).is_err());
+    }
+
+    /// With --json the app is asked for the same texts in both languages, so --lang does not change the JSON.
+    /// --json では、どちらの言語でもアプリへの依頼は同じで、--lang を指定してもJSONは変わらない。
+    #[test]
+    fn json_output_does_not_depend_on_the_language() {
+        assert_eq!(parse(&["madake", "verify", "--lang", "en"]).request_lang(), Lang::En);
+        assert_eq!(parse(&["madake", "verify", "--lang", "en", "--json"]).request_lang(), Lang::Ja);
+        assert_eq!(parse(&["madake", "verify"]).request_lang(), Lang::Ja);
     }
 
     /// With --lang en the errors the command raises itself, and its own replies, are in English.
