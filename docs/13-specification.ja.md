@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7327仕様項目**。
+全6領域・**7911仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -351,6 +351,7 @@
 - 巻き戻しも通常の編集として履歴に乗るため、undoすればエージェントの編集が戻ってくる。 <sub>`revert_range_is_itself_undoable`</sub>
 - エージェントの編集を現在の図面へ逆適用できない場合(対象をユーザーが消した等)、巻き戻し全体を拒否し何も変更しない。 <sub>`revert_range_refuses_conflicting_reverts_without_partial_changes`</sub>
 - エージェントが要素を消し、続けてその要素を指す注記を消したターンも巻き戻せて、両方が元のとおりに戻る。 <sub>`revert_range_restores_a_note_deleted_after_its_leader_target`</sub>
+- エージェントが置いたケーブルを巻き戻しても、利用者があとから同じ参照記号で置いたケーブルが使っている機器は残る。 <sub>`reverting_a_cable_keeps_a_device_another_cable_uses`</sub>
 - エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。 <sub>`revert_range_accepts_a_mech_link_that_is_already_gone`</sub>
 - 戻す内容がすでにすべて無くなっているターンの巻き戻しは、図面を変えず、undoの段も増やさない。 <sub>`revert_range_with_nothing_left_to_revert_adds_no_history`</sub>
 - エージェントがPLCの「続き」の文字やモジュールを変更・削除し、そのあと利用者がシートを削除した場合でも、ターンを巻き戻すと「続き」はいまのシート番号になり、画面にも届く。巻き戻しは元に戻すことも、やり直すこともできる。 <sub>`reverting_an_edit_of_a_continuation_note_writes_the_current_sheet_number`</sub>
@@ -769,6 +770,7 @@
 - ハーネスの「含む電線」本数は、その囲みが今いくつのワイヤを囲んでいるかを表す。 <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる。 <sub>`the_next_harness_name_continues_the_w_series`</sub>
 - 新しいハーネスの名前には、同じシートのケーブルが使っている番号を使わない。 <sub>`the_next_harness_name_skips_cable_references`</sub>
+- 新しいハーネスの名前には、ほかのシートのハーネスやケーブルが使っている番号を使わない。 <sub>`the_next_harness_name_is_free_in_the_whole_project`</sub>
 - 矩形ドラッグはどの向きに引いても同じ4隅の頂点になる。 <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -1805,6 +1807,7 @@
 
 ### DCシミュレーション
 
+- 計算の前提は、回路の解析が直流だけで、単相と平衡した三相の交流は式で計算すると示す。交流や三相を計算しないとは示さない。 <sub>`the_assumptions_do_not_deny_the_ac_calculation`</sub>
 - コイルの入力電圧が数字だけのときは、交流か直流かを値の欄で判断します。 <sub>`a_bare_coil_voltage_takes_the_kind_from_the_value`</sub>
 - 不正なngspice実行ファイルでのシミュレーションは明示的なエラーになる(暗黙のフォールバックはしない)。 <sub>`missing_ngspice_is_an_explicit_error`</sub>
 - スイッチを操作すると、DC動作点はネットごとの電圧(この例では0〜24V)と部品ごとの電流・電力を報告する(2Aランプは約2A/約48W)。 <sub>`op_reports_net_voltages_and_component_currents`</sub>
@@ -2604,6 +2607,8 @@
 - 部品と一緒に選んだ配線は、動かない部品のピンから外れない。配線を追従させないときと、配線だけを選んだときは、そのままの形で動く。 <sub>`a_selected_wire_stays_on_a_part_that_stays`</sub>
 - 動かす2つの部品の間の配線の途中に載っている、動かない部品のピン (コネクタの接点など) は、つながったまま残る。 <sub>`a_staying_pin_on_the_middle_of_a_wire_stays_connected`</sub>
 - ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る。 <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
+- 選んだものを回転・反転すると別々の接続がつながる場合は、操作を断り、図面を変えない。 <sub>`turning_a_selection_never_changes_the_net_list`</sub>
+- 端子台を動かすと、その配線にかかるケーブルの定義線が付いてきて、全部の芯を横切ったままになる。元に戻す1回で元の位置に戻る。 <sub>`a_cable_definition_line_follows_the_moved_terminal_strip`</sub>
 
 ### 整えバリアント (シート複製 / 採用)
 
@@ -3006,6 +3011,432 @@
 - 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - プロジェクト全体のネットリストでも、1つのネットのラベルの所在はゾーンの列を数の大きさで比べて並ぶ。ラベル名が複数あるネットでも同じ。 <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 - 尺度1:5の盤レイアウトシートでは、点のゾーンは実寸ではなく用紙上の位置で決まる。 <sub>`zones_follow_the_scale_of_a_panel_sheet`</sub>
+
+### cable_across_sheets
+
+- ほかのシートへ行く芯の両側の配線には、自動採番で同じ線番を付け、検証はそれを重複として指摘しません。 <sub>`numbering_follows_a_core_to_another_sheet`</sub>
+- 追い番は、芯でつながるほかのシートの配線にある線番を使います。 <sub>`append_numbering_takes_the_number_of_the_other_sheet`</sub>
+- 線番を手で付けると、芯でつながるほかのシートの配線にも付き、元に戻すと両方が戻ります。 <sub>`a_manual_number_reaches_the_other_sheet`</sub>
+- 線番の無い配線には、芯でつながるほかのシートの配線の線番を表示します。 <sub>`a_blank_wire_prints_the_number_of_the_other_sheet`</sub>
+- シミュレーションと検証は、どのシートを表示していても、芯をほかのシートの部品までたどります。 <sub>`the_calculation_follows_cores_to_another_sheet`</sub>
+- 1枚のシートの検証でも、ほかのシートの芯がつながる端子を未接続として指摘しません。 <sub>`a_pin_reached_from_another_sheet_is_connected`</sub>
+- 3枚目のシートに描いたケーブルは、ほかの2枚のシートの部品どうしをつなぎます。 <sub>`both_ends_may_be_on_other_sheets`</sub>
+- ほかのシートの部品を削除すると、芯の行き先がないことを指摘し、元に戻すと図面は完全に戻ります。 <sub>`deleting_the_far_part_is_reported`</sub>
+- ほかのシートの部品にないピンや接点を指す芯は、指摘して、何ともつなぎません。 <sub>`a_far_contact_that_does_not_exist_is_reported`</sub>
+- 配置を比較しても、ほかのシートへ行く芯は残ります。複製のシートで指摘せず、採用しても行き先は変わりません。 <sub>`a_layout_proposal_keeps_cores_to_other_sheets`</sub>
+- どの帳票でも、ほかのシートへ行く芯は1回だけ数えます。電線リストは芯1本につき1行で、端子の行き先も重なりません。 <sub>`reports_count_a_core_across_sheets_once`</sub>
+- 1つの図の中で同じ芯を2本の配線に使うと、指摘します。 <sub>`a_core_used_twice_in_one_drawing_is_reported`</sub>
+- ケーブルを複数の図で描いていても、ケーブル一覧の使用芯数は、配線が残っている芯だけを数えます。 <sub>`the_cable_list_counts_only_connected_cores`</sub>
+- 芯がシートをまたいでも、プロジェクトのネットリストで同じ端子が2つのネットに入ることはありません。 <sub>`a_pin_is_in_one_net_only`</sub>
+- 配線のない部品どうしを別のシートのケーブルだけでつないでも、検証は両方の端子を接続済みとします。 <sub>`unwired_parts_joined_from_a_third_sheet_are_connected`</sub>
+- 交流の計算は、芯をほかのシートの負荷までたどり、芯ごとの太さで許容電流を判定します。 <sub>`the_ac_calculation_follows_cores_to_another_sheet`</sub>
+- ケーブルの追加と芯の表の指定を1回の操作で行うと、元に戻す・やり直すも1回で済み、図面は完全に戻ります。 <sub>`adding_a_cable_with_its_core_table_is_one_step`</sub>
+- シートを複製しても、写しのケーブルはほかのシートの部品へつながりません。つながっていない端は検証で指摘します。 <sub>`a_duplicated_sheet_does_not_reach_the_same_far_part`</sub>
+- 複製したシートのケーブルは、ほかのシートへの端が未接続のままでも編集できます。 <sub>`the_cable_of_a_duplicated_sheet_stays_editable`</sub>
+- ほかのシートの部品を含めずにケーブルを貼り付けると、その端は未接続になり、元の回路とはつながりません。 <sub>`a_pasted_cable_does_not_reach_the_same_far_part`</sub>
+
+### cable_devices
+
+- 参照記号のあるケーブルを追加すると、型番・芯数・長さを持つケーブルのデバイスができる。 <sub>`a_new_cable_gets_a_device`</sub>
+- 参照記号の無いケーブルには、デバイスができない。 <sub>`a_cable_without_a_reference_has_no_device`</sub>
+- 参照記号と内容が同じで、使う芯が違う2つの図は、1本のケーブルになる。 <sub>`drawings_with_different_cores_are_one_cable`</sub>
+- 同じ芯を2回使う図は別のケーブルのままになり、検証はそれぞれの図に警告を出す。 <sub>`a_core_used_twice_is_never_merged_and_is_reported`</sub>
+- 1つの図の型番を変えると、そのケーブルのすべての図が変わる。元に戻すと、すべて戻る。 <sub>`data_edits_reach_every_drawing_and_undo_exactly`</sub>
+- ケーブルの図が1つだけのとき、参照記号を変えるとデバイスの参照記号が変わる。 <sub>`renaming_a_lone_drawing_renames_the_device`</sub>
+- 2つある図の片方の参照記号を変えると別のケーブルになり、戻すとまた1本になる。 <sub>`renaming_one_drawing_splits_and_joins`</sub>
+- 最後の図を削除するとケーブルのデバイスも削除され、元に戻すと元のとおりに戻る。 <sub>`the_device_goes_with_its_last_drawing`</sub>
+- ケーブルのデバイスの参照記号を変えると、すべての図の参照記号が変わる。 <sub>`renaming_the_device_renames_the_drawings`</sub>
+- 芯の表を設定すると、描いてある芯の色と線径、ケーブルの芯数が表のとおりになる。 <sub>`the_core_table_gives_the_colours`</sub>
+- 空の芯の表を設定すると、描いてある芯を集めた表に戻る。 <sub>`an_empty_core_table_is_collected_from_the_drawings`</sub>
+- 芯の表に無い芯は、図面に残したまま検証で指摘する。 <sub>`a_core_outside_the_table_is_reported_and_kept`</sub>
+- 芯の呼びが空欄か重複している芯の表は、受け付けない。 <sub>`a_core_table_needs_unique_names`</sub>
+- 1本線のケーブルの芯に行き先を設定でき、両端を省くと芯が空きになる。 <sub>`a_core_of_a_single_line_cable_is_assigned_and_freed`</sub>
+- 既存のケーブルと同じ参照記号で追加すると、そのケーブルの続きになり、使っていない芯が割り当たる。 <sub>`adding_a_cable_with_an_existing_reference_takes_the_unused_cores`</sub>
+- ドレイン線の芯は、芯数に数えない。 <sub>`the_drain_core_is_not_counted`</sub>
+- シートを複製すると、同じ参照記号と芯の表を持つ、もう1本のケーブルになる。 <sub>`duplicating_a_sheet_copies_the_cable`</sub>
+- 整え案のシートの図は同じケーブルを指し、内容を変えても元のケーブルは変わらない。 <sub>`a_variant_sheet_never_changes_the_cable`</sub>
+- マクロにはケーブルのデバイスを保存せず、挿入すると新しい参照記号の新しいケーブルになる。 <sub>`a_macro_inserts_a_new_cable`</sub>
+- 保存して開き直しても、ケーブルのデバイスは変わらない。 <sub>`a_reopened_drawing_keeps_the_devices`</sub>
+- 以前の形式の図面を開くと、ケーブルの図は内容を変えずにデバイスへ結び付く。 <sub>`an_older_drawing_keeps_every_cable`</sub>
+- 以前の図面を開くと、1本のケーブルの図はまとめ、同じ芯を使う図は分けたままにして、内容を知らせる。 <sub>`an_older_drawing_reports_what_was_merged`</sub>
+- 1本線のケーブルの芯はほかのシートの部品へ行けて、両方のピンは同じネットになる。 <sub>`a_core_across_sheets_joins_the_two_pins_into_one_net`</sub>
+- ほかのシートへ行く芯は、接続の一覧に1つの接続として出る。 <sub>`a_core_across_sheets_is_one_connection`</sub>
+- ケーブル一覧はほかのシートの部品を行き先に挙げ、検証は外れた端や未接続のピンを指摘しない。 <sub>`a_core_across_sheets_is_not_reported_as_loose`</sub>
+- 2つの図で描いたケーブルは、ケーブル一覧で1行になり、部品表の長さは1回だけ数える。 <sub>`a_cable_drawn_twice_is_one_report_row`</sub>
+- 部品DBはケーブル部品の芯の表を保存する。表を指定せずに登録し直すと残り、空の表を指定すると削除される。 <sub>`a_cable_part_keeps_its_core_table`</sub>
+- 芯の表ができる前の部品DBは、部品を保ったまま開ける。更新する前のデータベースの写しは、隣に残る。 <sub>`an_older_parts_database_gains_the_core_table`</sub>
+- 同じ参照記号で貼り付けた図の写しは別のケーブルになり、芯の表を引き継ぐ。 <sub>`a_pasted_copy_is_another_cable`</sub>
+- 同じ参照記号のケーブルがある以前の図面を開いても、ケーブルは無くならず、別のものがまとまることもありません。保存すると元のファイルの写しが残り、開き直しても変わりません。 <sub>`an_older_file_is_converted_safely`</sub>
+- ケーブルと部品の参照記号が同じでも、盤の外形は部品のデバイスに結び付いたままです。 <sub>`a_cable_with_the_reference_of_a_part_keeps_the_panel_link`</sub>
+- ケーブルをどう編集しても図とデバイスは一致し、すべて元に戻すと最初の状態に戻る。 <sub>`random_cable_edits_stay_consistent_and_undo_exactly`</sub>
+- 芯の表で芯ごとの線径を指定すると、その芯の接続はその線径になる。 <sub>`a_core_size_reaches_its_connection`</sub>
+
+### connection_data
+
+- 接続1件に長さと端末処理を記録でき、元に戻すと取り消されます。 <sub>`length_and_treatment_are_recorded_per_connection`</sub>
+- 部品を移動して配線を描き直しても、記録した内容は同じ接続に残ります。 <sub>`data_stays_when_a_part_moves_and_the_wire_is_redrawn`</sub>
+- 配線を2本に分けても、記録した内容は同じ接続に残ります。 <sub>`data_stays_when_the_wire_is_split`</sub>
+- 端子台の端子番号を振り直しても、記録した内容は同じ接続に残ります。 <sub>`data_stays_when_terminals_are_renumbered`</sub>
+- デバイスの名前を変えてFromとToが入れ替わっても、端末処理は同じ端子に残ります。 <sub>`data_stays_with_its_terminals_when_a_device_is_renamed`</sub>
+- 部品を配線と一緒に左右反転しても、記録した内容は同じ接続に残ります。 <sub>`data_stays_when_the_drawing_is_rotated`</sub>
+- 接続がなくなると、データは接続がないデータとして残り、他の接続には移りません。 <sub>`data_of_a_removed_connection_is_kept_and_not_given_to_another`</sub>
+- 同じ2つの端子をもう一度接続すると、記録した内容が再び表示されます。 <sub>`data_applies_again_when_the_same_terminals_are_connected_again`</sub>
+- 接続がないデータの削除は、そのデータだけを削除し、元に戻すと復元されます。 <sub>`pruning_removes_only_the_data_without_a_connection`</sub>
+- 接続がないデータがないときに削除しても何も変わらず、元に戻す操作も増えません。 <sub>`pruning_without_orphans_does_nothing`</sub>
+- つながっていない2つの端子には、データを記録できません。 <sub>`data_for_terminals_without_a_connection_is_refused`</sub>
+- 0以下の長さやストリップ長は受け付けず、何も変わりません。 <sub>`a_length_that_is_not_above_zero_is_refused`</sub>
+- 接続の指定は端子の順が逆でもよく、端末処理はそれぞれの端子に付きます。 <sub>`a_key_given_in_the_other_order_keeps_each_treatment_on_its_terminal`</sub>
+- 長さを書き込んでも、記録済みの端末処理は残ります。 <sub>`writing_lengths_keeps_the_treatments`</sub>
+- シートを複製すると記録した内容も複製先に入り、元に戻すと複製先と一緒に削除されます。 <sub>`duplicating_a_sheet_copies_the_data`</sub>
+- 接続した部品をコピーして貼り付けると、記録した内容も貼り付けた接続に入ります。 <sub>`pasting_copies_the_data_to_the_pasted_connection`</sub>
+- 接続の片方だけを貼り付けたときは、データは貼り付けられません。 <sub>`pasting_one_end_of_a_connection_leaves_no_data_behind`</sub>
+- 電線リストは記録した長さを印字し、1本の配線の接続では配線の長さも同じ値になります。 <sub>`a_single_wire_connection_and_its_wire_hold_the_same_length`</sub>
+- 記録した長さを削除すると1本の配線の長さも削除され、元に戻すと両方が復元されます。 <sub>`removing_a_recorded_length_also_removes_it_from_the_wire`</sub>
+- 接続の鍵を指定して長さを空で書き込むと、配線に入力した長さを削除します。 <sub>`an_empty_length_written_by_key_removes_the_wire_length`</sub>
+- 端子台の段数を変更しても、記録した内容は同じ接続に残り、元に戻すと図面は完全に元どおりになります。 <sub>`changing_the_levels_of_a_strip_keeps_the_data`</sub>
+- 記録した内容を削除しても、後から配線に入力した別の長さは削除されません。 <sub>`deleting_a_record_keeps_a_different_length_of_the_wire`</sub>
+- 配線を別の端子へ移しながら長さを変更しても、元の接続のデータの長さは変わりません。 <sub>`a_wire_moved_to_another_terminal_does_not_change_the_old_record`</sub>
+- 同じ端子を描いた別のシンボルを指定して書き込んでも、記録は増えず、その接続の内容を置き換えます。 <sub>`a_terminal_drawn_twice_keeps_one_record`</sub>
+- 1本の配線が端子を通り抜けるとき、部品表は前後の接続に記録した長さを合計します。 <sub>`lengths_of_connections_that_share_a_wire_are_added`</sub>
+- 1本の配線の一部にあたる接続に長さを記録しても、配線全体に入力した長さは部品表で変わりません。 <sub>`a_recorded_part_does_not_replace_the_length_of_the_whole_wire`</sub>
+- 図面は、記録した長さを、その接続で一番長い配線に1回だけ書き、画面用の一覧も同じ配線を示します。 <sub>`the_drawing_prints_the_recorded_length_once`</sub>
+- シートを複製しても、接続がないデータは複製されません。 <sub>`duplicating_a_sheet_leaves_data_without_a_connection_behind`</sub>
+- 配線の長さを変更すると、接続の長さも同じ値に変わります。 <sub>`editing_the_wire_length_updates_the_connection`</sub>
+- 接続のデータがない図面は、電線リストと部品表の長さがこれまでと変わりません。 <sub>`wire_lengths_of_a_drawing_without_data_are_unchanged`</sub>
+- 2本の配線にまたがる接続の長さは、部品表の電線の長さに合計されます。 <sub>`the_parts_list_counts_a_recorded_length_over_two_wires`</sub>
+- 端末処理があると、電線リストにFromとToの端末処理の列が追加されます。 <sub>`the_wire_list_shows_the_end_treatments`</sub>
+- 線径と端子の種類に合う最初のルールが端末処理を提案し、記録した端末処理があればそちらを使います。 <sub>`a_rule_proposes_a_treatment_until_one_is_recorded`</sub>
+- 線径のない配線には、線径を指定したルールを適用しません。 <sub>`a_rule_with_a_size_range_does_not_apply_to_a_wire_without_a_size`</sub>
+- 線径の範囲が逆順や負の値のルールは受け付けません。 <sub>`a_rule_with_a_broken_size_range_is_refused`</sub>
+- 1つの端子に配線を集めると、その端子の接続の本数を数えます。 <sub>`more_wires_than_the_part_allows_are_reported`</sub>
+- 部品の端子に接続できる線径より太い配線は、指摘されます。 <sub>`a_thicker_wire_than_the_part_allows_is_reported`</sub>
+- 本数の登録がない端子に3本接続すると、判定はせずにお知らせを表示します。 <sub>`three_wires_without_capacity_data_are_only_announced`</sub>
+- 接続がないデータは、図面の検証が1件の指摘にまとめて知らせます。 <sub>`the_check_reports_data_without_a_connection`</sub>
+- 保存した図面を開くと、接続のデータと端末処理のルールはそのままです。 <sub>`saving_and_opening_keeps_the_data`</sub>
+- 前の形式の図面は、接続のデータがない状態で開き、電線リストは変わりません。 <sub>`an_older_drawing_opens_without_data`</sub>
+- 図面と接続のデータの編集を自動で多数作っても、断った編集は何も変えず、元に戻す・やり直すは完全に一致し、保存して開いた図面は同じになります。 <sub>`generated_connection_edits_are_exact`</sub>
+- 2本の配線にまたがる接続に記録した長さは、回路の計算に使います。 <sub>`the_calculation_uses_a_recorded_length_over_two_wires`</sub>
+
+### derived_cost
+
+- 計測用: 複数シートの大きい図面で、1回の編集のあとに作り直す値 (ネット、線番、帳票、検証) の時間を測る。 <sub>`measure_the_work_repeated_after_an_edit`</sub>
+
+### device_aspects
+
+- 既定の形式では、機能と位置を入力しても図面の参照記号は変わりません。 <sub>`plain_style_prints_the_reference_only`</sub>
+- 「機能と位置を付ける」に変更すると参照記号が入力済みの機能と位置を付けた表示になり、元に戻すと元の内容になります。 <sub>`the_aspect_style_rewrites_every_reference_and_undoes`</sub>
+- 「機能と位置を付ける」の形式で位置を変更すると、参照記号と計算ケースの指定も変わります。 <sub>`a_new_location_is_printed_and_followed_by_study_cases`</sub>
+- 「機能と位置を付ける」の形式では、記号の無い参照記号で同じ参照記号のデバイスに入り、記号付きの文字は機能と位置に分けて読みます。 <sub>`typed_references_are_read_in_the_aspect_style`</sub>
+- 新しい部品の番号は、機能と位置に関係なく、すべての参照記号の次の番号になります。 <sub>`numbering_counts_references_with_aspects`</sub>
+- 位置が違えば同じ参照記号を使用でき、機能・位置・参照記号がすべて同じデバイスは作成できません。 <sub>`the_identity_of_a_device_is_the_triple`</sub>
+- 機能と位置に =、+、- を含む文字は入力できません。 <sub>`signs_are_refused_in_function_and_location`</sub>
+- 参照記号だけでは区別できないデバイスがある間は、「参照記号だけ」に変更できません。 <sub>`plain_style_is_refused_while_references_repeat`</sub>
+- 位置の違う同じ参照記号のリレーは、接点表と部品表の台数が分かれ、重複の指摘も出ません。 <sub>`devices_in_two_locations_are_never_merged`</sub>
+- 「日本の慣用」では、新しい電磁接触器・リレー・遮断器・表示灯の接頭文字が MC・CR・MCCB・PL になり、配置済みの部品は変わりません。 <sub>`the_japanese_prefix_set_numbers_new_parts_only`</sub>
+- 複数のデバイスの位置をまとめて変更する操作は、1回で元に戻せます。 <sub>`several_devices_change_in_one_step`</sub>
+- 「機能と位置を付ける」の図面は、保存した内容のまま開きます。 <sub>`an_aspect_project_reloads_unchanged`</sub>
+- 参照記号がK1の部品が2つの位置にあるとき、K1と入力した新しい接点は、どちらにも黙って入らず、位置の無い別の部品になる。 <sub>`an_ambiguous_reference_never_joins_a_device_by_chance`</sub>
+- 帳票に出る「+MP2-K1」をそのまま入力するとその部品に入り、図面の表示は参照記号だけのままになる。 <sub>`a_name_copied_from_a_report_finds_the_device`</sub>
+- K1が2つの位置にあるときに接点だけをK1へ移すと、機能と位置の指定を求める。指定すると1回の操作で移る。 <sub>`moving_a_contact_to_an_ambiguous_reference_needs_the_location`</sub>
+- 接点だけを、使われていない参照記号と位置へ移すと、その機能と位置を持つ部品が同じ操作で作られる。 <sub>`moving_a_contact_to_a_new_location_is_one_step`</sub>
+- 複写したリレーは元の位置を引き継ぎ、位置の違うK1を2台まとめて複写しても2台のままになる。 <sub>`copies_keep_the_location_of_the_original`</sub>
+- 別の位置に2台目のK1ができると、盤の部品、PLC割付、相手のコネクタ、計算ケースは、元のK1を「+MP1-K1」で指し続ける。1台に戻ると「K1」に戻る。 <sub>`what_points_at_a_device_by_name_keeps_pointing_at_it`</sub>
+- 2台のK1の位置を1回の操作で入れ替えても、計算ケースと盤の部品は、それぞれ元のリレーを指す。 <sub>`swapping_two_locations_keeps_every_pointer_on_its_own_device`</sub>
+- 参照記号が同じで位置の違う嵌合コネクタのあるシートを複製すると、複製したコネクタは、同じ位置の複製した相手と組になる。 <sub>`copied_connectors_pair_with_the_copied_partner`</sub>
+- 位置の違う同じ参照記号の接点は、コイルが無くても、ほかの部品の追加や削除で1つのデバイスにまとまらない。 <sub>`contacts_in_two_locations_are_not_joined_by_later_edits`</sub>
+- 2つのシンボルで描いた端子台の端子台表は、同じ参照記号の端子台が別の位置にあると、位置を付けた名前になる。 <sub>`a_strip_drawn_with_two_symbols_is_named_by_its_location`</sub>
+
+### device_edit
+
+- デバイスの参照記号を変えると、全シートのシンボルの参照記号が1回の操作で変わり、元に戻すと元の内容になります。 <sub>`renaming_a_device_rewrites_every_symbol`</sub>
+- 参照記号の変更は、盤の部品、PLC割付、嵌合相手、計算ケースの指定にも反映します。 <sub>`a_rename_follows_the_references_elsewhere`</sub>
+- ほかのデバイスが使う参照記号への変更は断り、何も変えません。 <sub>`a_used_reference_is_refused`</sub>
+- 参照記号を空にする変更は断ります。 <sub>`an_empty_reference_is_refused`</sub>
+- 型番を変えると、型番を持っていたシンボルの値が新しい型番になります。 <sub>`a_new_part_number_is_written_on_the_symbols`</sub>
+- このシンボルだけを別のデバイスへ移すと、空いた接点と移った先の型番になり、ほかのシンボルは変わりません。 <sub>`a_contact_moves_to_another_device`</sub>
+- 移った先に空いた接点が無いときは断り、何も変えません。 <sub>`a_full_device_refuses_the_contact`</sub>
+- 使っていない参照記号へ移すと、新しいデバイスになります。 <sub>`moving_to_an_unused_reference_makes_a_device`</sub>
+- 1つのデバイスを分け合えない部品は、使用中の参照記号へ移せません。 <sub>`a_part_cannot_move_onto_an_unrelated_device`</sub>
+- 参照記号の無いシンボルを置くと、プロジェクト全体で次の番号が付きます。 <sub>`a_symbol_without_a_reference_is_numbered_over_the_project`</sub>
+- 振り直しは上から下の順に番号を付け、確定した参照記号とその番号は使いません。元に戻すと全部戻ります。 <sub>`renumbering_skips_fixed_references`</sub>
+- 振り直しでは、2つのデバイスの参照記号を入れ替えられます。 <sub>`renumbering_can_swap_references`</sub>
+- 一覧は、確定した参照記号や別の行と重なる変更後を示し、そのままでは実行できません。 <sub>`a_colliding_override_is_marked_and_refused`</sub>
+- 選んだ部品だけを振り直すと、ほかの部品は変わらず、その番号は使いません。 <sub>`renumbering_a_selection_avoids_the_other_numbers`</sub>
+- 対象のシートに部品が無ければ、一覧は空です。 <sub>`a_sheet_without_parts_has_no_rows`</sub>
+- 参照記号が重複した旧形式の図面は変えずに開き、検証で device.tag_duplicate を示し、どちらかを改名できます。 <sub>`an_old_duplicate_is_reported_and_can_be_renamed`</sub>
+- エージェントの変更をまとめて戻すと、改名したデバイスは元の参照記号に戻ります。 <sub>`reverting_a_turn_restores_the_reference`</sub>
+- 参照記号の無いシンボルに付ける番号は、同じ編集の後ろのコマンドが指定する参照記号とも重なりません。 <sub>`a_new_number_avoids_the_references_of_the_same_edit`</sub>
+- 比較用のシートに参照記号の無いシンボルを続けて置くと、別々の番号が付きます。 <sub>`numbers_on_a_comparison_sheet_do_not_repeat`</sub>
+- シートを複製すると、番号の無い参照記号と、同じ文字で始まる番号付きの参照記号の写しは、別々の参照記号になります。 <sub>`a_copied_sheet_keeps_bare_and_numbered_references_apart`</sub>
+- 嵌合するコネクタの型番を変えても、相手側の別の型番は変わりません。 <sub>`a_new_part_number_keeps_a_different_value`</sub>
+- 型番の無いデバイスへ接点を移しても、元のデバイスの型番は持ち込みません。 <sub>`a_moved_contact_leaves_the_old_part_number`</sub>
+- 後の編集が元の参照記号を別のデバイスに使っていれば、エージェントの変更は戻さず、何も変えません。 <sub>`a_turn_is_not_reverted_onto_a_used_reference`</sub>
+- 開始番号が上限でも、デバイスごとに別の番号が付きます。 <sub>`the_largest_start_number_does_not_repeat`</sub>
+- 1つのデバイスを分け合える相手でも、使用中の参照記号への改名は断り、2つのデバイスをまとめません。 <sub>`a_rename_never_joins_two_devices`</sub>
+- 比較用のシートだけで使う参照記号は、通常のシートの部品に付けられます。 <sub>`a_comparison_sheet_does_not_hold_a_reference`</sub>
+- デバイスの型番を変えたときと、シンボルを別のデバイスへ移したときは、前の部品の定格を残しません。元に戻すと戻ります。 <sub>`ratings_of_the_old_part_do_not_stay_on_another_part`</sub>
+
+### device_functions
+
+- 前の形式の図面を開くと、接点表に出ていた番号が接点の端子番号になり、電線リストにも印字されます。 <sub>`a_drawing_of_the_previous_format_gets_the_numbers_of_its_contact_table`</sub>
+- 開いたことで印字する番号が変わったリレーを、要確認の項目として知らせます。知らせは変換した1回だけです。 <sub>`opening_an_old_drawing_tells_which_numbers_changed`</sub>
+- 印字する番号が変わるので、変換した図面の最初の保存で、前の形式のファイルを別の名前で残します。 <sub>`the_first_save_keeps_the_file_of_the_previous_format`</sub>
+- 開いて保存して開き直しても、端子番号は毎回同じです。 <sub>`a_converted_drawing_reopens_unchanged`</sub>
+- 接点構成のあるリレーが無い図面では、知らせは出ません。 <sub>`a_drawing_without_configured_relays_gives_no_notice`</sub>
+- リレーを含むマクロを挿入すると、別のリレーとして端子番号が付きます。元のリレーの番号は変わりません。 <sub>`a_macro_inserts_a_relay_with_its_own_terminals`</sub>
+- テンプレートのリレーにも端子番号が付き、空の図面に適用すると毎回同じ番号になります。 <sub>`a_template_draws_a_relay_with_terminals`</sub>
+- リレーの参照記号を1つずつ変えても、最後は元と同じ端子番号になります。 <sub>`renaming_a_relay_symbol_by_symbol_keeps_the_terminals`</sub>
+- コイルより先に描いた接点は、コイルを描くとその機器に入ります。抜けた接点の極は、次の接点が使えます。 <sub>`joining_and_leaving_a_relay_takes_and_frees_a_pole`</sub>
+- KiCadへ書き出して読み込み直しても、どの接点の端子番号も同じです。 <sub>`a_kicad_round_trip_keeps_the_terminals`</sub>
+- DXFへ書き出して読み込み直しても、どの接点の端子番号も同じです。 <sub>`a_dxf_round_trip_keeps_the_terminals`</sub>
+- 記号だけが違う端子番号でも、KiCadのシンボルは別になり、接点ごとのピン番号が混ざりません。 <sub>`similar_terminals_do_not_share_a_kicad_symbol`</sub>
+- 端子番号がシンボルのピン番号と同じなら、元のシンボルのまま書き出します。何度書き出しても同じ内容です。 <sub>`a_coil_with_plain_terminals_keeps_its_kicad_symbol`</sub>
+- タイマと、サンプル回路用に追加した記号は、KiCadとDXFから読み込み直しても、同じ記号と端子番号になります。 <sub>`the_tutorial_symbols_survive_a_kicad_and_a_dxf_round_trip`</sub>
+
+### device_kinds
+
+- 電磁接触器の主接点、コイル、補助接点は1つのデバイスで、部品表では1台です。 <sub>`a_contactor_is_one_device`</sub>
+- 遮断器と補助接点は1つのデバイスで、補助接点にコイルは必要ありません。 <sub>`a_breaker_with_an_auxiliary_contact_is_one_device`</sub>
+- 押しボタンのシンボルは、接点構成のある部品なら1つのデバイスになり、接点構成が無ければ同じ参照記号を断ります。 <sub>`a_push_button_with_contact_blocks_is_one_device`</sub>
+- 部品表は、デバイスを構成する部品を、数量と合わせてすべて表示します。 <sub>`every_part_of_a_device_is_listed`</sub>
+- 旧形式の図面で同じ参照記号のコイルが2個あれば、部品表はリレーを2台と数えます。 <sub>`two_relays_with_one_reference_are_two_units`</sub>
+- 旧形式の図面を開くと、電磁接触器のコイルと主接点は1つのデバイスになります。 <sub>`an_old_contactor_becomes_one_device`</sub>
+- 旧形式の図面で参照記号が重複するスイッチと遮断器は、それぞれの型番で1台ずつ数えます。 <sub>`old_duplicates_are_counted_with_their_own_parts`</sub>
+- 1個のシンボルで描くデバイスでも、2つ目以降の部品を表示し、主な部品の数量は1行にまとめます。 <sub>`the_parts_of_a_single_symbol_device_are_listed`</sub>
+- 旧形式の図面で重複する押しボタンは、片方に接点構成を設定すると1つのデバイスになります。 <sub>`a_contact_configuration_joins_old_push_buttons`</sub>
+
+### device_table
+
+- 2シートに分かれた1つのリレーのコイル1個と接点3個は、コイルの部品を持つ1台のリレーの機器になる。 <sub>`migration_joins_a_coil_and_its_contacts_into_one_device`</sub>
+- 同じ参照記号の無関係な抵抗2個は、同じタグの2台の機器のままになり、どちらの参照記号も変わらない。 <sub>`migration_keeps_unrelated_parts_that_share_a_reference_apart`</sub>
+- 同じ参照記号のコイル2個は、別々の2台の機器になる。 <sub>`migration_keeps_two_coils_with_one_reference_apart`</sub>
+- 整え案のシートは機器を増やさず、そのシンボルは複製元のシートの機器に入る。 <sub>`migration_puts_comparison_sheet_symbols_into_the_original_devices`</sub>
+- かみ合わせるコネクタの両側は、プラグとソケットの2つの機能を持つ1台の機器になる。 <sub>`migration_makes_the_halves_of_a_mated_connector_two_functions_of_one_device`</sub>
+- 1つのブロックの部分表示は1台の機器になる。 <sub>`migration_joins_the_views_of_a_block`</sub>
+- 端子台は端子台の機器になり、端子番号はシンボルに残る。 <sub>`migration_keeps_the_terminal_numbers_of_a_terminal_block`</sub>
+- 参照記号の無いシンボルと電源の印には、機器を作らない。 <sub>`migration_gives_no_device_to_empty_references_and_net_marks`</sub>
+- 盤のフットプリントとPLC割付は、同じタグの機器が1台ならそのidを持ち、2台あるときは持たない。 <sub>`migration_links_footprints_and_plc_rows_to_the_only_device_with_the_tag`</sub>
+- 同じ前の形式のファイルは何度開いても機器のidまで同じになり、保存したファイルは開き直して保存しても1バイトも変わらない。 <sub>`migration_is_the_same_every_time_and_a_saved_file_reopens_unchanged`</sub>
+- 読み込みは、無い機器への参照を、参照記号から付け直す。 <sub>`loading_replaces_a_link_to_a_missing_device`</sub>
+- スクリプトがファイルの参照記号だけを変更した図面を開くと、変更後の参照記号がそのまま残り、機器の名前がそれに合う (idと部品は変わらない)。 <sub>`loading_keeps_a_reference_changed_outside_and_renames_the_device`</sub>
+- スクリプトがファイルでリレーの接点1個だけの参照記号を変更したときは、その接点だけがリレーの機器から外れる。 <sub>`loading_moves_only_the_contact_renamed_outside`</sub>
+- ファイルで2つの参照記号を入れ替えた図面を開くと、2台の機器の名前が入れ替わり、部品はそれぞれの機器に残る。 <sub>`loading_two_references_swapped_outside_swaps_the_names`</sub>
+- ファイルで参照記号を空にした図面を開くと、空のまま残り、ほかにシンボルの無い機器は取り除かれる。 <sub>`loading_keeps_a_reference_cleared_outside`</sub>
+- スクリプトがファイルで変更した値は、読み込むと機器の部品になる。 <sub>`loading_follows_a_value_changed_outside`</sub>
+- 無関係のランプに同じK1が書かれていても、リレーは分かれない。コイルと接点が1台、ランプが別の1台になる。 <sub>`migration_keeps_a_relay_together_beside_a_stray_symbol_with_its_reference`</sub>
+- 電磁接触器の主接点・コイル・補助接点は1台の電磁接触器の機器に、遮断器と補助接点は1台の遮断器の機器になる。 <sub>`migration_joins_a_contactor_and_a_breaker_with_its_auxiliary_contact`</sub>
+- リレーを1台にまとめられなくしていた重複のコイルを改名すると、残ったコイルと接点が1台の機器になる。元に戻すと1文字も違わず戻る。 <sub>`removing_the_conflict_joins_the_symbols_it_kept_apart`</sub>
+- ほかのシンボルをまとめることになったエージェントの改名を巻き戻しても、そのあと利用者がそのシンボルを動かした分は残る。 <sub>`reverting_a_rename_that_joined_symbols_keeps_later_moves`</sub>
+- 1回の編集で2つの参照記号を入れ替えても、シンボルは同じ機器のままで、部品もそのシンボルに付いたまま残る。 <sub>`swapping_two_references_in_one_edit_swaps_only_the_names`</sub>
+- R1・R2・R3を1回の編集でR2・R3・R4に振り直しても、3台の機器と部品はそのまま残る。 <sub>`shifting_references_in_one_edit_keeps_every_device`</sub>
+- リレーを、既にあるコイルの参照記号へ改名する編集は断る。 <sub>`renaming_a_relay_to_a_used_reference_is_refused`</sub>
+- 削除した部品の参照記号へ改名しても、削除した部品の型番は付かない。 <sub>`renaming_to_the_reference_of_a_deleted_part_does_not_take_its_part_number`</sub>
+- 接点を2つ目のコイルに変える編集は、1つの参照記号が2台を指すことになるので断り、何も変えない。 <sub>`a_contact_changed_into_a_second_coil_is_refused`</sub>
+- 前後の空白だけが違う参照記号は同じタグとして扱い、図面の文字は入力したまま残る。大文字と小文字は別のタグになる。 <sub>`spaces_around_a_reference_are_ignored_and_case_is_not`</sub>
+- 整え案に前の参照記号が残っているときに部品を改名しても、機器は元の図面の部品に付いたまま残る。案を破棄すると余分な機器は残らない。 <sub>`renaming_beside_a_comparison_sheet_keeps_the_device_and_leaves_nothing_behind`</sub>
+- 途中で断られたまとめての編集は、図面も機器表も履歴も変えない。 <sub>`a_refused_batch_leaves_the_device_table_unchanged`</sub>
+- 部品だけを残した機器は、部品表・機器ツリー・盤の未配置の一覧・検証のどれにも数えない。 <sub>`a_device_without_symbols_is_not_counted_anywhere`</sub>
+- 前の形式のファイルに、ほかの形式の変更で増えた項目や機器表が既にあっても、機器はそのまま開く。 <sub>`migration_works_beside_the_fields_of_another_format_change`</sub>
+- 参照記号だけのシンボルを置くと機器ができ、後から置いた接点は同じ参照記号のコイルの機器に入る。 <sub>`adding_by_reference_creates_a_device_and_contacts_join_the_coil`</sub>
+- 使用中の参照記号の抵抗をもう1個置く操作は断り、参照記号を勝手に変えない。 <sub>`a_second_part_with_a_used_reference_is_refused`</sub>
+- 電源の印は機器を持たない。部品のシンボルを置いた通知には、機器の追加とシンボルの機器idが入る。 <sub>`the_patch_carries_the_device_and_an_unnamed_symbol_has_none`</sub>
+- 機器の唯一のシンボルの参照記号を変えると、機器の名前が変わり、idと部品はそのまま残る。 <sub>`renaming_the_only_symbol_renames_its_device`</sub>
+- リレーのシンボルを1個ずつ改名すると、それぞれが新しい機器へ移り、空の機器は残らない。 <sub>`renaming_a_relay_symbol_by_symbol_ends_with_one_device`</sub>
+- 機器のシンボルをまとめて1回で改名すると、機器のidはそのまま残る。 <sub>`renaming_all_symbols_of_a_device_at_once_keeps_the_device`</sub>
+- 機器idを落として更新する利用側でも、シンボルは同じ機器のままになる。 <sub>`an_update_without_a_device_id_keeps_the_device`</sub>
+- 参照記号を消すとシンボルは機器から外れ、空になった機器は取り除かれる。 <sub>`clearing_the_reference_removes_the_link_and_the_emptied_device`</sub>
+- 最後のシンボルを消すと、部品のある機器は残り、無い機器は取り除かれる。元に戻すと1文字も違わず戻る。 <sub>`deleting_the_last_symbol_keeps_a_device_only_when_it_has_a_part`</sub>
+- 削除した部品の参照記号を使って新しく置いた部品は、前の部品に入力した定格を引き継がない。元に戻すと、前の定格がそのまま戻る。 <sub>`a_new_part_does_not_take_over_the_ratings_of_a_deleted_one`</sub>
+- 削除した部品を、同じ機器の指し先のまま置き直す (切り取りと貼り付け) と、入力した定格は残る。 <sub>`a_part_pasted_back_on_its_device_keeps_the_ratings`</sub>
+- 接点の写しは同じリレーに入り、同じ参照記号の抵抗の写しは断られる。 <sub>`copies_join_only_where_a_device_can_be_shared`</sub>
+- ほかの図面の機器idを持ったシンボル (マクロなど) は、参照記号で機器を付ける。 <sub>`foreign_device_ids_are_replaced_by_the_reference`</sub>
+- シートを複製すると、複製のリレーは新しい1台の機器になり、元の機器は変わらない。 <sub>`duplicating_a_sheet_gives_the_copies_their_own_devices`</sub>
+- 整え案は機器idを引き継ぎ、案を採用しても変わらない。 <sub>`comparison_variants_and_their_adoption_keep_the_devices`</sub>
+- フットプリントは、同じタグの機器ができる・名前が変わる・無くなるのに合わせて指し直し、元に戻すと戻る。 <sub>`a_footprint_follows_the_device_with_its_tag`</sub>
+- 機器表を戻すコマンドは、利用側から送ると断られる。 <sub>`restore_devices_is_refused_from_outside`</sub>
+- エージェントの改名を巻き戻すと、後のユーザーの編集は残り、機器は元の名前とidに戻る。 <sub>`reverting_an_agent_edit_restores_the_device_and_keeps_later_edits`</sub>
+- 新しい参照記号で写したリレーは分かれず、写しのコイルと接点が1台の新しい機器になる。 <sub>`a_relay_added_with_a_new_reference_stays_together`</sub>
+- 取り込みで作った機器の無い図面をエンジンに渡すと、前の形式のファイルと同じまとめ方で機器ができる。 <sub>`a_replaced_drawing_without_devices_gets_them`</sub>
+
+### device_table_user_symbols
+
+- 利用者のシンボルで描いたコネクタの接点は、前の形式のファイルを開くと1台のコネクタの機器になる。 <sub>`contacts_drawn_with_a_user_symbol_are_one_device`</sub>
+- 利用者のシンボルの無い端末で先に開いて保存したファイルでは接点が別々の機器になり、シンボルのある端末で開くと1台にまとまる。参照記号は変わらない。 <sub>`devices_split_without_the_user_symbols_join_where_the_symbols_exist`</sub>
+- 利用者のシンボルで描いた接地の印は機器にならない。シンボルの無い端末で先に開いたファイルでも、ある端末で開くと機器が無くなる。 <sub>`a_user_ground_mark_has_no_device`</sub>
+
+### engine_copy_cost
+
+- 計測用: 図面全体のコピーを伴う編集と伴わない編集の所要時間を、小さい図面から非常に大きい図面まで測る。 <sub>`measure_the_cost_of_the_whole_project_copy`</sub>
+
+### label_place
+
+- 電動機の始動回路から空きのない図面まで、全ての見本の文字は、画面側も突き合わせる記録のとおりの場所に置かれる (MADAKE_UPDATE_GOLDEN=1 で書き直す)。 <sub>`every_sample_matches_the_places_shared_with_the_canvas`</sub>
+- 動かした文字は、配線にも、動かしたほかの文字にも重ならない。 <sub>`a_moved_text_is_free_of_wires_and_of_other_moved_texts`</sub>
+- 5mm間隔の三相の配線で描いた電動機の始動回路とスターデルタ始動の主回路では、配線に重なったままの線番と配線注記が残らない。 <sub>`main_circuits_have_no_wire_text_left_on_a_wire`</sub>
+- 縦の配線の途中にある電磁接触器の参照記号・型番・機能ラベルは、まとまりごと左へ移り、同じ順で1行ずつ下へ並ぶ。 <sub>`the_text_block_of_a_vertical_part_moves_to_the_left_in_order`</sub>
+- 部品の左側にも配線が通っているときは、文字のまとまりは右側へ移る。 <sub>`the_text_block_goes_to_the_right_when_the_left_is_taken`</sub>
+- 横の配線の途中にある部品の文字は、反転していても、これまでどおり上に置かれる。 <sub>`parts_on_horizontal_wires_keep_their_text_above`</sub>
+- 利用者が決めた文字の位置と、外形の中に書く設定の名前は、配線が横切っていても動かない。 <sub>`positions_set_by_the_user_always_win`</sub>
+- 文字に重なるもののない図面では、全ての文字がこれまでの場所のまま変わらない。 <sub>`a_drawing_without_crossed_texts_does_not_change`</sub>
+- どこにも空いた場所のない文字も省かれず、いつもの場所に描かれる。 <sub>`a_text_without_a_free_place_is_still_drawn`</sub>
+- 文字の場所は、内部の識別番号にも、配線を引いた向きにもよらない。 <sub>`the_places_do_not_depend_on_ids_or_drawing_direction`</sub>
+- 5mm間隔の縦の配線の間では、線番と配線注記は自分の配線に沿う向きに回り、線番は左、配線注記は右に付く。 <sub>`texts_between_close_vertical_wires_run_along_their_wire`</sub>
+- 5mm間隔の3本の縦の配線に1文字の線番が付いているとき、0.75sqから100sqまでのどの配線注記も配線に重ならない場所に置かれ、移した文字はどれも、ほかの配線より自分の配線の近くにある。 <sub>`notes_beside_one_character_numbers_find_a_place_near_their_own_wire`</sub>
+- 2.5mm間隔の配線の間には既定の高さの文字は入らないが、シートの注記文字高を小さくすると入る。 <sub>`a_smaller_annotation_text_height_fits_narrower_gaps`</sub>
+- 線番と配線注記を表示しないシートでは、どちらも置かれず、ほかの文字の場所も塞がない。 <sub>`hidden_numbers_and_notes_are_not_placed`</sub>
+- 部品の脇に余裕のないハーネスの囲みの中でも、文字のまとまりは囲みの線をまたいで、配線のない場所へ移る。 <sub>`a_harness_outline_does_not_keep_the_text_on_the_wires`</sub>
+- 短い配線の注記に空いた場所がなく、隣の長い配線の線番に重なったままになるときは、線番のほうが自分の配線に沿って移り、2つの文字は重なって印刷されない。 <sub>`a_number_moves_away_from_a_note_that_has_to_stay`</sub>
+- 移した文字は、表題欄・改訂欄・電線品番の凡例の中にも、ハーネスとケーブルの名前や、ネットの旗の行き先の文字の上にも置かれない。 <sub>`moved_texts_keep_off_tables_and_names_on_the_page`</sub>
+- ケーブルの線・図形・図枠の線が通る線番と配線注記は、空いている場所へ移る。 <sub>`a_cable_line_or_a_shape_through_a_wire_text_moves_it`</sub>
+- プロジェクトの書体で字が見積もりより広く描かれるときは、線番は描かれる幅で測られ、触れてしまう配線をよけて移る。 <sub>`a_text_is_measured_with_the_font_it_is_drawn_with`</sub>
+- 配線のないシートでは全ての文字がそのままで、空のシートでは置くものがない。 <sub>`a_sheet_without_wires_changes_nothing`</sub>
+- 点が1つだけの配線や、全ての点が同じ場所にある配線があっても、図面は描かれる。 <sub>`a_degenerate_wire_is_harmless`</sub>
+- 機能ラベルが横へ移ったコイルでは、接点の表が外形のすぐ下に付き、ほかのシートの所在は参照記号の隣に付いたままになる。 <sub>`the_contact_table_and_the_sheet_reference_follow_the_moved_block`</sub>
+
+### manual_junction
+
+- 交差に接続点を置くと2つのネットがつながる。線番と長さは変わらず、線番が2つあることは検証で分かる。元に戻す1回で図面が元に戻る。 <sub>`a_junction_on_a_crossing_keeps_numbers_and_lengths_and_is_undone_at_once`</sub>
+- すでに使われている名前のネットラベルを置いたときも、同じように2つのネットがつながる。 <sub>`a_label_with_a_used_name_keeps_numbers_and_lengths_and_is_undone_at_once`</sub>
+
+### mech_links
+
+- 部品のどのシンボルのidで対応付けても、デバイスに対して保存するので、1つの部品の対応付けは1つです。 <sub>`a_symbol_id_links_the_device`</sub>
+- 対応付けは、デバイスのidでもシンボルのidでも外せて、元に戻すと戻ります。 <sub>`a_link_is_removed_by_either_id`</sub>
+- 対応付けた部品のシンボルを1つ削除しても対応付けは残り、部品をすべて削除すると外れ、元に戻すと戻ります。 <sub>`the_link_goes_with_the_device`</sub>
+- 対応付けた部品を別のデバイスに移すと、対応付けも移ります。 <sub>`the_link_follows_a_symbol_to_its_new_device`</sub>
+- 形式43の図面はシンボルの対応付けをデバイスの対応付けに変え、デバイスごとに1つだけ残して、外した内容を知らせます。 <sub>`a_format_43_file_keys_part_links_by_device`</sub>
+- 1回の操作で複数の対応付けが外れたり移ったりしても、元に戻すと並び順まで元どおりになり、やり直しもできます。 <sub>`many_links_changed_in_one_edit_are_undone_exactly`</sub>
+- 形式43の図面を開くと、削除済みのシンボルへの対応付けと、デバイスの無いシンボルの対応付けはそのまま残ります。上書き保存すると、以前の形式のファイルの写しが残ります。 <sub>`a_format_43_file_keeps_links_without_a_device_and_leaves_a_copy`</sub>
+
+### net_sequences
+
+- 接続順を指定すると、並びの隣どうしが接続になり、先の端子がFromになります。 <sub>`a_specified_order_decides_the_connections`</sub>
+- From-To電線リストは、指定した順の組をFromとToの向きも合わせて出力します。 <sub>`the_wire_list_follows_the_order`</sub>
+- 図面の順に戻すと、電線リストは指定する前と同じになります。 <sub>`removing_the_order_restores_the_drawing_order`</sub>
+- 接続順の指定は1回の操作で、元に戻す・やり直すは完全に一致します。 <sub>`undo_and_redo_of_an_order_are_exact`</sub>
+- 端子が2個のネットと、端子の一部だけを指定した順は受け付けません。 <sub>`an_order_needs_every_terminal_of_a_net_of_three_or_more`</sub>
+- ネットに端子が増えると図面の順に戻り、接続は欠けず、検証が知らせます。 <sub>`an_added_terminal_makes_the_order_stale`</sub>
+- 端子が削除されると図面の順に戻って検証が知らせ、元に戻すと指定した順も戻ります。 <sub>`a_removed_terminal_makes_the_order_stale_until_it_returns`</sub>
+- ネットが2つに分かれると、指定した順はどちらにも使わず、検証が1件知らせます。 <sub>`a_split_net_does_not_take_the_order`</sub>
+- 順を指定した2つのネットをつなぐと、全部の端子が図面の順になります。 <sub>`joined_nets_use_the_drawing_order`</sub>
+- 参照記号の変更、部品の移動、配線の引き直しをしても、指定した順は同じ端子に使います。 <sub>`the_order_survives_edits_that_keep_the_net`</sub>
+- シートを複製すると、複製したネットにも同じ順が付きます。 <sub>`duplicating_a_sheet_copies_the_order`</sub>
+- 部品と配線をマクロで貼り付けると、貼り付けたネットにも同じ順が付きます。 <sub>`pasting_copies_the_order`</sub>
+- 順を変えて接続でなくなった組の長さと端末処理は残して知らせ、ほかの組には当てません。 <sub>`data_of_a_pair_that_is_no_longer_connected_is_kept`</sub>
+- 配線に写した長さは、組がなくなると配線からも消え、図面の順に戻すと戻ります。 <sub>`a_mirrored_wire_length_follows_its_pair`</sub>
+- 長さを入力した配線が直接つなぐ2つの端子は、順でも隣り合わせにします。 <sub>`a_wire_with_its_own_length_keeps_its_pair`</sub>
+- 線色の異なる配線があるネットは順を変更できず、後から色を変えると指定した順を使いません。 <sub>`differing_wires_keep_the_drawing_order`</sub>
+- 電線を1本だけ接続できる端子は、途中には指定できません。 <sub>`a_one_conductor_terminal_is_refused_in_the_middle`</sub>
+- 順の指定がなくても、途中に描いた「1本だけ」の端子は、順の端へ移します。 <sub>`the_drawing_order_puts_a_one_conductor_terminal_at_an_end`</sub>
+- 指定した端子が全部なくなった順は、不要なデータの削除で削除します。 <sub>`pruning_removes_an_order_without_terminals`</sub>
+- 保存して開き直しても、指定した順は残ります。 <sub>`saving_and_opening_keeps_the_order`</sub>
+- 接続順ができる前の図面は、指定なしで開き、電線リストは変わりません。 <sub>`an_older_drawing_opens_without_orders`</sub>
+- 接続順の表示は、使っている順で端子を並べ、部品名とシート・位置を添えます。 <sub>`the_order_view_lists_the_terminals`</sub>
+- 順の確認は、図面を変えずに、新しい順の接続と変わる本数を示します。 <sub>`previewing_an_order_changes_nothing`</sub>
+- 使えない順の確認は、その順の接続と理由を示します。 <sub>`previewing_a_broken_order_names_the_reason`</sub>
+- 使えなくなった順の表示は、追加された端子に印を付け、理由を示します。 <sub>`the_view_of_a_stale_order_marks_the_added_terminal`</sub>
+- 順の指定と、新しい接続の長さの記録は、まとめて1回の操作にできます。 <sub>`an_order_and_its_data_are_one_step`</sub>
+- 途中に描いた「1本だけ」の端子は、描いた組に長さの記録があれば移しません。記録は失われず、検証が本数の超過を知らせます。 <sub>`a_recorded_pair_keeps_a_one_conductor_terminal_in_place`</sub>
+- 長さを入力した配線は、ネットラベルを通して端子に届く場合も、両端の端子を隣り合わせにします。 <sub>`a_wire_with_its_own_length_through_a_label_keeps_its_pair`</sub>
+- ネットが2つに分かれて片方の順を指定し直しても、もう片方を指定し直すまで検証が知らせます。 <sub>`both_parts_of_a_split_net_are_reported_until_they_are_ordered`</sub>
+- 配線が全部なくなったネットの使えない順も、検証結果から開いて削除できます。 <sub>`a_stale_order_without_wires_opens_from_the_finding`</sub>
+- 使えなくなった順の検証結果から、追加された端子を含むネットを開いて指定し直せます。 <sub>`a_stale_order_opens_from_the_finding_and_is_confirmed`</sub>
+- 端子台の端子は左右で別々に順を持ち、配線からはその側の順が開きます。 <sub>`the_sides_of_a_strip_are_ordered_separately`</sub>
+- 端子台の段数を変えると、順は名前の変わった同じ端子を指し、元に戻すと完全に一致します。 <sub>`the_order_survives_a_change_of_strip_levels`</sub>
+- ケーブルの芯の両端の端子は、順でも隣り合わせにします。 <sub>`a_cable_core_keeps_its_pair`</sub>
+- 重ねて配置した端子は、順でも隣り合わせにします。 <sub>`stacked_terminals_keep_their_pair`</sub>
+- 順は、ネットラベルで2枚のシートにまたがるネットにも使え、二重に描いた配線は電線リストに残ります。 <sub>`an_order_spans_sheets_and_keeps_a_parallel_wire`</sub>
+- 整え案を作って1案を採用しても、元のネットの順は残ります。 <sub>`adopting_a_draft_keeps_the_order`</sub>
+- 検証の計算の前提は、指定した接続順を計算に使わないことを、順を使っているときだけ示します。 <sub>`the_assumptions_say_that_the_order_is_not_calculated`</sub>
+
+### screen47
+
+- 画面47で追加した15個の記号が、承認した値と一致する (分類、接頭文字、参照記号の位置、接続点、計算の役割、図形)。 <sub>`the_fifteen_symbols_match_the_approved_screen`</sub>
+- 15個の記号の接続点は、すべて2.5mmグリッドに乗る。 <sub>`the_pins_of_the_fifteen_symbols_are_on_the_grid`</sub>
+
+### screen47_examples
+
+- 画面47のタイマとランプの回路は、画面の表のとおりになります。限時接点は、コイルに電圧がかかっただけでは切り替わらず、タイマを操作すると切り替わります。 <sub>`the_timer_lamp_circuit`</sub>
+- 限時復帰の接点はコイルに従います。電圧がない状態で操作すると、切り替わったままになります。 <sub>`an_off_delay_timer`</sub>
+- 2つの限時動作タイマのフリッカ回路は、どの操作の組み合わせでも状態が定まります。 <sub>`a_flicker_circuit_settles`</sub>
+- 画面47の始動回路は、サーマルリレーを操作すると95-96が開いてコイルが切れ、97-98が閉じて故障表示灯が点灯します。 <sub>`the_motor_starter_with_overload`</sub>
+- 画面47のスターデルタ始動の回路は、設定時間の経過前と経過後で、画面の表のとおりになります。 <sub>`the_star_delta_circuit`</sub>
+- 検出したPNPの近接スイッチは出力を+側の母線に、NPNは−側の母線につなぎます。 <sub>`the_proximity_inputs`</sub>
+- リレー接点の電磁弁は、リレーを操作すると入力した電流が流れます。PLC出力の電磁弁の電流は計算しません。 <sub>`the_valve_outputs`</sub>
+- スターデルタ始動の回路の6端子の電動機は直流の計算の対象外で、その理由を結果に示します。 <sub>`the_six_terminal_motor_is_left_out_of_the_direct_current`</sub>
+- 6端子の電動機は、直流の計算でも、理由と一緒に「計算していない部品」の一覧に入ります。 <sub>`the_six_terminal_motor_is_listed_as_not_calculated`</sub>
+- 操作したタイマの遅延のないb接点が自分のコイルを切る回路は状態が定まらず、指摘がそのタイマを示します。 <sub>`an_operated_timer_that_cuts_its_own_coil_is_named`</sub>
+- 設定時間の経過前という知らせは、接点に応じて出ます。限時動作の接点を付けた電磁接触器には出て、遅延のない接点だけのタイマには出ません。 <sub>`the_notice_before_the_set_time_follows_the_contacts`</sub>
+- スターデルタ始動の回路は、始動、停止、設定時間の経過、過負荷のどの組み合わせでも、スター用とデルタ用が同時に入らず、コイルの状態が期待どおりになります。 <sub>`the_star_delta_interlock_in_every_combination`</sub>
+
+### terminal_strips
+
+- 前の形式の図面を変換しても、端子台チャート、電線リスト、ネットの内容は変わらない。 <sub>`old_drawing_keeps_charts_wire_list_and_netlist`</sub>
+- 変換した図面は、端子番号・ジャンパ・付属品・内外の向きを、シンボルではなく端子台の機器に保存する。 <sub>`saved_drawing_keeps_the_strip_content_on_the_device_only`</sub>
+- 保存して開き直し、もう一度保存すると同じファイルになる。 <sub>`saving_twice_writes_the_same_file`</sub>
+- 前の形式の図面を開くと、移した内容と、接続していなかったジャンパを知らせる。 <sub>`opening_an_old_drawing_reports_the_change`</sub>
+- 端子台のシンボルを反転または回転しても、端子の内部側と外部側は入れ替わらない。 <sub>`mirroring_does_not_swap_inside_and_outside`</sub>
+- 内部側にする側を変えると全端子の2つの列が入れ替わり、元に戻すと戻る。 <sub>`setting_the_internal_side_swaps_the_columns`</sub>
+- 端子台に指定した端子番号はシンボルとチャートに表れ、元に戻すと完全に戻る。 <sub>`set_strip_terminals_has_an_exact_inverse`</sub>
+- 重複した端子番号と空の端子番号は拒否し、何も変えない。 <sub>`set_strip_terminals_refuses_bad_numbers`</sub>
+- 端子台でないデバイスや存在しないデバイスへの端子台のコマンドは拒否する。 <sub>`strip_commands_refuse_other_devices`</sub>
+- 隣り合わない端子どうしもジャンパで接続でき、ネットは1つになる。 <sub>`a_jumper_joins_any_two_terminals`</sub>
+- 端子台に指定したジャンパは種類を保ち、元に戻すと完全に戻る。 <sub>`set_strip_jumpers_has_an_exact_inverse`</sub>
+- 端子台に無い端子を指すジャンパは指摘し、何も接続しない。 <sub>`a_jumper_to_an_unknown_terminal_is_reported`</sub>
+- 端子台に指定した付属品はシンボルとチャートに表れ、元に戻すと戻る。 <sub>`set_strip_accessories_has_an_exact_inverse`</sub>
+- 同じ参照記号で端子の範囲が重ならない2つのシンボルは、1台の端子台と1つのチャートになる。 <sub>`two_symbols_draw_one_strip`</sub>
+- 別のシートにある同じ端子台のシンボル間のジャンパは、2つのネットを接続する。 <sub>`a_jumper_joins_terminals_on_different_sheets`</sub>
+- 一方のシンボルに指定するジャンパは、もう一方のシンボルの端子を指定できる。 <sub>`a_symbol_jumper_may_reach_another_symbol`</sub>
+- 端子台のシンボルを1つ削除するとその端子の内容だけが消え、元に戻すと復元する。 <sub>`deleting_a_symbol_drops_only_its_content`</sub>
+- 端子の範囲が重なる2つ目のシンボルは、参照記号の重複として断る。 <sub>`overlapping_ranges_are_not_one_strip`</sub>
+- MCP、Link API、CLIがシンボルの属性を書き換える編集は、端子台の内容を変える。 <sub>`writing_the_old_attributes_changes_the_device`</sub>
+- 端子台の1つのシンボルで番号を振り直すと、端子台全体の番号が変わる。 <sub>`renumbering_covers_the_whole_strip`</sub>
+- 端子台の先頭側のシンボルに予備端子を挿入すると、未使用の端子が増えて後ろの番号がずれる。 <sub>`inserting_a_spare_terminal_shifts_the_later_symbols`</sub>
+- エージェントが端子台の内容を変えた一連の編集は、まとめて取り消せる。 <sub>`a_range_of_strip_edits_can_be_reverted`</sub>
+- 分割した端子台のチェックは、未結線の端子ごとに、その端子を描くシンボルとシートを指す。 <sub>`check_messages_point_at_the_right_symbol`</sub>
+- 端子台のシンボルを新しい参照記号で複製すると、端子番号・ジャンパ・付属品を引き継いだ別の端子台になり、元の端子台とは接続しない。 <sub>`a_copy_becomes_its_own_strip`</sub>
+- 参照記号を削除したシンボルは端子台から外れ、ほかのシンボルへのジャンパは接続しない。 <sub>`a_symbol_without_a_reference_leaves_its_crossing_jumpers`</sub>
+- 1つのシンボルのジャンパ指定を削除しても、別のシンボルの端子へのジャンパは残る。 <sub>`clearing_a_symbol_attribute_keeps_the_crossing_jumper`</sub>
+- 端子台の1つのシンボルで段数を変えると全シンボルの段数が変わり、1回の操作で元に戻る。 <sub>`levels_cover_the_whole_strip`</sub>
+- ジャンパと端子番号を1回の操作でまとめて指定すると、順序によらず両方が残り、1回で元に戻る。 <sub>`a_batch_keeps_both_the_strip_command_and_the_symbol_command`</sub>
+- 端子台のほかの端子が使っている番号は、同じシンボルでも別のシンボルでも指定できない。 <sub>`a_number_used_by_another_terminal_is_refused`</sub>
+- シンボルが描く端子の範囲を、同じ端子台の別のシンボルと重なる範囲へ変更する編集は拒否する。 <sub>`a_range_that_starts_to_overlap_is_refused`</sub>
+- 参照記号が重複した前の版の2つの端子台は、それぞれのジャンパを持つ別の端子台のまま開き、範囲の重なりがなくなると1台になる。 <sub>`old_duplicates_join_when_their_ranges_stop_overlapping`</sub>
+- シンボルが描く端子の範囲を変更すると、端子番号、ジャンパ、付属品も新しい端子へ移る。 <sub>`changing_the_range_moves_the_content`</sub>
+- 新しい予備端子は、削除したシンボルの端子を指したまま残るジャンパにつながらない。 <sub>`a_new_terminal_does_not_inherit_a_leftover_jumper`</sub>
+- 極数を減らして無くなった端子の付属品と内外の入れ替えは、隠さずに指摘する。 <sub>`content_of_vanished_terminals_is_reported`</sub>
+- 比較用の複製シートを採用しても、端子台の末尾の付属品は残る。 <sub>`adopting_a_comparison_sheet_keeps_the_end_accessory`</sub>
+- 別のシンボルへのジャンパを同じ指定で2回書いても、接続表にはジャンパとして載る。 <sub>`a_repeated_crossing_jumper_still_connects`</sub>
+- 前の版で接続していなかったジャンパは、ほかのジャンパを編集しても残り、同じ端子を指定し直すと接続する。 <sub>`an_unconnected_old_jumper_stays_until_it_is_set_again`</sub>
+- 参照記号の無い端子台でも、前の版で無効だった離れた端子のジャンパは接続せず、知らせる。 <sub>`an_old_strip_without_a_reference_gains_no_connection`</sub>
+- シンボルを別の端子台へ移しても、ジャンパの種類は変わらない。 <sub>`a_symbol_moved_to_another_strip_keeps_the_jumper_kind`</sub>
+- 端子台の全シンボルを新しい参照記号で複製すると、シンボル間のジャンパも複製する。 <sub>`copying_all_symbols_copies_the_crossing_jumper`</sub>
+- 相手の端子を描くシンボルより先に指定したジャンパは、そのシンボルを配置すると接続する。 <sub>`a_jumper_connects_when_its_other_symbol_is_placed`</sub>
+- アプリの外でシンボルの参照記号を書き換えたファイルを開いても、そのシンボルの端子番号は残る。 <sub>`a_reference_edited_in_the_file_keeps_the_numbers`</sub>
+- 先頭の端子を後ろのシートに描いた端子台でも、一覧が示すシンボルに指定した並べ替えが端子台全体に反映される。 <sub>`the_listed_symbol_controls_the_row_order`</sub>
+- 線番の自動採番は、別のシートへのジャンパでつながる両側の配線に同じ線番を付ける。 <sub>`wire_numbering_follows_a_crossing_jumper`</sub>
+- 多段端子台の端子番号に段記号がなくても、ジャンパは2つの端子を接続する。 <sub>`a_multilevel_strip_with_plain_numbers_connects_its_jumpers`</sub>
+- 段数を増やしても減らしても、内外を入れ替えた端子は入れ替わったまま変わらない。 <sub>`swapped_sides_follow_a_level_change`</sub>
+- 端子台のシンボルがあるシートを削除するとその端子の内容も消え、元に戻すと復元する。 <sub>`removing_a_sheet_drops_the_content_of_its_symbol`</sub>
+- 自動で作った多数の端子台の編集 (単独、まとめて) で、断った編集は何も変えず、元に戻す・やり直すは完全に一致し、保存して開いた図面は同じになり、チャートは端子台のジャンパをそのまま載せる。 <sub>`generated_strip_edits_are_exact`</sub>
+- 1台の端子台の、別のシンボルへ渡るジャンパは、同じシートでもシートをまたいでも、計算で電流を流します。 <sub>`a_jumper_between_symbols_carries_current_in_the_calculation`</sub>
+- 端子台の未接続のピンの指摘は、シンボルのピン番号ではなく、端子台の端子番号を挙げる。 <sub>`the_unconnected_pin_finding_names_the_terminals_of_the_strip`</sub>
+
+### thermal_device
+
+- 同じ参照記号のヒータと2つの接点は、置く順によらず1台です。参照記号の重複もコイルの無い接点も指摘せず、部品表は1行です。 <sub>`the_heater_and_its_contacts_are_one_device`</sub>
+- 同じ参照記号のヒータは2個置けません。接点を置いたあとに取り消すと、1個ずつ取り消せます。 <sub>`a_second_heater_is_refused`</sub>
+- ヒータの保護機器の種類は、入力しなくてもサーマルリレーになります。図面に属性は書き込みません。 <sub>`the_kind_of_protective_device_is_the_thermal_relay`</sub>
+- サーマルリレーの接点はb接点とa接点が1個ずつなので、同じ種類の2個目はエラーになります。1個ずつなら指摘はありません。 <sub>`a_second_contact_of_one_kind_is_an_error`</sub>
+
+### timer_device
+
+- 接点構成のあるタイマは、限時接点に15-16/18、2組目に25-26/28の番号を付けます。同じ参照記号の遅延のない接点は、リレー接点の番号のままです。 <sub>`timed_and_immediate_contacts_are_numbered_separately`</sub>
+- 限時のa接点は7と8、b接点は5と6で終わる番号になります。未使用の接点も限時の番号で接点表に出て、取り消すと番号が戻ります。 <sub>`timed_make_and_break_contacts_and_spares`</sub>
+- 接点構成が無いタイマの接点表は、限時接点と遅延のない接点を、それぞれ読み順に1番から数えます。 <sub>`a_timer_without_a_configuration_counts_each_kind_from_one`</sub>
+- 部品の端子の定義には、機能ごとの遅延の区分を書けます。限時接点のシンボルは、同じ区分の機能だけを使います。 <sub>`a_template_names_the_delay_of_each_function`</sub>
+- 前の形式の図面は同じ端子番号で開き、最初の保存で、前の形式のファイルを版番号の付いた名前で残します。 <sub>`a_drawing_of_format_45_is_converted_and_kept`</sub>
+- 接点構成のタイマを端子の定義のある部品に変更すると、定義の並びによらず、それぞれの接点が同じ遅延の区分の端子に移ります。 <sub>`a_definition_set_later_keeps_the_order_within_each_delay`</sub>
 
 ### arrange
 
@@ -3517,6 +3948,8 @@
 - children(name)は指定した先頭シンボルを持つ子リストをすべて列挙する。 <sub>`children_iterates_all_matches`</sub>
 - 括弧の不整合や閉じていない文字列は、位置付きの構文エラーとして報告される。 <sub>`syntax_errors_are_reported`</sub>
 - KiCad書き出しは接点のピン番号を端子番号にし、読み戻すと同じシンボルになる。 <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
+- コイルが別のシートにある接点のシートだけを書き出して読み戻しても、13・14などの端子番号は変わらない。 <sub>`contact_numbers_survive_a_round_trip_without_the_coil`</sub>
+- 手で指定したリレーの端子番号は、KiCadへ書き出して読み戻しても変わらない。 <sub>`hand_typed_contact_numbers_survive_a_round_trip`</sub>
 - 読み込みで外すのは端子番号のために付けた末尾だけで、利用者のシンボルの名前は変えない。 <sub>`a_user_symbol_name_is_not_cut`</sub>
 - KiCad書き出しは、接地の印それぞれのピンの位置にシンボルのネット名のラベルを書くので、KiCadでも印どうしのつながりが残る。 <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - KiCad書き出しは、電源の印それぞれのピンの位置に値の名前のラベルを書くので、同じ値の印どうしのつながりがKiCadでも残る。値が空の印にはラベルを書かない。 <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
@@ -3684,6 +4117,255 @@
 - 端子接続図はterminal-diagramという名前の帳票として選べ、CLI・Link API・MCPで同じ綴りになる。 <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
 - 端子台が1つも無いプロジェクトでも1ページは出るので、帳票が空になることはない。 <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
 
+### demo_seed
+
+- デモプロジェクトのシートは順に「制御回路」「入出力」「盤レイアウト」で、すべてA3横、3枚目だけが盤のシートです。 <sub>`the_demo_has_three_sheets_in_order`</sub>
+- プロジェクト情報は、プロジェクト名が搬送コンベヤ制御盤、工事番号がDEMO-001、会社名がサンプル電機、図番がSD-0001です。 <sub>`the_demo_carries_the_project_information`</sub>
+- 「制御回路」シートには、BT1、F1、PB1、PB2、K1のコイルと接点、L1、M1、端子台X1が、指定の値で配置されています。 <sub>`the_control_sheet_has_the_listed_devices`</sub>
+- X1には端子1と2の間にジャンパが1本あり、配線があるのは端子3と4だけで、端子5と6は予備です。 <sub>`the_terminal_block_has_one_jumper_and_two_wired_terminals`</sub>
+- 制御回路の接続は定義どおりで、K1の接点がPB1に並列、L1がコイルに並列、M1は端子3と4を通して電源につながります。 <sub>`the_control_circuit_is_wired_as_described`</sub>
+- K1の接点は運転中の状態(操作あり)で保存されているので、計算するとL1に電流が流れます。 <sub>`the_k1_contact_is_saved_as_running`</sub>
+- 「制御回路」シートにはネットラベルP24とN24があり、クロスリファレンス表に両方が出ます。 <sub>`the_demo_has_the_p24_and_n24_nets`</sub>
+- 回路図の電線には1から始まる線番が振ってあり、もう一度採番しても何も変わりません。 <sub>`wire_numbers_start_at_one_and_are_complete`</sub>
+- 「入出力」シートはPLC1(入力8点)の点1にPB3、点2にPB4、PLC2(出力8点)の点1にL2がつながります。 <sub>`the_io_sheet_connects_the_listed_points`</sub>
+- 盤のシートは幅300mm・高さ200mmの外形とDINレール1本で、K1がF1の左に乗り、バルーンはまだありません。 <sub>`the_panel_sheet_has_k1_and_f1_on_one_rail`</sub>
+- デバイスF1には配置の情報を持つFreeCADとのリンクが1件あり、FreeCADで計測した長さを持つ電線は1本です。 <sub>`the_demo_has_one_freecad_link_and_one_measured_length`</sub>
+- 計算ケース「通常運転」「PB2を開く」「P24地絡」が保存されていて、P24地絡はP24の電線の短絡です。 <sub>`the_demo_saves_three_calculation_cases`</sub>
+- デモプロジェクトを検証すると、エラーは0件です。 <sub>`verifying_the_demo_reports_no_errors`</sub>
+- シードを実行すると、デモのページの9個のファイルができ、2つのプロジェクトは同じ内容で読み直せます。 <sub>`the_seed_writes_every_file_and_the_projects_load_again`</sub>
+- シードを2回実行しても、ファイルの内容は1バイトも変わりません。 <sub>`the_seed_is_deterministic`</sub>
+- demo-commands.jsonを実行すると、デモプロジェクトの「制御回路」シートに直流電源BT2が1つ追加されます。 <sub>`the_command_file_adds_bt2_to_the_control_sheet`</sub>
+- 電線品番のファイルを実行すると、赤の0.75sqの品番としてSAMPLE0001が登録されます。 <sub>`the_wire_part_file_registers_the_sample_wire`</sub>
+- PLCのCSVは、X0「手動送り」と、X1「リセット」コメント「盤面」の2件として読み込めます。 <sub>`the_plc_csv_reads_as_two_assignments`</sub>
+- KiCadのファイルを読み込むと、配線でつながった抵抗器R1とR2の2個になります。 <sub>`the_kicad_file_imports_two_joined_resistors`</sub>
+- demo-import.dxfを読み込むと、WIRESレイヤーの線が配線になり、日本語の文字も残ります。 <sub>`the_dxf_file_imports_wires_and_text`</sub>
+- demo-import-nolayer.dxfはWIREを含むレイヤーがないので全ての線分が配線になり、LINESだけを選ぶこともできます。 <sub>`the_dxf_without_a_wire_layer_imports_every_line`</sub>
+- 説明書の下書きの依頼は空のプロジェクトにシートを作成でき、その1枚だけを元の図と比べると足りないピンが出ます。 <sub>`the_draft_request_drafts_into_the_empty_project`</sub>
+- デモプロジェクトをそのファイル自身と比べると、つながりは一致します。 <sub>`the_demo_matches_itself_in_the_draft_check`</sub>
+- アプリのデータを登録するとデモの部品3件が部品DBに入り、「DEMO」の検索で見つかるのはその3件だけです。 <sub>`app_data_registers_the_three_demo_parts`</sub>
+- アプリのデータを登録するとマクロ「自己保持回路」がカテゴリ「デモ」で保存され、挿入するとK2、PB5、PB6になります。 <sub>`app_data_saves_the_self_holding_macro`</sub>
+- 利用者が変更した部品やマクロは上書きせず、その旨を知らせて、残りは登録します。 <sub>`app_data_never_overwrites_a_different_entry`</sub>
+
+### migration
+
+- テスト用に置いているすべてのプロジェクトファイルは、形式の変更の表を使う前と同じ内容で開く。 <sub>`the_fixture_files_open_with_the_same_contents_as_before`</sub>
+- これまでのどの版のファイルも以前と同じ内容で開き、線番の無い配線に残った固定の印は外れる。 <sub>`a_file_of_every_format_version_opens_with_the_same_contents_as_before`</sub>
+
+### number_connection
+
+- 単位をネットに戻しても、次に採番するまで、接続の番号は図面と帳票に残ります。 <sub>`switching_back_to_nets_keeps_the_numbers_until_a_run`</sub>
+- 単位をネットに戻して採番すると、ネットの番号は1つになり、前の番号は残りません。元に戻すと接続の番号に戻ります。 <sub>`a_net_run_after_switching_back_leaves_one_number`</sub>
+- 確定した接続の番号は、単位をネットに戻して「すべて」を採番しても残り、ネットの番号になります。 <sub>`an_issued_connection_number_survives_a_net_run`</sub>
+- 単位をネットに戻して一部だけを採番するとき、ほかのネットの接続に残る番号は使いません。 <sub>`a_partial_net_run_skips_numbers_of_other_connections`</sub>
+- 単位をネットに戻してすべてを採番すると、ケーブルの芯だけの接続に付けた番号も残りません。 <sub>`a_net_run_clears_the_number_of_a_core_only_connection`</sub>
+- 旧形式のコマンドや配線の編集で書いた番号も、図面と帳票に同じように出ます。 <sub>`numbers_written_directly_agree_on_drawing_and_reports`</sub>
+- 端子台で番号を変える設定では、片側の番号は、反対側の配線の番号として電線リストに出ません。 <sub>`a_number_is_not_lent_across_a_terminal`</sub>
+- 端子台で番号を変える設定では、シート1枚の検証でも、両側の番号の違いを指摘しません。 <sub>`verifying_one_sheet_accepts_different_numbers_across_a_terminal`</sub>
+- シート1枚の検証でも、2つの接続に使われた番号を見つけます。 <sub>`verifying_one_sheet_finds_a_repeated_connection_number`</sub>
+- 選んだ配線だけの採番では、対象の外の接続が使う自動の番号と重ならない番号が付き、元に戻すと完全に戻ります。 <sub>`numbering_a_selected_wire_does_not_share_a_number`</sub>
+- シート1枚の採番は、そのシートの接続だけに、ほかのシートと重ならない番号を付けます。元に戻す・やり直しも正確です。 <sub>`numbering_one_sheet_leaves_the_other_alone`</sub>
+- 接続の番号の入力は、どの状態でも1回で元に戻り、元に戻す・やり直しで図面が正確に戻ります。 <sub>`typing_a_connection_number_undoes_exactly`</sub>
+- 接続の番号のラベルには配線と番号のidがあり、図面から確定できます。確定した番号は「すべて」の採番でも変わりません。 <sub>`a_connection_number_can_be_fixed_from_its_label`</sub>
+- 別々のネットの配線や、無い配線を指定した番号の入力は拒否され、図面は変わりません。 <sub>`a_number_for_unrelated_wires_is_refused`</sub>
+- 端子に届かない配線にも、接続が使っている番号は付けられません。 <sub>`an_open_wire_cannot_repeat_a_connection_number`</sub>
+- 接続を1つ削除しても、その番号はネットの残りへ移りません。手入力の番号は、つなぎ直すと戻り、ほかの接続には付きません。 <sub>`a_removed_connection_keeps_its_typed_number_for_itself`</sub>
+- PLCの入出力表、盤内配線表、ハーネス表にも、接続ごとの線番が出ます。 <sub>`other_tables_show_the_number_of_each_connection`</sub>
+- 接続の番号で指定した地絡は、その接続のネットに適用されます。 <sub>`a_short_can_be_given_by_a_connection_number`</sub>
+- 編集・採番・設定の切り替えをどの順に行っても、図面と帳票の番号は一致し、拒否された編集は何も変えず、元に戻す・やり直しは正確です。 <sub>`random_edits_keep_drawing_reports_and_undo_in_step`</sub>
+
+### number_potential
+
+- 電位名の要素は、ネットの電位を指定したラベルの名前を書きます。 <sub>`potential_name_is_the_name_of_the_defining_label`</sub>
+- 電位名の無いネットは、電位名とその区切りを除いた番号になります。 <sub>`a_net_without_a_potential_name_leaves_the_element_out`</sub>
+- ヒューズの先のネットは手前の電位名を引き継ぎ、連番は電位ごとに続きます。 <sub>`a_potential_followed_through_a_fuse_keeps_its_name`</sub>
+- 1つのネットに電位名がいくつもあるときは、名前順で最初のものを使います。描いた順では変わりません。 <sub>`the_first_of_several_potential_names_is_used`</sub>
+- 電源・接地のネットは、どちらの単位でも線番を付けず、番号の代わりに名前が出ます。 <sub>`supply_nets_stay_unnumbered_in_both_scopes`</sub>
+- 既定では、端子台の端子の両側は同じ線番です。 <sub>`both_sides_of_a_strip_terminal_share_a_number_by_default`</sub>
+- 端子台で番号を変える設定では、端子の両側が別の番号になります。設定を保存しただけでは番号は変わりません。 <sub>`a_strip_terminal_starts_a_new_number_when_asked`</sub>
+- 端子台で番号を変える設定では、片側に入力した線番は反対側に付きません。 <sub>`a_typed_number_stays_on_its_side_of_the_terminal`</sub>
+- 接続ごとの設定を保存しただけでは、図面も帳票も変わりません。 <sub>`saving_the_connection_setting_changes_nothing`</sub>
+- 接続ごとの採番では、分岐のあるネットの接続それぞれに番号が付き、電線リストと図面に出ます。 <sub>`each_connection_of_a_branch_gets_its_own_number`</sub>
+- 接続ごとの採番は元に戻すと図面が完全に元どおりになり、続けて採番しても何も変わりません。 <sub>`a_connection_run_undoes_exactly_and_is_stable`</sub>
+- 2つの接続が持つ自動の番号は、最初の接続に残り、もう一方は新しい番号になります。 <sub>`a_shared_automatic_number_stays_on_the_first_connection`</sub>
+- ネットの接続が持つ手動の番号は「すべて」の採番まで残り、確定の番号は変わりません。 <sub>`typed_and_issued_numbers_follow_the_mode_table`</sub>
+- 分岐の配線に入力した番号はその接続だけに付き、別の接続が使う番号は拒否されます。 <sub>`a_typed_number_goes_to_the_connection_of_the_wire`</sub>
+- 接続の長さを入力しても、その接続の番号は残ります。 <sub>`a_connection_length_keeps_the_number`</sub>
+- 分岐を削除して採番し直すと、使われなくなった自動の番号は残りません。 <sub>`a_run_drops_numbers_of_removed_connections`</sub>
+- 採番の件数と書式の例は接続ごとに数え、選んだ配線の状況はその接続の番号を返します。 <sub>`queries_count_and_preview_per_connection`</sub>
+- 接続ごとの番号を持つ図面は、保存して開いても同じ番号です。 <sub>`connection_numbers_survive_saving`</sub>
+- 形式43の図面は線番を変えずに開き、既定のネットごとの書式は以前と同じ番号を付けます。 <sub>`a_format_43_drawing_keeps_its_numbers`</sub>
+- 接続ごとの採番では、電線リスト・端子台チャート・マークチューブ・電線切断表に、電線ごとの線番が出ます。 <sub>`reports_show_the_number_of_each_connection`</sub>
+- 検索は接続の番号を見つけ、KiCadの書き出しは接続の番号を省いたことを知らせ、ネットリストには電位名が付きます。 <sub>`search_kicad_and_netlist_handle_the_new_data`</sub>
+
+### number_query
+
+- 配線の情報は、ネットにある線番を表示する順に並べ、ネットの配線の本数を返します。 <sub>`a_wire_reports_the_numbers_of_its_net_and_the_wire_count`</sub>
+- ほかのネットで使っている番号を指定すると重複と答え、そのネット自身の番号は重複ではありません。 <sub>`a_number_used_elsewhere_is_a_duplicate`</sub>
+- つながっていない2つのネットが同じ番号を持つと、どちらの配線でも共有と答えます。 <sub>`a_number_on_two_nets_is_reported_as_shared`</sub>
+- 番号の無い電源のネットは名前を返し、配線でないidには情報がありません。 <sub>`a_supply_net_reports_its_name`</sub>
+- 件数は対象のネットを状態ごとに数え、電源のネットは数えません。信号の名前のラベルが付いたネットは、ほかのネットと同じように数えます。 <sub>`counts_are_per_state_and_skip_nets_a_run_leaves_alone`</sub>
+- 選んだ配線だけの採番は、その配線のネットに番号を付け、ほかのネットは変えません。 <sub>`a_run_on_chosen_wires_touches_only_their_nets`</sub>
+- 同じ自動の番号を持つ2つのネットの片方を配線で選んで振り直すと、そのネットだけに新しい番号が付きます。 <sub>`renumbering_one_of_two_nets_sharing_a_number_gives_it_a_new_one`</sub>
+- 確定した線番の変更と削除は、確定の変更を認める指定がなければ、線番を示して断ります。認めた変更は、元に戻すと確定した線番に戻ります。 <sub>`an_issued_number_changes_only_with_permission`</sub>
+- 2つの線番があるネットでは、自動の線番の配線から変更しても、確定した線番を黙って削除しません。 <sub>`an_issued_number_elsewhere_on_the_net_is_protected`</sub>
+- 「採番するものがある」の答えは、図面全体・シート・選んだ配線のどれでも、実際の採番で変わるかどうかと同じです。自動の線番が2つ残るネットを1つにそろえるだけのときも同じです。 <sub>`the_count_says_whether_a_run_changes_anything`</sub>
+
+### number_sheets
+
+- ラベルで別のシートへ続くネットは、追い番で両方のシートに同じ1つの線番が付き、各シートに1回ずつ印字されます。 <sub>`a_net_over_two_sheets_gets_one_number_printed_once_per_sheet`</sub>
+- すべて振り直すと、2枚のシートにまたがるネットには新しい番号が1つだけ付きます。 <sub>`renumbering_all_gives_a_net_over_two_sheets_one_number`</sub>
+- 1枚のシートだけを採番しても、別のシートへ続くネットにはそのシートにも同じ番号が付き、プロジェクトで使っている番号は避け、プレビューと一致します。 <sub>`numbering_one_sheet_covers_the_whole_net_and_matches_the_preview`</sub>
+- 1枚のシートの同じ名前のラベル2か所は1つのネットなので、そのシートに番号を1回だけ印字します。 <sub>`one_net_is_printed_once_on_a_sheet`</sub>
+- 違う番号を手で入力した2枚のシートをラベルでつないでも番号は変わらず、検証が両方の番号とシート名を知らせます。 <sub>`joining_two_numbers_changes_nothing_and_names_both`</sub>
+- ネットの別のシートに違う番号があっても、固定した番号と手入力の番号は、追い番でも手入力を除く振り直しでも変わりません。 <sub>`numbering_never_unifies_against_a_manual_or_issued_number`</sub>
+- 自動の番号が2つあるネットは、追い番で先に発行した番号にそろい、元に戻すと2つの番号に戻ります。 <sub>`append_unifies_two_automatic_numbers`</sub>
+- ラベルでつないだ手入力の番号と自動の番号は手入力が勝ち、追い番で自動の番号が置き換わります。 <sub>`a_typed_number_wins_over_an_automatic_one`</sub>
+- 手入力を除く振り直しは、自動の番号だけを振り直します。手入力と固定の番号は残り、ほかのネットには使いません。 <sub>`except_manual_replaces_only_automatic_numbers`</sub>
+- 採番の方式は、new (追い番)、all (すべて振り直し)、except_manual (手入力を除く) とも書けます。 <sub>`the_new_mode_names_are_accepted`</sub>
+- 自分の番号を持たない配線は、同じネットの別のシートの番号が図面、ネットリスト、配線表に出ます。配線のデータは変わりません。 <sub>`a_number_is_borrowed_from_another_sheet`</sub>
+- 配置比較用の複製シートは、番号を貸すことも借りることもなく、プロジェクト全体の採番でも変わりません。 <sub>`comparison_sheets_neither_lend_nor_borrow_numbers`</sub>
+- シートをつなぐラベルを消すと番号は両方に残って報告され、追い番では切り離された側だけに新しい番号が付きます。 <sub>`a_split_across_sheets_keeps_the_first_part_and_renumbers_the_other`</sub>
+- 手入力の番号は、ラベルを消してネットが分かれても、追い番では変わりません。 <sub>`a_split_typed_number_is_left_for_the_user`</sub>
+- シートを削除しても残りのシートの番号は変わらず、元に戻すと削除したシートも同じ番号で戻ります。 <sub>`removing_a_sheet_keeps_the_number_on_the_others`</sub>
+- 複製したシートの配線には番号が無く、ラベルで続くネットは元の番号を表示し、ほかのネットは採番で新しい番号になります。 <sub>`a_duplicated_sheet_shows_the_continued_number`</sub>
+- ネットの別のシートに同じ番号の文字を持つ配線を追加すると、同じ1つの番号になります。 <sub>`a_written_number_on_another_sheet_joins_the_same_entry`</sub>
+- 選んだ線番の状態をまとめて変えられます。ネットの配線すべてに反映し、元に戻せて、無いidは断ります。 <sub>`the_state_of_chosen_numbers_can_be_set`</sub>
+- 2枚のシートの採番は1回で元に戻り、ラベルの追加を元に戻すと、借りて表示した番号も消えます。 <sub>`undo_takes_back_numbering_and_joining_over_sheets`</sub>
+- 貼り付け・回路マクロ・下書きのように線番なしで入る配線は、続くネットの番号を表示し、追い番の採番でその番号が配線に入ります。 <sub>`a_wire_that_arrives_without_a_number_shows_and_then_takes_the_number_of_its_net`</sub>
+- 採番の結果は、どの方式でも、付いていた番号のうち変えたものを前後の番号で知らせます。番号を追加しただけなら何も知らせません。 <sub>`numbering_reports_the_numbers_it_changed`</sub>
+- 1枚のシートの採番は、ネットの続きとして番号を書いたほかのシートの名前を知らせます。 <sub>`numbering_one_sheet_names_the_other_sheets_it_wrote_on`</sub>
+- 別のシートの番号を表示している配線で番号を入力し直すと、ネットに別の番号があっても、表示していた番号の配線がすべて変わります。 <sub>`editing_a_number_shown_from_another_sheet_changes_that_number`</sub>
+- すべて振り直すとき、固定した番号が2つあるネットの番号の無い配線には、文字の順ではなく先に発行した番号が付きます。 <sub>`renumbering_all_prefers_the_number_issued_first`</sub>
+- 開始番号に指定できる最大の値から採番しても、ネットごとに違う番号が付きます。 <sub>`numbering_from_the_largest_start_number_ends`</sub>
+- 番号が書いてある配線やシートを削除しても、その番号を表示していた残りの配線には番号が残ります。1回で元に戻せます。 <sub>`deleting_the_wire_that_carries_a_number_keeps_it_on_the_wires_that_showed_it`</sub>
+- 同じ番号の配線がほかに残るときや、配線を1回の編集で引き直したときは、番号を表示しているだけの配線には何も書き込みません。 <sub>`a_shown_number_is_written_only_when_its_last_wire_goes`</sub>
+- ほかの2枚をつなぐだけのシートを削除しても、残りのシートに表示している番号は消えません。 <sub>`removing_the_sheet_in_between_keeps_the_shown_number`</sub>
+- 古い形式のファイルを開くと、線番の無い配線にほかのシートの線番を印字するようになったシートを、番号とともに知らせます。無ければ何も知らせません。 <sub>`opening_an_older_file_names_the_sheets_that_print_borrowed_numbers`</sub>
+- 線番で検索すると、別の配線や別のシートの番号を表示している配線も見つかります。 <sub>`searching_finds_a_number_shown_from_another_sheet`</sub>
+- 端子に置いたラベルだけでつながる2つの端子は、電線リストにラベルの名前ではなくネットの線番が載ります。 <sub>`terminals_joined_only_by_labels_are_listed_with_the_number_of_the_net`</sub>
+- 複数のシートにまたがるネットを持つ図面を自動で編集し続けても、画面、図面、DXF、ネットリスト、電線リスト、端子台チャート、盤内配線図、検証の線番は常に一致し、編集していないネットの番号は変わりません。 <sub>`every_output_shows_the_same_number_and_untouched_nets_keep_theirs`</sub>
+
+### numbering_rule
+
+- 新しいプロジェクトの書式は、1から始まる連番です。 <sub>`a_new_project_numbers_sequentially_from_one`</sub>
+- 「シートと行」の書式は、シート番号、行の記号、シートごとに戻る連番を並べます。 <sub>`sheet_and_line_restarts_the_counter_on_each_sheet`</sub>
+- 固定の文字と列の要素はそのまま並び、連番は桁数まで0で埋めます。 <sub>`text_and_column_are_written_and_the_counter_is_padded`</sub>
+- 開始番号から増分ずつ進み、除外した番号と範囲は飛ばします。 <sub>`start_step_and_exclusions_are_applied`</sub>
+- 採番で指定した開始番号は、書式の開始番号より優先します。 <sub>`a_run_can_override_the_start_number`</sub>
+- 重複の禁止をシートごとにすると、別のシートは同じ番号を使えます。 <sub>`per_sheet_uniqueness_lets_sheets_repeat_a_number`</sub>
+- 重複の禁止がプロジェクト全体なら、シートごとに番号を戻しても同じ番号は付きません。 <sub>`project_uniqueness_holds_when_the_counter_restarts`</sub>
+- 書式を保存しても既存の線番は変わらず、元に戻すと前の書式になります。 <sub>`saving_a_format_keeps_numbers_and_can_be_undone`</sub>
+- 連番が1つでない、増分や開始番号が0、桁数が範囲外、文字が空、範囲が逆の書式は拒否します。 <sub>`invalid_formats_are_refused`</sub>
+- プレビューは、採番で付く順に最大5件の番号をシートと位置と一緒に返し、図面は変えません。 <sub>`the_preview_shows_numbers_without_changing_the_drawing`</sub>
+- 2枚のシートの同じ線番は、重複の禁止がプロジェクト全体のときだけ検証のエラーになります。 <sub>`verification_follows_the_uniqueness_scope`</sub>
+- 1つ前のファイル形式の図面は、連番の書式で開き、線番は変わりません。 <sub>`a_drawing_of_the_previous_format_gets_the_sequential_rule`</sub>
+- 図面への表示を「すべての配線」にすると、SVGとDXFは、ネットの配線ごとに線番を書きます。 <sub>`every_wire_prints_the_number_beside_each_wire`</sub>
+
+### power_symbols
+
+- 三相交流電源は、SVG・DXF・KiCadに「3~」の記号で書き出され、KiCadから読み込むと同じシンボルと端子に戻ります。 <sub>`the_three_phase_source_is_exported`</sub>
+
+### supply_nets
+
+- 電源や接地の名前のラベルが付いたネットには、どの方式の採番でも番号を付けません (1枚でも複数シートでも)。ほかのネットには付けます。 <sub>`a_run_gives_no_number_to_a_supply_or_ground_net`</sub>
+- 信号のラベルで別のシートへ続くネットには、電源の名前に似ていても、今までどおり番号を付けます。 <sub>`a_signal_label_across_sheets_is_still_numbered`</sub>
+- 電源の印 (電源レール) が付いたネットは、印の名前が何であっても電源のネットとして、番号を付けません。 <sub>`a_power_mark_makes_a_supply_net`</sub>
+- 図面・DXF・配線表は、電源のネットには番号の代わりに名前を書きます。配線に番号は保存しません。 <sub>`drawings_and_reports_print_the_supply_name`</sub>
+- 線番が1つも無い図面には電源の名前を書かず、番号を付けるまで今までと同じ見た目です。 <sub>`an_unnumbered_drawing_prints_no_supply_name`</sub>
+- 電源のネットに人が入力した番号は、どの方式の採番でも残り、名前の代わりにその番号を書きます。 <sub>`a_typed_number_on_a_supply_net_stays_and_is_printed`</sub>
+- 古い図面の電源のネットに付いている自動の番号も、振り直しで残ります。 <sub>`an_automatic_number_already_on_a_supply_net_stays`</sub>
+- 「すべて」の採番は、数字でないものも含めて手入力の番号を置き換え、確定の番号は変えません。 <sub>`renumber_all_replaces_typed_numbers_and_keeps_fixed_ones`</sub>
+- 「すべて」の採番では、新しい番号がたまたま手入力の番号と同じでも、状態は「自動」になります。保持すると指定した番号は「手動」のままで、1回の「元に戻す」で状態も戻ります。 <sub>`renumber_all_makes_a_number_automatic_even_when_its_text_stays`</sub>
+- 1枚で閉じるラベル付きのネットに手で入力した番号も、「すべて」の採番で置き換わります。 <sub>`renumber_all_replaces_a_typed_number_on_a_one_sheet_labelled_net`</sub>
+- 1枚で閉じる信号のラベル付きのネットには、どの方式でも、対象が図面全体・シート・選んだ配線のどれでも番号が付きます。 <sub>`a_one_sheet_signal_label_is_numbered_in_every_mode_and_scope`</sub>
+- 未採番だけの採番では、ラベル付きのネットにすでにある番号は、どの状態でも変わりません。 <sub>`append_keeps_existing_numbers_on_labelled_nets`</sub>
+- 電源の名前は、端子台のジャンパの先の配線にも書きます。番号も名前もない配線は残りません。 <sub>`the_supply_name_is_printed_behind_a_terminal_jumper`</sub>
+- 別のシートの電源の印と同じ名前のラベルが付いた配線にも、そのシートで名前を書きます。 <sub>`a_label_named_by_a_mark_on_another_sheet_prints_the_name`</sub>
+
+### tutorial_pages
+
+- チュートリアルの表のとおりに作図すると、10種類の見本と同じ図面になる。 <sub>`pages_lead_to_the_finished_samples`</sub>
+
+### tutorial_samples
+
+- 保存してある見本のファイルは、生成した内容と一致する。 <sub>`stored_files_match_generator`</sub>
+- 見本は何度作っても同じ内容になる。 <sub>`generation_is_deterministic`</sub>
+- どの見本も読み込み直すことができ、表題欄に使うプロジェクト情報を持つ。 <sub>`samples_reopen_with_title_block`</sub>
+- 見本のフォルダには、生成したファイルだけがある (保存の控えなどを含めない)。 <sub>`sample_folder_holds_only_the_samples`</sub>
+- crossings are the ones circuit 3 and the phase swap of circuit 5 need. <sub>`drawings_are_tidy`</sub>
+- there is still no error or warning, and the nets and the simulation are the same. <sub>`drawings_made_by_hand_give_the_same_results`</sub>
+- 図面の文字は2.5mmのグリッドに乗る。画面ではカーソルがグリッドに吸着するので、ページの位置のとおりに配置できる。 <sub>`notes_are_on_the_grid`</sub>
+- 制御電源PS1には、ページの説明のとおりに直流24Vを入力してある。 <sub>`control_supplies_are_entered_as_direct_current`</sub>
+- 回路10のランプにはすべて定格電流を入力してあり、電流の計算から除外されない。 <sub>`every_lamp_of_the_conveyor_panel_has_a_rated_current`</sub>
+- 回路5は、2台の電磁接触器の番号を確定してあるので、参照記号を振り直しても入れ替わらない。 <sub>`forward_and_reverse_contactors_keep_their_numbers`</sub>
+- the size and colour of a wire do not run into its neighbours. <sub>`star_delta_control_wires_have_room_for_their_notes`</sub>
+- 回路1は、ANDの表示灯は両方のボタン、ORの表示灯はどちらかのボタンで点灯する。 <sub>`push_button_and_lamp`</sub>
+- 回路2は、起動ボタンでリレーが動作し、停止ボタンを押すと起動ボタンを押しても動作しない。 <sub>`self_holding_relay`</sub>
+- 回路3は、2枚のシートが直流のネットを共有し、整流器より後の直流側は判定していないと示される。 <sub>`control_power_supply`</sub>
+- 回路3は、主な部品どうしがまっすぐな配線でつながり、直流の+と−の母線は水平で平行に通る。 <sub>`control_power_supply_wires_run_straight`</sub>
+- 回路8は、非常停止と断線でリレーが復帰し、リセットで再び動作する。 <sub>`emergency_stop_and_reset`</sub>
+- releases it. The overload lamp lights only when the thermal relay has tripped. <sub>`direct_on_line_motor_starter`</sub>
+- The stop button and the thermal relay release both. <sub>`forward_and_reverse_with_interlock`</sub>
+- through the break contact of the other. <sub>`forward_and_reverse_never_close_together`</sub>
+- references puts the lamps in the order of the drawing and changes nothing else. <sub>`renumbering_puts_the_lamps_in_drawing_order`</sub>
+- elapsed (simulated by operating the timer), and both lamps of the contact are off while the switch is open. <sub>`on_delay_timer_changes_over_after_the_time`</sub>
+- K3 then releases K2. <sub>`flicker_runs_through_its_three_steps`</sub>
+- and the stop button or the thermal relay releases every contactor. <sub>`star_delta_start`</sub>
+- 回路7は、何を操作しても、スターとデルタの電磁接触器が同時には動作しない。 <sub>`star_and_delta_never_close_together`</sub>
+- thermal relay is ahead of both the motor and the delta contactor. <sub>`star_delta_main_circuit_connections`</sub>
+- drawing puts the motor in the middle; returning to the drawing order brings that list back. <sub>`star_delta_wire_list_follows_the_connection_order`</sub>
+- through its load to the PLC point, and no spare point is wired to a bus. <sub>`plc_inputs_and_outputs`</sub>
+- connected to each used point. <sub>`plc_assignment_table_matches_the_csv_files`</sub>
+- 回路10は、コンベヤ制御盤の接続、電線一覧、部品表が想定のとおりで、制御電源はDC24Vである。 <sub>`conveyor_panel_connections`</sub>
+- the DC power supply goes through a pole of CB1 and then a pole of CB2, so switching CB1 off removes the supply. <sub>`conveyor_control_supply_is_taken_after_the_main_breaker`</sub>
+- 回路10は、リセットの後だけ起動でき、運転を自己保持して、停止、非常停止、過負荷で停止する。 <sub>`conveyor_starts_only_after_reset_and_stops`</sub>
+- 回路10の割付表は、2つのCSVの内容と同じで、使っている点には接続した機器が表示される。 <sub>`conveyor_assignment_table_matches_the_csv_files`</sub>
+- devices are left unplaced. <sub>`conveyor_panel_layout_holds_every_panel_part`</sub>
+- ducts, of the other parts and of the other balloons, inside the mounting plate. <sub>`conveyor_panel_layout_texts_and_balloons_do_not_overlap`</sub>
+
+### wire_follow
+
+- スターデルタ始動の主回路で遮断器を横へ動かすと、3相の配線は1本ずつ違う高さで曲がり、別の相の線に重ならない。 <sub>`the_phases_of_a_moved_breaker_turn_at_different_heights`</sub>
+- 見本図面・デモ・同梱テンプレートのどの部品を移動・回転・反転しても、接続は変わらず、配線は水平か垂直のままで、別のネットの配線の上に重ならない。元に戻すと完全に元どおりになる。接続が変わるのは、ピンをわざと別のネットの上に置いたときだけ。 <sub>`transforming_any_part_keeps_connections_and_separates_wires`</sub>
+- 2つの部品を一緒に動かしても、接続は変わらず、別のネットの配線は重ならない。 <sub>`moving_two_parts_together_keeps_connections`</sub>
+- 部品を動かして元の位置へ戻すと、接続は変わらず、10回のうち9回以上は配線の形も完全に元へ戻る。残りは、形は違うが同じ接続の経路になる。 <sub>`moving_a_part_back_restores_its_wires`</sub>
+- 部品を5回に分けて少しずつ動かしても、接続は変わらず、1回で動かしたときに比べて曲がりが増え続けることはない。 <sub>`moving_in_steps_does_not_pile_up_bends`</sub>
+- 見本図面・デモ・同梱テンプレートには、別のネットの配線の重なりは無く、検証でも指摘されない。 <sub>`the_sample_drawings_have_no_overlapping_wires`</sub>
+- 画面での操作とコマンド (MCP・Link API・madakeコマンド) で、追従する配線の形は同じになる。両方を1つの一覧と比べて確かめる。 <sub>`the_shared_cases_match`</sub>
+
+### wire_number
+
+- 線番の表が無かった形式の図面を開くと、食い違いや電源名の線番、番号の無い配線も含め、すべての配線の線番の文字と確定の印が変わらない。 <sub>`migration_keeps_every_printed_number`</sub>
+- 端子の渡りで線番5と6の配線がつながる旧図面を開くと、それぞれの配線の番号は変わらず、1つのネットに2つの番号があると報告する。 <sub>`migration_keeps_both_numbers_across_a_jumper`</sub>
+- 移行した図面は線番の表を持ち、配線ごとの線番の文字を書かずに保存し、開き直すと同じ図面になる。 <sub>`a_saved_drawing_holds_numbers_only_in_the_table`</sub>
+- 1本の配線に線番を付けるとネット全体に付き、元に戻すとネット全体から消える。 <sub>`a_number_belongs_to_the_whole_net`</sub>
+- ほかのネットで使っている線番は、重複を許さない限り断り、許して付けると検証が報告する。 <sub>`a_number_used_on_another_net_needs_permission`</sub>
+- 線番のあるネットを2つに分けると両方が番号を持ち続け、検証は1つの線番が2つのネットにあると報告する。 <sub>`a_split_net_keeps_the_number_and_is_reported`</sub>
+- 線番のある2つのネットをつなぐと両方の番号が残り、検証は1つのネットに線番が2つあると報告する。片方を消すとその番号は表から消え、元に戻すと戻る。 <sub>`a_joined_net_keeps_both_numbers_and_is_reported`</sub>
+- 番号を持たない配線は、配線表と画面向けの線番で、ネットの番号を表示する。 <sub>`an_unnumbered_wire_shows_the_number_of_its_net`</sub>
+- 配線の要素に線番の文字を直接書くクライアントの変更は表に取り込み、エージェントのまとめた編集は1回で元に戻る。 <sub>`a_number_written_on_a_wire_goes_into_the_table`</sub>
+- シートを複製しても線番は写らず、元の線番は残る。 <sub>`a_duplicated_sheet_starts_without_numbers`</sub>
+- 線番のある配線の写しを離れた場所に貼り付けると、写しは線番の文字を持ち、検証が報告する。 <sub>`a_pasted_wire_keeps_the_number_and_is_reported`</sub>
+- 表に無い線番を指す配線があるファイルは、線番が知らないうちに消えないよう、理由を示して開くのを断る。 <sub>`a_file_with_a_missing_number_is_refused`</sub>
+- 保存したファイルの配線に手で書いた線番の文字はそのまま残り、元の線番のほかの配線の番号も変わらない。 <sub>`a_number_written_by_hand_into_a_file_is_kept`</sub>
+- 表の1件の中のidが違う、文字の前後に空白がある、発行順が最大の値、というファイルも開け、新しい線番を付けられる。 <sub>`a_damaged_table_entry_is_repaired`</sub>
+- 旧図面の線番の前後の空白は開いたときに落とし、保存して開き直しても同じ図面になる。 <sub>`spaces_around_an_old_number_do_not_change_the_reopened_drawing`</sub>
+- 2つの名前を持っていたネットの名前は、旧図面を開いた後も変わらない。 <sub>`migration_keeps_the_name_of_a_net_with_two_names`</sub>
+- 線番の表を知らないクライアントが配線の色を変えても、線番の状態・発行順・ネットの名前は変わらない。 <sub>`an_older_client_updating_a_wire_keeps_its_number`</sub>
+- 線番から写したネットの名前は、配線に別の線番を書くと消える。 <sub>`a_name_copied_from_the_number_follows_the_number`</sub>
+- 線番を書いた配線の追加と自動採番を1回にまとめても、自動の番号になるのは採番が付けた番号だけ。 <sub>`a_typed_number_stays_manual_in_a_batch_with_a_numbering_run`</sub>
+- すべて振り直すと、手で入力した番号が2つある (片方は数字でない) ネットは、新しい1つの番号になる。 <sub>`numbering_everything_replaces_both_typed_numbers_of_a_net`</sub>
+- 線番の表を書き戻すコマンドは元に戻す操作だけが使い、外からの指定は断る。 <sub>`the_restore_command_is_refused_from_outside`</sub>
+- 2つの線番があるネットで、自分の番号を持たない配線に表示された線番を変更すると、その線番だけが変わり、もう一方は残る。 <sub>`changing_a_borrowed_number_changes_the_number_that_was_shown`</sub>
+- 旧形式の1つのコマンドが同じネットの2本の配線に別々の線番を指定すると、それぞれ指定した番号になる。 <sub>`each_wire_named_in_one_command_gets_its_own_number`</sub>
+- 旧形式と新形式の線番のコマンド、配線の更新と削除を1回にまとめても、表と配線は一致し、1回で元に戻る。 <sub>`a_batch_mixing_old_and_new_commands_stays_consistent`</sub>
+- 配線を短くして、切り離した部分を写しとして追加すると、両方が同じ1件の線番を持つ。 <sub>`a_trimmed_wire_keeps_its_number_on_both_pieces`</sub>
+- 配線の引き直しと部品の並べ直しで、線番・確定の印・表の1件は変わらず、1回で元に戻る。 <sub>`rerouting_and_arranging_keep_the_number`</sub>
+- 線番のある図面から機能シートを下書きしても、開いている図面の線番は変わらない。 <sub>`drafting_a_sheet_keeps_the_numbers_of_the_drawing`</sub>
+- 番号を借りる配線の線番は、配線表・端子台の表・ネットリスト・画面の線番で同じになる。 <sub>`every_output_shows_the_same_borrowed_number`</sub>
+- 1回にまとめた編集の中でも、直前に配線へ書いた線番は使用中として扱い、別のネットへの同じ番号は断る。書き換えて無くなった番号は使える。 <sub>`a_number_typed_earlier_in_the_batch_counts_as_used`</sub>
+- 自動で作った多数の配線の編集 (まとめた編集・断られた編集・元に戻す・やり直し・エージェントの編集の巻き戻しを含む) のあいだ、配線の線番は常に表と一致し、使わない番号は残らず、保存したファイルは同じ図面として開く。 <sub>`the_table_and_the_wires_never_drift_apart`</sub>
+
 
 ## 自動化API (MCP / REST)
 
@@ -3823,6 +4505,7 @@
 - place_mate のリストで、極番号なしで同じ参照記号を繰り返す組は並び順に 1, 2, 3 と番号が付き、明示した極番号が優先され、1組だけの参照記号には付かず、プラグとソケットの両方が pole 属性を持つ。 <sub>`place_mate_list_numbers_the_poles`</sub>
 - place_mate の番号振りは、同じ参照記号で明示された極番号を飛ばし、空白だけの極番号は無指定として数える。[X, X 極1, X] は 2, 1, 3 になる。 <sub>`place_mate_numbering_skips_explicit_poles`</sub>
 - connect_cable は LTE ハーネスを1回で描く: 基板側の配線4本と分岐、USBプラグまでの1本線、ピン順の芯の対応。ネットリストは4ネット、ERC は未接続ピンを出さず、undo 1回で全部消える。 <sub>`connect_cable_draws_a_breakout_harness_in_one_edit`</sub>
+- connect_cable で参照記号を省くと、ほかのシートのハーネスが使っている番号は付けない。 <sub>`connect_cable_names_are_free_in_the_whole_project`</sub>
 - 基板側にlabelsを指定した connect_cable は、芯ごとにラベル付きの配線を1回の編集で描き、芯の端としてラベル名を返し、芯ごとにそのラベルのネットへ繋ぎ、single との併用や数違いは断り、説明にlabelsを載せる。 <sub>`connect_cable_labels_end_the_breakout_wires_at_net_labels`</sub>
 - リストのケーブルのどれか1本でも誤っていれば、connect_cable はその番号を知らせて1本も描かない。正しいリストは1回の編集で描く。 <sub>`connect_cable_list_is_all_or_nothing`</sub>
 - connect_cable の説明は、芯がピン順に対応することと、偽の分岐ブロックの代わりに使うことをエージェントに伝える。 <sub>`connect_cable_is_described_for_the_agent`</sub>
