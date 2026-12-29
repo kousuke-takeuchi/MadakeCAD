@@ -6,6 +6,7 @@ import { designation, tagText } from "../canvas/deviceTag";
 import type { Entity } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { invalidAspect, placedSymbols, referenceState, type ReferenceScope } from "./deviceReference";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }>; reference: string; scope: ReferenceScope }>();
 const fn = defineModel<string>("functionName", { required: true });
@@ -48,14 +49,14 @@ const hidden = computed(() => store.project?.tag_style !== "aspects" && !!(tag.v
     <div class="prow">
       <span class="plabel">{{ t("deviceAspects.function") }}</span>
       <span class="pvalue">
-        <input v-model="fn" class="bare mono" data-field="function" :aria-label="t('deviceAspects.function')" :placeholder="t('deviceAspects.none')" spellcheck="false" @keyup.enter="emit('enter')" />
+        <input v-model="fn" class="bare mono" data-field="function" :aria-label="t('deviceAspects.function')" :placeholder="t('deviceAspects.none')" spellcheck="false" @keydown.enter="onEnter($event, () => emit('enter'))" />
       </span>
     </div>
     <div v-if="invalidAspect(fn)" class="phint err" role="alert">{{ t("deviceAspects.invalid", { field: t("deviceAspects.functionName") }) }}</div>
     <div class="prow">
       <span class="plabel">{{ t("deviceAspects.location") }}</span>
       <span class="pvalue">
-        <input v-model="location" class="bare mono" data-field="location" :aria-label="t('deviceAspects.location')" :placeholder="t('deviceAspects.none')" spellcheck="false" @keyup.enter="emit('enter')" />
+        <input v-model="location" class="bare mono" data-field="location" :aria-label="t('deviceAspects.location')" :placeholder="t('deviceAspects.none')" spellcheck="false" @keydown.enter="onEnter($event, () => emit('enter'))" />
       </span>
     </div>
     <div v-if="invalidAspect(location)" class="phint err" role="alert">{{ t("deviceAspects.invalid", { field: t("deviceAspects.locationName") }) }}</div>

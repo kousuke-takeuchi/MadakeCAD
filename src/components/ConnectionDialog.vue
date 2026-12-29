@@ -101,9 +101,12 @@ useModal(() => connections.target !== null, () => connections.close());
           </template>
         </div>
         <template v-if="editable">
-          <div v-if="stale" class="msgbox warn" role="status"><TriangleAlert :size="12" /><span>{{ stale }}</span></div>
-          <div v-if="refused" class="msgbox err" role="alert"><CircleAlert :size="12" /><span>{{ refused }}</span></div>
-          <div v-if="changes" class="msgbox info" role="status"><Info :size="12" /><span>{{ changes }}</span></div>
+          <!-- 順を変更できるときは、知らせの場所を空けておく (知らせが出ても表の行がずれないように) -->
+          <div v-if="movable || stale || refused || changes" class="notice" :class="{ reserved: movable }">
+            <div v-if="stale" class="msgbox warn" role="status"><TriangleAlert :size="12" /><span>{{ stale }}</span></div>
+            <div v-if="refused" class="msgbox err" role="alert"><CircleAlert :size="12" /><span>{{ refused }}</span></div>
+            <div v-if="changes" class="msgbox info" role="status"><Info :size="12" /><span>{{ changes }}</span></div>
+          </div>
           <table v-if="terminals.length" class="tbl terminals">
             <thead>
               <tr>
@@ -228,6 +231,9 @@ useModal(() => connections.target !== null, () => connections.close());
 .state { margin-left: 20px; }
 .grow { flex: 1; }
 .moves { display: flex; gap: 4px; }
+/* 知らせは同時に1つだけ出る。2行分の高さを確保する */
+.notice { flex: none; }
+.notice.reserved { min-height: 44px; }
 .msgbox { display: flex; gap: 8px; align-items: flex-start; }
 .msgbox svg { flex: none; margin-top: 1px; }
 .btn.small { min-width: 0; padding: 3px 10px; font-size: 10px; }

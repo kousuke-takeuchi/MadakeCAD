@@ -99,13 +99,19 @@ const SOLVER_NOT_STARTED = /^(?:ngspiceの実行に失敗しました|一時フ�
  * 計算できなかったときの帯。計算プログラムの出力は「詳細」に入れ、帯には確認することを書く。
  * 電源がないなど、図面の直し方を述べている文はそのまま出す。
  */
-function simulationFailure(error: string): SolveBandState {
+export function simulationFailure(error: string): SolveBandState {
   const band = { kind: "err", titleKey: "simulation.band.failed" } as const;
   // ブラウザで開いたときは、Link APIの状態の番号が頭に付く (ipc.ts の http)
   const detail = SOLVER_FAILURE.exec(error.replace(/^Link API \d+: /, ""))?.[1];
   if (!detail) return { ...band, text: error };
   const textKey = SOLVER_NOT_STARTED.test(detail) ? "simulation.band.solverNotStarted" : "simulation.band.solverFailed";
   return { ...band, textKey, detail };
+}
+
+/** 帯と同じ、読める1文 (ログに使う)。 */
+export function failureSentence(error: string, t: (key: string) => string): string {
+  const band = simulationFailure(error);
+  return band.textKey ? t(band.textKey) : error;
 }
 
 export function simulationBand(s: SimulationBandState): SolveBandState | null {

@@ -27,9 +27,8 @@ const resetHeight = () => void (draft.height = sent.height = String(props.entity
 watch(() => props.entity.text, resetText, { immediate: true });
 watch(() => props.entity.height, resetHeight, { immediate: true });
 
-/** 変更を1つずつ順に反映する (前の変更が図面に届く前の内容から、次の変更を作らない)。 */
-let queue: Promise<void> = Promise.resolve();
-const apply = (patch: Partial<Text>): Promise<void> => (queue = queue.then(() => applyNow(patch)));
+/** ほかの編集と同じ列で順に反映する (前の変更が図面に届く前の内容から、次の変更を作らない)。 */
+const apply = (patch: Partial<Text>): Promise<void> => doc.inOrder(() => applyNow(patch));
 
 async function applyNow(patch: Partial<Text>) {
   // 削除した文字は書き戻さない

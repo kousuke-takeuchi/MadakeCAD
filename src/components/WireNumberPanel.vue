@@ -11,6 +11,7 @@ import { useWireNumbersStore } from "../stores/wireNumbers";
 import WireNumberConfirm from "./WireNumberConfirm.vue";
 import { commonValue, planNumberApply, planUnify, refreshed, sharedCommand, type NumberConfirm, type NumberPlan, type NumberState } from "./wireNumberPanel";
 import { entriesOf, otherSheetNames } from "./wireNumberStates";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{ wires: Wire[] }>();
 const { t } = useI18n();
@@ -115,10 +116,17 @@ async function sendNumber(command: Command) {
   draft.allowDuplicate = false;
 }
 
-async function carryOut(plan: NumberPlan) {
+/** ほかの編集と同じ列で順に送る。 */
+const queueNumber = (command: Command) => store.inOrder(() => sendNumber(command));
+
+function ask(plan: NumberPlan) {
   if (plan.kind === "duplicate") duplicate.value = plan.number;
   else if (plan.kind === "confirm") confirm.value = plan;
-  else if (plan.kind === "send") await sendNumber(plan.command);
+}
+
+async function carryOut(plan: NumberPlan) {
+  if (plan.kind === "send") await queueNumber(plan.command);
+  else ask(plan);
 }
 
 /** パレットの「適用」で呼ぶ。 */
@@ -126,15 +134,20 @@ async function apply() {
   const wire = single.value;
   if (!wire) return;
   const typed = { ...draft, wireId: wire.id, current: entry.value?.state ?? null };
-  const answer = await ipc.getWireNumberInfo(wire.id, typed.text.trim()).catch(() => null);
-  if (!answer || single.value?.id !== wire.id) return;
-  await carryOut(planNumberApply(typed, answer));
+  await store.inOrder(async () => {
+    const answer = await ipc.getWireNumberInfo(wire.id, typed.text.trim()).catch(() => null);
+    if (!answer) return;
+    const plan = planNumberApply(typed, answer);
+    // 送る内容は対象の配線を持つ。確認を求めるのは、同じ配線を選んでいるときだけ
+    if (plan.kind === "send") await sendNumber(plan.command);
+    else if (single.value?.id === wire.id) ask(plan);
+  });
 }
 
 async function confirmed() {
   const pending = confirm.value;
   confirm.value = null;
-  if (pending) await sendNumber(pending.command);
+  if (pending) await queueNumber(pending.command);
 }
 
 function cancelled() {
@@ -150,8 +163,14 @@ const renumberShared = computed(() =>
 
 async function applyMany() {
   const state = manyState.value;
-  const ids = selectedEntries.value.filter((e) => e.state !== state).map((e) => e.id);
-  if (state && ids.length) await send({ type: "set_wire_number_state", ids, state });
+  if (!state) return;
+  const wires = [...props.wires];
+  // 前の編集で番号が変わることがあるので、順番が来たときの番号を対象にする
+  await store.inOrder(async () => {
+    const entries = store.project ? entriesOf(store.project, wires, labels.groups) : [];
+    const ids = entries.filter((e) => e.state !== state).map((e) => e.id);
+    if (ids.length) await send({ type: "set_wire_number_state", ids, state });
+  });
 }
 
 defineExpose({ apply });
@@ -169,7 +188,7 @@ defineExpose({ apply });
           :title="t('wireNumbers.propertyHint')"
           :placeholder="entry ? '' : (info?.supply_name ?? t('wireNumbers.none'))"
           spellcheck="false"
-          @keyup.enter="apply"
+          @keydown.enter="onEnter($event, apply)"
         />
         <span v-if="entry" class="badge" :class="BADGES[entry.state]">{{ t(`wireNumbers.state.${entry.state}`) }}</span>
         <span v-else-if="info && !info.supply_name" class="badge warn">{{ t("wireNumbers.unnumbered") }}</span>
@@ -200,7 +219,7 @@ defineExpose({ apply });
     </div>
     <div v-else-if="entry && info && info.shared_nets > 1" class="phint warn">
       {{ t("wireNumbers.shared", { count: info.shared_nets, number: entry.text }) }}
-      <button v-if="renumberShared" class="link" @click="send(renumberShared)">{{ t("wireNumbers.giveNew") }}</button>
+      <button v-if="renumberShared" class="link" @click="queueNumber(renumberShared)">{{ t("wireNumbers.giveNew") }}</button>
     </div>
   </template>
 

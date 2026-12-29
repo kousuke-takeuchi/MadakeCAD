@@ -23,6 +23,7 @@ import {
   voltsError,
   type PotentialDraft,
 } from "./potential";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{
   sheetId: string;
@@ -162,7 +163,7 @@ defineExpose({ command, dirty, invalid });
             spellcheck="false"
             :aria-label="t('potential.voltsRow')"
             :aria-invalid="!!error"
-            @keyup.enter="emit('apply')"
+            @keydown.enter="onEnter($event, () => emit('apply'))"
           />
           V
         </span>

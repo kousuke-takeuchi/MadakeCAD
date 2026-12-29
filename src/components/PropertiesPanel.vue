@@ -35,7 +35,7 @@ import { ipc } from "../ipc";
 import type { Command, CoreEnd, Entity, TextColorToken } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
-import { isComposingKey } from "../composables/composingKey";
+import { onEnter } from "../composables/composingKey";
 import { WIRE_SQ_CHOICES } from "../stores/wireType";
 import TextProperties from "./TextProperties.vue";
 import { isDeviceBlock, relayRole } from "../canvas/relayXref";
@@ -57,6 +57,7 @@ import {
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
 import PotentialSection from "./PotentialSection.vue";
+import { sameDef, storedDef } from "./potential";
 import ConnectionSection from "./ConnectionSection.vue";
 import { applyCableEdit, coresOverflow, spareCores } from "./cableCores";
 import {
@@ -233,74 +234,92 @@ const harnessWires = computed(() => {
   return sheet && e?.kind === "harness" ? harnessWireCount(sheet, e.id) : 0;
 });
 
+/** 「適用」を押した時点の入力欄の内容。 */
+type Buffer = typeof buf;
+/** ケーブルの入力欄の内容 (図面の値)。 */
+function cableFields(e: Extract<Entity, { kind: "cable" | "run_cable" }>) {
+  return {
+    reference: e.reference,
+    part_no: e.part_no,
+    cableCores: String(e.core_count),
+    cableSq: e.sq > 0 ? String(e.sq) : "",
+    cableShield: e.shield != null,
+    cableGrounded: e.shield?.grounded ?? false,
+    cableLength: e.length_m != null ? String(e.length_m) : "",
+  };
+}
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
+/** 要素の種類ごとの、入力欄に出す図面の値。 */
+function drawnFields(e: Entity): Partial<Buffer> {
+  if (e.kind === "wire") {
+    return { color: e.color, sq: e.sq, part_no: e.part_no ?? "", length_m: e.length_m?.toString() ?? "" };
+  } else if (e.kind === "symbol") {
+    const device = e.device ? store.project?.devices?.[e.device] : undefined;
+    return {
+      reference: productOf(store.project, e),
+      function: device?.tag.function ?? "",
+      location: device?.tag.location ?? "",
+      scope: "all",
+      value: e.value,
+      functionLabel: e.attrs?.[FUNCTION_LABEL_ATTR] ?? "",
+      deviceBlock: isDeviceBlock(e),
+      mate: e.attrs?.[MATES_WITH_ATTR] ?? "",
+    };
+  } else if (e.kind === "net_label") {
+    return { name: e.name, tag: e.attrs?.tag === "left" || e.attrs?.tag === "right" ? e.attrs.tag : "" };
+  } else if (e.kind === "harness") {
+    return { name: e.name ?? "", note: e.note ?? "" };
+  } else if (e.kind === "nameplate") {
+    // 説明に追従する銘板は、図面に描いている文字 (回路図の説明) をそのまま見せる
+    const shown = store.activeSheet ? nameplateLines(store.activeSheet, e, deviceDescriptions(store.project)) : e.lines;
+    return {
+      npLine1: shown[0] ?? "",
+      npLine2: shown[1] ?? "",
+      npText: String(e.text_mm),
+      npPosition: e.position,
+      npFollow: e.follow_description,
+      part_no: e.part_no,
+    };
+  } else if (isCable(e)) {
+    return cableFields(e);
+  } else if (e.kind === "shape") {
+    return { shapeStroke: e.stroke, shapeWidth: e.stroke_width_mm, shapeFill: e.fill ?? "", shapeDashed: e.dashed };
+  } else if (e.kind === "footprint") {
+    return { reference: e.reference, part_no: e.part_no, w: String(e.w), h: String(e.h), rotation: e.rotation };
+  } else if (e.kind === "panel_outline") {
+    return { name: e.name ?? "", w: String(e.w), h: String(e.h) };
+  } else if (e.kind === "duct") {
+    return { w: String(e.w), h: String(e.h) };
+  } else if (e.kind === "din_rail") {
+    return { railY: String(e.y), railX1: String(e.x1), railX2: String(e.x2) };
+  }
+  return {};
+}
+
+/** 入力欄に最後に出した図面の値。これと違う欄だけが、利用者の入力した欄。 */
+let drawn: Partial<Buffer> = {};
+/** `now`のうち、`shown`から変えていない欄を`fresh`の値にする (数値の欄は数値を返すので、文字で比べる)。 */
+function keepTyped<T extends Partial<Buffer>>(now: T, shown: Partial<Buffer>, fresh: Partial<Buffer>): T {
+  const untouched = Object.entries(fresh).filter(([k]) => String(now[k as keyof Buffer]) === String(shown[k as keyof Buffer]));
+  return { ...now, ...Object.fromEntries(untouched) };
+}
 watch(
   selected,
   (e) => {
-    if (!e) return;
-    if (e.kind === "wire") {
-      buf.color = e.color;
-      buf.sq = e.sq;
-      buf.part_no = e.part_no ?? "";
-      buf.length_m = e.length_m?.toString() ?? "";
-    } else if (e.kind === "symbol") {
-      buf.reference = productOf(store.project, e);
-      const device = e.device ? store.project?.devices?.[e.device] : undefined;
-      buf.function = device?.tag.function ?? "";
-      buf.location = device?.tag.location ?? "";
-      buf.scope = "all";
-      buf.value = e.value;
-      buf.functionLabel = e.attrs?.[FUNCTION_LABEL_ATTR] ?? "";
-      buf.deviceBlock = isDeviceBlock(e);
-      buf.mate = e.attrs?.[MATES_WITH_ATTR] ?? "";
-    } else if (e.kind === "net_label") {
-      buf.name = e.name;
-      buf.tag = e.attrs?.tag === "left" || e.attrs?.tag === "right" ? e.attrs.tag : "";
-    } else if (e.kind === "harness") {
-      buf.name = e.name ?? "";
-      buf.note = e.note ?? "";
-    } else if (e.kind === "nameplate") {
-      // 説明に追従する銘板は、図面に描いている文字 (回路図の説明) をそのまま見せる
-      const shown = store.activeSheet ? nameplateLines(store.activeSheet, e, deviceDescriptions(store.project)) : e.lines;
-      buf.npLine1 = shown[0] ?? "";
-      buf.npLine2 = shown[1] ?? "";
-      buf.npText = String(e.text_mm);
-      buf.npPosition = e.position;
-      buf.npFollow = e.follow_description;
-      buf.part_no = e.part_no;
-    } else if (isCable(e)) {
-      buf.reference = e.reference;
-      buf.part_no = e.part_no;
-      buf.cableCores = String(e.core_count);
-      buf.cableSq = e.sq > 0 ? String(e.sq) : "";
-      buf.cableShield = e.shield != null;
-      buf.cableGrounded = e.shield?.grounded ?? false;
-      buf.cableLength = e.length_m != null ? String(e.length_m) : "";
-    } else if (e.kind === "shape") {
-      buf.shapeStroke = e.stroke;
-      buf.shapeWidth = e.stroke_width_mm;
-      buf.shapeFill = e.fill ?? "";
-      buf.shapeDashed = e.dashed;
-    } else if (e.kind === "footprint") {
-      buf.reference = e.reference;
-      buf.part_no = e.part_no;
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-      buf.rotation = e.rotation;
-    } else if (e.kind === "panel_outline") {
-      buf.name = e.name ?? "";
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-    } else if (e.kind === "duct") {
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-    } else if (e.kind === "din_rail") {
-      buf.railY = String(e.y);
-      buf.railX1 = String(e.x1);
-      buf.railX2 = String(e.x2);
-    }
+    if (e) Object.assign(buf, (drawn = drawnFields(e)));
   },
   { immediate: true },
+);
+// 参照記号、機能、位置はデバイスが持つので、シンボルが変わらなくても変わる。入力した欄は残す
+watch(
+  () => (selected.value?.kind === "symbol" ? JSON.stringify(drawnFields(selected.value)) : ""),
+  () => {
+    const e = selected.value;
+    if (e?.kind !== "symbol") return;
+    const fresh = drawnFields(e);
+    Object.assign(buf, keepTyped(buf, drawn, fresh));
+    drawn = fresh;
+  },
 );
 
 // 選択が無いときはシートのプロパティを出す。シートを切り替えたときも、undoや他の
@@ -321,15 +340,20 @@ const sheetAnnotationText = computed(() => annotationTextMm(store.activeSheet));
  * 配線注記・線番・ネットタグがまとめて新しい高さで描き直される。
  */
 async function applyAnnotationText() {
-  const sheet = store.activeSheet;
-  if (!sheet) return;
-  const command = annotationTextCommand(sheet, buf.annotationText);
-  if (!command) {
-    buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
-    return;
-  }
-  await store.execute(command);
-  ui.log(t("annotationText.changedLog", { height: annotationTextMm(store.activeSheet) }));
+  const sheetId = store.activeSheet?.id;
+  const typed = buf.annotationText;
+  await store.inOrder(async () => {
+    const sheet = store.project?.sheets.find((s) => s.id === sheetId);
+    if (!sheet) return;
+    const command = annotationTextCommand(sheet, typed);
+    if (!command) {
+      // 待つ間に別のシートへ移っていたら、欄はそのシートのもの
+      if (store.activeSheet?.id === sheetId) buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
+      return;
+    }
+    await store.execute(command);
+    ui.log(t("annotationText.changedLog", { height: annotationTextMm(store.project?.sheets.find((s) => s.id === sheetId)) }));
+  });
 }
 
 /** 入力欄の文字を数値へ (空欄・文字はundefined = その欄は変えない)。 */
@@ -339,16 +363,16 @@ function num(text: string): number | undefined {
 }
 
 /** 盤の要素の編集内容 (種別ごとに使う欄だけが効く)。 */
-function panelPatch(e: Entity): PanelPatch {
+function panelPatch(e: Entity, typed: Buffer): PanelPatch {
   switch (e.kind) {
     case "footprint":
-      return { part_no: buf.part_no, w: num(buf.w), h: num(buf.h), rotation: buf.rotation };
+      return { part_no: typed.part_no, w: num(typed.w), h: num(typed.h), rotation: typed.rotation };
     case "panel_outline":
-      return { name: buf.name, w: num(buf.w), h: num(buf.h) };
+      return { name: typed.name, w: num(typed.w), h: num(typed.h) };
     case "duct":
-      return { w: num(buf.w), h: num(buf.h) };
+      return { w: num(typed.w), h: num(typed.h) };
     case "din_rail":
-      return { y: num(buf.railY), x1: num(buf.railX1), x2: num(buf.railX2) };
+      return { y: num(typed.railY), x1: num(typed.railX1), x2: num(typed.railX2) };
     default:
       return {};
   }
@@ -389,11 +413,16 @@ const applySymbol = createSymbolApply({
   project: () => store.project,
 });
 
-/** 参照記号がエラーのとき、またはシンボルに変更が無いときは適用できない (画面32)。 */
+/** 参照記号がエラーのとき、またはシンボルかケーブルに変更が無いときは適用できない (画面32)。 */
 const applyBlocked = computed(() => {
   const e = selected.value;
   // 誤りがある間は、欄の Enter やタグの向きの変更でも適用しない
   if (potential.value?.invalid) return true;
+  if (isCable(e)) {
+    // 数値の欄は数値を返すので、文字にして比べる。シールドがなければ、接地の欄は使わない
+    const now = { ...buf, cableGrounded: buf.cableShield && buf.cableGrounded };
+    return Object.entries(cableFields(e)).every(([key, value]) => String(now[key as keyof Buffer]) === String(value));
+  }
   if (e?.kind !== "symbol" || !store.project) return false;
   const device = e.device ? store.project.devices?.[e.device] : undefined;
   const moved = buf.function.trim() !== (device?.tag.function ?? "") || buf.location.trim() !== (device?.tag.location ?? "");
@@ -414,50 +443,82 @@ const applyBlocked = computed(() => {
 async function apply() {
   if (applyBlocked.value) return;
   const sheet = store.activeSheet;
-  const e = selected.value;
+  const picked = selected.value;
+  if (!sheet || !picked) return;
+  // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
+  if (picked.kind === "net_label" && !buf.name.trim()) {
+    buf.name = picked.name;
+    ui.log(t("placeTools.blank.net_label"), "warning");
+    return;
+  }
+  // 入力した内容は押した時点で控え、図面の内容は順番が来たときに読む (前の編集を打ち消さない)
+  const typed: Buffer = { ...buf };
+  const shown = drawn;
+  const set = potential.value?.command() ?? null;
+  const electric = picked.kind === "symbol" ? electrical.value?.pending() : undefined;
+  const applied = store.inOrder(() => applyTo(sheet.id, picked.id, typed, shown, set, electric));
+  // 線番はネット単位の属性なので、線番の欄が書く (同じ列で、この編集の次に送る)
+  const numbered = picked.kind === "wire" ? numberPanel.value?.apply() : undefined;
+  await applied;
+  await numbered;
+}
+
+/** 控えた入力を図面へ書く。`inOrder`の中で呼ぶ。 */
+async function applyTo(
+  sheetId: string,
+  entityId: string,
+  input: Buffer,
+  shown: Partial<Buffer>,
+  potentialSet: Command | null,
+  electric: ReturnType<InstanceType<typeof ElectricalSection>["pending"]> | undefined,
+) {
+  const electricCommands = (await electric?.commands()) ?? [];
+  const sheet = store.project?.sheets.find((s) => s.id === sheetId);
+  const e = sheet?.entities[entityId];
   if (!sheet || !e) return;
+  // 入力していない欄は、待つ間に変わった図面の値のままにする
+  const typed = keepTyped(input, shown, drawnFields(e));
+  // 続けて押した2回目は、もう反映されている指定を送り直さない
+  const attrsNow = "attrs" in e ? (e.attrs as Record<string, string> | undefined) : undefined;
+  const stored = storedDef(attrsNow?.potential);
+  const same = potentialSet?.type === "set_potential" && stored !== undefined && sameDef(stored, potentialSet.potential);
+  const set = same ? null : potentialSet;
   let entity: Entity;
   if (e.kind === "wire") {
     // 色・線径・品番・長さ (長さの出所つき。FreeCAD計測値の手上書きは警告する)
-    const wireEdit = wireUpdateCommand(sheet.id, e, buf);
+    const wireEdit = wireUpdateCommand(sheet.id, e, typed);
     if (wireEdit.command) await store.execute(wireEdit.command);
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
-    // 線番はネット単位の属性なので、線番の欄が書く
-    await numberPanel.value?.apply();
     return;
   } else if (e.kind === "symbol") {
-    // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
-    const edited = { ...buf };
-    const set = potential.value?.command();
-    await applySymbol(sheet.id, e.id, edited, [...((await electrical.value?.commands()) ?? []), ...(set ? [set] : [])]);
+    const extra = [...electricCommands, ...(set ? [set] : [])];
+    await applySymbol(sheet.id, e.id, typed, extra, () => electric?.applied());
     return;
   } else if (e.kind === "text") {
     // 文字の欄は TextProperties が変更した時点で反映する
     return;
   } else if (e.kind === "net_label") {
-    // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
-    if (!buf.name.trim()) {
-      buf.name = e.name;
-      ui.log(t("placeTools.blank.net_label"), "warning");
+    // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
+    if (e.name === typed.name && (e.attrs?.tag ?? "") === typed.tag) {
+      if (set) await store.execute(set);
       return;
     }
-    // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
     const attrs = { ...(e.attrs ?? {}) };
-    if (buf.tag) attrs.tag = buf.tag;
+    if (typed.tag) attrs.tag = typed.tag;
     else delete attrs.tag;
-    entity = { ...e, name: buf.name, attrs };
-    if ((e.attrs?.tag ?? "") !== buf.tag) {
-      const tag = tagDirs.find(([v]) => v === buf.tag)?.[1] ?? "netLabel.tagNone";
-      ui.log(t("netLabel.tagChangedLog", { name: buf.name.trim(), tag: t(tag) }));
+    entity = { ...e, name: typed.name, attrs };
+    if ((e.attrs?.tag ?? "") !== typed.tag) {
+      const tag = tagDirs.find(([v]) => v === typed.tag)?.[1] ?? "netLabel.tagNone";
+      ui.log(t("netLabel.tagChangedLog", { name: typed.name.trim(), tag: t(tag) }));
     }
   } else if (e.kind === "nameplate") {
     const command = nameplateUpdateCommand(sheet.id, e, {
-      line1: buf.npLine1,
-      line2: buf.npLine2,
-      text_mm: String(buf.npText),
-      position: buf.npPosition,
-      follow: buf.npFollow,
-      part_no: buf.part_no,
+      line1: typed.npLine1,
+      line2: typed.npLine2,
+      text_mm: String(typed.npText),
+      position: typed.npPosition,
+      follow: typed.npFollow,
+      part_no: typed.part_no,
     });
     if (command) {
       await store.execute(command);
@@ -467,36 +528,36 @@ async function apply() {
   } else if (isCable(e)) {
     // ケーブルは型番・芯数・線径・シールド・長さを書き換える (芯線割当は定義線が決めたまま)
     const command = cableUpdateCommand(sheet.id, e, {
-      reference: buf.reference,
-      part_no: buf.part_no,
-      core_count: String(buf.cableCores),
-      sq: String(buf.cableSq),
-      shield: buf.cableShield,
-      grounded: buf.cableGrounded,
-      length_m: String(buf.cableLength),
+      reference: typed.reference,
+      part_no: typed.part_no,
+      core_count: String(typed.cableCores),
+      sq: String(typed.cableSq),
+      shield: typed.cableShield,
+      grounded: typed.cableGrounded,
+      length_m: String(typed.cableLength),
     });
     if (command) {
       await applyCableEdit(store, e, command);
-      ui.log(t("cable.updatedLog", { reference: buf.reference.trim() }));
+      ui.log(t("cable.updatedLog", { reference: typed.reference.trim() }));
     } else {
       ui.log(t("cable.invalidLog"), "warning");
     }
     return;
   } else if (e.kind === "harness") {
     // ハーネスは名前・備考だけを書き換える (囲みの形はキャンバス側の操作で変える)
-    const command = harnessUpdateCommand(sheet.id, e, buf.name, buf.note);
+    const command = harnessUpdateCommand(sheet.id, e, typed.name, typed.note);
     if (command) {
       await store.execute(command);
-      ui.log(t("harness.renamedLog", { name: buf.name.trim() }));
+      ui.log(t("harness.renamedLog", { name: typed.name.trim() }));
     }
     return;
   } else if (e.kind === "shape") {
     // 図形 (G10) は見た目だけを書き換える (形はキャンバス側の操作で変える)
     const patch: ShapePatch = {
-      stroke: buf.shapeStroke,
-      stroke_width_mm: buf.shapeWidth,
-      fill: buf.shapeFill === "" ? null : buf.shapeFill,
-      dashed: buf.shapeDashed,
+      stroke: typed.shapeStroke,
+      stroke_width_mm: typed.shapeWidth,
+      fill: typed.shapeFill === "" ? null : typed.shapeFill,
+      dashed: typed.shapeDashed,
     };
     const command = shapeUpdateCommand(sheet.id, e, patch);
     if (command) {
@@ -511,7 +572,7 @@ async function apply() {
     e.kind === "din_rail"
   ) {
     // 盤の要素 (M4 §8): 寸法・向き・型番の編集。変わっていなければ何も送らない
-    const command = panelUpdateCommand(sheet.id, e, panelPatch(e));
+    const command = panelUpdateCommand(sheet.id, e, panelPatch(e, typed));
     if (command) await store.execute(command);
     return;
   } else {
@@ -519,8 +580,7 @@ async function apply() {
   }
   const update: Command = { type: "update_entity", sheet_id: sheet.id, entity };
   // 電位の指定は、名前とタグの変更と1回の操作にまとめる
-  const set = e.kind === "net_label" ? potential.value?.command() : null;
-  if (set) await store.executeBatch([update, set]);
+  if (e.kind === "net_label" && set) await store.executeBatch([update, set]);
   else await store.execute(update);
 }
 
@@ -647,7 +707,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             v-model="buf.functionLabel"
             class="bare"
             :placeholder="t('note.functionPlaceholder')"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -677,7 +737,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             class="bare mono"
             :placeholder="t('mate.placeholder')"
             spellcheck="false"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -710,7 +770,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             :title="t('harness.nameHint')"
             placeholder="W1"
             spellcheck="false"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -734,7 +794,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             v-model="buf.note"
             class="bare"
             :placeholder="t('harness.notePlaceholder')"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -743,9 +803,9 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
     <!-- 盤の銘板 (M4 §8): 文字・文字高・位置・追従・型番 -->
     <template v-else-if="selected?.kind === 'nameplate'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("panelMarks.nameplate.kindLabel") }}</div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line1") }}</span><span class="pvalue"><input v-model="buf.npLine1" class="bare" :disabled="buf.npFollow && !!selected.footprint" @keyup.enter="apply" /></span></div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line2") }}</span><span class="pvalue"><input v-model="buf.npLine2" class="bare" @keyup.enter="apply" /></span></div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.textHeight") }}</span><span class="pvalue"><input v-model="buf.npText" class="bare mono" type="number" min="1" step="0.5" @keyup.enter="apply" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line1") }}</span><span class="pvalue"><input v-model="buf.npLine1" class="bare" :disabled="buf.npFollow && !!selected.footprint" @keydown.enter="onEnter($event, apply)" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line2") }}</span><span class="pvalue"><input v-model="buf.npLine2" class="bare" @keydown.enter="onEnter($event, apply)" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.textHeight") }}</span><span class="pvalue"><input v-model="buf.npText" class="bare mono" type="number" min="1" step="0.5" @keydown.enter="onEnter($event, apply)" /></span></div>
       <div class="prow" v-if="selected.footprint">
         <span class="plabel">{{ t("panelMarks.nameplate.position") }}</span>
         <span class="pvalue">
@@ -755,7 +815,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           </select>
         </span>
       </div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.partNo") }}</span><span class="pvalue"><input v-model="buf.part_no" class="bare mono" @keyup.enter="apply" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.partNo") }}</span><span class="pvalue"><input v-model="buf.part_no" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span></div>
       <div class="prow" v-if="selected.footprint">
         <span class="plabel" />
         <span class="pvalue"><label><input v-model="buf.npFollow" type="checkbox" /> {{ t("panelMarks.nameplate.follow") }}</label></span>
@@ -775,19 +835,19 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("cable.kindLabel") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("cable.referenceRow") }}</span>
-        <span class="pvalue"><input v-model="buf.reference" class="bare mono" spellcheck="false" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.reference" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.partRow") }}</span>
-        <span class="pvalue"><input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.part_no" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.coresRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableCores" class="bare mono" type="number" min="1" step="1" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableCores" class="bare mono" type="number" min="1" step="1" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.sqRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableSq" class="bare mono" type="number" min="0" step="0.25" placeholder="—" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableSq" class="bare mono" type="number" min="0" step="0.25" placeholder="—" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.shieldRow") }}</span>
@@ -798,7 +858,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.lengthRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableLength" class="bare mono" type="number" min="0" step="0.1" placeholder="—" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableLength" class="bare mono" type="number" min="0" step="0.1" placeholder="—" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="sec"><ChevronDown :size="10" /> {{ t("cable.coresSection") }}</div>
       <table class="cores">
@@ -888,17 +948,17 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.partNo") }}</span>
         <span class="pvalue">
-          <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" />
+          <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" />
         </span>
       </div>
       <PartModelRow :part-no="selected.part_no ?? ''" />
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.rotation") }}</span>
@@ -950,15 +1010,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.panel_outline") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.name") }}</span>
-        <span class="pvalue"><input v-model="buf.name" class="bare" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -967,11 +1027,11 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.duct") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -980,15 +1040,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.din_rail") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railY") }}</span>
-        <span class="pvalue"><input v-model="buf.railY" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railY" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railX1") }}</span>
-        <span class="pvalue"><input v-model="buf.railX1" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railX1" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railX2") }}</span>
-        <span class="pvalue"><input v-model="buf.railX2" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railX2" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -1004,7 +1064,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.net") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("properties.netName") }}</span>
-        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="(e) => !isComposingKey(e) && apply()" /></span>
+        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("netLabel.tagRow") }}</span>
@@ -1062,7 +1122,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             step="0.1"
             :placeholder="String(sheetAnnotationText)"
             @change="applyAnnotationText"
-            @keyup.enter="applyAnnotationText"
+            @keydown.enter="onEnter($event, applyAnnotationText)"
           />
         </span>
       </div>

@@ -13,12 +13,19 @@ import { useI18n } from "vue-i18n";
 import { Check, TriangleAlert, X } from "lucide-vue-next";
 import { useMacrosStore } from "../stores/macros";
 import { useUiStore } from "../stores/ui";
+import { useDocumentStore } from "../stores/document";
+import { BLOCK_PINS_ATTR } from "../canvas/dynamicSymbol";
+import { DEVICE_BLOCK_ATTR } from "../canvas/relayXref";
+import { MATES_WITH_ATTR } from "../canvas/mate";
+import { attributeLabelKey } from "../canvas/simCaseView";
+import { FUNCTION_LABEL_ATTR } from "../canvas/textStyle";
 import MacroPreview from "./MacroPreview.vue";
 
 import { useModal } from "./modalRegistry";
 const macros = useMacrosStore();
 const ui = useUiStore();
-const { t } = useI18n();
+const { t, te } = useI18n();
+const store = useDocumentStore();
 
 /** 基準点の表示 (mm、小数1桁)。組み立て前は「選択範囲から自動」と出す。 */
 const basePoint = computed(() => {
@@ -28,9 +35,20 @@ const basePoint = computed(() => {
     : t("macros.basePointPending");
 });
 
-/** 欄の表示名 (`value`=型番・値、`attrs.<名前>`は属性名そのまま)。 */
-function fieldLabel(field: string): string {
-  return field === "value" ? t("macros.placeholderFieldValue") : field.replace(/^attrs\./, "");
+/** プロパティに専用の行がある属性の、行の名前。 */
+const ROW_NAMES: Record<string, string> = {
+  [FUNCTION_LABEL_ATTR]: "note.functionRow",
+  [MATES_WITH_ATTR]: "mate.row",
+  [DEVICE_BLOCK_ATTR]: "relay.deviceBlockRow",
+  [BLOCK_PINS_ATTR]: "blockEditor.pinsRow",
+};
+
+/** 欄の表示名。プロパティと同じ名前を使い、表示名のない属性は属性名を出す。 */
+function fieldLabel(field: string, symbolId: string): string {
+  if (field === "value") return t("macros.placeholderFieldValue");
+  const name = field.replace(/^attrs\./, "");
+  const key = ROW_NAMES[name] ?? attributeLabelKey(store.resolveSymbol(symbolId), name);
+  return te(key) ? t(key) : name;
 }
 
 /** 入力欄の現在値 (テンプレートから型付きで読むための小さなヘルパ)。 */
@@ -171,7 +189,7 @@ useModal(() => macros.saveOpen, () => macros.cancelSave());
           <tbody>
             <tr v-for="row in macros.placeholderCandidates" :key="row.id">
               <td class="mono">{{ row.reference || row.symbolId }}</td>
-              <td>{{ fieldLabel(row.field) }}</td>
+              <td>{{ fieldLabel(row.field, row.symbolId) }}</td>
               <td class="muted">{{ row.current }}</td>
               <td>
                 <input

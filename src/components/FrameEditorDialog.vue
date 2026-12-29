@@ -25,6 +25,7 @@ import { useUiStore } from "../stores/ui";
 import FrameEditorCanvas from "./FrameEditorCanvas.vue";
 
 import { useModal } from "./modalRegistry";
+import { onEnter } from "../composables/composingKey";
 const editor = useFrameEditorStore();
 const ui = useUiStore();
 const { t, locale } = useI18n();
@@ -458,9 +459,9 @@ useModal(() => editor.open && !!draft.value, () => void editor.requestClose());
       <!-- 別名で保存 / 閉じる確認 -->
       <div v-if="editor.saveAsOpen" class="bar">
         <span class="form-label">{{ t("frameEditor.saveAs.id") }}</span>
-        <input v-model="editor.saveAsId" class="input mono" @keyup.enter="saveAs" />
+        <input v-model="editor.saveAsId" class="input mono" @keydown.enter="onEnter($event, saveAs)" />
         <span class="form-label">{{ t("frameEditor.saveAs.name") }}</span>
-        <input v-model="editor.saveAsName" class="input" @keyup.enter="saveAs" />
+        <input v-model="editor.saveAsName" class="input" @keydown.enter="onEnter($event, saveAs)" />
         <button class="btn primary" :disabled="editor.saving" @click="saveAs">{{ t("frameEditor.saveAs.confirm") }}</button>
         <button class="btn secondary" @click="editor.saveAsOpen = false">{{ t("frameEditor.cancel") }}</button>
       </div>

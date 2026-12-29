@@ -12,9 +12,10 @@ import { faultPoints } from "../canvas/simCaseView";
 import { parseSimCondition } from "./simConditions";
 import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
+import { i18n } from "../i18n";
 
 /** 新しいケースの名前: 空いている一番小さい番号の「ケース N」。 */
-export function nextCaseName(cases: SimCase[], base = "ケース"): string {
+export function nextCaseName(cases: SimCase[], base: string = i18n.global.t("simulation.caseBase")): string {
   const names = new Set(cases.map((c) => c.name.trim()));
   for (let n = 1; ; n += 1) {
     if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
@@ -82,8 +83,8 @@ export const useSimulationStore = defineStore("simulation", {
     dropsNo: 0,
     /** 「電圧降下」で内訳を開いた負荷。 */
     dropLoad: null as string | null,
-    /** 新しいケースの名前の頭 (画面が言語に合わせて設定する)。 */
-    caseNameBase: "ケース",
+    /** 新しいケースの名前の先頭。nullなら表示言語の言葉。 */
+    caseNameBase: null as string | null,
   }),
   getters: {
     /** プロジェクトの計算ケース。 */
@@ -295,7 +296,7 @@ export const useSimulationStore = defineStore("simulation", {
     /** 編集するケース。通常を選んでいれば「ケース N」を作って選ぶ。 */
     async ensureCase(): Promise<SimCase | null> {
       if (this.selectedCase) return this.selectedCase;
-      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], operated: [], overrides: {}, faults: [] };
+      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase ?? undefined), open_switches: [], operated: [], overrides: {}, faults: [] };
       if (!(await this.saveCase(c))) return null;
       this.caseId = c.id;
       return this.selectedCase;
@@ -319,7 +320,7 @@ export const useSimulationStore = defineStore("simulation", {
       return next;
     },
     async newCase(): Promise<boolean> {
-      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase), open_switches: [], operated: [], overrides: {}, faults: [] };
+      const c: SimCase = { id: crypto.randomUUID(), name: nextCaseName(this.cases, this.caseNameBase ?? undefined), open_switches: [], operated: [], overrides: {}, faults: [] };
       if (!(await this.saveCase(c))) return false;
       this.selectCase(c.id);
       return true;

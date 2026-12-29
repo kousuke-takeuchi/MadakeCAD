@@ -22,6 +22,7 @@ import { useUpdatesStore } from "../../stores/updates";
 import { notesExcerpt, updateStatusLine } from "../updateStatus";
 
 import { useModal } from "../modalRegistry";
+import { onEnter } from "../../composables/composingKey";
 const ui = useUiStore();
 /** アプリ内アップデート (.pen「自動更新デザイン」`qyYGO`の設定 > 一般 > アップデート)。 */
 const updates = useUpdatesStore();
@@ -563,7 +564,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   spellcheck="false"
                   placeholder="auto"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.copilotModelHint") }}</p>
@@ -576,7 +577,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   placeholder="/usr/local/bin/copilot"
                   spellcheck="false"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.copilotPathHint") }}</p>
@@ -616,7 +617,7 @@ useModal(() => ui.settingsOpen, close);
                   autocomplete="off"
                   spellcheck="false"
                   :placeholder="t('settings.agent.apiKeyPlaceholder')"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && saveApiKey()"
+                  @keydown.enter="onEnter($event, saveApiKey)"
                 />
                 <button
                   v-if="settings.apiKeySaved"
@@ -648,7 +649,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   spellcheck="false"
                   placeholder="claude-sonnet-5"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.apiModelHint") }}</p>
@@ -685,7 +686,7 @@ useModal(() => ui.settingsOpen, close);
                   spellcheck="false"
                   autocomplete="off"
                   placeholder="https://api.openai.com/v1"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
                 <button
                   class="btn secondary"
@@ -705,7 +706,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   spellcheck="false"
                   :placeholder="t('settings.agent.openaiModelPlaceholder')"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.openaiModelHint") }}</p>
@@ -724,7 +725,7 @@ useModal(() => ui.settingsOpen, close);
                   autocomplete="off"
                   spellcheck="false"
                   :placeholder="t('settings.agent.openaiKeyPlaceholder')"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && saveOpenAiKey()"
+                  @keydown.enter="onEnter($event, saveOpenAiKey)"
                 />
                 <button
                   v-if="settings.openaiKeySaved"
@@ -781,7 +782,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   spellcheck="false"
                   :placeholder="t('settings.agent.geminiModelPlaceholder')"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.geminiModelHint") }}</p>
@@ -800,7 +801,7 @@ useModal(() => ui.settingsOpen, close);
                   autocomplete="off"
                   spellcheck="false"
                   :placeholder="t('settings.agent.geminiKeyPlaceholder')"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && saveGeminiKey()"
+                  @keydown.enter="onEnter($event, saveGeminiKey)"
                 />
                 <button
                   v-if="settings.geminiKeySaved"
@@ -902,7 +903,7 @@ useModal(() => ui.settingsOpen, close);
                     class="field input mono"
                     placeholder="/usr/local/bin/claude"
                     spellcheck="false"
-                    @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                    @keydown.enter="onEnter($event, apply)"
                   />
                 </div>
                 <p class="caption indent-label">{{ t("settings.agent.claudePathHint") }}</p>
@@ -915,7 +916,7 @@ useModal(() => ui.settingsOpen, close);
                   class="field input mono"
                   placeholder="/Users/me/madakecad/house-rules.md"
                   spellcheck="false"
-                  @keydown.enter="(e) => !(e as KeyboardEvent).isComposing && apply()"
+                  @keydown.enter="onEnter($event, apply)"
                 />
               </div>
               <p class="caption indent-label">{{ t("settings.agent.knowledgeHint") }}</p>

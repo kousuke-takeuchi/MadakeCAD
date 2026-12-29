@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // リボン (Pencilデザイン準拠)。タブとグループ構成はAutoCAD Electricalの慣習に合わせる。
+import { failureSentence } from "./solveBand";
 import {
   Activity, AlignJustify, Cable, ChevronDown, Circle, CircleDot, Columns3, Copy, Cpu, File, FileClock, FileDown, FileInput,
   FileOutput, FilePlus, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Frame, Grid3x3, Hash,
@@ -163,7 +164,7 @@ const viewClassColumns = Array.from(
 async function runSimulation() {
   const doc = useDocumentStore();
   await simulation.run(doc.activeSheetId);
-  if (simulation.error) ui.log(t("ribbon.simFailedLog", { error: simulation.error }), "error");
+  if (simulation.error) ui.log(t("ribbon.simFailedLog", { error: failureSentence(simulation.error, t) }), "error");
   else ui.log(t("ribbon.simDoneLog", { count: simulation.result?.components.length ?? 0 }));
 }
 

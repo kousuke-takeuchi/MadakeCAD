@@ -47,6 +47,8 @@
 シンボル、文字、ほかのネットを避け、曲がりと交差が少ない経路になります。
 :::
 
+部品を突き抜ける配線、別のネットの配線に重なる配線、別のネットのピンや接続点に触れて見える配線は、交差や曲がりが増えても引き直します。
+
 ## オプション
 
 | オプション | 内容 |
@@ -73,6 +75,7 @@ madake reroute --net P24 --net N24
 | `another entity points at a wire or junction here (cable core, note leader, dimension, FreeCAD link, simulation fault or recorded connection data)` | ケーブルの芯、引き出し線、寸法、FreeCADの対応付け、シミュレーションのケースの故障が参照しています。または、引き直すと、接続に記録した長さや端末処理が使用されなくなります。 |
 | `no route found; the old wires are kept` | 経路が見つかりません。 |
 | `the new route would cross more wires; the old wires are kept` | 引き直すと、配線の交差が増えます。 |
+| `the new route would have more bends; the old wires are kept` | 引き直しても配線の交差は減らず、曲がりが増えます。 |
 | `the current route is already as good` | 今の経路より良い経路がありません。 |
 
 すべての変更は1回の編集です。元に戻す操作1回で、実行前の図面に戻ります。

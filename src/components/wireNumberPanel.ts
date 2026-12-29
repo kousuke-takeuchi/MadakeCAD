@@ -54,6 +54,9 @@ export type NumberPlan =
 
 /** ネットに番号を1つ付けるコマンド。確定した番号が変わる・無くなるときは確認を求める。 */
 function planSet(wireId: string, text: string, state: NumberState, allowDuplicate: boolean, info: WireNumberInfo): NumberPlan {
+  // 続けて押した2回目など、もう図面がその番号と状態になっていれば送らない
+  const done = text ? info.numbers.length === 1 && info.numbers[0].text === text && info.numbers[0].state === state : !info.numbers.length;
+  if (done) return { kind: "none" };
   const command = {
     type: "set_wire_number" as const,
     anchors: [wireId],
@@ -80,7 +83,8 @@ export function planNumberApply(draft: NumberDraft, info: WireNumberInfo): Numbe
   const restated = draft.current !== null && draft.state !== draft.current;
   if (!retyped) {
     if (!restated) return { kind: "none" };
-    const ids = info.numbers.map((n) => n.id);
+    const ids = info.numbers.filter((n) => n.state !== draft.state).map((n) => n.id);
+    if (!ids.length) return { kind: "none" };
     return { kind: "send", command: { type: "set_wire_number_state", ids, state: draft.state } };
   }
   if (text && info.duplicate && !draft.allowDuplicate) return { kind: "duplicate", number: text };

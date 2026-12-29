@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7332 specification clauses** across 6 areas.
+**7381 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3029,6 +3029,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Arranging parts keeps the fixed wire number mark of a net, whichever of its old wires carried the mark. <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
 - When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number. <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - Parts keep their left-to-right and top-to-bottom order. <sub>`order_is_kept_in_both_directions`</sub>
+- Keeping the old shape of a wire never pushes it out of the frame: the wire is routed anew and the drawing is still arranged. <sub>`a_kept_shape_never_leaves_the_frame`</sub>
+- A connector whose pins are 1.25 mm apart keeps real wires when the parts are arranged; no wire is replaced by labels. <sub>`a_dense_connector_keeps_its_wires_when_arranged`</sub>
 - Parts in one column whose origins differ by 2.5 mm end on the same x. <sub>`nearly_aligned_parts_line_up`</sub>
 - Parts whose pins coincide move as one unit. <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - A power mark, a tag label and a nearby note move together with their part. <sub>`satellites_move_with_their_part`</sub>
@@ -3430,6 +3432,16 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - For many generated sheets (a grid of parts joined by random diagonal wires), the reroute keeps every net's pin group. <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
 - A part turned by 90 degrees sends its wire out in the turned pin direction, so the wire first runs down from a pin that points down. <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
 - A pin that is not on the routing grid keeps a wire that starts exactly on the pin. <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- A pin off the grid gets a short lead, and every other point of the new wire is on the 2.5 mm grid. <sub>`only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid`</sub>
+- A straight wire drawn through a part is rerouted around the part, although the new wire has more bends. <sub>`a_wire_through_a_part_is_rerouted_although_it_gets_more_bends`</sub>
+- A wire that runs back through the body of its own part is rerouted too. <sub>`a_wire_through_its_own_part_is_rerouted`</sub>
+- Two nets drawn on top of each other are pulled apart, although one of them gets more bends. <sub>`wires_of_two_nets_on_top_of_each_other_are_pulled_apart`</sub>
+- Two nets whose corners touch look connected, so one of them is rerouted although it gets more bends. <sub>`touching_corners_of_two_nets_are_separated`</sub>
+- A wire that passes so close to a pin of another net that it looks connected is rerouted, although it gets more bends. <sub>`a_wire_that_grazes_a_foreign_pin_is_rerouted`</sub>
+- A clean wire is kept when the new route saves no crossing and has more bends, and the reason says so. <sub>`a_clean_wire_is_kept_when_the_new_route_has_more_bends`</sub>
+- Only the selected net is rerouted, even when nets without a name get new automatic names on the way. <sub>`only_the_selected_net_is_rerouted`</sub>
+- A wire through a part leaves the 2.5 mm grid when only a finer line gets around the part. <sub>`a_wire_through_a_part_uses_the_finer_grid_when_nothing_else_is_clean`</sub>
+- A connector whose pins are 1.25 mm apart gets all its wires, and the wires of the other parts stay on the 2.5 mm grid. <sub>`a_dense_connector_is_wired_and_the_other_wires_stay_on_the_grid`</sub>
 - A net that is left unchanged stays where it is and the other nets route around it without touching it. <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
 - When a pin's lead would end on a junction of a net that is not rerouted, that net stays separate: the pin's net is left as it is. <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
 - When a pin's lead would run over a wire end of a net that is not rerouted, the pin's net is left as it is. <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
@@ -3443,7 +3455,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Rerouting a sheet that is already tidy reports no changed wire. <sub>`a_second_reroute_changes_no_wire`</sub>
 - On a symmetric crossing, where two results are equally good, every further reroute keeps the wires with their ids. <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
 - The mirror image of a rerouted crossing is just as good, so a drawing that already has it is left alone. <sub>`an_equally_good_drawing_is_left_alone`</sub>
-- A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A clean wire whose only new route would add a crossing stays where it is, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A wire that runs through a part is rerouted around it, even if the only clean route crosses another wire. <sub>`a_wire_through_a_part_is_rerouted_although_it_adds_a_crossing`</sub>
 - A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is. <sub>`a_net_name_on_one_wire_survives`</sub>
 - With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
@@ -3756,6 +3769,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### auto_draw_samples
 
 - Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- A reroute through the application keeps the old shape of a clean wire wherever a new one would have more crossings, or more corners without fewer crossings. <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
 - The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
 - Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
@@ -5828,6 +5842,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
 
+### attributeNames
+
+- names the fields of a macro the way the properties panel does <sub>`names of attributes on screen`</sub>
+- shows a changed value of a study case with the display name of the attribute <sub>`names of attributes on screen`</sub>
+- shows the attribute name to type into the condition field as the tooltip of a value <sub>`names of attributes on screen`</sub>
+
 ### autoDialogs
 
 - shows the sheet and its title block <sub>`sheet properties dialog`</sub>
@@ -5897,6 +5917,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names the wire number and tells what to do when the wire has no connection <sub>`connection dialog`</sub>
 - closes without recording when Escape closes the front dialog <sub>`connection dialog`</sub>
 - lists the ends and the recorded data before deleting data without a connection <sub>`connection dialog`</sub>
+- keeps room for the notice before it appears, so the rows do not move under the pointer <sub>`the notice above the terminal table`</sub>
 
 ### connectionText
 
@@ -6098,6 +6119,33 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports each invalid field <sub>`ruleOf`</sub>
 - warns when numbers restart and repeat per sheet without a sheet element <sub>`repeatsAcrossSheets`</sub>
 - keeps scope, terminal handling, per-potential reset and the potential name element <sub>`ruleOf with settings that have no control on the screen`</sub>
+
+### panelDrafts
+
+- keeps a typed value when the drawing changes from outside while the same part stays selected <sub>`typed electrical values`</sub>
+- drops a typed value when the selection changes <sub>`typed electrical values`</sub>
+- forgets the values that were applied <sub>`typed electrical values`</sub>
+- sends the values once when Apply is pressed twice in a row <sub>`typed electrical values`</sub>
+- keeps a typed value when the values of the drawing could not be read <sub>`typed electrical values`</sub>
+- treats a field typed back to the value of the drawing as not typed <sub>`typed electrical values`</sub>
+- reads the section again without the dropped value after going back to the part's value <sub>`typed electrical values`</sub>
+- is disabled until something of the cable is changed <sub>`apply button of a cable`</sub>
+
+### panelEditOrder
+
+- sends the text typed on the drawing after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a change of the text properties after the edit before it <sub>`panel edits keep their turn`</sub>
+- applies the panel after the edit before it, without undoing what that edit moved <sub>`panel edits keep their turn`</sub>
+- sends only the fields that were typed, keeping what changed in the others meanwhile <sub>`panel edits keep their turn`</sub>
+- shows a location changed elsewhere and does not put the old one back <sub>`panel edits keep their turn`</sub>
+- sends a net label change once when Apply is pressed twice in a row <sub>`panel edits keep their turn`</sub>
+- still applies the panel when the edit before it fails <sub>`panel edits keep their turn`</sub>
+- sends the note text height after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a change to several wires after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the fixed reference switch after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the function and location of several parts after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a wire number state after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the electrical values after the edit before it <sub>`panel edits keep their turn`</sub>
 
 ### panelReveal
 
@@ -6457,6 +6505,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - says the whole project for a project wide run <sub>`simulationBand with AC`</sub>
 - says not calculated when there is no usable supply <sub>`simulationBand with AC`</sub>
 
+### solverFailure
+
+- is described with a readable sentence, keeping a sentence that already says what to fix <sub>`a failed calculation`</sub>
+- shows the readable sentence in the voltage drop list, with the raw text only behind the detail button <sub>`a failed calculation`</sub>
+
 ### stripScreens
 
 - proposes the latter half and shows both symbols after splitting <sub>`split symbol dialog`</sub>
@@ -6566,6 +6619,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - sends nothing when neither the number nor the state changes <sub>`planNumberApply`</sub>
 - sets a typed number as a manual number <sub>`planNumberApply`</sub>
+- sends nothing when the drawing already has the number or the state, as on a second press <sub>`planNumberApply`</sub>
 - uses the chosen state when the number and the state both change <sub>`planNumberApply`</sub>
 - holds a duplicate number until duplicates are allowed <sub>`planNumberApply`</sub>
 - asks before changing an issued number and keeps it issued <sub>`planNumberApply`</sub>
@@ -6634,6 +6688,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - detaching the guard stops it from intercepting close requests <sub>`close guard: アプリ (Tauri)`</sub>
 - in a plain browser the leave confirmation appears only when something is unsaved <sub>`close guard: ブラウザ検証`</sub>
 - detaching the guard removes the browser leave confirmation <sub>`close guard: ブラウザ検証`</sub>
+
+### composingKey
+
+- Enter in a field applies the value, but the Enter that confirms a Japanese conversion and key repeats do not <sub>`Enter in input fields`</sub>
+- every screen receives Enter through the shared handling that recognises the Enter confirming a conversion <sub>`Enter in input fields`</sub>
 
 ### deviceRemoval
 
@@ -6901,6 +6960,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - puts one space between the sentences of a message in English and skips empty ones <sub>`joined sentences`</sub>
 - puts no space between the sentences of a message in Japanese <sub>`joined sentences`</sub>
+
+### wording
+
+- calls the color and the size of a wire the same everywhere in English <sub>`wording of the screens`</sub>
+- uses the singular for one item <sub>`wording of the screens`</sub>
+- shows a cancelled turn in the language of the screen <sub>`wording of the screens`</sub>
+- names a new study case in the language of the screen <sub>`wording of the screens`</sub>
 
 ### autoTools
 
@@ -8416,6 +8482,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When MadakeCAD does not answer with its connections, no length is written and the reason is shown. <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
 - The other lengths are written, and the status names every route whose connection is not in MadakeCAD. <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
 - With a MadakeCAD that has no connection list, routes tagged with a wire are written and the others are named. <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
+- The result of an action stays in the status line when the panel reloads the overview, until the next action or Refresh. <sub>`test_result_survives_the_live_refresh`</sub>
 
 ### Route sync, net highlight & placements
 

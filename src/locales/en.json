@@ -354,7 +354,7 @@
   "wireLegend": {
     "ribbonButton": "Wire legend",
     "kindLabel": "Wire legend",
-    "ribbonHint": "Places a wire part-number legend block: color, gauge, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
+    "ribbonHint": "Places a wire part-number legend block: color, wire size, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
     "startLog": "Wire legend: click on the schematic sheet to place the block (Esc to cancel)",
     "placedLog": "Wire legend: placed the legend block (undo with Cmd+Z)",
     "prop": {
@@ -1303,6 +1303,7 @@
     "jumpLog": "Reference surfer: jumped to {address} of {title}"
   },
   "chat": {
+    "turnCancelled": "Cancelled",
     "editingChip": "The agent is editing...",
     "tidy": {
       "button": "Tidy up",
@@ -1517,7 +1518,7 @@
     "texts": "Notes",
     "frame": "Drawing frame",
     "grid": "Grid",
-    "wireNotesHint": "Gauge, color and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
+    "wireNotesHint": "Wire size, color and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
     "shapesHint": "Rectangles, lines, circles and polylines drawn as pure graphics. They carry no electrical meaning."
   },
   "annotationText": {
@@ -1703,7 +1704,7 @@
   "wireParts": {
     "section": "Wire part number",
     "autoRow": "Part no. (auto)",
-    "autoHint": "The part number looked up from the wire-part table by color and gauge. A wire with an empty part number is listed with this one.",
+    "autoHint": "The part number looked up from the wire-part table by color and wire size. A wire with an empty part number is listed with this one.",
     "autoNone": "Not in the table",
     "manualHint": "A part number written here wins over the wire-part table. Leave it empty to take the number from the table.",
     "ribbonButton": "Wire part table...",
@@ -1713,13 +1714,13 @@
     "exportedLog": "Wire part table: written to {path}",
     "title": "Wire part table",
     "close": "Close",
-    "caption": "Register a wire part number for each pair of color and gauge. A wire with an empty part number appears in the wire list with the number from this table. A part number entered on the wire takes priority over this table.",
+    "caption": "Register a wire part number for each pair of color and wire size. A wire with an empty part number appears in the wire list with the number from this table. A part number entered on the wire takes priority over this table.",
     "addRow": "Add row",
     "importCsv": "Import CSV...",
     "exportCsv": "Export CSV...",
     "exportPrompt": "Save the CSV to",
-    "color": "Color",
-    "sq": "Gauge (sq)",
+    "color": "Wire color",
+    "sq": "Wire size (sq)",
     "partNo": "Wire part no.",
     "note": "Note",
     "used": "In drawing",
@@ -1728,9 +1729,9 @@
     "chooseColor": "Choose a color",
     "empty": "No wire part numbers are registered yet. Use Add row or Import CSV to register them.",
     "errColor": "Row {row}: enter a color.",
-    "errSq": "Row {row}: enter a gauge greater than 0.",
+    "errSq": "Row {row}: enter a wire size greater than 0.",
     "errPartNo": "Row {row}: enter a wire part number.",
-    "duplicate": "Row {row} has the same color and gauge as row {first}. The part number of row {first} is used.",
+    "duplicate": "Row {row} has the same color and wire size as row {first}. The part number of row {first} is used.",
     "imported": "Imported {count} rows and replaced the table. Select Save to apply.",
     "importFailed": "The CSV could not be imported. {reason}",
     "save": "Save",
@@ -2044,10 +2045,10 @@
     "selectedCount": "{count} selected",
     "none": "Nothing selected",
     "general": "General",
-    "color": "Color",
+    "color": "Wire color",
     "lineType": "Line type",
     "electrical": "Electrical",
-    "gauge": "Gauge",
+    "gauge": "Wire size",
     "partNo": "Wire part no.",
     "length": "Length m",
     "identity": "Identity",
@@ -2447,7 +2448,7 @@
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",
     "wireHint": "Wire: click to add points. Enter finishes, right-click opens the menu, Esc cancels, / flips the bend direction",
-    "transformSkippedLog": "{count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
+    "transformSkippedLog": "{count} selected item was left as it is: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part | {count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
   },
   "cable": {
     "kindLabel": "Cable",
@@ -2456,11 +2457,11 @@
     "startLog": "Cable: drag across the wires (cores 1, 2, 3… from the wire nearest the start)",
     "createdLog": "Cable: placed {reference} ({cores} cores assigned; Cmd+Z to undo)",
     "updatedLog": "Cable: updated the properties of {reference}",
-    "invalidLog": "Cable: the core count must be a whole number of at least 1, and gauge and length non-negative numbers (nothing is sent when nothing changed)",
+    "invalidLog": "Cable: the core count must be a whole number of at least 1, and wire size and length non-negative numbers (nothing is sent when nothing changed)",
     "referenceRow": "Designator",
     "partRow": "Part no.",
     "coresRow": "Cores",
-    "sqRow": "Gauge sq",
+    "sqRow": "Wire size (sq)",
     "shieldRow": "Shield",
     "shieldOn": "yes",
     "grounded": "grounded",
@@ -3167,7 +3168,7 @@
     "tableName": "PVC-insulated copper wire, 60°C",
     "showTable": "Show table values",
     "hideTable": "Hide table",
-    "sq": "Size sq",
+    "sq": "Wire size (sq)",
     "amps": "Ampacity A",
     "tableNote": "Values for a maximum conductor temperature of 60°C, ambient 30°C, one wire in free air. A size not in the table uses the value of the next smaller size. Wires thinner than {min} sq or thicker than {max} sq are not judged.",
     "reduction": "Derating factor:",
@@ -3268,8 +3269,8 @@
     "wireType": {
       "title": "Current wire type",
       "recent": "Recently used",
-      "color": "Color",
-      "sq": "Size (sq)",
+      "color": "Wire color",
+      "sq": "Wire size (sq)",
       "pick": "Pick from wire"
     }
   },
