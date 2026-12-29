@@ -2,6 +2,7 @@
 // 確定するまで図面は変わらない。確定は add_entity か update_entity の1回 (元に戻す1回で戻る)。
 
 import { defineStore } from "pinia";
+import { toRaw } from "vue";
 import { i18n } from "../i18n";
 import type { Command, Entity, Point } from "../ipc";
 import { useDocumentStore } from "./document";
@@ -27,6 +28,9 @@ export interface TextEntrySession {
   /** 新しいネットラベルが配線にも端子にもつながらない位置か。 */
   dangling: boolean;
 }
+
+/** 図面へ書いている途中の確定 (ストアごと)。 */
+const writing = new WeakMap<object, Promise<void>>();
 
 export const useTextEntryStore = defineStore("textEntry", {
   state: () => ({
@@ -76,7 +80,22 @@ export const useTextEntryStore = defineStore("textEntry", {
       if (!value.trim() || (session.entityId && raw === session.original)) return;
       const doc = useDocumentStore();
       // 前の編集が図面に反映されてから、そのときの図面を見て内容を決める
-      await doc.inOrder(() => this.write(session, value));
+      const written = doc.inOrder(() => this.write(session, value));
+      const store = toRaw(this) as object;
+      writing.set(store, written);
+      try {
+        await written;
+      } finally {
+        if (writing.get(store) === written) writing.delete(store);
+      }
+    },
+    /**
+     * 入力中の内容があれば確定する。図面へ書いている途中の内容があれば (入力欄を離れて始まった
+     * 確定も含む)、書き終わりを返す。なければnull。
+     */
+    settle(): Promise<void> | null {
+      if (this.session) void this.commit();
+      return writing.get(toRaw(this) as object) ?? null;
     },
     /** 入力した内容を図面へ書く。`inOrder`の中で呼ぶ。 */
     async write(session: TextEntrySession, value: string) {
