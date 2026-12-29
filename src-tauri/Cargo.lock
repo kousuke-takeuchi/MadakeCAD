@@ -2778,7 +2778,7 @@ checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
 name = "madake-agent"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "madake-base"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.23.1",
  "dirs 6.0.0",
@@ -2809,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "madake-cad"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "madake-agent",
  "madake-core",
@@ -2828,7 +2828,7 @@ dependencies = [
 
 [[package]]
 name = "madake-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "clap",
  "reqwest",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "madake-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dirs 6.0.0",
  "madake-base",
@@ -2852,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "madake-interop"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "encoding_rs",
  "madake-base",
@@ -2865,7 +2865,7 @@ dependencies = [
 
 [[package]]
 name = "madake-layout"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "madake-base",
  "schemars 1.2.2",
@@ -2876,7 +2876,7 @@ dependencies = [
 
 [[package]]
 name = "madake-mcp"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2897,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "madake-output"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.23.1",
  "madake-base",
