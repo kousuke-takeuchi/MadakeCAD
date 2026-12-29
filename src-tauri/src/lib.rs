@@ -520,10 +520,12 @@ async fn export_svg(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
+    lang: Option<String>,
 ) -> Result<(), String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&path, doc.sheet_svg(Some(sheet_id))?).map_err(|e| e.to_string())
+        std::fs::write(&path, doc.sheet_svg(Some(sheet_id), lang)?).map_err(|e| e.to_string())
     })
     .await
 }
@@ -687,10 +689,12 @@ async fn export_dxf(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
+    lang: Option<String>,
 ) -> Result<madake_core::ExportReport, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        let (dxf, report) = doc.sheet_dxf(Some(sheet_id))?;
+        let (dxf, report) = doc.sheet_dxf(Some(sheet_id), lang)?;
         std::fs::write(&path, dxf).map_err(|e| e.to_string())?;
         Ok(report)
     })
@@ -717,10 +721,12 @@ async fn export_pdf(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
+    lang: Option<String>,
 ) -> Result<(), String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&path, doc.sheet_pdf(Some(sheet_id))?).map_err(|e| e.to_string())
+        std::fs::write(&path, doc.sheet_pdf(Some(sheet_id), lang)?).map_err(|e| e.to_string())
     })
     .await
 }
@@ -732,12 +738,14 @@ async fn export_pdf_book(
     path: String,
     include_reports: Vec<madake_core::report_sheet::ReportKind>,
     cover: Option<bool>,
+    lang: Option<String>,
 ) -> Result<usize, String> {
     let parts = state.parts.clone();
     let options = madake_core::pdf::PdfBookOptions { include_reports, cover: cover.unwrap_or(true) };
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        let (pdf, pages) = doc.pdf_book(&parts, &options)?;
+        let (pdf, pages) = doc.pdf_book(&parts, &options, lang)?;
         std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
         Ok(pages)
     })
@@ -946,11 +954,13 @@ async fn export_report(
     format: madake_core::report_sheet::ReportFormat,
     entity_id: Option<madake_core::EntityId>,
     path: String,
+    lang: Option<String>,
 ) -> Result<usize, String> {
     let parts = state.parts.clone();
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        let (bytes, count) = doc.report_bytes(&parts, kind, format, entity_id)?;
+        let (bytes, count) = doc.report_bytes(&parts, kind, format, entity_id, lang)?;
         std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
         Ok(count)
     })
@@ -958,20 +968,22 @@ async fn export_report(
 }
 
 #[tauri::command]
-async fn export_bom(state: State<'_, AppState>, path: String) -> Result<(), String> {
+async fn export_bom(state: State<'_, AppState>, path: String, lang: Option<String>) -> Result<(), String> {
     let parts = state.parts.clone();
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&path, doc.bom_file(&parts)).map_err(|e| e.to_string())
+        std::fs::write(&path, doc.bom_file(&parts, lang)).map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-async fn export_wire_list(state: State<'_, AppState>, path: String) -> Result<(), String> {
+async fn export_wire_list(state: State<'_, AppState>, path: String, lang: Option<String>) -> Result<(), String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&path, &*doc.wire_list_file()?).map_err(|e| e.to_string())
+        std::fs::write(&path, &*doc.wire_list_file(lang)?).map_err(|e| e.to_string())
     })
     .await
 }

@@ -913,7 +913,7 @@ pub fn sheet_image(
     px_per_mm: Option<f32>,
     region: Option<ImageRegion>,
 ) -> Result<madake_core::raster::SheetImage, String> {
-    let svg = doc.sheet_svg(sheet_id)?;
+    let svg = doc.sheet_svg(sheet_id, Lang::Ja)?;
     let region = region.map(|r| {
         madake_core::tidy::Rect::from_corners(Point::new(r.min_x, r.min_y), Point::new(r.max_x, r.max_y))
     });
@@ -1280,6 +1280,9 @@ pub struct PartNoParams {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExportPathParams {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
 }
@@ -1295,6 +1298,9 @@ pub struct ImportDxfParams {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExportPdfBookParams {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
     /// 回路図の後ろに付ける帳票。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `load-table` / `protection-table` / `harness` / `mark-tubes` / `wire-cut`。省略時は load-table / protection-table / harness / mark-tubes / wire-cut を除く9種 (この順)、空の配列は帳票なし。
@@ -1319,6 +1325,9 @@ pub struct TerminalRefParams {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExportReportParams {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
     /// 出力先ファイルパス(絶対パス)。
     pub path: String,
     /// 帳票の種類。`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `load-table` / `protection-table` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`。
@@ -1334,6 +1343,9 @@ pub struct ExportReportParams {
 /// シート1枚を書き出す共通パラメータ (SVG / PDF / DXF / KiCad)。
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ExportSheetParams {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
     /// 対象シートID。省略時は先頭シート。
     pub sheet_id: Option<Uuid>,
     /// 出力先ファイルパス(絶対パス)。
@@ -2426,7 +2438,7 @@ impl MadakeMcp {
         self.off_runtime(move |doc, parts| {
             let _order = doc.lock_exports();
             let (bytes, count) = doc
-                .report_bytes(&parts, p.kind, p.format, p.entity_id)
+                .report_bytes(&parts, p.kind, p.format, p.entity_id, Lang::from_opt(p.lang.as_deref()))
                 .map_err(|e| ErrorData::invalid_params(e, None))?;
             std::fs::write(&p.path, bytes).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "count": count }))
@@ -2438,7 +2450,7 @@ impl MadakeMcp {
     async fn export_bom(&self, Parameters(p): Parameters<ExportPathParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, parts| {
             let _order = doc.lock_exports();
-            std::fs::write(&p.path, doc.bom_file(&parts)).map_err(internal)?;
+            std::fs::write(&p.path, doc.bom_file(&parts, Lang::from_opt(p.lang.as_deref()))).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
         .await
@@ -2451,7 +2463,7 @@ impl MadakeMcp {
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
             let _order = doc.lock_exports();
-            std::fs::write(&p.path, &*doc.wire_list_file().map_err(internal)?).map_err(internal)?;
+            std::fs::write(&p.path, &*doc.wire_list_file(Lang::from_opt(p.lang.as_deref())).map_err(internal)?).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
         .await
@@ -2491,7 +2503,7 @@ impl MadakeMcp {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
             let _order = doc.lock_exports();
-            let svg = doc.sheet_svg(Some(sheet_id)).map_err(|e| ErrorData::invalid_params(e, None))?;
+            let svg = doc.sheet_svg(Some(sheet_id), Lang::from_opt(p.lang.as_deref())).map_err(|e| ErrorData::invalid_params(e, None))?;
             std::fs::write(&p.path, svg).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
@@ -2503,7 +2515,7 @@ impl MadakeMcp {
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
             let _order = doc.lock_exports();
-            let pdf = doc.sheet_pdf(Some(sheet_id)).map_err(internal)?;
+            let pdf = doc.sheet_pdf(Some(sheet_id), Lang::from_opt(p.lang.as_deref())).map_err(internal)?;
             std::fs::write(&p.path, pdf).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path }))
         })
@@ -2525,7 +2537,7 @@ impl MadakeMcp {
                     .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
                 cover: p.cover.unwrap_or(true),
             };
-            let (pdf, pages) = doc.pdf_book(&parts, &options).map_err(internal)?;
+            let (pdf, pages) = doc.pdf_book(&parts, &options, Lang::from_opt(p.lang.as_deref())).map_err(internal)?;
             std::fs::write(&p.path, pdf).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "pages": pages }))
         })
@@ -2619,7 +2631,7 @@ impl MadakeMcp {
     async fn export_dxf(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
             let _order = doc.lock_exports();
-            let (dxf, report) = doc.sheet_dxf(p.sheet_id).map_err(|_| internal("sheet not found"))?;
+            let (dxf, report) = doc.sheet_dxf(p.sheet_id, Lang::from_opt(p.lang.as_deref())).map_err(|_| internal("sheet not found"))?;
             std::fs::write(&p.path, dxf).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "report": report }))
         })

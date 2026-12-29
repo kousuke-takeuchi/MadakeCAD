@@ -158,11 +158,11 @@ const REPORTS: [(ReportKind, &[&str]); 12] = [
 fn every_report_tells_two_parts_with_the_same_reference_apart() {
     let (doc, parts, _) = setup(true);
     for (kind, products) in REPORTS {
-        let (bytes, _) = doc.report_bytes(&parts, kind, ReportFormat::Csv, None).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+        let (bytes, _) = doc.report_bytes(&parts, kind, ReportFormat::Csv, None, Default::default()).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
         check(&format!("{kind:?}"), &String::from_utf8(bytes).unwrap(), products);
     }
-    check("wire list", std::str::from_utf8(&doc.wire_list_file().unwrap()).unwrap(), &["K1", "F1", "TB1", "PLC1"]);
-    check("bom", std::str::from_utf8(&doc.bom_file(&parts)).unwrap(), &["K1"]);
+    check("wire list", std::str::from_utf8(&doc.wire_list_file(Default::default()).unwrap()).unwrap(), &["K1", "F1", "TB1", "PLC1"]);
+    check("bom", std::str::from_utf8(&doc.bom_file(&parts, Default::default())).unwrap(), &["K1"]);
 }
 
 /// The netlist, lists, search and checks that the app, command line and other programs read name each part by its location as well.
@@ -199,8 +199,8 @@ fn exported_drawings_tell_the_parts_apart() {
     let (doc, _, _) = setup(true);
     let sheets: Vec<SheetId> = doc.snapshot().project.sheets.iter().map(|s| s.id).collect();
     let all = |run: &dyn Fn(SheetId) -> String| sheets[..2].iter().map(|id| run(*id)).collect::<String>();
-    check("svg", &all(&|id| doc.sheet_svg(Some(id)).unwrap()), &["K1", "F1", "TB1", "PLC1"]);
-    check("dxf", &all(&|id| doc.sheet_dxf(Some(id)).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
+    check("svg", &all(&|id| doc.sheet_svg(Some(id), Default::default()).unwrap()), &["K1", "F1", "TB1", "PLC1"]);
+    check("dxf", &all(&|id| doc.sheet_dxf(Some(id), Default::default()).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
     check("kicad", &all(&|id| doc.sheet_kicad(Some(id)).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
 }
 
@@ -222,7 +222,7 @@ fn the_stored_drawing_and_drawings_without_locations_stay_as_they_are() {
     let (doc, parts, _) = setup(false);
     let snapshot = doc.snapshot();
     assert!(Arc::ptr_eq(&snapshot.view(), &snapshot.project), "写しを作らない");
-    let (csv, _) = doc.report_bytes(&parts, ReportKind::WireList, ReportFormat::Csv, None).unwrap();
+    let (csv, _) = doc.report_bytes(&parts, ReportKind::WireList, ReportFormat::Csv, None, Default::default()).unwrap();
     assert_eq!(String::from_utf8(csv).unwrap(), {
         let csv = madake_core::reports::wire_list_csv(&snapshot.project);
         String::from_utf8(madake_core::reports::csv_file_bytes(&csv)).unwrap()
