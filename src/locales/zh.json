@@ -2448,7 +2448,9 @@
   "ui": {
     "welcome": "W: 导线 / Delete: 删除 / Cmd+Z: 撤销 / F: 显示整张图纸",
     "wireHint": "导线: 点击添加点。回车完成,右键打开菜单,Esc 取消,/ 切换折弯方向",
-    "transformSkippedLog": "所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动 | 所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动"
+    "transformSkippedLog": "所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动 | 所选的 {count} 个元素未更改: DIN 导轨不能旋转,绑定到元件的铭牌随元件移动",
+    "rotateRefusedLog": "旋转会改变连接关系，因此无法旋转。请将所选内容移到不与其他导线或引脚重叠的位置后再操作",
+    "mirrorRefusedLog": "镜像会改变连接关系，因此无法镜像。请将所选内容移到不与其他导线或引脚重叠的位置后再操作"
   },
   "cable": {
     "kindLabel": "Cable",

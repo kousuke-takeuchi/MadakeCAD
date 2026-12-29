@@ -2448,7 +2448,9 @@
   "ui": {
     "welcome": "W: cable / Supr: eliminar / Cmd+Z: deshacer / F: ajustar hoja",
     "wireHint": "Cable: haga clic para añadir puntos. Intro termina, clic derecho abre el menú, Esc cancela, / cambia el sentido del codo",
-    "transformSkippedLog": "{count} elemento seleccionado no se modificó: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente | {count} elementos seleccionados no se modificaron: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente"
+    "transformSkippedLog": "{count} elemento seleccionado no se modificó: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente | {count} elementos seleccionados no se modificaron: un carril DIN no se puede rotar y una placa vinculada a un componente sigue al componente",
+    "rotateRefusedLog": "No se puede girar porque las conexiones cambiarían. Aleje la selección de otros cables y pines e inténtelo de nuevo",
+    "mirrorRefusedLog": "No se puede reflejar porque las conexiones cambiarían. Aleje la selección de otros cables y pines e inténtelo de nuevo"
   },
   "cable": {
     "kindLabel": "Cable",

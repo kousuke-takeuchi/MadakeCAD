@@ -2448,7 +2448,9 @@
   "ui": {
     "welcome": "W: wire / Delete: delete / Cmd+Z: undo / F: fit sheet",
     "wireHint": "Wire: click to add points. Enter finishes, right-click opens the menu, Esc cancels, / flips the bend direction",
-    "transformSkippedLog": "{count} selected item was left as it is: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part | {count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part"
+    "transformSkippedLog": "{count} selected item was left as it is: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part | {count} selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part",
+    "rotateRefusedLog": "Cannot rotate because the connections would change. Move the selection away from other wires and pins, then try again",
+    "mirrorRefusedLog": "Cannot mirror because the connections would change. Move the selection away from other wires and pins, then try again"
   },
   "cable": {
     "kindLabel": "Cable",

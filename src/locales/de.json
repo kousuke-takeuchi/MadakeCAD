@@ -2448,7 +2448,9 @@
   "ui": {
     "welcome": "W: Leitung / Entf: Löschen / Cmd+Z: Rückgängig / F: Blatt einpassen",
     "wireHint": "Leitung: Klicken setzt Punkte. Eingabe beendet, Rechtsklick öffnet das Menü, Esc bricht ab, / wechselt die Knickrichtung",
-    "transformSkippedLog": "{count} ausgewähltes Element wurde nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil | {count} ausgewählte Elemente wurden nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil"
+    "transformSkippedLog": "{count} ausgewähltes Element wurde nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil | {count} ausgewählte Elemente wurden nicht geändert: Eine DIN-Schiene kann nicht gedreht werden, und ein an ein Bauteil gebundenes Schild folgt dem Bauteil",
+    "rotateRefusedLog": "Drehen nicht möglich, da sich die Verbindungen ändern würden. Verschieben Sie die Auswahl von anderen Leitungen und Anschlüssen weg und versuchen Sie es erneut",
+    "mirrorRefusedLog": "Spiegeln nicht möglich, da sich die Verbindungen ändern würden. Verschieben Sie die Auswahl von anderen Leitungen und Anschlüssen weg und versuchen Sie es erneut"
   },
   "cable": {
     "kindLabel": "Cable",

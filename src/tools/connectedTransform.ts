@@ -5,6 +5,7 @@
 // 図面は書き換えず、Engine に流す Command (move_entities / update_entity) の材料を返す。
 // ジャンクションの追加・削除は呼び出し側の役目。座標は用紙mm (左上原点、Y下向き)。
 import { throughPinKey, transformLocal } from "../canvas/dynamicSymbol";
+import { crosses, isCable, isRunCable } from "../canvas/cable";
 import { shapeBounds } from "../canvas/shapes";
 import type { Command, Entity, PinDef, Point, Sheet, SymbolDef, SymbolInstance, Wire } from "../ipc";
 import { assign, Bodies, bodyOf, forks, fromInside, groups, Marks, untangle, ways, type Body, type Lane, type Mark, type Wall } from "./wireLanes";
@@ -703,10 +704,32 @@ export function planTransform(
   });
   attachMiddlePins(resting, movingPins, fixedMarks, joints, walls, marks, bodiesAfter, plan);
   plan.stale = spentDots(ordered, (id) => selected.has(id) || carried.has(id), plan);
+  if ("kind" in t) followCableLines(ordered, t, selected, plan);
   return plan;
 }
 
 type WireEntity = Extract<Entity, { kind: "wire" }>;
+
+/**
+ * 選んでいない定義線ケーブルで、横切っていた芯の配線が定義線から外れるものは、定義線も同じ変形で動かす
+ * (動かした先で全部の芯を横切るときだけ。Rustの`follow_cable_lines`と同じ)。
+ */
+function followCableLines(entities: Entity[], t: Transform, selected: ReadonlySet<string>, plan: TransformPlan): void {
+  const changed = new Map(plan.changedWires.map((w) => [w.id, w.points]));
+  const wires = new Map(entities.flatMap((e) => (e.kind === "wire" ? [[e.id, e.points] as const] : [])));
+  for (const c of entities) {
+    if (!isCable(c) || isRunCable(c) || selected.has(c.id) || c.points.length !== 2) continue;
+    const [a, b] = c.points;
+    const crossed = (c.cores ?? []).flatMap((k) => {
+      const old = k.wire ? wires.get(k.wire) : undefined;
+      return old && crosses(a, b, old) ? [{ id: k.wire!, old }] : [];
+    });
+    const crossesAll = (p: Point, q: Point) => crossed.every(({ id, old }) => crosses(p, q, changed.get(id) ?? old));
+    if (crossesAll(a, b)) continue;
+    const [p, q] = [transformPoint(a, t), transformPoint(b, t)];
+    if (crossesAll(p, q)) plan.updates.push({ ...c, points: [p, q] });
+  }
+}
 
 /** 動く部品の元のピンと、その部品の変換。 */
 interface OldPin {

@@ -2448,7 +2448,9 @@
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",
     "wireHint": "Fil : cliquez pour ajouter des points. Entrée termine, clic droit ouvre le menu, Échap annule, / inverse le sens du coude",
-    "transformSkippedLog": "{count} élément sélectionné n'a pas été modifié : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant | {count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
+    "transformSkippedLog": "{count} élément sélectionné n'a pas été modifié : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant | {count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant",
+    "rotateRefusedLog": "Rotation impossible, car les connexions changeraient. Éloignez la sélection des autres fils et broches, puis réessayez",
+    "mirrorRefusedLog": "Symétrie impossible, car les connexions changeraient. Éloignez la sélection des autres fils et broches, puis réessayez"
   },
   "cable": {
     "kindLabel": "Cable",

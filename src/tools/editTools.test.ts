@@ -105,6 +105,16 @@ describe("edit and view tools of screens 01 and 02", () => {
     expect(canTransform("wire", sheetOf([part("R1", 0, 0)]), new Set(["R1"]), "rotate")).toBe(false);
   });
 
+  // ja: 回転や反転で接続が変わる場合は、図面を変えずに、警告を表示する
+  it("refuses a mirror that would join two nets and leaves the drawing unchanged", async () => {
+    const { doc, controller } = setup([wire("w1", [200, 100], [260, 100]), wire("w2", [230, 120], [230, 140]), wire("w3", [300, 80], [300, 90])]);
+    const log = vi.spyOn(useUiStore(), "log");
+    doc.selection = new Set(["w2", "w3"]);
+    await controller.transformAction("mirror_y")?.();
+    expect(sent).toHaveLength(0);
+    expect(log).toHaveBeenCalledWith(expect.any(String), "warning");
+  });
+
   // ja: 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る
   it("rotates the selection with its wires as one edit", async () => {
     const { doc, controller } = setup([part("R1", 50, 50), wire("w1", [55, 50], [70, 50])]);

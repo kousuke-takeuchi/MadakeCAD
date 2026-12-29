@@ -4,6 +4,7 @@ import { useSheetPaperStore } from "../stores/sheetPaper";
 import { shiftedCaption, type MovedCaption } from "../canvas/labelPlacement";
 import { offGridPinNear } from "../canvas/pinSnap";
 import { harnessAddCommand, harnessRectPoints, harnessWireCount } from "../canvas/harness";
+import { changesConnections } from "./connectivity";
 import { cableAddCommand, cableHit, cablePoints, isCable, isRunCable } from "../canvas/cable";
 import { dimensionAddCommand, footprintAt, panelMarkHit } from "../canvas/panelMarks";
 import { useNameplatesStore } from "../stores/nameplates";
@@ -1280,7 +1281,7 @@ export class EditorController {
       case "cable": {
         // 定義線を1回のadd_cableコマンドで置く (芯線割当はRust側が交差順に決める。undo一発)
         if (sheet) {
-          const command = cableAddCommand(sheet, this.dragStartWorld, this.rubberEnd, this.store.project?.devices);
+          const command = cableAddCommand(sheet, this.dragStartWorld, this.rubberEnd, this.store.project?.devices, this.store.project?.sheets.filter((s) => s.id !== sheet.id));
           if (command && command.type === "add_cable") {
             await this.send(command);
             const after = this.store.activeSheet;
@@ -1294,7 +1295,7 @@ export class EditorController {
       case "harness": {
         // 囲みを1回のadd_entityコマンドで作る (undo一発で消える)
         if (sheet) {
-          const command = harnessAddCommand(sheet, this.dragStartWorld, this.rubberEnd);
+          const command = harnessAddCommand(sheet, this.dragStartWorld, this.rubberEnd, this.store.project?.devices, this.store.project?.sheets.filter((s) => s.id !== sheet.id));
           if (command && command.type === "add_entity" && command.entity.kind === "harness") {
             const { id, name } = command.entity;
             await this.send(command);
@@ -1683,7 +1684,7 @@ export class EditorController {
       const skipped = ids.filter((id) => !done.has(id) && !["wire", "junction", "net_label"].includes(sheet.entities[id].kind)).length;
       if (skipped) useUiStore().log(i18n.global.t("ui.transformSkippedLog", { count: skipped }), "warning");
     }
-    await this.commitPlan(sheet, plan, t);
+    await this.commitPlan(sheet, plan, t, follow ? ids : null);
   }
 
   /**
@@ -1712,11 +1713,19 @@ export class EditorController {
     }
     if (!turns.size && !texts.length) return;
     const plan = this.planFor(sheet, [...turns.keys()], turns, true);
-    await this.commitPlan(sheet, { ...plan, updates: [...plan.updates, ...texts] }, { kind: "rotate", pivot: { x: 0, y: 0 } });
+    await this.commitPlan(sheet, { ...plan, updates: [...plan.updates, ...texts] }, { kind: "rotate", pivot: { x: 0, y: 0 } }, [...turns.keys()]);
   }
 
-  /** 計画を、配線の後始末と接続点を含めた1回の編集にして送る。 */
-  private async commitPlan(sheet: Sheet, plan: TransformPlan, t: Transform) {
+  /**
+   * 計画を、配線の後始末と接続点を含めた1回の編集にして送る。回転・反転で接続が変わる場合は、何も変えずに断る
+   * (Rustの`transform_commands`と同じ。`following`は追従させて動かしたもの。追従させないときはnull)。
+   */
+  private async commitPlan(sheet: Sheet, plan: TransformPlan, t: Transform, following: string[] | null) {
+    const resolve = (inst: SymbolInstance) => toRaw(this.store.resolveInstance(inst));
+    if (following && t.kind !== "translate" && changesConnections(toRaw(sheet), plan, t, resolve, following)) {
+      useUiStore().log(i18n.global.t(t.kind === "rotate" ? "ui.rotateRefusedLog" : "ui.mirrorRefusedLog"), "warning");
+      return;
+    }
     // 追従した端が反対側の端に重なって長さが無くなった配線は、残さず消す。
     // ただし、配線を消すとつながりが無くなる位置なら残す: 2つのピンが重なった位置と、ほかの配線が通らない
     // ネットラベルの位置
@@ -2148,6 +2157,8 @@ export class EditorController {
           if (!rigid.has(w.id) || !this.store.selection.has(w.id)) stroke(w.points);
         }
         for (const w of plan?.links ?? []) stroke(w.points);
+        // 追従して動く定義線
+        for (const e of plan?.updates ?? []) if (isCable(e) && !this.store.selection.has(e.id)) stroke(e.points);
         ctx.setLineDash([]);
       }
     }
