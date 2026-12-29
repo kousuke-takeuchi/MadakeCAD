@@ -235,6 +235,18 @@ const harnessWires = computed(() => {
 
 /** 「適用」を押した時点の入力欄の内容。 */
 type Buffer = typeof buf;
+/** ケーブルの入力欄の内容 (図面の値)。 */
+function cableFields(e: Extract<Entity, { kind: "cable" | "run_cable" }>) {
+  return {
+    reference: e.reference,
+    part_no: e.part_no,
+    cableCores: String(e.core_count),
+    cableSq: e.sq > 0 ? String(e.sq) : "",
+    cableShield: e.shield != null,
+    cableGrounded: e.shield?.grounded ?? false,
+    cableLength: e.length_m != null ? String(e.length_m) : "",
+  };
+}
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
 watch(
   selected,
@@ -271,13 +283,7 @@ watch(
       buf.npFollow = e.follow_description;
       buf.part_no = e.part_no;
     } else if (isCable(e)) {
-      buf.reference = e.reference;
-      buf.part_no = e.part_no;
-      buf.cableCores = String(e.core_count);
-      buf.cableSq = e.sq > 0 ? String(e.sq) : "";
-      buf.cableShield = e.shield != null;
-      buf.cableGrounded = e.shield?.grounded ?? false;
-      buf.cableLength = e.length_m != null ? String(e.length_m) : "";
+      Object.assign(buf, cableFields(e));
     } else if (e.kind === "shape") {
       buf.shapeStroke = e.stroke;
       buf.shapeWidth = e.stroke_width_mm;
@@ -395,11 +401,15 @@ const applySymbol = createSymbolApply({
   project: () => store.project,
 });
 
-/** 参照記号がエラーのとき、またはシンボルに変更が無いときは適用できない (画面32)。 */
+/** 参照記号がエラーのとき、またはシンボルかケーブルに変更が無いときは適用できない (画面32)。 */
 const applyBlocked = computed(() => {
   const e = selected.value;
   // 誤りがある間は、欄の Enter やタグの向きの変更でも適用しない
   if (potential.value?.invalid) return true;
+  if (isCable(e)) {
+    // 数値の欄は数値を返すので、文字にして比べる
+    return Object.entries(cableFields(e)).every(([key, value]) => String(buf[key as keyof typeof buf]) === String(value));
+  }
   if (e?.kind !== "symbol" || !store.project) return false;
   const device = e.device ? store.project.devices?.[e.device] : undefined;
   const moved = buf.function.trim() !== (device?.tag.function ?? "") || buf.location.trim() !== (device?.tag.location ?? "");
