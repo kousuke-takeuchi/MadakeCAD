@@ -2427,14 +2427,14 @@ const tauriIpc: Ipc = {
     }),
   voltageDrops: (sheetId: string | null, caseId: string | null, detail: string | null) =>
     invoke<VoltageDrops>("voltage_drops", { sheetId, caseId, detail }),
-  exportSvg: (sheetId: string, path: string) => invoke<void>("export_svg", { sheetId, path }),
-  exportPdf: (sheetId: string, path: string) => invoke<void>("export_pdf", { sheetId, path }),
+  exportSvg: (sheetId: string, path: string) => invoke<void>("export_svg", { sheetId, path, lang: lang() }),
+  exportPdf: (sheetId: string, path: string) => invoke<void>("export_pdf", { sheetId, path, lang: lang() }),
   exportDxf: (sheetId: string, path: string) =>
-    invoke<ExportReport>("export_dxf", { sheetId, path }),
+    invoke<ExportReport>("export_dxf", { sheetId, path, lang: lang() }),
   exportKicad: (sheetId: string, path: string) =>
     invoke<ExportReport>("export_kicad", { sheetId, path }),
-  exportBom: (path: string) => invoke<void>("export_bom", { path }),
-  exportWireList: (path: string) => invoke<void>("export_wire_list", { path }),
+  exportBom: (path: string) => invoke<void>("export_bom", { path, lang: lang() }),
+  exportWireList: (path: string) => invoke<void>("export_wire_list", { path, lang: lang() }),
   searchProject: (query: string, kinds: SearchKind[]) =>
     invoke<SearchHit[]>("search_project", { query, kinds }),
   getDeviceTree: () => invoke<DeviceNode[]>("get_device_tree"),
@@ -2469,9 +2469,9 @@ const tauriIpc: Ipc = {
   generatePlcSheet: (moduleRef, module, options) =>
     invoke<Patch>("generate_plc_sheet", { moduleRef, module, options }),
   exportReport: (kind, format, entityId, path) =>
-    invoke<number>("export_report", { kind, format, entityId, path }),
+    invoke<number>("export_report", { kind, format, entityId, path, lang: lang() }),
   exportPdfBook: (path, reports, cover) =>
-    invoke<number>("export_pdf_book", { path, includeReports: reports, cover }),
+    invoke<number>("export_pdf_book", { path, includeReports: reports, cover, lang: lang() }),
   onPatch: (handler: (patch: Patch) => void): Promise<UnlistenFn> =>
     listen<Patch>("doc:patch", (e) => handler(e.payload)),
 };
@@ -2689,15 +2689,15 @@ const httpIpc: Ipc = {
   },
   partModelExists: () => Promise.resolve(true),
   exportSvg: async (sheetId, path) => {
-    await http("/export/svg", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, path }) });
+    await http("/export/svg", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, path, lang: lang() }) });
   },
   exportPdf: async (sheetId, path) => {
-    await http("/export/pdf", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, path }) });
+    await http("/export/pdf", { method: "POST", body: JSON.stringify({ sheet_id: sheetId, path, lang: lang() }) });
   },
   exportDxf: async (sheetId, path) => {
     const res = await http<{ report: ExportReport }>("/export/dxf", {
       method: "POST",
-      body: JSON.stringify({ sheet_id: sheetId, path }),
+      body: JSON.stringify({ sheet_id: sheetId, path, lang: lang() }),
     });
     return res.report;
   },
@@ -2709,10 +2709,10 @@ const httpIpc: Ipc = {
     return res.report;
   },
   exportBom: async (path) => {
-    await http("/export/bom", { method: "POST", body: JSON.stringify({ path }) });
+    await http("/export/bom", { method: "POST", body: JSON.stringify({ path, lang: lang() }) });
   },
   exportWireList: async (path) => {
-    await http("/export/wire-list", { method: "POST", body: JSON.stringify({ path }) });
+    await http("/export/wire-list", { method: "POST", body: JSON.stringify({ path, lang: lang() }) });
   },
   searchProject: async (query, kinds) => {
     const params = new URLSearchParams({ q: query });
@@ -2797,14 +2797,14 @@ const httpIpc: Ipc = {
   exportReport: async (kind, format, entityId, path) => {
     const res = await http<{ count: number }>("/export/report", {
       method: "POST",
-      body: JSON.stringify({ kind, format, entity_id: entityId, path }),
+      body: JSON.stringify({ kind, format, entity_id: entityId, path, lang: lang() }),
     });
     return res.count;
   },
   exportPdfBook: async (path, reports, cover) => {
     const res = await http<{ pages: number }>("/export/pdf-book", {
       method: "POST",
-      body: JSON.stringify({ path, include_reports: reports, cover }),
+      body: JSON.stringify({ path, include_reports: reports, cover, lang: lang() }),
     });
     return res.pages;
   },

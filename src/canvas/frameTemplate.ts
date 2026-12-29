@@ -7,6 +7,7 @@
 // ここに持つ DEFAULT_FRAME_TEMPLATE は、まだ一覧を読んでいないときに使う
 // 同梱jis-a3の写し (Rust側 jis-a3.json と一致させること)。
 
+import { shownWord } from "./drawingLang";
 import { scaleText } from "./sheets";
 import type { Latin, Project, Revision, Sheet, TitleBlock } from "../ipc";
 import { textAdvanceMm, withLatin } from "./strokeFont";
@@ -527,7 +528,7 @@ export function revisionColumns(t: FrameTemplate): RevisionColumn[] {
   const fields: RevisionField[] = ["mark", "date", "description", "by"];
   return t.revision_block.col_w.slice(0, fields.length).map((w, i) => ({
     field: fields[i],
-    header: REV_HEADERS[i],
+    header: shownWord(REV_HEADERS[i]),
     w,
     align: "start" as const,
   }));
@@ -905,6 +906,13 @@ export function frameLayout(
   return withLatin(t.text_latin, () => frameLayoutInner(sheet, t, ctx));
 }
 
+/** 同梱の図枠の欄を図面の言語にする。訳した欄は、収まるように文字を縮める。 */
+function localizedCell<T extends { text?: string | null; bind?: string | null; fit?: boolean }>(cell: T): T {
+  const text = cell.text == null ? cell.text : shownWord(cell.text);
+  const bind = cell.bind == null ? cell.bind : shownWord(cell.bind);
+  return text === cell.text && bind === cell.bind ? cell : { ...cell, text, bind, fit: true };
+}
+
 function frameLayoutInner(sheet: Sheet, t: FrameTemplate, ctx: BindContext): FrameLayout {
   const { w: pw, h: ph } = paperSizeMm(sheet);
   const frame = frameRect(t, pw, ph);
@@ -913,7 +921,10 @@ function frameLayoutInner(sheet: Sheet, t: FrameTemplate, ctx: BindContext): Fra
   const rows = Math.max(1, sheet.zone_rows);
   const { x: tx, y: ty } = titleBlockOrigin(t, pw, ph);
   const cells: CellLayout[] = [];
-  for (const cell of t.title_block.cells) {
+  // 同梱の図枠だけ、見出しを図面の言語にする (Rust側 FrameTemplate::localize と同じ)
+  const builtin = t.builtin ?? t === DEFAULT_FRAME_TEMPLATE;
+  for (const stored of t.title_block.cells) {
+    const cell = builtin ? localizedCell(stored) : stored;
     const text = cellText(cell, ctx);
     if (cell.omit_if_empty && text === "") continue;
     // Rust側 svg.rs の frame_cell と同じ: 大文字高さの換算 → 幅への収め → 行分け → 枠

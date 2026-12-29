@@ -3,6 +3,7 @@
 // 2.5mm (グリッドピッチ) 逃がす。線番がネット単位なのに対し、注記は電線長が1本ごとに
 // 違うのでワイヤ単位で描く。
 
+import { shownWord } from "./drawingLang";
 import { hidesWireNotes } from "./wireStyle";
 import type { Point, Sheet, Wire } from "../ipc";
 import { annotationScale } from "./annotationText";
@@ -76,7 +77,7 @@ export function wireNoteText(wire: Wire): string {
   const parts: string[] = [];
   if (wire.sq > 0) parts.push(`${num(wire.sq)}sq`);
   const color = (wire.color ?? "").trim();
-  if (color) parts.push(colorDisplay(color));
+  if (color) parts.push(shownWord(colorDisplay(color)));
   if (wire.length_m != null && wire.length_m > 0) parts.push(`${num(wire.length_m)}m`);
   // 線径も長さも無い黒の配線は注記しない (黒は既定の色。wire_note.rsと同ルール)
   if (parts.length === 1 && !(wire.sq > 0) && colorDisplay(color) === colorJa("black")) return "";

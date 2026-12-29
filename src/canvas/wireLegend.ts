@@ -8,6 +8,7 @@
 //   - 使用長は m 単位・小数第2位 (BOMの電線集約行と同じ書式)
 // 図面への反映は必ず Command 経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
+import { shownWord } from "./drawingLang";
 import { scaleFactor } from "./sheets";
 import type { Command, Entity, Point, Sheet, Wire, WireLegend, WirePart } from "../ipc";
 import { effectiveWire } from "./cable";
@@ -76,7 +77,7 @@ export function legendRows(sheet: Sheet, wireParts: WirePart[] | undefined): str
     .sort((a, b) => a.color.localeCompare(b.color) || a.sqValue - b.sqValue || a.partNo.localeCompare(b.partNo))
     // 使用長は合算なので小数第2位で止める (BOMの電線集約行と同じ書式。Rust側と同じ規則)。
     // 整形せずに書くと二進小数の誤差がそのまま出る (0.4を8本足すと3.1999999999999997)
-    .map((r) => [r.color, r.sq, r.partNo, r.total.toFixed(2)]);
+    .map((r) => [shownWord(r.color), r.sq, r.partNo, r.total.toFixed(2)]);
 }
 
 /** 凡例ブロックの矩形。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。 */
