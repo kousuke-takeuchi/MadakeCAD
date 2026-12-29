@@ -1303,6 +1303,7 @@
     "jumpLog": "参照サーフィン: {title} の {address} へジャンプしました"
   },
   "chat": {
+    "editingChip": "エージェントが編集中...",
     "tidy": {
       "button": "整える",
       "title": "自動で整える",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "図枠テンプレートの一覧を読み込めませんでした",
     "frameTemplatesFallback": "図面は標準の図枠 (JIS A3) で表示します。",
     "macroInsertFailed": "マクロを挿入できませんでした",
+    "deviceDeleteFailed": "{reference} を削除できませんでした",
     "undoFailed": "元に戻せませんでした",
     "redoFailed": "やり直しできませんでした"
   },

@@ -1303,6 +1303,7 @@
     "jumpLog": "引用导航: 已跳转到 {title} 的 {address}"
   },
   "chat": {
+    "editingChip": "智能体正在编辑...",
     "tidy": {
       "button": "整理",
       "title": "自动整理",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "无法加载图框模板列表",
     "frameTemplatesFallback": "图纸将使用标准图框 (JIS A3) 显示。",
     "macroInsertFailed": "无法插入宏",
+    "deviceDeleteFailed": "无法删除 {reference}",
     "undoFailed": "无法撤销",
     "redoFailed": "无法重做"
   },

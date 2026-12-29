@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7303仕様項目**。
+全6領域・**7307仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5264,6 +5264,8 @@
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
 - 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
 - 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く <sub>`panel sheet with a scale`</sub>
+- エージェントが編集している間は、表示言語の文でラベルを表示する <sub>`the label shown while an agent edits the drawing`</sub>
+- エージェントの編集が終わると、ラベルを表示しない <sub>`the label shown while an agent edits the drawing`</sub>
 
 ### search
 
@@ -6610,6 +6612,7 @@
 - 削除の前に、参照記号と削除する要素の件数、元に戻せることを示して確認する <sub>`removing a device from the device navigator`</sub>
 - 確認で「はい」を選ぶと、デバイスを削除する <sub>`removing a device from the device navigator`</sub>
 - デバイスを削除すると、参照記号と削除した要素の件数をログに残す <sub>`removing a device from the device navigator`</sub>
+- 削除に失敗すると、どのデバイスを削除できなかったかをトーストで伝え、削除のログは残さない <sub>`removing a device from the device navigator`</sub>
 - 確認でキャンセルすると、何も削除しない <sub>`removing a device from the device navigator`</sub>
 
 ### drawingContext
@@ -7023,6 +7026,7 @@
 - 上の接点が別のデバイスへ移っても、選択は次の行へずれない <sub>`デバイスの削除`</sub>
 - デバイスの削除に失敗したときは、選択中の行をそのまま残す <sub>`デバイスの削除`</sub>
 - 1つのシンボルが複数の機能を持つ端子台でも、削除は1回だけ送る <sub>`デバイスの削除`</sub>
+- 削除のあとの一覧の読み直しに失敗しても、削除は成功として扱う <sub>`デバイスの削除`</sub>
 - 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す <sub>`デバイスの削除`</sub>
 - 図面が変わって読み直したあとに前の図面のツリーが届いても、新しい図面のツリーを表示したままにする <sub>`ツリーの応答が前後して届く場合`</sub>
 

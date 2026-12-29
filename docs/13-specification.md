@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7303 specification clauses** across 6 areas.
+**7307 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5264,6 +5264,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
 - keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
 - draws a filled device over the DIN rail behind it <sub>`panel sheet with a scale`</sub>
+- is written in the display language while the agent is editing <sub>`the label shown while an agent edits the drawing`</sub>
+- disappears once the agent has finished <sub>`the label shown while an agent edits the drawing`</sub>
 
 ### search
 
@@ -6610,6 +6612,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks first, naming the designator, the number of elements and that it can be undone <sub>`removing a device from the device navigator`</sub>
 - removes the device when the question is confirmed <sub>`removing a device from the device navigator`</sub>
 - logs the designator and the number of removed elements after a removal <sub>`removing a device from the device navigator`</sub>
+- tells which device could not be deleted when the removal fails <sub>`removing a device from the device navigator`</sub>
 - removes nothing when the question is cancelled <sub>`removing a device from the device navigator`</sub>
 
 ### drawingContext
@@ -7023,6 +7026,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not move the selection to the next row when a contact leaves the device <sub>`デバイスの削除`</sub>
 - keeps the selected row when deleting the device fails <sub>`デバイスの削除`</sub>
 - a terminal block whose one symbol carries several functions is deleted only once <sub>`デバイスの削除`</sub>
+- a removal still succeeds when reloading the list afterwards fails <sub>`デバイスの削除`</sub>
 - deleting the selected device clears the selection and reloads the tree <sub>`デバイスの削除`</sub>
 - keeps the tree of the newer drawing when an older answer arrives later <sub>`ツリーの応答が前後して届く場合`</sub>
 

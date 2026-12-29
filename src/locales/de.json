@@ -1303,6 +1303,7 @@
     "jumpLog": "Referenz-Navigator: zu {address} von {title} gesprungen"
   },
   "chat": {
+    "editingChip": "Der Agent bearbeitet die Zeichnung...",
     "tidy": {
       "button": "Aufräumen",
       "title": "Automatisch aufräumen",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "Die Rahmenvorlagen konnten nicht geladen werden",
     "frameTemplatesFallback": "Die Zeichnung wird mit dem Standardrahmen JIS A3 angezeigt.",
     "macroInsertFailed": "Das Makro konnte nicht eingefügt werden",
+    "deviceDeleteFailed": "{reference} konnte nicht gelöscht werden",
     "undoFailed": "Die Bearbeitung konnte nicht rückgängig gemacht werden",
     "redoFailed": "Die Bearbeitung konnte nicht wiederhergestellt werden"
   },

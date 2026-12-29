@@ -1303,6 +1303,7 @@
     "jumpLog": "Reference surfer: jumped to {address} of {title}"
   },
   "chat": {
+    "editingChip": "The agent is editing...",
     "tidy": {
       "button": "Tidy up",
       "title": "Tidy up automatically",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "The frame templates could not be loaded",
     "frameTemplatesFallback": "The drawing is shown with the standard JIS A3 frame.",
     "macroInsertFailed": "The macro could not be inserted",
+    "deviceDeleteFailed": "{reference} could not be deleted",
     "undoFailed": "The edit could not be undone",
     "redoFailed": "The edit could not be redone"
   },

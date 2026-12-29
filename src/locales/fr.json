@@ -1303,6 +1303,7 @@
     "jumpLog": "Navigateur de renvois : saut vers {address} de {title}"
   },
   "chat": {
+    "editingChip": "L'agent modifie le schéma...",
     "tidy": {
       "button": "Ranger",
       "title": "Ranger automatiquement",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
     "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
     "macroInsertFailed": "Impossible d'insérer la macro",
+    "deviceDeleteFailed": "Impossible de supprimer {reference}",
     "undoFailed": "Impossible d'annuler la modification",
     "redoFailed": "Impossible de rétablir la modification"
   },

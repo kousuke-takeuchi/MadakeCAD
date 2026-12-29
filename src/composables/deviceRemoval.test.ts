@@ -5,6 +5,7 @@ import { i18n } from "../i18n";
 import type { DeviceNode } from "../ipc";
 import { useDevicesStore } from "../stores/devices";
 import { useMessagesStore } from "../stores/messages";
+import { useToastsStore } from "../stores/toasts";
 import { confirmAndRemoveDevice } from "./deviceRemoval";
 import { nativeDialogs } from "./nativeDialogs";
 
@@ -52,6 +53,17 @@ describe("removing a device from the device navigator", () => {
     expect(useMessagesStore().items.slice(-1)[0]?.text).toBe(
       "デバイス: K1 を図面から削除しました (2件。Cmd+Zで元に戻せます)",
     );
+  });
+
+  // ja: 削除に失敗すると、どのデバイスを削除できなかったかをトーストで伝え、削除のログは残さない
+  it("tells which device could not be deleted when the removal fails", async () => {
+    vi.spyOn(nativeDialogs, "confirm").mockResolvedValue(true);
+    vi.spyOn(useDevicesStore(), "deleteDevice").mockRejectedValue(new Error("invalid command: e1"));
+    expect(await confirmAndRemoveDevice(relay)).toBe(false);
+    const toasts = useToastsStore().items;
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toMatchObject({ kind: "err", title: "K1 を削除できませんでした" });
+    expect(useMessagesStore().items.some((m) => m.text.includes("削除しました"))).toBe(false);
   });
 
   // ja: 確認でキャンセルすると、何も削除しない
