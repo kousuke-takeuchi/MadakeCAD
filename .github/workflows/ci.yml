@@ -171,6 +171,9 @@ jobs:
       # Ubuntu only: the build reads Markdown and writes HTML, nothing in it depends on the OS.
       - run: python -m pytest -q -p no:cacheprovider tools/manual/tests
       - run: python tools/manual/build.py
+      # The public site (preview download links): checks its texts and its links into the manual.
+      - run: python -m unittest discover -s tools/site/tests
+      - run: python tools/site/build.py --manual-ja manual/dist/madakecad-manual-*/
 
   bundle:
     name: Bundle build (${{ matrix.os }})

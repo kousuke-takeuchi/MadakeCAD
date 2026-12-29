@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MadakeCAD: electrical CAD for control panels and machines</title>
+<meta name="description" content="An open-source desktop CAD for the electrical drawings of control panels and machines, with JIS C 0617 symbols, wiring checks, circuit calculation and 14 kinds of reports.">
+{{head}}
+<link rel="icon" href="{{root}}assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}tokens.css">
+<link rel="stylesheet" href="{{root}}site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html"><img src="{{root}}assets/favicon.svg" alt="" width="32" height="32">MadakeCAD</a>
+  <nav aria-label="Main menu">
+    <a class="sub" href="#check">Features</a>
+    <a class="sub" href="#samples">Samples</a>
+    <a class="opt" href="{{manual}}index.html">Manual</a>
+    <a href="#download">Download</a>
+    <a class="opt" href="https://github.com/kousuke-takeuchi/MadakeCAD">GitHub</a>
+    <a href="ja/index.html" lang="ja" hreflang="ja">日本語</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="hero">
+  <div class="hero-text">
+    <h1>Electrical CAD for control panels and machines</h1>
+    <p class="lead">Draw schematics with JIS C 0617 symbols, check the wiring, calculate the circuit and print the reports. An open-source desktop application.</p>
+    <p class="actions"><a class="btn primary" href="#download">Download</a><a class="btn" href="{{manual}}index.html">User manual{{manual_note}}</a></p>
+    <p class="note">For macOS, Windows and Linux. Free to use. Currently alpha.</p>
+  </div>
+  <div class="viewer">
+    <div class="sheet">{{sheet}}</div>
+    <div class="spots" role="group" aria-label="Area of the drawing"><button type="button" aria-pressed="true" data-view="0 0 420" data-say="The sample circuit &quot;Forward-reverse motor starter&quot;. The power circuit is on the left and the 24 V control circuit is on the right.">Whole sheet</button><button type="button" aria-pressed="false" data-view="226 73 100" data-say="Each wire shows its number, size and color. The wire list and the bill of materials use the same data.">Wire numbers and sizes</button><button type="button" aria-pressed="false" data-view="310 73 92" data-say="The table below a coil lists the terminals of each contact, with the sheet and zone where the contact is drawn.">Contact references</button><button type="button" aria-pressed="false" data-view="50 178 115" data-say="Wires are assigned to the terminals of a terminal strip and to the cores of a cable.">Terminals and cables</button><button type="button" aria-pressed="false" data-view="262 190 158" data-say="A JIS title block holds the drawing number, title, scale, date and names.">Title block</button></div>
+    <p class="say" aria-live="polite">The sample circuit "Forward-reverse motor starter". The power circuit is on the left and the 24 V control circuit is on the right.</p>
+  </div>
+</section>
+
+<section class="section book" id="book"><div class="wrap">
+  <div class="book-head">
+    <h2>From schematic to a complete drawing set</h2>
+    <p class="intro">MadakeCAD creates 14 kinds of reports, including the from-to wire list, terminal charts, terminal diagrams and the bill of materials. One PDF can hold the cover, the schematics and the reports.</p>
+  </div>
+  <figure>
+    <div class="pages" role="img" aria-label="Thumbnails of the 24 pages of the conveyor control panel drawing set">{{pages}}</div>
+    <figcaption class="note">All 24 pages of the PDF exported from the sample "Conveyor control panel". Reports can also be exported as CSV.</figcaption>
+  </figure>
+</div></section>
+
+<section class="section" id="check"><div class="wrap">
+  <h2>Check wiring and ratings before release</h2>
+  <p class="intro">Verification lists connection mistakes and exceeded ratings. An item that cannot be judged for lack of data is shown as not evaluated, never as passed.</p>
+  <div class="two">
+    <dl class="checks">
+      <div><dt>Connections</dt><dd>Unconnected pins, duplicate designators, conflicting wire numbers</dd></div>
+      <div><dt>Wires</dt><dd>Ampacity, voltage drop, comparison with the protective device</dd></div>
+      <div><dt>Protection</dt><dd>Rated current and breaking capacity of fuses and breakers</dd></div>
+      <div><dt>Earthing</dt><dd>PE pins without a protective earth connection</dd></div>
+      <div><dt>DC circuits</dt><dd>Voltage, current and power. Contacts follow their coils.</dd></div>
+      <div><dt>AC circuits</dt><dd>Current and voltage drop, single-phase and balanced three-phase</dd></div>
+    </dl>
+    <div>
+      <pre class="term" tabindex="0" lang="ja" aria-label="Example of a simulation run"><b>$ madake sim --operate PB2</b>
+
+部品電流:
+  K1         0.040 A      0.96 W
+  L1         0.020 A      0.48 W
+  L2         0.000 A      0.00 W
+
+交流の部品 (電流・回路の電圧・電圧降下):
+  M1          3.800 A   200.0 V        なし
+
+操作した機器: K1, PB2 (コイルによる動作: K1)</pre>
+      <p class="note">Extract of the result for the forward-reverse starter above, with the forward button PB2 pressed. Contactor K1 picks up and the forward lamp L1 is on. The wire lengths are not entered, so the voltage drop is not calculated. The command prints its results in Japanese.</p>
+      <p class="note">DC calculation needs <a href="https://ngspice.sourceforge.io/">ngspice</a>, installed separately.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="section"><div class="wrap pair">
+  <div>
+    <img src="{{root}}assets/plc-inputs.webp" width="1778" height="1268" alt="Drawing of a PLC input module with buttons and sensors wired to its terminals" loading="lazy">
+    <h2>PLC I/O drawings from an assignment table</h2>
+    <p>Import the assignment table as CSV to generate the drawings of the input and output modules. The drawings show the addresses and comments.</p>
+  </div>
+  <div>
+    <img src="{{root}}assets/panel-layout.webp" width="1778" height="1287" alt="Panel layout with devices between rails and ducts, marked with numbered balloons" loading="lazy">
+    <h2>Panel layout in the same project</h2>
+    <p>Place rails, ducts and devices at their real size. The balloon numbers match the item numbers of the bill of materials.</p>
+  </div>
+</div></section>
+
+<section class="section" id="samples"><div class="wrap">
+  <h2>Sample circuits</h2>
+  <p class="intro">Ten sample projects are available. The user manual{{manual_note}} explains how to draw every one of them.</p>
+  <ul class="samples">
+      <li><img src="{{root}}assets/samples/01-push-button-lamp.svg" width="560" height="400" alt="Schematic: Push button and pilot lamp" loading="lazy">
+        <h3>Push button and pilot lamp</h3>
+        <p><a href="{{manual}}tutorials/push-button-lamp.html" aria-label="Tutorial: Push button and pilot lamp{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/01-push-button-lamp.mdkproj" aria-label="Project file: Push button and pilot lamp">File</a></p></li>
+      <li><img src="{{root}}assets/samples/02-self-holding-relay.svg" width="560" height="400" alt="Schematic: Relay self-holding circuit" loading="lazy">
+        <h3>Relay self-holding circuit</h3>
+        <p><a href="{{manual}}tutorials/self-holding.html" aria-label="Tutorial: Relay self-holding circuit{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/02-self-holding-relay.mdkproj" aria-label="Project file: Relay self-holding circuit">File</a></p></li>
+      <li><img src="{{root}}assets/samples/03-control-power-supply.svg" width="560" height="400" alt="Schematic: Control power supply" loading="lazy">
+        <h3>Control power supply</h3>
+        <p><a href="{{manual}}tutorials/control-power.html" aria-label="Tutorial: Control power supply{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/03-control-power-supply.mdkproj" aria-label="Project file: Control power supply">File</a></p></li>
+      <li><img src="{{root}}assets/samples/04-motor-starter.svg" width="560" height="400" alt="Schematic: Direct-on-line motor starter" loading="lazy">
+        <h3>Direct-on-line motor starter</h3>
+        <p><a href="{{manual}}tutorials/motor-starter.html" aria-label="Tutorial: Direct-on-line motor starter{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/04-motor-starter.mdkproj" aria-label="Project file: Direct-on-line motor starter">File</a></p></li>
+      <li><img src="{{root}}assets/samples/05-forward-reverse.svg" width="560" height="400" alt="Schematic: Forward-reverse motor starter" loading="lazy">
+        <h3>Forward-reverse motor starter</h3>
+        <p><a href="{{manual}}tutorials/forward-reverse.html" aria-label="Tutorial: Forward-reverse motor starter{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/05-forward-reverse.mdkproj" aria-label="Project file: Forward-reverse motor starter">File</a></p></li>
+      <li><img src="{{root}}assets/samples/06-timer-flicker.svg" width="560" height="400" alt="Schematic: Timer and flicker" loading="lazy">
+        <h3>Timer and flicker</h3>
+        <p><a href="{{manual}}tutorials/timer-flicker.html" aria-label="Tutorial: Timer and flicker{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/06-timer-flicker.mdkproj" aria-label="Project file: Timer and flicker">File</a></p></li>
+      <li><img src="{{root}}assets/samples/07-star-delta.svg" width="560" height="400" alt="Schematic: Star-delta starter" loading="lazy">
+        <h3>Star-delta starter</h3>
+        <p><a href="{{manual}}tutorials/star-delta.html" aria-label="Tutorial: Star-delta starter{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/07-star-delta.mdkproj" aria-label="Project file: Star-delta starter">File</a></p></li>
+      <li><img src="{{root}}assets/samples/08-emergency-stop-reset.svg" width="560" height="400" alt="Schematic: Emergency stop and reset" loading="lazy">
+        <h3>Emergency stop and reset</h3>
+        <p><a href="{{manual}}tutorials/emergency-stop.html" aria-label="Tutorial: Emergency stop and reset{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/08-emergency-stop-reset.mdkproj" aria-label="Project file: Emergency stop and reset">File</a></p></li>
+      <li><img src="{{root}}assets/samples/09-plc-io.svg" width="560" height="400" alt="Schematic: PLC inputs and outputs" loading="lazy">
+        <h3>PLC inputs and outputs</h3>
+        <p><a href="{{manual}}tutorials/plc-io.html" aria-label="Tutorial: PLC inputs and outputs{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/09-plc-io.mdkproj" aria-label="Project file: PLC inputs and outputs">File</a></p></li>
+      <li><img src="{{root}}assets/samples/10-conveyor-panel.svg" width="560" height="400" alt="Schematic: Conveyor control panel" loading="lazy">
+        <h3>Conveyor control panel</h3>
+        <p><a href="{{manual}}tutorials/conveyor-panel.html" aria-label="Tutorial: Conveyor control panel{{manual_note}}">Tutorial</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/raw/master/manual/samples/10-conveyor-panel.mdkproj" aria-label="Project file: Conveyor control panel">File</a></p></li>
+  </ul>
+</div></section>
+
+<section class="section band" id="automation"><div class="wrap">
+  <h2>AI and command line</h2>
+  <p class="intro">Edits by an AI, a command or the API go into the same history as edits on the screen, and can be undone.</p>
+  <div class="two">
+    <div>
+      <h3>AI assistant</h3>
+      <p>Give an instruction in the chat. The AI edits the drawing and reports the verification result. Each instruction can be reverted.</p>
+      <p>Tested with Claude Code, GitHub Copilot CLI and Ollama. The Anthropic API, OpenAI-compatible APIs and Google Gemini can also be connected. Drafting with a paid API key has not been tested for these three.</p>
+      <p>With Ollama, the AI runs on your computer. The other services receive the content of the drawing.</p>
+    </div>
+    <div>
+      <h3>Commands</h3>
+      <pre class="term" tabindex="0" aria-label="Example commands">madake open 05-forward-reverse.mdkproj
+madake verify
+madake export pdf-book drawings.pdf</pre>
+      <h3>MCP</h3>
+      <pre class="term" tabindex="0" aria-label="Example of an MCP connection">claude mcp add --transport http \
+  madakecad http://127.0.0.1:9310/mcp</pre>
+      <p class="note">Both control the running MadakeCAD. A REST API is also available.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="section" id="formats"><div class="wrap">
+  <h2>Data exchange with other software</h2>
+  <table>
+    <thead><tr><th scope="col">Format</th><th scope="col">Import</th><th scope="col">Export</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">KiCad schematic (.kicad_sch)</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">DXF</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">PDF, SVG</th><td>No</td><td>Yes</td></tr>
+      <tr><th scope="row">DWG, EPLAN projects</th><td>No</td><td>No</td></tr>
+    </tbody>
+  </table>
+  <p class="intro">The add-on "MadakeCAD Link" works with FreeCAD 1.0 or later. It maps parts to 3D models and writes wire lengths measured along 3D routes back to the drawing.</p>
+</div></section>
+
+<section class="section band" id="download"><div class="wrap">
+  <h2>Download</h2>
+  <p class="intro">Version {{version}}, released {{date}}</p>
+  <table class="dl">
+    <thead><tr><th scope="col">OS</th><th scope="col">Installer</th></tr></thead>
+    <tbody>{{downloads}}</tbody>
+  </table>
+  <p class="intro">The installers are not signed by Apple or Microsoft, so a warning appears at the first start. On macOS, allow the app with "Open Anyway" in System Settings, Privacy &amp; Security. See <a href="{{manual}}how-to/settings/install.html">Installation</a>{{manual_note}}.</p>
+</div></section>
+
+<section class="section"><div class="wrap">
+  <h2>Before you use it</h2>
+  <ul class="limits">
+    <li><b>This is alpha software</b>The file format will still change. A file saved by a newer version does not open in an older version.</li>
+    <li><b>The calculation has limits</b>Unbalanced three-phase circuits, inrush, starting and short-circuit currents, and transients are not calculated. Fuses and breakers are compared by rated current and breaking capacity only.</li>
+    <li><b>The designer makes the final check</b>Verification helps to review a drawing. Safety decisions need a check by the designer.</li>
+    <li><b>The source code is public</b>The license is MIT or Apache 2.0, at your choice. Report problems and suggest improvements in <a href="https://github.com/kousuke-takeuchi/MadakeCAD/issues">GitHub Issues</a>.</li>
+  </ul>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <nav aria-label="Footer menu">
+    <a href="https://github.com/kousuke-takeuchi/MadakeCAD#documentation">Documentation</a><a href="{{manual}}index.html">User manual{{manual_note}}</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD">GitHub</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/releases">Releases</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD#license">License</a><a href="https://github.com/kousuke-takeuchi/MadakeCAD/blob/master/SECURITY.md">Report a vulnerability</a>
+  </nav>
+  <p>© 2026 Kousuke Takeuchi and MadakeCAD contributors</p>
+  <p>EPLAN is a trademark of EPLAN GmbH &amp; Co. KG. KiCad is a trademark of the KiCad project. MadakeCAD is not affiliated with them. All drawing data is fictitious.</p>
+</div></footer>
+<script src="{{root}}site.js"></script>
+</body>
+</html>

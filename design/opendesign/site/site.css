@@ -16,6 +16,7 @@ body { margin: 0; background: var(--card-bg); color: var(--ui-text); font: 400 v
 h1, h2, h3, p, ul, dl, dd, figure, pre { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1, h2, h3 { line-height: 1.4; font-weight: 700; text-wrap: balance; word-break: auto-phrase; }
+:lang(en) { --s-h1: clamp(28px, 2.7vw, 40px); }
 h2 { font-size: var(--s-h2); }
 h3 { font-size: var(--s-h3); }
 img, svg { display: block; max-width: 100%; }

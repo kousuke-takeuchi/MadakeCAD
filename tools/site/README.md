@@ -1,0 +1,33 @@
+# tools/site
+
+GitHub Pages で公開するサイトのビルド。外部のライブラリは使わない（Python 3.11以降の標準ライブラリだけ）。
+
+| もの | 場所 |
+|---|---|
+| 文章 | `site/en.html`（既定、`/`）、`site/ja.html`（`/ja/`）。両方を同じコミットで変更する |
+| 見た目、画像 | `design/opendesign/site/`（`site.css`、`site.js`、`assets/`）と `design/opendesign/tokens.css` |
+| 冒頭の図面 | `site/sheet.svg`。サンプル回路05を `madake export svg` で書き出したもの |
+| 出力 | `site/dist/`（コミットしない） |
+
+## ビルドと確認
+
+```bash
+python3 tools/site/build.py                                                   # 仮のダウンロードリンクで確認
+python3 -m unittest discover -s tools/site/tests
+python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
+```
+
+- `--manual-ja`、`--manual-en` に、`tools/manual/build.py` の出力フォルダを指定すると、取扱説明書を `/ja/manual/`、`/manual/` に置き、リンク先のページがあることを確認する。英語の取扱説明書がない間は、英語のページから日本語の取扱説明書へリンクする。
+- `--release` に `gh release view --json tagName,publishedAt,assets` の出力を指定すると、公開用のリンクになる。v0.5.0 以前のリリースと、インストーラーがそろっていないリリースではエラーになる（v0.5.0 はサンプル回路を開けない）。
+- 外部のファイルの読み込み、ないファイルやアンカーへのリンクもエラーになる。
+
+## 公開
+
+`.github/workflows/pages.yml` がビルドと公開を行う。はじめに1回だけ、リポジトリの設定を変更する。
+
+1. 新しいリリースを公開し、Release ワークフローがインストーラーを添付するまで待つ。
+2. ［Settings］＞［Pages］の［Source］を［GitHub Actions］にする。
+3. ［Settings］＞［Secrets and variables］＞［Actions］＞［Variables］に `PUBLISH_SITE` を追加し、値を `true` にする。
+4. ［Actions］＞［Public site］＞［Run workflow］を実行する。
+
+以後は、サイトか取扱説明書の変更が `master` に入ったときと、リリースのインストーラーができたときに、自動で公開する。

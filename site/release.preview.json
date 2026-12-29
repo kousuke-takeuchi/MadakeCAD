@@ -1,0 +1,13 @@
+{
+  "tagName": "v0.0.0",
+  "publishedAt": "2026-01-01T00:00:00Z",
+  "assets": [
+    { "name": "MadakeCAD_0.0.0_aarch64.dmg", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD_0.0.0_x64.dmg", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD_0.0.0_x64-setup.exe", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD_0.0.0_x64_en-US.msi", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD_0.0.0_amd64.AppImage", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD_0.0.0_amd64.deb", "size": 1000000, "url": "#download" },
+    { "name": "MadakeCAD-0.0.0-1.x86_64.rpm", "size": 1000000, "url": "#download" }
+  ]
+}
