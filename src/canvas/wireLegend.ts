@@ -8,11 +8,10 @@
 //   - 使用長は m 単位・小数第2位 (BOMの電線集約行と同じ書式)
 // 図面への反映は必ず Command 経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
-import { shownWord } from "./drawingLang";
 import { scaleFactor } from "./sheets";
 import type { Command, Entity, Point, Sheet, Wire, WireLegend, WirePart } from "../ipc";
 import { effectiveWire } from "./cable";
-import { colorDisplay } from "./wireNotes";
+import { colorDisplay, colorShown } from "./wireNotes";
 import { findWirePart } from "./wireParts";
 
 /** 凡例ブロックの列見出し (`legendRows`と同じ並び)。 */
@@ -58,11 +57,15 @@ export function legendRows(sheet: Sheet, wireParts: WirePart[] | undefined): str
     string,
     { color: string; sq: string; sqValue: number; partNo: string; total: number }
   >();
+  // 表示する色名。標準の線色 (`blue`) と、利用者が入力した同じ色 (`青`) が1行にまとまるときは標準の線色の名前にする
+  const shown = new Map<string, string>();
   for (const raw of wires(sheet)) {
     // 区間ケーブルの分岐の配線は芯の線色・ケーブルの線径・型番で数える (空の行を作らない)
     const w = effectiveWire(sheet, raw);
     // 図面へ印字する色名にそろえてからまとめる (配線注記と同じ表記。`red`と`赤`は同じ行)
     const color = colorDisplay(w.color ?? "");
+    const name = colorShown(w.color ?? "");
+    if (name !== color || !shown.has(color)) shown.set(color, name);
     const sqValue = w.sq ?? 0;
     const sq = fmtNum(sqValue);
     const own = (w.part_no ?? "").trim();
@@ -77,7 +80,7 @@ export function legendRows(sheet: Sheet, wireParts: WirePart[] | undefined): str
     .sort((a, b) => a.color.localeCompare(b.color) || a.sqValue - b.sqValue || a.partNo.localeCompare(b.partNo))
     // 使用長は合算なので小数第2位で止める (BOMの電線集約行と同じ書式。Rust側と同じ規則)。
     // 整形せずに書くと二進小数の誤差がそのまま出る (0.4を8本足すと3.1999999999999997)
-    .map((r) => [shownWord(r.color), r.sq, r.partNo, r.total.toFixed(2)]);
+    .map((r) => [shown.get(r.color) ?? r.color, r.sq, r.partNo, r.total.toFixed(2)]);
 }
 
 /** 凡例ブロックの矩形。列見出しの1行＋本文の行数ぶんだけ下へ伸びる。 */

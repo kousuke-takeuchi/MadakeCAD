@@ -5,8 +5,11 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use madake_core::report_sheet::{report_csv, report_pages, ReportKind};
+use madake_core::report_sheet::{cover_sheet_svg, report_csv, report_pages, ReportKind};
 use madake_core::Project;
+
+#[path = "support/decorated.rs"]
+mod decorated;
 
 /// 回路計算の値を使う帳票は、計算プログラムの有無と版で変わるので比べない。
 const ELECTRICAL: [ReportKind; 1] = [ReportKind::LoadTable];
@@ -40,6 +43,7 @@ fn fingerprints(name: &str, project: &Project) -> String {
         let pages = format!("{:?}", report_pages(project, *kind, None));
         writeln!(out, "{name} {kind:?} csv {:016x} pages {:016x}", fnv(&csv), fnv(&pages)).unwrap();
     }
+    writeln!(out, "{name} cover {:016x}", fnv(&cover_sheet_svg(project))).unwrap();
     for (i, sheet) in project.sheets.iter().enumerate() {
         let symbols = madake_core::symbol::sheet_symbol_defs(sheet);
         let svg = format!("{:?}", madake_core::svg::project_sheet_to_svg(project, sheet.id, &symbols));
@@ -66,7 +70,8 @@ fn japanese_output_of_the_samples_does_not_change() {
             .map(|path| {
                 scope.spawn(move || {
                     let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-                    fingerprints(&name, &madake_core::io::load_project(path).unwrap())
+                    let project = madake_core::io::load_project(path).unwrap();
+                    fingerprints(&name, &project) + &fingerprints(&format!("{name} decorated"), &decorated::decorated(&project))
                 })
             })
             .collect();

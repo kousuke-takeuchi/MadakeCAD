@@ -1427,7 +1427,7 @@ function drawLegends(
 ): void {
   const legends = panelLegends(sheet);
   if (legends.length === 0) return;
-  const rows: string[][] = [LEGEND_COLUMNS.map((c) => shownWord(c)), ...legendRows(sheet)];
+  const rows: string[][] = [LEGEND_COLUMNS.map((c) => shownWord("panelLegend", c)), ...legendRows(sheet)];
   const k = scaleFactor(sheet);
   for (const legend of legends) {
     const rect = legendRect(sheet, legend);
@@ -1483,7 +1483,7 @@ function drawWireLegend(
   wireParts: WirePart[] | undefined,
   selected: boolean,
 ): void {
-  const rows: string[][] = [WIRE_LEGEND_COLUMNS.map((c) => shownWord(c)), ...wireLegendRows(sheet, wireParts)];
+  const rows: string[][] = [WIRE_LEGEND_COLUMNS.map((c) => shownWord("wireLegend", c)), ...wireLegendRows(sheet, wireParts)];
   const rect = wireLegendRect(sheet, wireParts, legend);
   const edge = selected ? theme.selection : theme.line;
   const k = scaleFactor(sheet);

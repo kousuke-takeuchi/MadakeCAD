@@ -49,7 +49,7 @@ pub const CABLE_LIST_COLUMNS: [&str; 11] = [
 ];
 
 /// [`CABLE_LIST_COLUMNS`] の英語。
-const CABLE_LIST_COLUMNS_EN: [&str; 11] = ["Cable", "Part number", "Cores", "Size (sq)", "Length (m)", "From device", "To device", "Used cores", "Spare cores", "Shield", "Sheet"];
+const CABLE_LIST_COLUMNS_EN: [&str; 11] = ["Cable", "Part number", "Cores", "Wire size (sq)", "Length (m)", "From device", "To device", "Used cores", "Spare cores", "Shield", "Sheet"];
 
 /// `lang` の列見出し ([`CABLE_LIST_COLUMNS`] と同じ並び)。
 pub fn cable_list_columns(lang: Lang) -> &'static [&'static str; 11] {

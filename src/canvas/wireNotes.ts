@@ -54,6 +54,16 @@ export function colorDisplay(color: string): string {
   return colorJa(color.trim().toLowerCase());
 }
 
+/**
+ * 図面に書く線色名を図面の言語で返す (Rust側 wire_note::color_shown と同じ規則)。英語にするのは標準の線色
+ * (`blue`など) だけで、利用者が「青」と入力した線色は入力のまま返す。比較や引き当てには`colorDisplay`を使う。
+ */
+export function colorShown(color: string): string {
+  const key = color.trim().toLowerCase();
+  const shown = shownWord("color", key);
+  return shown === key ? colorDisplay(color) : shown;
+}
+
 /** 図面用の数値整形。小数の末尾の0を落とす (0.75 → "0.75"、1.0 → "1")。 */
 function num(v: number): string {
   return v.toFixed(3).replace(/\.?0+$/, "");
@@ -77,7 +87,7 @@ export function wireNoteText(wire: Wire): string {
   const parts: string[] = [];
   if (wire.sq > 0) parts.push(`${num(wire.sq)}sq`);
   const color = (wire.color ?? "").trim();
-  if (color) parts.push(shownWord(colorDisplay(color)));
+  if (color) parts.push(colorShown(color));
   if (wire.length_m != null && wire.length_m > 0) parts.push(`${num(wire.length_m)}m`);
   // 線径も長さも無い黒の配線は注記しない (黒は既定の色。wire_note.rsと同ルール)
   if (parts.length === 1 && !(wire.sq > 0) && colorDisplay(color) === colorJa("black")) return "";

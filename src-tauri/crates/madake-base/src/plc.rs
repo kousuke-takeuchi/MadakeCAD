@@ -444,7 +444,7 @@ pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     for (points, module_ref) in plc_points_of(project, &refs).into_iter().zip(refs) {
         let label = if duplicates.contains(&module_ref) {
-            format!("{module_ref} (重複)")
+            format!("{module_ref} {}", project.lang.pick("(重複)", "(duplicate)"))
         } else {
             module_ref.clone()
         };
@@ -2338,6 +2338,16 @@ mod tests {
         add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
         project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
         assert_eq!(plc_io_rows(&project)[0][0], "PLC1 (重複)");
+    }
+
+    /// The mark of a duplicated module reference is written in the language of the report.
+    /// 重複の表示は、帳票の言語で書く。
+    #[test]
+    fn the_duplicate_mark_follows_the_language() {
+        let (mut project, _) = project_with_module(16);
+        add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
+        project.plc_assignments = vec![assignment("PLC1", "X0", "Start", "")];
+        assert_eq!(plc_io_rows(&project.shown_in(Lang::En))[0][0], "PLC1 (duplicate)");
     }
 
     /// 16点のモジュールを11ラングのページ2枚に分けて生成し、その前に空のシートを1枚挟んだ図面。

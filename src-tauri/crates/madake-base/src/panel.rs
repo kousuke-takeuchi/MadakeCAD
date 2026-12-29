@@ -53,7 +53,7 @@ pub const BALLOON_FONT: f64 = 3.0;
 pub const LEGEND_COLUMNS: [&str; 3] = ["No", "参照記号", "型番"];
 
 /// [`LEGEND_COLUMNS`] の英語。
-const LEGEND_COLUMNS_EN: [&str; 3] = ["No", "Reference designation", "Part number"];
+const LEGEND_COLUMNS_EN: [&str; 3] = ["No", "Reference", "Part number"];
 
 /// `lang` の列見出し ([`LEGEND_COLUMNS`] と同じ並び)。
 pub fn legend_columns(lang: Lang) -> &'static [&'static str; 3] {

@@ -24,7 +24,7 @@ use madake_base::symbol::{sheet_symbol_defs, DefIndex};
 pub const PANEL_WIRING_COLUMNS: [&str; 8] =
     ["盤", "機器", "型番", "端子", "線番", "行き先", "線色", "線径sq"];
 const PANEL_WIRING_COLUMNS_EN: [&str; 8] =
-    ["Panel", "Device", "Part number", "Terminal", "Wire number", "Destination", "Wire color", "Size (sq)"];
+    ["Panel", "Device", "Part number", "Terminal", "Wire number", "Destination", "Wire color", "Wire size (sq)"];
 
 /// 端子1つに繋がる電線1本。
 #[derive(Debug, Clone, PartialEq)]

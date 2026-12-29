@@ -528,7 +528,7 @@ export function revisionColumns(t: FrameTemplate): RevisionColumn[] {
   const fields: RevisionField[] = ["mark", "date", "description", "by"];
   return t.revision_block.col_w.slice(0, fields.length).map((w, i) => ({
     field: fields[i],
-    header: shownWord(REV_HEADERS[i]),
+    header: shownWord("revision", REV_HEADERS[i]),
     w,
     align: "start" as const,
   }));
@@ -908,8 +908,8 @@ export function frameLayout(
 
 /** 同梱の図枠の欄を図面の言語にする。訳した欄は、収まるように文字を縮める。 */
 function localizedCell<T extends { text?: string | null; bind?: string | null; fit?: boolean }>(cell: T): T {
-  const text = cell.text == null ? cell.text : shownWord(cell.text);
-  const bind = cell.bind == null ? cell.bind : shownWord(cell.bind);
+  const text = cell.text == null ? cell.text : shownWord("frameLabel", cell.text);
+  const bind = cell.bind == null ? cell.bind : shownWord("frameBind", cell.bind);
   return text === cell.text && bind === cell.bind ? cell : { ...cell, text, bind, fit: true };
 }
 

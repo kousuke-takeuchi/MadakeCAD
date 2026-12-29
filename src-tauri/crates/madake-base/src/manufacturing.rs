@@ -16,7 +16,7 @@ pub const HARNESS_COLUMNS: [&str; 12] = [
 ];
 
 /// [`HARNESS_COLUMNS`] の英語。
-const HARNESS_COLUMNS_EN: [&str; 12] = ["Harness", "Sheet", "From", "To", "Wire number", "Wire color", "Size (sq)", "Length (m)", "Wire part number", "Cable core", "From end treatment", "To end treatment"];
+const HARNESS_COLUMNS_EN: [&str; 12] = ["Harness", "Sheet", "From", "To", "Wire number", "Wire color", "Wire size (sq)", "Length (m)", "Wire part number", "Cable core", "From end treatment", "To end treatment"];
 
 /// `lang` の列見出し ([`HARNESS_COLUMNS`] と同じ並び)。
 pub fn harness_columns(lang: Lang) -> &'static [&'static str; 12] {
@@ -29,7 +29,7 @@ pub fn harness_columns(lang: Lang) -> &'static [&'static str; 12] {
 pub const MARK_TUBE_COLUMNS: [&str; 8] = ["線番", "端子", "行き先", "シート", "線色", "線径sq", "ケーブル芯", "個数"];
 
 /// [`MARK_TUBE_COLUMNS`] の英語。
-const MARK_TUBE_COLUMNS_EN: [&str; 8] = ["Wire number", "Terminal", "Destination", "Sheet", "Wire color", "Size (sq)", "Cable core", "Quantity"];
+const MARK_TUBE_COLUMNS_EN: [&str; 8] = ["Wire number", "Terminal", "Destination", "Sheet", "Wire color", "Wire size (sq)", "Cable core", "Quantity"];
 
 /// `lang` の列見出し ([`MARK_TUBE_COLUMNS`] と同じ並び)。
 pub fn mark_tube_columns(lang: Lang) -> &'static [&'static str; 8] {
@@ -42,7 +42,7 @@ pub const WIRE_CUT_COLUMNS: [&str; 10] =
     ["線番", "From", "To", "電線品番", "線色", "線径sq", "長さm", "From端末処理", "To端末処理", "シート"];
 
 /// [`WIRE_CUT_COLUMNS`] の英語。
-const WIRE_CUT_COLUMNS_EN: [&str; 10] = ["Wire number", "From", "To", "Wire part number", "Wire color", "Size (sq)", "Length (m)", "From end treatment", "To end treatment", "Sheet"];
+const WIRE_CUT_COLUMNS_EN: [&str; 10] = ["Wire number", "From", "To", "Wire part number", "Wire color", "Wire size (sq)", "Length (m)", "From end treatment", "To end treatment", "Sheet"];
 
 /// `lang` の列見出し ([`WIRE_CUT_COLUMNS`] と同じ並び)。
 pub fn wire_cut_columns(lang: Lang) -> &'static [&'static str; 10] {

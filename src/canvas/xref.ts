@@ -218,8 +218,8 @@ function destNamesFrom(sites: Map<string, NetSite[]>, sheetId: string, name: str
   }
   if (names.length === 0) return null;
   if (names.length === 1) return names[0];
-  const head = `${names[0]}${shownWord(DEST_SEPARATOR)}${names[1]}`;
-  return names.length === 2 ? head : `${head}${shownWord(DEST_MORE)}`;
+  const head = `${names[0]}${shownWord("destination", DEST_SEPARATOR)}${names[1]}`;
+  return names.length === 2 ? head : `${head}${shownWord("destination", DEST_MORE)}`;
 }
 
 /** デバイス (参照記号) が置かれている場所 (どのシートのどのゾーンか、G13)。 */

@@ -174,7 +174,7 @@ pub fn bom_part_numbers(project: &Project) -> Vec<String> {
     let mut out: Vec<String> = base_bom_rows(project)
         .into_iter()
         .map(|r| r[2].trim().to_string())
-        .filter(|p| !p.is_empty() && p != BOM_WIRE_UNASSIGNED && p != BOM_WIRE_UNASSIGNED_EN)
+        .filter(|p| !p.is_empty() && p != bom_wire_unassigned(project.lang))
         .collect();
     out.sort();
     out.dedup();
@@ -203,7 +203,7 @@ pub fn bom_rows_with(project: &Project, catalog: &BomCatalog) -> Vec<Vec<String>
     let mut rows: Vec<Vec<String>> = base_bom_rows(project)
         .into_iter()
         .map(|mut row| {
-            let hit = catalog.get(row[2].trim()).filter(|_| row[2] != BOM_WIRE_UNASSIGNED && row[2] != BOM_WIRE_UNASSIGNED_EN);
+            let hit = catalog.get(row[2].trim()).filter(|_| row[2] != bom_wire_unassigned(project.lang));
             let qty = row[4].split_whitespace().next().and_then(|q| q.parse::<f64>().ok());
             let price = hit.and_then(|e| e.unit_price);
             let amount = price.zip(qty).map(|(p, q)| p * q);
@@ -226,7 +226,7 @@ pub fn bom_rows_with(project: &Project, catalog: &BomCatalog) -> Vec<Vec<String>
     let note = if unpriced > 0 {
         match project.lang {
             Lang::Ja => format!("単価未登録 {unpriced} 行を除く"),
-            Lang::En => format!("Excludes {unpriced} rows without a unit price"),
+            Lang::En => format!("Excludes {} without a unit price", crate::lang::counted(unpriced, "row", "rows")),
         }
     } else {
         String::new()
@@ -564,7 +564,14 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// 電線集約行のうち、電線品番が引けなかった配線をまとめる行の「型番/値」欄。
 pub const BOM_WIRE_UNASSIGNED: &str = "(未割当)";
-const BOM_WIRE_UNASSIGNED_EN: &str = "(unassigned)";
+
+/// `lang` の部品表で、品番のない電線の行に書く語。部品表を作った言語の語だけを特別に扱う。
+fn bom_wire_unassigned(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ja => BOM_WIRE_UNASSIGNED,
+        Lang::En => "(unassigned)",
+    }
+}
 
 /// 電線集約行の「シンボル」欄に立てる印。回路のシンボルではなく配線の集約行であることを表す。
 pub const BOM_WIRE_KIND: &str = "電線";
@@ -610,7 +617,7 @@ fn wire_rollup_rows(project: &Project) -> Vec<Vec<String>> {
         rows.push(vec![
             String::new(),
             String::new(),
-            project.lang.pick(BOM_WIRE_UNASSIGNED, BOM_WIRE_UNASSIGNED_EN).into(),
+            bom_wire_unassigned(project.lang).into(),
             project.lang.pick(BOM_WIRE_KIND, "Wire").into(),
             format!("{unassigned:.2} m"),
         ]);
@@ -657,7 +664,7 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
 ];
 
 /// [`WIRE_LIST_COLUMNS`] の英語。
-const WIRE_LIST_COLUMNS_EN: [&str; 12] = ["Sheet", "From", "To", "Mate", "Note", "Wire number", "Wire color", "Size (sq)", "Length (m)", "Wire part number", "Harness", "Cable core"];
+const WIRE_LIST_COLUMNS_EN: [&str; 12] = ["Sheet", "From", "To", "Mate", "Note", "Wire number", "Wire color", "Wire size (sq)", "Length (m)", "Wire part number", "Harness", "Cable core"];
 
 /// `lang` の列見出し ([`WIRE_LIST_COLUMNS`] と同じ並び)。
 pub fn wire_list_columns_of(lang: Lang) -> &'static [&'static str; 12] {
@@ -1286,6 +1293,31 @@ mod tests {
         assert_eq!((totals[1][8].as_str(), totals[1][9].as_str()), ("USD", "1.25"));
         assert_eq!(totals[0][6], "単価未登録 1 行を除く");
         assert!(rows.len() >= 2 && rows[rows.len() - 2..].iter().all(|r| r[2] == BOM_TOTAL), "合計行は末尾");
+    }
+
+    /// The English total row counts unpriced rows with the right singular and plural.
+    /// 英語の合計行は、単価のない行の数を、1行なら単数形、2行以上なら複数形で書く。
+    #[test]
+    fn the_english_total_note_uses_singular_and_plural() {
+        let project = priced_project();
+        let note = |priced: &[&str]| {
+            let catalog: BomCatalog = priced.iter().map(|p| (p.to_string(), entry("M", "N", Some(1.0), "JPY"))).collect();
+            bom_rows_with(&project.shown_in(Lang::En), &catalog).last().unwrap()[6].clone()
+        };
+        assert_eq!(note(&["SAMPLE-A", "SAMPLE-B"]), "Excludes 1 row without a unit price");
+        assert_eq!(note(&["SAMPLE-A"]), "Excludes 2 rows without a unit price");
+    }
+
+    /// A part number typed as the English word for "unassigned" is an ordinary part number in Japanese reports.
+    /// 日本語の部品表では、型番に (unassigned) と入力した部品も普通の型番として扱う。
+    #[test]
+    fn the_english_unassigned_word_is_an_ordinary_part_number_in_japanese() {
+        let project = one_wire_project(|w| {
+            w.length_m = Some(4.0);
+            w.part_no = Some("(unassigned)".into());
+        });
+        assert_eq!(bom_part_numbers(&project), ["(unassigned)"]);
+        assert!(bom_part_numbers(&project.shown_in(Lang::En)).is_empty());
     }
 
     /// The part numbers looked up in the parts catalog are every non-empty part number in the BOM, once each, without the "(unassigned)" wire row.

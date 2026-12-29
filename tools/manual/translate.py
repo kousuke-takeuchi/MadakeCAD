@@ -36,8 +36,8 @@ QUOTED = re.compile(r"［([^［］]+)］|「([^「」]+)」")
 KEPT = (
     "madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続できませんでした)。",
     "アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。",
-    "線色,線径sq,電線品番,備考", "アドレス,信号名,コメント",
-    "操作した機器", "コイルによる動作", "赤 / 黒", "直流", "日本語", "中文",
+    "線色,線径sq,電線品番,備考",
+    "操作した機器", "コイルによる動作", "直流", "日本語", "中文",
 )
 HEADER = "# English translation of the MadakeCAD manual. Edit with tools/manual/translate.py or by hand.\n"
 

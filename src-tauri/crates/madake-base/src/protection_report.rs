@@ -24,7 +24,7 @@ pub const PROTECTION_TABLE_COLUMNS: [&str; 12] = [
 ];
 
 /// [`PROTECTION_TABLE_COLUMNS`] の英語。
-const PROTECTION_TABLE_COLUMNS_EN: [&str; 12] = ["Sheet", "Protective device", "Type", "Rated current (A)", "Breaking capacity (kA)", "Short-circuit current (kA)", "Protected wires", "Smallest size (sq)", "Smallest ampacity (A)", "Wire verdict", "Breaking capacity verdict", "Reason"];
+const PROTECTION_TABLE_COLUMNS_EN: [&str; 12] = ["Sheet", "Protective device", "Type", "Rated current (A)", "Breaking capacity (kA)", "Short-circuit current (kA)", "Protected wires", "Smallest size (sq)", "Smallest ampacity (A)", "Wire judgement", "Breaking capacity judgement", "Reason"];
 
 /// `lang` の列見出し ([`PROTECTION_TABLE_COLUMNS`] と同じ並び)。
 pub fn protection_table_columns(lang: Lang) -> &'static [&'static str; 12] {
@@ -39,7 +39,7 @@ pub const LOAD_TABLE_COLUMNS: [&str; 11] = [
 ];
 
 /// [`LOAD_TABLE_COLUMNS`] の英語。
-const LOAD_TABLE_COLUMNS_EN: [&str; 11] = ["Sheet", "Device", "Name", "Supply", "Rated voltage", "Rated current (A)", "Calculated current (A)", "Load voltage (V)", "Voltage drop (%)", "Voltage drop verdict", "Reason"];
+const LOAD_TABLE_COLUMNS_EN: [&str; 11] = ["Sheet", "Device", "Name", "Supply type", "Rated voltage", "Rated current (A)", "Calculated current (A)", "Load voltage (V)", "Voltage drop (%)", "Voltage drop judgement", "Reason"];
 
 /// `lang` の列見出し ([`LOAD_TABLE_COLUMNS`] と同じ並び)。
 pub fn load_table_columns(lang: Lang) -> &'static [&'static str; 11] {
@@ -80,7 +80,7 @@ fn kind_label(kind: Option<&str>, lang: Lang) -> &str {
         Some("fuse") => lang.pick("ヒューズ", "Fuse"),
         Some("mccb") => lang.pick("配線用遮断器", "Molded case circuit breaker"),
         Some("mcb") => lang.pick("小形遮断器", "Miniature circuit breaker"),
-        Some("elcb") => lang.pick("漏電遮断器", "Earth leakage circuit breaker"),
+        Some("elcb") => lang.pick("漏電遮断器", "Earth leakage breaker"),
         Some("thermal") => lang.pick("サーマルリレー", "Thermal relay"),
         Some(other) => other,
         None => "",
@@ -126,7 +126,7 @@ pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
                 optional(g.thinnest.and_then(|t| t.1)),
                 verdict_label(g.wire_verdict, lang).to_string(),
                 g.breaking_verdict.map_or(lang.pick(NOT_APPLICABLE, "Not applicable"), |v| verdict_label(v, lang)).to_string(),
-                notes.join(lang.pick("。", "; ")),
+                notes.join(lang.pick("。", ". ")),
             ]
         })
         .collect();
@@ -217,7 +217,7 @@ fn load_row(
         match sink.drop_percent {
             Some(p) if p > limit + 1e-9 => row[9] = verdict_label(Verdict::Excess, lang).into(),
             Some(_) if sink.amps.is_some() => row[9] = verdict_label(Verdict::Pass, lang).into(),
-            _ => row[10] = reasons.map(|r| r.join(lang.pick("。", "; "))).unwrap_or_default(),
+            _ => row[10] = reasons.map(|r| r.join(lang.pick("。", ". "))).unwrap_or_default(),
         }
         if row[9] == verdict_label(Verdict::NotJudged, lang) && row[10].is_empty() {
             row[10] = if sink.amps.is_some() {

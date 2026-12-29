@@ -4,6 +4,7 @@
 // 選んだ図枠を当てて描く。図枠そのものが主題なので回路・グリッドは隠す。
 // 値が空になる表題欄の欄には、そこへ何が入るかを`{バインド}`の青字で重ねる。
 import { onMounted, ref, watch } from "vue";
+import { drawingLang } from "../canvas/drawingLang";
 import { drawFramePreview } from "../canvas/framePreview";
 import { withSystemFont } from "../canvas/strokeFont";
 import type { BindContext, FrameTemplate } from "../canvas/frameTemplate";
@@ -39,7 +40,7 @@ function drawPreview() {
 
 onMounted(draw);
 watch(
-  () => [props.template, props.sheet, props.bind, props.width, props.height],
+  () => [props.template, props.sheet, props.bind, props.width, props.height, drawingLang.value],
   draw,
   { flush: "post", deep: true },
 );

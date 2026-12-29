@@ -8,6 +8,9 @@ use madake_core::report_sheet::{report_csv, report_pages, ReportKind};
 use madake_core::{Entity, Lang, Localize, Project};
 use serde_json::Value;
 
+#[path = "support/decorated.rs"]
+mod decorated;
+
 const KINDS: [ReportKind; 15] = [
     ReportKind::WireList,
     ReportKind::TerminalChart,
@@ -145,6 +148,7 @@ fn broken(project: &Project) -> Vec<(&'static str, Project)> {
         })),
         ("alternating", attrs(&[("voltage", "AC100")])),
         ("end treatments", with_treatments(project)),
+        ("decorated", decorated::decorated(project)),
     ]
 }
 
@@ -247,4 +251,27 @@ fn reports_and_drawings_have_no_japanese() {
             }
         }
     }));
+}
+
+/// On the English report pages no column heading is cut, for every report and the cover, also with the end treatment columns.
+/// 英語の帳票のページと表紙では、端末処理の列があるときも、列見出しが省略されません。
+#[test]
+fn english_headings_are_not_cut() {
+    for (name, sample) in samples() {
+        let project = with_treatments(&sample);
+        let project = &*project.shown_in(Lang::En);
+        for kind in KINDS.into_iter().filter(|k| *k != ReportKind::TerminalDiagram && *k != ReportKind::PanelWiring) {
+            let Ok(csv) = report_csv(project, kind, None) else { continue };
+            let page = report_pages(project, kind, None).unwrap().remove(0);
+            // 図面のページは見出しを空白で折り返すので、語ごとにページにあることを確認する
+            let head = csv.lines().next().unwrap().trim_start_matches('\u{feff}');
+            let headings: Vec<&str> = head.split(',').collect();
+            for word in headings.iter().skip(usize::from(kind == ReportKind::TerminalChart)).flat_map(|h| h.split(' ')) {
+                let shown = page.lines().any(|l| l.split(['<', '>', ' ']).any(|w| w == word));
+                assert!(shown, "{name} {kind:?}: {word}");
+            }
+        }
+        let cover = madake_core::report_sheet::cover_sheet_svg(project);
+        assert!(["Sheet name", "Drawing no.", "Title"].iter().all(|h| cover.contains(&format!(">{h}<"))), "{name}");
+    }
 }

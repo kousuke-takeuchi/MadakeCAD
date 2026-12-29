@@ -2,6 +2,7 @@
 // テンプレートのミニ描画 (テンプレート選択ダイアログのサムネイル・大プレビュー)。
 // 図面キャンバスと同じレンダラで描くので、図面記法を変えるとプレビューにも効く。
 import { onMounted, ref, watch } from "vue";
+import { drawingLang } from "../canvas/drawingLang";
 import { renderSheet } from "../canvas/renderer";
 import { withSystemFont } from "../canvas/strokeFont";
 import { fitPreview, templateEntities, templateSheet } from "../canvas/templatePreview";
@@ -42,7 +43,7 @@ function drawPreview() {
 
 onMounted(draw);
 watch(
-  () => [props.template.id, props.width, props.height, props.labels, doc.symbols.length],
+  () => [props.template.id, props.width, props.height, props.labels, doc.symbols.length, drawingLang.value],
   draw,
   { flush: "post" },
 );

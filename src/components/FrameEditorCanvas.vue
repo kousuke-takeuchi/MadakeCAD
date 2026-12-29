@@ -26,6 +26,7 @@ import {
   type FrameItem,
   type Pt,
 } from "../canvas/frameEditor";
+import { drawingLang, shownWord } from "../canvas/drawingLang";
 import { REV_HEADERS, resolveBinds, zoneLabel, type FrameTemplate } from "../canvas/frameTemplate";
 import { frameEditorTheme as ink } from "../canvas/theme";
 import { Viewport } from "../canvas/viewport";
@@ -160,7 +161,7 @@ function paint() {
   rect(ctx, tb.x, tb.y - rowH, tpl.title_block.w, rowH);
   tpl.revision_block.col_w.forEach((w, i) => {
     if (i > 0) line(ctx, { x, y: tb.y - rowH }, { x, y: tb.y });
-    text(ctx, REV_HEADERS[i] ?? "", { x: x + w / 2, y: tb.y - rowH / 2 + 1 }, 2.5, "center");
+    text(ctx, shownWord("revision", REV_HEADERS[i] ?? ""), { x: x + w / 2, y: tb.y - rowH / 2 + 1 }, 2.5, "center");
     x += w;
   });
 
@@ -309,7 +310,7 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 watch(
-  () => [editor.draft, editor.selection, editor.hidePlaceholders, editor.showValues, editor.tool],
+  () => [editor.draft, editor.selection, editor.hidePlaceholders, editor.showValues, editor.tool, drawingLang.value],
   () => paint(),
   { deep: true, flush: "post" },
 );
