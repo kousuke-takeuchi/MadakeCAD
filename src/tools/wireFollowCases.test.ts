@@ -1,15 +1,17 @@
 // 画面での追従の結果を、Rust側のテスト (madake-core tests/wire_follow.rs) が書いた一覧と比べる。
 import { describe, expect, it } from "vitest";
 import recorded from "../../src-tauri/crates/madake-core/tests/fixtures/wire_follow_cases.json";
-import type { Entity, PinDir, Point, Sheet, SymbolDef } from "../ipc";
+import type { CableCore, Entity, PinDir, Point, Sheet, SymbolDef } from "../ipc";
 import { changesConnections } from "./connectivity";
 import { planTransform, selectionPivot, type Transform } from "./connectedTransform";
 
 type XY = [number, number];
 type Item =
-  | { kind: "symbol"; id: string; at: XY; rotation: number; mirror: boolean; pins: [number, number, PinDir, string][] }
+  | { kind: "symbol"; id: string; at: XY; rotation: number; mirror: boolean; pins: [number, number, PinDir, string][]; block?: { symbol_id: string; jumpers: string } }
   | { kind: "wire"; id: string; points: XY[] }
-  | { kind: "junction" | "net_label"; id: string; at: XY }
+  | { kind: "junction"; id: string; at: XY }
+  | { kind: "net_label"; id: string; at: XY; name: string }
+  | { kind: "run_cable"; id: string; run: XY[]; cores: Pick<CableCore, "end_a" | "end_b">[] }
   | { kind: "cable"; id: string; points: XY[]; cores: string[] };
 interface Cases {
   sheets: Record<string, Item[]>;
@@ -33,12 +35,15 @@ function build(items: Item[]) {
   for (const item of items) {
     if (item.kind === "symbol") {
       const pins = item.pins.map(([x, y, dir, number]) => ({ number, name: "", at: { x, y }, dir }));
-      defs.set(item.id, { pins } as unknown as SymbolDef);
-      entities[item.id] = { ...item, at: point(item.at) } as unknown as Entity;
+      const symbol_id = item.block?.symbol_id ?? "part";
+      defs.set(item.id, { id: symbol_id, pins } as unknown as SymbolDef);
+      entities[item.id] = { ...item, symbol_id, attrs: item.block ? { jumpers: item.block.jumpers } : {}, at: point(item.at) } as unknown as Entity;
     } else if (item.kind === "wire") {
       entities[item.id] = { ...item, points: item.points.map(point) } as unknown as Entity;
     } else if (item.kind === "cable") {
       entities[item.id] = { ...item, points: item.points.map(point), cores: item.cores.map((wire) => ({ wire })) } as unknown as Entity;
+    } else if (item.kind === "run_cable") {
+      entities[item.id] = { ...item, kind: "cable", points: [], run: item.run.map(point) } as unknown as Entity;
     } else entities[item.id] = { ...item, at: point(item.at) } as unknown as Entity;
   }
   return { sheet: { entities } as unknown as Sheet, defs };

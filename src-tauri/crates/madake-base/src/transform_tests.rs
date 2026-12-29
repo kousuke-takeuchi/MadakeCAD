@@ -1437,3 +1437,40 @@ fn a_cable_definition_line_follows_the_moved_terminal_strip() {
         assert_eq!(snapshot(&engine), before);
     }
 }
+
+/// Turning a selection is still refused for a wire end that joins another net when a part in the selection only swaps its own two pins.
+/// 選んだ部品の2つのピンが入れ替わるだけのときも、一緒に選んだ配線の端がほかの接続につながる反転は断る。
+#[test]
+fn a_part_that_swaps_its_pins_does_not_excuse_a_joining_wire() {
+    for follows in [true, false] {
+        // 部品は x=20 で左右が入れ替わる。配線5の端は (35,50) に移り、縦の配線6の途中に載る
+        let entities = vec![
+            sym(1, 20.0, 40.0),
+            wire(3, &[(27.5, 40.0), (60.0, 40.0)]),
+            wire(4, &[(12.5, 40.0), (0.0, 40.0)]),
+            wire(5, &[(0.0, 50.0), (5.0, 50.0)]),
+            wire(6, &[(35.0, 45.0), (35.0, 55.0)]),
+        ];
+        let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+        let ids: &[u128] = if follows { &[1, 5] } else { &[1, 3, 4, 5] };
+        let result = engine.execute(command(sheet, ids, mirror_x(20.0, 40.0), true));
+        assert!(result.is_err_and(|e| e.to_string().contains("接続が変わる")), "{ids:?}: {:?}", connections(&engine));
+    }
+}
+
+/// Turning a wire away from the wire it branched from is allowed, because it joins nothing.
+/// 枝分かれしていた配線を回転して離すだけなら、何もつながらないので実行する。
+#[test]
+fn turning_a_branch_away_from_its_wire_is_allowed() {
+    let entities = vec![
+        wire(1, &[(0.0, 0.0), (20.0, 0.0)]),
+        wire(2, &[(10.0, 0.0), (10.0, 20.0)]),
+        junction(3, 10.0, 0.0),
+    ];
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+    let before = snapshot(&engine);
+    engine.execute(command(sheet, &[2], rotate(10.0, 10.0), true)).unwrap();
+    assert_eq!(connections(&engine), [vec![id(1)], vec![id(2)]]);
+    engine.undo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), before);
+}
