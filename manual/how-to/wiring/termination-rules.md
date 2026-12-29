@@ -2,9 +2,15 @@
 
 線径と端子の種類から端末処理の初期値を決めるルールと、1つの端子に接続できる電線の本数と線径を登録します。
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 ## 端末処理のルールを登録する
 
 ルールはプロジェクト全体で1つです。［接続順の編集］の画面で、端末処理の初期値に使用します。
+
+```{image} /_images/wiring-termination-rules.png
+:alt: 行を1つ追加した［端末処理のルール］の画面。手順2から4の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブの［端末処理のルール...］をクリックします。
@@ -38,6 +44,10 @@
 :class: prereq
 部品の型番が部品DBに登録されていること。
 :::
+
+```{image} /_images/wiring-terminal-capacity.png
+:alt: K1の型番を部品DBのサンプル部品「MDK-RLY-24V」に変更して開いた［端子の容量］の画面。手順3と5の位置に番号があります。
+```
 
 :::{div} steps
 1. 図面で部品を選択します。

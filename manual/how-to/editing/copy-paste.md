@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 要素を選択
 - コピー
@@ -15,6 +17,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/editing-copy-paste.png
+:alt: K1の接点と表示灯L1の行をコピーして、貼り付け位置を指定している画面。手順1と4の位置に番号があります。
+```
 
 :::{div} steps
 1. コピーする要素を選択します。

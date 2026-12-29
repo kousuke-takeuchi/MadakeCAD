@@ -7,6 +7,8 @@
 1. 使うプロバイダの契約、CLI、またはローカルのOllamaを用意していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［設定］
 - ［エージェント］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-provider-settings`: 設定の画面の［エージェント］。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/agent-provider-settings.png
+:alt: 設定の画面の［エージェント］。［プロバイダ:］で［Anthropic Claude (APIキー)］を選択しています。
+```
 
 :::{div} steps
 1. 画面右上の歯車の形のボタン（［設定］）をクリックします。

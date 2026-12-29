@@ -8,6 +8,8 @@
 2. 書き出すシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 03-control-power-supply.mdkproj </samples/03-control-power-supply.mdkproj>`を開いた状態です（{doc}`/tutorials/control-power`）。
+
 :::{div} flow
 - ［読み込み/書き出し］タブ
 - ［DXF］
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`export-dxf-ribbon`: ［読み込み/書き出し］タブ。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/export-dxf-ribbon.png
+:alt: ［読み込み/書き出し］タブのリボン。シートのタブ、［読み込み/書き出し］タブ、［DXF］に番号を付けています。
+```
 
 :::{div} steps
 1. 書き出すシートのタブをクリックして、表示します。

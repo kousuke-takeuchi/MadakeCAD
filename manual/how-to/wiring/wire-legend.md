@@ -9,6 +9,8 @@
 3. 配線を引いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［電線品番凡例］
 - 配置位置をクリック
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-legend`: 配置した凡例の表。
-:::
+```{image} /_images/wiring-legend.png
+:alt: 図面に配置した電線品番の凡例の表。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。

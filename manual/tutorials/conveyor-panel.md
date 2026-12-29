@@ -9,6 +9,8 @@
 3. {doc}`/tutorials/motor-starter`、{doc}`/tutorials/emergency-stop`、{doc}`/tutorials/plc-io`を確認していること。
 :::
 
+途中の手順の画面の例は、完成した見本ファイルを開いた状態です。
+
 :::{div} flow
 - 主回路を作図
 - 制御電源を作図
@@ -471,6 +473,10 @@ G1、M1、PE1、PE2、PX1、SV1は盤の外の機器のため、一覧に残し�
 ```
 
 ## 8. 帳票とPDFを書き出す
+
+```{image} /_images/tutorials-conveyor-pdf-book.png
+:alt: 図面一式をPDF1ファイルへ出力する画面。
+```
 
 :::{div} steps
 1. ［レポート］タブの［端子台チャート］で、X1とX2の接続を書き出します（{doc}`/how-to/reports/terminal-chart`）。

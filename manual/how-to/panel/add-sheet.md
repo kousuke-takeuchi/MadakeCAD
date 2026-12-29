@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［シートを追加］
 - ［盤レイアウト］
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-add-sheet`: シートのタブ行の［シートを追加］のメニュー。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/panel-add-sheet.png
+:alt: シートのタブの右にある［シートを追加］を開き、［盤レイアウト］を選ぶメニュー。
+```
 
 :::{div} steps
 1. シートのタブの右にある［シートを追加］（＋）をクリックします。

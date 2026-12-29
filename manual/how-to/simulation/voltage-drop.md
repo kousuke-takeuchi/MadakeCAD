@@ -8,6 +8,8 @@
 2. 電線に長さと線径を入力していること。
 :::
 
+画面の例は、{download}`見本ファイル 01-push-button-lamp.mdkproj </samples/01-push-button-lamp.mdkproj>`を開き、L1までの電線に長さ 5 m を入力した状態です（{doc}`/tutorials/push-button-lamp`）。
+
 :::{div} flow
 - ［電圧降下］を選択
 - 行をクリック
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`simulation-voltage-drop`: 内訳を開いた［電圧降下］の一覧。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/simulation-voltage-drop.png
+:alt: ［電圧降下］の一覧。タブと、ランプL1の行の位置。
+```
 
 :::{div} steps
 1. ［電圧降下］をクリックします。
@@ -30,6 +31,10 @@
 :class: result
 部品が選択され、区間ごとの電線、長さ、電圧降下が表示されます。［図面に重ねる］がオンの場合は、負荷までの配線が強調されます。
 :::
+
+```{image} /_images/simulation-voltage-drop-sections.png
+:alt: ランプL1の区間ごとの内訳と、往復の合計。
+```
 
 ## 一覧の見方
 

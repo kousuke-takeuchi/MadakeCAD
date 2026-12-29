@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［図枠テンプレート］
 - テンプレートを選択
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-frame-template`: 図枠テンプレートの画面。
-:::
+```{image} /_images/sheets-frame-template.png
+:alt: 図枠テンプレートの画面。左に図枠の一覧、中央にプレビュー、下に［適用範囲:］と［OK］があります。
+```
 
 :::{div} steps
 1. ［プロジェクト］タブをクリックします。
@@ -51,7 +52,7 @@
 ## ユーザーの図枠を追加する
 
 :::{div} steps
-1. ［+ JSONを読み込み…］をクリックします。
+1. ［図枠テンプレートのフォルダを開く］をクリックします。
 2. 表示されたフォルダに、図枠のJSONファイルを置きます。
 3. 図枠テンプレートの画面を閉じて、もう一度開きます。
 :::

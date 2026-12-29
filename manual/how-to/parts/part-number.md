@@ -7,6 +7,8 @@
 1. 図面に部品が配置されていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 部品を選択
 - ［型番/値］を入力
@@ -15,13 +17,12 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-number-properties`: 部品を選択した状態の［プロパティ］。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/parts-number-properties.png
+:alt: ランプ L1 を選択し、［プロパティ］の［型番/値］を表示した画面。
+```
 
 :::{div} steps
-1. 図面の部品を選択します。
+1. 図面の部品（例では L1）を選択します。
 2. ［プロパティ］の［型番/値］に型番を入力します。
 3. ［適用］をクリックします。
 :::

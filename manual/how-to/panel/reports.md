@@ -7,6 +7,8 @@
 1. 盤レイアウトシートに部品を配置していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［配置表］
 - 出力形式を選択
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-report`: ［帳票の生成］の画面。手順2から4の位置に番号を付ける。
-:::
+```{image} /_images/panel-report.png
+:alt: 盤内部品配置表を選んだ［帳票の生成］の画面。
+```
 
 :::{div} steps
 1. ［パネル］タブの［配置表］をクリックします。盤内配線図の場合は［盤内配線図］をクリックします。

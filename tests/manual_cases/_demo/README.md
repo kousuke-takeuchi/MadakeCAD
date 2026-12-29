@@ -40,7 +40,7 @@ scripts/seed-demo.sh --app-data
 | `demo-import.dxf` | DXFの図面。線分のレイヤー `WIRES` と、文字を持つ。文字コードはUTF-8 |
 | `demo-import-nolayer.dxf` | DXFの図面。線分のレイヤーは `LINES` と `OUTLINE` で、名前に WIRE を含むレイヤーが無い |
 | `demo-plc-io.csv` | PLC I/O割付表のCSV。1行目は `アドレス,信号名,コメント`、2行目は `X0,手動送り,`、3行目は `X1,リセット,盤面` |
-| `demo-draft.json` | 機能シートの下書きの依頼ファイル。内容は説明書の「機能シートを下書きする」のページの例と同じ（`name` は「電源まわり」、`source_path` は `demo-conveyor.mdkproj`） |
+| `demo-draft.json` | 機能シートの下書きの依頼ファイル。`name` は「電源まわり」、`columns` は BT1 と F1、PB2、`source_path` は `demo-conveyor.mdkproj` |
 | `demo-commands.json` | `madake exec` に渡すコマンドの配列。「制御回路」シートに直流電源 BT2 を1つ配置する。シートのIDは固定で、シードが書き込む |
 | `demo-wire-parts.json` | 電線品番表を登録するコマンドの配列。内容は、使うテストケースの前提条件に書いてある |
 

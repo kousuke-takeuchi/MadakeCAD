@@ -7,6 +7,8 @@
 1. 端子台を配置したシートを表示していること。端子台は、部品挿入の画面の［端子台(N極)］で配置します。詳しくは{doc}`/how-to/symbols/index`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［端子台エディタ］
@@ -15,15 +17,13 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-open-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/terminals-open-ribbon.png
+:alt: ［レポート］タブと［端子台エディタ］の位置。
+```
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-open-editor`: 端子台エディタ。手順3の位置に番号を付ける。
-:::
+```{image} /_images/terminals-open-editor.png
+:alt: 端子台X1を表示した端子台エディタ。上部の一覧の位置。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。

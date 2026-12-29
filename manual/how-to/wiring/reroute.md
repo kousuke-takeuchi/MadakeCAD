@@ -7,6 +7,8 @@
 1. 配線がある回路図シートを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［配線の引き直し］
 - 対象を選択
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-reroute`: 配線の引き直しの画面。
-:::
+```{image} /_images/wiring-reroute.png
+:alt: ［配線の引き直し］の画面。手順3と4の位置に番号があります。
+```
 
 :::{div} steps
 1. 一部の配線だけを引き直す場合は、先に配線を選択します。

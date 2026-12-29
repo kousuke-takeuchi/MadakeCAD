@@ -9,6 +9,8 @@
 1. MadakeCADを起動していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 画面右上の歯車ボタン
 - ［一般］
@@ -20,10 +22,9 @@
 
 英語の表示で操作する場合の名称を、かっこ内に示します。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`settings-language`: 設定の画面の［一般］。手順1、2、3の位置に番号を付ける。
-:::
+```{image} /_images/settings-language.png
+:alt: 設定の画面の［一般］。［一般］、［表示言語:］、［OK］に番号を付けています。
+```
 
 :::{div} steps
 1. 画面右上の歯車ボタン（英語の表示では「Settings」）をクリックします。

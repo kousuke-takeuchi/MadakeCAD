@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 06-timer-flicker.mdkproj </samples/06-timer-flicker.mdkproj>`を開いた状態です（{doc}`/tutorials/timer-flicker`）。
+
 :::{div} flow
 - コイルを配置
 - 接点を配置
@@ -28,10 +30,9 @@
 
 ## コイルと接点を配置する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`symbols-timer`: タイマのコイルと限時接点を配置し、コイルの下に接点表がある状態。
-:::
+```{image} /_images/symbols-timer.png
+:alt: タイマのコイル K1 の下に接点表があり、限時接点 K1 が同じ参照記号になっている図面。
+```
 
 :::{div} steps
 1. ［回路図］タブの［部品挿入］をクリックします。

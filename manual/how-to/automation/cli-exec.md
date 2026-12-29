@@ -8,6 +8,8 @@ JSONファイルに書いた編集コマンドを順に実行します。元に�
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - シートIDを確認
 - JSONファイルを作成
@@ -61,6 +63,10 @@ JSONファイルに書いた編集コマンドを順に実行します。元に�
    madake redo
    ```
 :::
+
+```{image} /_images/automation-exec-after.png
+:alt: ファイルを実行したあとの図面。左上に直流電源BT2が追加されています。
+```
 
 :::{admonition} 結果
 :class: result

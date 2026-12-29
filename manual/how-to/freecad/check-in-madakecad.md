@@ -7,6 +7,8 @@ FreeCADから書き込んだ対応付けと長さを、MadakeCADのプロパテ�
 1. FreeCADから、対応付けまたは長さを書き込んでいること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。3D対応付けと電線の長さは、撮影用に書き込んだ例です。見本ファイルには含まれていません。
+
 :::{div} flow
 - 部品または配線を選択
 - プロパティを確認
@@ -15,10 +17,13 @@ FreeCADから書き込んだ対応付けと長さを、MadakeCADのプロパテ�
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-mad-part-link`: 部品のプロパティの［3D対応付け］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/freecad-mad-part-link.png
+:alt: 電動機M1を選択し、プロパティの［3D対応付け］にFreeCADのオブジェクト名と配置が表示された状態。
+```
+
+```{image} /_images/freecad-mad-wire-length.png
+:alt: 長さを書き戻した配線を選択し、［長さ m］の横に［FreeCAD計測］が表示された状態。
+```
 
 :::{div} steps
 1. 対応付けた部品をクリックして選択します。
@@ -34,11 +39,6 @@ FreeCADから書き込んだ対応付けと長さを、MadakeCADのプロパテ�
 :::
 
 ［3D対応付け］にポインタを合わせると、FreeCADのファイルのパスが表示されます。
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-mad-wire-length`: 配線のプロパティの［長さ m］と［FreeCAD計測］。手順4の位置に番号を付ける。
-:::
 
 ## 長さを手作業で変更する
 

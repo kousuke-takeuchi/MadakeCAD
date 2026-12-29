@@ -8,6 +8,8 @@
 2. 編集を1回以上実行していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［元に戻す (Ctrl+Z)］
 - 図面を確認
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-undo-buttons`: タイトルバー。元に戻すとやり直しのアイコンに番号を付ける。
-:::
+```{image} /_images/editing-undo-buttons.png
+:alt: タイトルバー。元に戻すとやり直しのアイコンに手順1と2の番号があります。
+```
 
 :::{div} steps
 1. タイトルバーの［元に戻す (Ctrl+Z)］（macOSは［元に戻す (Cmd+Z)］）をクリックします。

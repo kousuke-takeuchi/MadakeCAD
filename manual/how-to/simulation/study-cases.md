@@ -7,6 +7,8 @@
 1. {doc}`/how-to/simulation/run`の手順で［シミュレーション (DC動作点)］を表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ケースを作成
 - 名前を変更
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`simulation-cases-head`: 見出しのケース名のボタンと、ケースの操作のボタン。手順1から4の位置に番号を付ける。
-:::
+```{image} /_images/simulation-cases-head.png
+:alt: パネルの見出し。［新しいケース］、［ケースの名前を変える］、ケース名のボタンの位置。
+```
 
 :::{div} steps
 1. ［新しいケース］（＋）をクリックします。

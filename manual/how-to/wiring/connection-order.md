@@ -9,6 +9,8 @@
 1. 3個以上の端子が、配線、接続点、ネットラベルで同じネットになっていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 配線を右クリック
 - ［接続順の編集...］
@@ -18,10 +20,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-connection-order`: ［接続順の編集］の画面で端子を移動した状態。手順3から4の位置に番号を付ける。
-:::
+```{image} /_images/wiring-connection-order.png
+:alt: 線番11の端子を移動した［接続順の編集］の画面。手順2から4の位置に番号があります。
+```
 
 :::{div} steps
 1. 配線を右クリックし、［接続順の編集...］をクリックします。

@@ -9,6 +9,8 @@
 - 電線の［長さ m］と線径を入力していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開き、計算ケース「運転中」を選択した状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 定格と電線を入力
 - ［検証］をクリック
@@ -27,6 +29,10 @@
 :class: result
 超過した項目は警告かエラー、判定できない項目は「未評価」で表示されます。［シミュレーション (DC動作点)］の実行でも、交流の結果を表示します。部品ごとの電流は結果の表、電圧降下は［電圧降下］で確認できます（{doc}`voltage-drop`）。回路ごとの電圧の一覧は、`madake sim` で表示できます。
 :::
+
+```{image} /_images/simulation-ac-result.png
+:alt: 交流の主回路を含む結果の表。CB1とF1の電流と定格が表示されている。
+```
 
 ## 計算する内容
 

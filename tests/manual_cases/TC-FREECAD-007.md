@@ -15,7 +15,7 @@ howto: how-to/freecad/route-wires
 
 # Test
 ## Step
-［Sheet］で「制御回路」を選択し、［Wires］タブをクリックする
+［Wires］タブをクリックする
 ## Expect
 配線の一覧が表示される
 

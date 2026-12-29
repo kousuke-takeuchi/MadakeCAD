@@ -9,6 +9,8 @@
 3. 端子台の部品を部品DBに登録していること。登録は{doc}`/how-to/parts/index`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 端子台エディタ
 - ［部品割当］
@@ -18,10 +20,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-part-popover`: ［部品割当］を開いた状態。手順2、3、5の位置に番号を付ける。
-:::
+```{image} /_images/terminals-part-popover.png
+:alt: ［部品割当］の画面。検索欄、部品の行、［割当］の位置。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。

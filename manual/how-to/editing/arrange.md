@@ -7,6 +7,8 @@
 1. 回路図シートがあること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［部品の並べ直し］
 - 幅を指定
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-arrange`: 部品の並べ直しの画面。
-:::
+```{image} /_images/editing-arrange.png
+:alt: ［部品の並べ直し］の画面。手順2から4の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブの［部品の並べ直し］をクリックします。

@@ -7,6 +7,8 @@
 1. PLCモジュールを配置したプロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［PLC I/O割付表］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`plc-io-table`: ［PLC I/O割付表］の画面。手順3から6の位置に番号を付ける。
-:::
+```{image} /_images/plc-io-table.png
+:alt: PLC1 の割付表。アドレス、信号名、コメントが入力され、接続先と線番が表示されています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。

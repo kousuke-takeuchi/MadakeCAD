@@ -7,6 +7,8 @@
 1. この端末でファイルを1回以上、開くか保存していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ホーム］タブ
 - ［最近使ったファイル］
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`file-recent-ribbon`: ［ホーム］タブの［最近使ったファイル］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/file-recent-ribbon.png
+:alt: ［ホーム］タブのリボン。［ホーム］タブと［最近使ったファイル］に番号を付けています。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

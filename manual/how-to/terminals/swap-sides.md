@@ -8,6 +8,8 @@
 2. 端子台エディタの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 端子台エディタ
 - 端子の行を選択
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-swap-editor`: 端子台エディタで行を選択した状態。手順3の位置に番号を付ける。
-:::
+```{image} /_images/terminals-swap-editor.png
+:alt: 端子3の行を選択した状態。［内外スワップ］の位置。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。
@@ -37,6 +38,10 @@
 ## 内部側にする向きを変える
 
 端子台のシンボルの左側と右側のうち、どちらを内部側にするかを指定します。指定は、端子台のすべてのシンボルに使用します。
+
+```{image} /_images/terminals-side-popover.png
+:alt: ［内部側］の画面。［左側］［右側］と［適用］の位置。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。

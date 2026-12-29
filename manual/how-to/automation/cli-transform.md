@@ -8,6 +8,8 @@
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - シートIDと要素のIDを確認
 - JSONファイルを作成
@@ -43,6 +45,10 @@
    madake exec ~/madakecad-demo/move-part.json
    ```
 :::
+
+```{image} /_images/automation-transform-after.png
+:alt: ランプL1を下へ10 mm移動した図面。接続している配線も追従しています。
+```
 
 :::{admonition} 結果
 :class: result

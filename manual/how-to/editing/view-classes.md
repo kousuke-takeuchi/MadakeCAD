@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［表示］タブ
 - 種類をクリック
@@ -14,10 +16,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-view-tab`: ［表示］タブの［表示クラス］。
-:::
+```{image} /_images/editing-view-tab.png
+:alt: ［表示］タブで［線番］を非表示にした画面。手順1と2の位置に番号があります。
+```
 
 :::{div} steps
 1. ［表示］タブをクリックします。

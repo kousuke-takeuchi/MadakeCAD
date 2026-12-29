@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［帳票:］で［保護機器一覧］を選択
@@ -16,6 +18,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/reports-protection-table-dialog.png
+:alt: ［帳票の生成］の画面で［保護機器一覧］を選択した状態。帳票、出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -30,6 +36,14 @@
 :class: result
 指定した場所にファイルが作成されます。
 :::
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-protection-table-output.png
+:alt: 保護機器一覧のPDFの1ページ目。
+```
 
 ## 列の意味
 

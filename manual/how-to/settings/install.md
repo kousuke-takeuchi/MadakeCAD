@@ -73,7 +73,7 @@ MadakeCADが起動し、空のプロジェクトが表示されます。初回�
 | 目的 | ページ |
 |---|---|
 | 表示言語を変更する | {doc}`/how-to/settings/language` |
-| 新しい版に更新する | {doc}`/how-to/settings/update` |
+| 新しいバージョンに更新する | {doc}`/how-to/settings/update` |
 
 ## 任意で追加するソフトウェア
 

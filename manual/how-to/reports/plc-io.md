@@ -8,6 +8,8 @@ PLCモジュールの割付表と、図面の接続先、線番を一覧にし�
 2. PLC I/O割付表を登録していること。登録は{doc}`/how-to/plc/index`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［PLC I/Oレポート］
@@ -18,15 +20,9 @@ PLCモジュールの割付表と、図面の接続先、線番を一覧にし�
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-plc-io-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-plc-io-dialog`: ［帳票の生成］の画面。手順3、4、5の位置に番号を付ける。
-:::
+```{image} /_images/reports-plc-io-dialog.png
+:alt: ［帳票の生成］の画面で［帳票:］が［PLC I/Oレポート］の状態。出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -40,6 +36,14 @@ PLCモジュールの割付表と、図面の接続先、線番を一覧にし�
 :class: result
 指定した場所にファイルが作成されます。画面下部のステータスバーに、書き出した帳票名、件数（CSVは行数、PDFはページ数）、保存先が表示されます。
 :::
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-plc-io-output.png
+:alt: PLC I/OレポートのPDFの1ページ目。
+```
 
 ## 列の意味
 

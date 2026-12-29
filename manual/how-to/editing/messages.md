@@ -7,6 +7,8 @@
 1. アプリを起動していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 一覧を開く
 - 重要度で絞り込む
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-messages`: ステータスバーの一覧のボタンと［メッセージ］の一覧。手順1、2、4の位置に番号を付ける。
-:::
+```{image} /_images/editing-messages.png
+:alt: 配線を引き直した後に［メッセージ］の一覧を開いた画面。手順1、2、4の位置に番号があります。
+```
 
 :::{div} steps
 1. ステータスバーの［メッセージを表示］、または中央のメッセージの文をクリックします。画面下部に［メッセージ］が開きます。

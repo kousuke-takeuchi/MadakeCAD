@@ -7,6 +7,9 @@
 1. ［エージェント］タブを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+画面の回答の文は例です。
+
 :::{div} flow
 - 会話を開く
 - 稲妻の表示を確認
@@ -15,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-usage-badge`: 入力欄の下の稲妻の表示。手順1の位置に番号を付ける。
-:::
+```{image} /_images/agent-usage-badge.png
+:alt: 入力欄の下に稲妻の形の表示と「12.3k」が表示されたエージェントの欄。
+```
 
 :::{div} steps
 1. 入力欄の下の、稲妻の形の表示を確認します。

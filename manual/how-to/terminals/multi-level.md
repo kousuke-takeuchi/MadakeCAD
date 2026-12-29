@@ -8,6 +8,8 @@
 2. 端子台エディタの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 端子台エディタ
 - ［多段生成］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-levels-popover`: ［多段生成］を開いた状態。手順2から4の位置に番号を付ける。
-:::
+```{image} /_images/terminals-levels-popover.png
+:alt: ［多段生成］の画面。［段数］と［適用］の位置。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。

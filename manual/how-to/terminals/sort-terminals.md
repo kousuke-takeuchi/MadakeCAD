@@ -8,6 +8,8 @@
 2. 端子台エディタの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 端子台エディタ
 - ［並べ替え:］
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-sort-editor`: 端子台エディタのツールバー。手順2の位置に番号を付ける。
-:::
+```{image} /_images/terminals-sort-editor.png
+:alt: 端子台エディタの［並べ替え:］の位置。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。

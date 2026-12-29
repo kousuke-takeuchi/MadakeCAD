@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［改訂欄］
 - ［+ 改訂を追加］
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-revisions`: 改訂欄の編集の画面。
-:::
+```{image} /_images/sheets-revisions.png
+:alt: ［改訂を追加］をクリックして、記号 A の行を追加した改訂欄の編集の画面。
+```
 
 :::{div} steps
 1. 記入するシートのタブをクリックします。

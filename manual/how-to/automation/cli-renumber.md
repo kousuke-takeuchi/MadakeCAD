@@ -8,6 +8,8 @@
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 01-push-button-lamp.mdkproj </samples/01-push-button-lamp.mdkproj>`を開いた状態です（{doc}`/tutorials/push-button-lamp`）。
+
 :::{div} flow
 - 方式を決める
 - コマンドを実行
@@ -15,6 +17,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/automation-renumber-before.png
+:alt: 線番が1、2、3の回路。
+```
 
 :::{div} steps
 1. 線番がないネットにだけ番号を振ります。
@@ -43,6 +49,10 @@
 
 5. 画面で線番を確認します。
 :::
+
+```{image} /_images/automation-renumber-after.png
+:alt: `madake renumber --mode renumber --start 101` の実行後。線番が101、102、103になっています。
+```
 
 :::{admonition} 結果
 :class: result

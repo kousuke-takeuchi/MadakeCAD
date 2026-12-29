@@ -7,6 +7,8 @@
 1. PLC I/O割付表を開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - モジュールを選択
 - ［開始アドレス:］を入力
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`plc-address-fill`: ［開始アドレス:］と［自動採番で埋める］。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/plc-address-fill.png
+:alt: 割付表の上部にある［モジュール:］、［開始アドレス:］、［自動採番で埋める］と、下部の［保存］。
+```
 
 :::{div} steps
 1. ［モジュール:］の一覧から、モジュールを選択します。

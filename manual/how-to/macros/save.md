@@ -7,6 +7,8 @@
 1. 回路図シートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 回路を選択
 - ［回路図］タブ
@@ -17,13 +19,16 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`macros-save-dialog`: ［回路マクロとして保存］の画面。手順4から6の位置に番号を付ける。
-:::
+```{image} /_images/macros-select.png
+:alt: 自己保持の段をドラッグで囲んで選択し、［回路図］タブの［マクロとして保存］を示した画面。
+```
+
+```{image} /_images/macros-save-dialog.png
+:alt: ［回路マクロとして保存］の画面。名前に「自己保持回路」、カテゴリに「モータ制御」を入力した状態。
+```
 
 :::{div} steps
-1. 保存する回路を、ドラッグで囲んで選択します。`Shift` キーを使ったクリックで、1つずつ追加できます。
+1. 保存する回路（例では PB1、PB2、K1 の段）を、ドラッグで囲んで選択します。`Shift` キーを使ったクリックで、1つずつ追加できます。
 2. ［回路図］タブをクリックします。
 3. ［マクロとして保存］をクリックします。
 4. ［名前］を入力します。

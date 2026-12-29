@@ -8,6 +8,8 @@
 2. 使えるプロバイダを設定していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［+］
 - ファイルを選択
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-attach-chips`: 添付したファイルが入力欄の上に並んだ状態。手順1、4の位置に番号を付ける。
-:::
+```{image} /_images/agent-attach-chips.png
+:alt: CSVファイルを添付して指示を入力した状態。入力欄の上にファイル名と大きさが表示されています。
+```
 
 :::{div} steps
 1. 入力欄の下の［+］（コンテキストに追加）をクリックします。

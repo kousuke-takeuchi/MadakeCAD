@@ -7,6 +7,8 @@
 1. 盤レイアウトシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［寸法］
 - 1点目をクリック
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-dimension`: 寸法線を配置した盤面。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/panel-dimension.png
+:alt: 盤の外形の左右の角を2点としてクリックし、上側に400の寸法線を配置した盤面。
+```
 
 :::{div} steps
 1. ［パネル］タブの［寸法］をクリックします。

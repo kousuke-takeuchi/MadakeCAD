@@ -8,6 +8,8 @@
 2. UTF-8で保存したCSVファイルがあること。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - モジュールを選択
 - ［CSV読み込み…］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`plc-import-csv`: ［CSV読み込み…］のボタン。手順2の位置に番号を付ける。
-:::
+```{image} /_images/plc-import-csv.png
+:alt: 割付表の左下にある［CSV読み込み…］のボタン。
+```
 
 :::{div} steps
 1. ［モジュール:］の一覧から、読み込み先のモジュールを選択します。
@@ -35,7 +36,7 @@ CSVの内容が表に表示されます。［保存］の操作は不要です�
 :::
 
 :::{warning}
-選択中のモジュールの割付表は、CSVの内容に全て置き換わります。文字コードがShift_JISのファイルは文字化けします。
+選択中のモジュールの割付表は、CSVの内容にすべて置き換わります。文字コードがShift_JISのファイルは文字化けします。
 :::
 
 ## CSVの形式

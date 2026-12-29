@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 要素を選択
 - ドラッグで移動
@@ -15,6 +17,10 @@
 :::
 
 ## 選択する
+
+```{image} /_images/editing-select.png
+:alt: 押しボタンPB2を選択した画面。手順1から3の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -42,10 +48,9 @@
 
 ## 移動する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-selected`: シンボルを1つ選択した状態。
-:::
+```{image} /_images/editing-selected.png
+:alt: 表示灯L1を下へドラッグして移動した後の図面。配線が追従しています。移動先に手順3の番号があります。
+```
 
 :::{div} steps
 1. 移動する要素を選択します。
@@ -83,6 +88,10 @@
 すべての配線を直角に描画すると別のネットに触れる場合は、斜めの線になることがあります。
 
 ## 回転、反転する
+
+```{image} /_images/editing-rotate.png
+:alt: ［回路図］タブのリボン。［回転］の位置に手順3の番号があります。
+```
 
 :::{div} steps
 1. ［選択］をクリックします。
