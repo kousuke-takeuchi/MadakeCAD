@@ -86,12 +86,13 @@ manual_steps() {
 misc_lane() {
   step spec python3 scripts/gen_spec.py --check
   step layers python3 scripts/check_layers.py
+  step site sh -c "python3 -m unittest discover -s tools/site/tests && python3 tools/site/build.py"
   step freecad python3 -m unittest discover -s freecad-addon/tests
   manual_steps
 }
 
-EXPECTED=10
-[ "$FAST" = 1 ] && EXPECTED=9
+EXPECTED=11
+[ "$FAST" = 1 ] && EXPECTED=10
 
 echo "logs: $LOG_DIR"
 start=$(date +%s)

@@ -1,0 +1,147 @@
+/* 公開サイト。色は ../tokens.css、大きさはこのファイルの :root で決める (DESIGN.md「公開サイト」) */
+:root {
+  --s-max: 1200px;
+  --s-pad: clamp(20px, 4vw, 48px);
+  --s-gap: clamp(72px, 9vw, 120px);
+  --s-h1: clamp(32px, 3.6vw, 52px);
+  --s-h2: clamp(24px, 2.4vw, 32px);
+  --s-h3: 18px;
+  --s-lead: 18px;
+  --s-body: 16px;
+  --s-small: 14px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--card-bg); color: var(--ui-text); font: 400 var(--s-body)/1.8 var(--ui-font); line-break: strict; }
+h1, h2, h3, p, ul, dl, dd, figure, pre { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3 { line-height: 1.4; font-weight: 700; text-wrap: balance; word-break: auto-phrase; }
+:lang(en) { --s-h1: clamp(28px, 2.7vw, 40px); }
+h2 { font-size: var(--s-h2); }
+h3 { font-size: var(--s-h3); }
+img, svg { display: block; max-width: 100%; }
+img { height: auto; }
+a { color: var(--acad-blue); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+code, pre { font-family: var(--mono-font); }
+:focus-visible { outline: 3px solid var(--acad-blue); outline-offset: 3px; border-radius: var(--r-micro); }
+.wrap { max-width: calc(var(--s-max) + 2 * var(--s-pad)); margin-inline: auto; padding-inline: var(--s-pad); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 16px; top: 12px; z-index: 9; background: var(--card-bg); padding: 8px 16px; }
+.section { padding-block: calc(var(--s-gap) / 2); }
+.intro { max-width: 46em; margin-top: 16px; }
+.note { font-size: var(--s-small); color: var(--ribbon-label); }
+
+/* ヘッダー */
+.top { position: sticky; top: 0; z-index: 5; background: var(--card-bg); border-bottom: 1px solid var(--ribbon-line); }
+.top .wrap { display: flex; align-items: center; gap: 28px; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ui-text); font-weight: 700; font-size: 18px; text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.top nav { display: flex; gap: 24px; margin-left: auto; font-size: var(--s-small); }
+.top nav a { color: var(--ui-text); text-decoration: none; padding-block: 10px; white-space: nowrap; }
+.top nav a:hover { color: var(--acad-blue); text-decoration: underline; }
+
+/* 冒頭 */
+.hero { display: grid; grid-template-columns: minmax(var(--s-pad), 1fr) minmax(0, 440px) minmax(0, 760px) minmax(var(--s-pad), 1fr); }
+.hero-text { padding: clamp(40px, 5vw, 80px) clamp(28px, 3.5vw, 56px) clamp(40px, 5vw, 72px) 0; grid-column: 2; align-self: center; }
+.hero h1 { font-size: var(--s-h1); }
+.hero .lead { font-size: var(--s-lead); margin-top: 24px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border: 1px solid var(--acad-blue); border-radius: var(--r-sm); font-weight: 700; text-decoration: none; }
+.btn.primary { background: var(--acad-blue); color: var(--card-bg); }
+.btn:hover { text-decoration: underline; }
+.hero .note { margin-top: 24px; }
+.viewer { grid-column: 3 / -1; background: var(--model-bg); color: var(--cv-paper-line); padding: clamp(20px, 2.6vw, 40px); display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.sheet { width: 100%; max-width: 1080px; background: var(--card-bg); aspect-ratio: 420 / 297; overflow: hidden; }
+.sheet svg { width: 100%; height: 100%; }
+.sheet text { font-family: var(--ui-font); }
+.sheet text[font-family="monospace"] { font-family: var(--mono-font), var(--ui-font); }
+.spots { display: flex; flex-wrap: wrap; gap: 8px; }
+.spots button { font: inherit; font-size: var(--s-small); color: inherit; background: none; border: 1px solid var(--ui-muted); border-radius: var(--r-sm); min-height: 44px; padding: 0 14px; cursor: pointer; }
+.spots button:hover { border-color: var(--cv-paper-line); }
+.spots button[aria-pressed="true"] { background: var(--cv-paper-line); border-color: var(--cv-paper-line); color: var(--model-bg); font-weight: 700; }
+.viewer :focus-visible { outline-color: var(--cv-wire-number); }
+.viewer .say { min-height: 3.6em; max-width: 46em; }
+
+/* 図面一式 */
+.book { background: var(--ribbon-strip); }
+.book-head { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 64px; align-items: end; }
+.book-head .intro { margin: 0; }
+.pages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-top: 40px; }
+.pages img { width: 100%; background: var(--card-bg); }
+.book figcaption { margin-top: 16px; }
+
+/* 検証とシミュレーション */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px 64px; margin-top: 40px; }
+.checks { border-top: 1px solid var(--ribbon-line); }
+.checks > div { display: grid; grid-template-columns: 8.5em 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--ribbon-line); }
+.checks dt { font-weight: 700; }
+.term { background: var(--model-bg); color: var(--cv-paper-line); padding: 24px; border-radius: var(--r-sm); font-size: 13.5px; line-height: 1.75; overflow-x: auto; }
+.term b { color: var(--cv-wire-number); font-weight: 400; }
+.two .note { margin-top: 14px; }
+
+/* PLC と盤 */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 48px; }
+.pair img { width: 100%; aspect-ratio: 1778 / 1268; object-fit: cover; object-position: top; background: var(--model-bg); }
+.pair h2 { margin-top: 24px; }
+.pair p { margin-top: 12px; }
+
+/* サンプル */
+.samples { display: grid; grid-template-columns: repeat(5, 1fr); gap: 36px 24px; margin-top: 40px; }
+.samples img { width: 100%; background: var(--card-bg); border: 1px solid var(--ribbon-line); }
+.samples h3 { font-size: 15px; margin-top: 12px; }
+.samples p { font-size: var(--s-small); display: flex; gap: 16px; }
+.samples a { display: inline-block; padding-block: 8px; }
+
+/* 自動化 */
+.band { background: var(--palette-bg); border-block: 1px solid var(--ribbon-line); }
+.two h3 + p, .two p + p { margin-top: 12px; }
+.two pre + h3 { margin-top: 28px; }
+.two h3 + pre { margin-top: 12px; }
+
+/* 表 */
+table { width: 100%; border-collapse: collapse; margin-top: 32px; }
+th, td { text-align: left; padding: 14px 16px 14px 0; border-bottom: 1px solid var(--ribbon-line); vertical-align: top; }
+tbody td, thead th { white-space: nowrap; }
+thead th { font-size: var(--s-small); color: var(--ribbon-label); }
+.dl a { display: inline-block; margin-right: 24px; font-weight: 700; }
+.dl span { font-weight: 400; color: var(--ribbon-label); font-size: var(--s-small); }
+.limits { columns: 2; column-gap: 64px; margin-top: 28px; }
+.limits li { break-inside: avoid; padding: 0 0 18px; }
+.limits b { display: block; }
+
+footer { background: var(--model-bg); color: var(--cv-paper-line); font-size: var(--s-small); }
+footer .wrap { padding-block: 48px; }
+footer nav { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+footer nav a { padding-block: 8px; }
+footer a { color: var(--cv-paper-line); }
+footer :focus-visible { outline-color: var(--cv-wire-number); }
+footer p { margin-top: 20px; max-width: 64em; color: var(--ribbon-line); }
+
+@media (max-width: 960px) {
+  .hero { display: block; }
+  .hero-text { padding: 40px var(--s-pad); }
+  .viewer { padding: 20px var(--s-pad) 28px; }
+  .book-head, .two, .pair { grid-template-columns: minmax(0, 1fr); }
+  .samples { grid-template-columns: repeat(3, 1fr); }
+  .pages { grid-template-columns: repeat(4, 1fr); }
+  .top nav a.sub { display: none; }
+}
+@media (max-width: 600px) {
+  .top .wrap { gap: 12px; }
+  .top nav { gap: 18px; }
+  .top nav a.opt { display: none; }
+  .actions .btn { flex: 1 1 auto; justify-content: center; }
+  .viewer { padding-inline: 0; }
+  .viewer .spots, .viewer .say { padding-inline: var(--s-pad); }
+  .samples { grid-template-columns: repeat(2, 1fr); gap: 28px 16px; }
+  .pages { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .checks > div { grid-template-columns: 1fr; gap: 2px; }
+  .limits { columns: 1; }
+  .term { font-size: 12px; padding: 16px; }
+  .dl thead { display: none; }
+  .dl th, .dl td { display: block; white-space: normal; padding: 0; border: 0; }
+  .dl tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--ribbon-line); }
+  .dl a { display: block; padding-block: 8px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

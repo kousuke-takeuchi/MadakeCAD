@@ -86,7 +86,7 @@ REFFILEとDOCNUMの検出は**すべて `MadakeCAD.pen`(Pencilデザインファ
 |---|---|---|
 | `src-tauri/icons/*`(29点)、`public/favicon.svg` | MadakeCAD独自ロゴ(電球×真竹)。`MadakeCAD.pen` の「ロゴ」ボードで設計しエクスポート。`54e6114` で適用 | ✅ 自作 |
 | `docs/images/lockup-light.png` / `lockup-dark.png` | 同上。Pencilからのエクスポート(`ccbd53d`) | ✅ 自作 |
-| `docs/images/sample-drawing.svg` | 本プロジェクトのレンダラが合成サンプルデータから生成した出力 | ✅ 自作 |
+| `docs/images/drawing-set.png` | 本プロジェクトのレンダラがサンプル回路10(架空のデータ)から出力した図面一式の8ページ | ✅ 自作 |
 | フォント | **同梱なし**。UIはCSSでファミリ名を指定するのみ(`@font-face`・Google Fonts参照ともに無し)。PDF出力は `fontdb::load_system_fonts()` でホストのシステムフォントを読む | ✅ 再配布なし。ライセンス表記不要 |
 | UIアイコン | `lucide-vue-next`(ISC)。npm依存として解決し、アイコンファイルをリポジトリへvendorしていない | ✅ ISC。`third-party-licenses.md` に記載 |
 

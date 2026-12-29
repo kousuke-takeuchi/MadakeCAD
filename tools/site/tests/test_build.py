@@ -1,0 +1,126 @@
+"""Tests of the site build. Run: python3 -m unittest discover -s tools/site/tests"""
+
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import build  # noqa: E402
+
+PREVIEW = json.loads((build.ROOT / "site/release.preview.json").read_text(encoding="utf-8"))
+
+
+def release(tag="v0.6.0", **changes):
+    return {**PREVIEW, "tagName": tag, **changes}
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_old_release_is_refused(self):
+        """A page for version 0.5.0 or older is not built for publishing.
+        バージョン0.5.0以前のリリースでは、公開用のページを作成しない。"""
+        for tag in ("v0.5.0", "v0.4.9"):
+            with self.assertRaises(build.SiteError):
+                build.check_publishable(release(tag))
+        build.check_publishable(release("v0.5.1"))
+        build.check_publishable(release("v0.10.0"))
+
+    def test_bad_tag_is_refused(self):
+        """A tag that is not vX.Y.Z is an error.
+        vX.Y.Zの形ではないタグは、エラーにする。"""
+        with self.assertRaises(build.SiteError):
+            build.version_of(release("v0.6.0-beta"))
+
+    def test_missing_installer_is_refused(self):
+        """While an installer is not attached to the release yet, the page is not built.
+        インストーラーがそろっていないリリースでは、ページを作成しない。"""
+        with self.assertRaises(build.SiteError):
+            build.downloads(release(assets=PREVIEW["assets"][:-1]), 0)
+
+    def test_signature_files_are_not_offered(self):
+        """Signature files next to the installers never become download links.
+        インストーラーと並ぶ署名ファイルは、ダウンロードのリンクにしない。"""
+        signature = {"name": "MadakeCAD_0.0.0_x64-setup.exe.sig", "size": 1, "url": "https://example.com/sig"}
+        self.assertNotIn("sig", build.downloads(release(assets=[signature, *PREVIEW["assets"]]), 0))
+
+    def test_date_is_japan_time(self):
+        """The release date is shown in Japan time.
+        公開日は日本時間で表示する。"""
+        late = release(publishedAt="2026-12-31T20:00:00Z")
+        self.assertEqual(build.date_text(late, 0), "2027年1月1日")
+        self.assertEqual(build.date_text(late, 1), "1 January 2027")
+
+
+class SiteTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name) / "dist"
+
+    def test_english_is_the_default_page(self):
+        """The top page is English and the Japanese page is in ja/. Each links to the other.
+        トップページは英語、日本語のページはja/に置き、互いにリンクする。"""
+        build.build(self.out, release(), None, None)
+        english = (self.out / "index.html").read_text(encoding="utf-8")
+        japanese = (self.out / "ja/index.html").read_text(encoding="utf-8")
+        self.assertIn('<html lang="en">', english)
+        self.assertIn('href="ja/index.html"', english)
+        self.assertIn('<html lang="ja">', japanese)
+        self.assertIn('href="../index.html"', japanese)
+        self.assertNotIn("{{", english + japanese)
+
+    def copy_of_manual(self):
+        """Make a folder with every manual page the site links to."""
+        manual = self.out.parent / "manual"
+        for name in ("ja", "en"):
+            text = (build.ROOT / f"site/{name}.html").read_text(encoding="utf-8")
+            for link in re.findall(r'\{\{manual\}\}([^"#]+)', text):
+                (manual / link).parent.mkdir(parents=True, exist_ok=True)
+                (manual / link).write_text("<p>manual</p>", encoding="utf-8")
+        return manual
+
+    def test_japanese_manual_only(self):
+        """Without an English manual, the English page links to the Japanese one and says so.
+        英語の取扱説明書がないとき、英語のページは日本語の取扱説明書へリンクし、日本語であることを示す。"""
+        build.build(self.out, release(), self.copy_of_manual(), None)
+        english = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="ja/manual/index.html" hreflang="ja">User manual (Japanese)<', english)
+
+    def test_both_manuals(self):
+        """With an English manual, each page links to the manual in its own language.
+        英語の取扱説明書があるとき、それぞれのページは同じ言語の取扱説明書へリンクする。"""
+        manual = self.copy_of_manual()
+        build.build(self.out, release(), manual, manual)
+        english = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="manual/index.html">User manual<', english)
+        self.assertNotIn("(Japanese)", english)
+
+    def test_missing_sample_is_found(self):
+        """A link to a sample project that does not exist stops the build.
+        ないサンプルのファイルへのリンクがあると、ビルドを停止する。"""
+        samples = self.out.parent / "samples"
+        samples.mkdir()
+        with self.assertRaisesRegex(build.SiteError, "missing file samples/"):
+            build.build(self.out, release(), None, None, samples)
+
+    def test_missing_manual_page_is_found(self):
+        """A link to a page that the manual does not have stops the build.
+        取扱説明書にないページへのリンクがあると、ビルドを停止する。"""
+        manual = self.out.parent / "manual"
+        manual.mkdir()
+        (manual / "index.html").write_text("<p>manual</p>", encoding="utf-8")
+        with self.assertRaisesRegex(build.SiteError, "missing file manual/tutorials/"):
+            build.build(self.out, release(), manual, None)
+
+    def test_file_from_another_site_is_found(self):
+        """A page that loads a file from another site is reported.
+        ほかのサイトのファイルを読み込むページは、問題として報告する。"""
+        page = self.out.parent / "page.html"
+        page.write_text('<script src="https://example.com/a.js"></script><a href="#no">x</a>', encoding="utf-8")
+        self.assertEqual(len(build.check_page(page, True)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
