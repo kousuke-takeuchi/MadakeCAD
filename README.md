@@ -28,7 +28,7 @@ Describe the circuit in the chat. The AI places the symbols, connects the wires,
 <div align="center">
 <img src="design/opendesign/site/assets/chat-en.gif" alt="Screen recording: an instruction for a start/stop circuit is typed in the chat, then the push buttons, the relay, the lamp and the wires appear on the sheet step by step" width="860">
 
-*Recorded with Claude Code. Waiting time is cut: the drawing took about 60 seconds. AI results vary, so check the drawing.*
+*Recorded with Claude Code. Waiting time is cut: the drawing took about 55 seconds. AI results vary, so check the drawing.*
 </div>
 
 ## Features

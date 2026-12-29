@@ -45,4 +45,4 @@ python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
 - 指示（英語）: `Draw a 24 V DC start/stop circuit: stop button PB1, start button PB2, relay K1 with a self-holding contact, and a run lamp PL1.`
 - 指示（日本語）: `DC24Vの運転、停止回路を作図して。停止ボタンPB1、起動ボタンPB2、自己保持のリレーK1、運転表示灯PL1を使う。`
 - 編集: 図面が変わる前後だけを残し、入力は2倍速にする。最後に、完成した回路を拡大して4秒表示する。30秒以内、毎秒8コマにする。
-- 作図の時間が変わった場合は、README とサイトの「約60秒」も変更する。
+- 作図の時間が変わった場合は、README とサイトに書いた秒数（英語版は55秒、日本語版は60秒）も変更する。
