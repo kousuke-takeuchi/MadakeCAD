@@ -14,7 +14,7 @@ howto: how-to/automation/cli
 ## Step
 ターミナルで、インストール先の madake コマンドに --version を付けて実行する（macOSは /Applications/MadakeCAD.app/Contents/MacOS/madake --version）
 ## Expect
-madake 0.1.0 のように、コマンド名とバージョンが表示される
+madake 0.6.0 のように、コマンド名とバージョンが表示される
 
 ## Step
 MadakeCADを起動し、同じ madake コマンドに status を付けて実行する

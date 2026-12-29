@@ -274,8 +274,8 @@ These are invoked as separate processes and are never linked into or redistribut
 | `litemap` | 0.8.3 | `Unicode-3.0` |
 | `lock_api` | 0.4.14 | `MIT OR Apache-2.0` |
 | `log` | 0.4.34 | `MIT OR Apache-2.0` |
-| `madake-agent` | 0.1.0 | `MIT OR Apache-2.0` |
-| `madake-cad` | 0.1.0 | `MIT OR Apache-2.0` |
+| `madake-agent` | 0.6.0 | `MIT OR Apache-2.0` |
+| `madake-cad` | 0.6.0 | `MIT OR Apache-2.0` |
 | `markup5ever` | 0.39.0 | `MIT OR Apache-2.0` |
 | `matchit` | 0.8.4 | `MIT AND BSD-3-Clause` |
 | `memchr` | 2.8.3 | `Unlicense OR MIT` |
