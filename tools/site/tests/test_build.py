@@ -1,6 +1,7 @@
 """Tests of the site build. Run: python3 -m unittest discover -s tools/site/tests"""
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -69,6 +70,40 @@ class SiteTest(unittest.TestCase):
         self.assertIn('<html lang="ja">', japanese)
         self.assertIn('href="../index.html"', japanese)
         self.assertNotIn("{{", english + japanese)
+
+    def copy_of_manual(self):
+        """Make a folder with every manual page the site links to."""
+        manual = self.out.parent / "manual"
+        for name in ("ja", "en"):
+            text = (build.ROOT / f"site/{name}.html").read_text(encoding="utf-8")
+            for link in re.findall(r'\{\{manual\}\}([^"#]+)', text):
+                (manual / link).parent.mkdir(parents=True, exist_ok=True)
+                (manual / link).write_text("<p>manual</p>", encoding="utf-8")
+        return manual
+
+    def test_japanese_manual_only(self):
+        """Without an English manual, the English page links to the Japanese one and says so.
+        英語の取扱説明書がないとき、英語のページは日本語の取扱説明書へリンクし、日本語であることを示す。"""
+        build.build(self.out, release(), self.copy_of_manual(), None)
+        english = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="ja/manual/index.html" hreflang="ja">User manual (Japanese)<', english)
+
+    def test_both_manuals(self):
+        """With an English manual, each page links to the manual in its own language.
+        英語の取扱説明書があるとき、それぞれのページは同じ言語の取扱説明書へリンクする。"""
+        manual = self.copy_of_manual()
+        build.build(self.out, release(), manual, manual)
+        english = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="manual/index.html">User manual<', english)
+        self.assertNotIn("(Japanese)", english)
+
+    def test_missing_sample_is_found(self):
+        """A link to a sample project that does not exist stops the build.
+        ないサンプルのファイルへのリンクがあると、ビルドを停止する。"""
+        samples = self.out.parent / "samples"
+        samples.mkdir()
+        with self.assertRaisesRegex(build.SiteError, "missing file samples/"):
+            build.build(self.out, release(), None, None, samples)
 
     def test_missing_manual_page_is_found(self):
         """A link to a page that the manual does not have stops the build.

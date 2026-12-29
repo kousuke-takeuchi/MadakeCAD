@@ -28,9 +28,9 @@ Draw schematics with JIS C 0617 symbols, check the wiring, calculate the circuit
 - **Checks**: unconnected pins, duplicate references, net conflicts, ampacity, voltage drop, fuse and breaker ratings. What could not be judged is listed as not evaluated, not as passed.
 - **Simulation**: DC operating point with [ngspice](https://ngspice.sourceforge.io/), with contacts that follow their coils. Single-phase and balanced three-phase AC is calculated by formula.
 - **PLC I/O and panel layout**: an I/O table that generates the I/O sheets, and a 2D panel sheet with rails, ducts and item balloons that match the bill of materials.
-- **Fourteen reports**: from-to wire list, terminal chart and diagram, bill of materials, cable list, mark tube data and more, as CSV or as framed pages in one PDF with the schematics.
+- **Fourteen reports**: from-to wire list, terminal chart and diagram, bill of materials, cable list, mark tube data and more, as framed pages in one PDF with the schematics, or as CSV (except the terminal diagram).
 - **AI assistant, MCP, REST API and CLI**: every edit goes through the same commands as an edit by hand, so it can be undone.
-- **Data exchange**: KiCad schematics and DXF in both directions, and an add-on that links parts and wire lengths with FreeCAD.
+- **Data exchange**: KiCad schematics and DXF in both directions, and an add-on that links parts and wire lengths with FreeCAD (not yet tested in FreeCAD itself).
 
 <div align="center">
 <img src="docs/images/drawing-set.png" alt="Eight of the 24 pages of a drawing set: cover, main circuit, control circuit, panel layout, wire list, terminal chart, terminal diagram and bill of materials" width="860">
@@ -42,8 +42,8 @@ Draw schematics with JIS C 0617 symbols, check the wiring, calculate the circuit
 
 - **Alpha.** The file format still changes. Newer versions open older files, but not the other way round.
 - The checks support the review of a drawing and do not replace it. A designer has to judge everything that concerns safety.
-- Not calculated: unbalanced three-phase, inrush and starting current, short-circuit current, transients, trip curves of fuses and breakers. See [Limits](docs/06-verification-simulation.md#limits).
-- `.dwg` files and EPLAN project files cannot be read. Use DXF.
+- Not calculated: unbalanced three-phase, inrush and starting current, short-circuit current, transients, timer delays, trip curves of fuses and breakers. See [Limits](docs/06-verification-simulation.md#limits).
+- `.dwg` files and EPLAN project files cannot be read. DXF import reads wires, wire numbers and text; symbols of other CAD programs are not converted.
 - The installers are not signed by Apple or Microsoft. The systems show a warning at the first start.
 
 ## Install
@@ -70,7 +70,7 @@ Optional programs: [ngspice](https://ngspice.sourceforge.io/) for the simulation
 3. Select **Schematic → Verify**. The result shows no errors, one warning (the unused N pin of the supply) and the items that were not evaluated.
 4. Select **Schematic → Simulation** to calculate the circuit. This needs ngspice.
 
-The same from a terminal, while the app is running. The installers contain the [`madake` command](docs/10-automation-api.md#madake-cli); in a source checkout, use `cargo install --path crates/madake-cli` in `src-tauri`.
+The same from a terminal, while the app is running. The installers contain the [`madake` command](docs/10-automation-api.md#madake-cli); on macOS and Windows it is not in the PATH ([location](manual/how-to/automation/cli.md), Japanese). In a source checkout, use `cargo install --path crates/madake-cli` in `src-tauri`.
 
 ```bash
 madake open manual/samples/05-forward-reverse.mdkproj
@@ -126,4 +126,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. [Translations of the user interfa
 
 Licensed under either of the [Apache License 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option. Contributions are dual licensed in the same way, without additional terms. The licenses of the dependencies are listed in [third-party-licenses.md](docs/internal/third-party-licenses.md).
 
-AutoCAD, AutoCAD Electrical and Autodesk are trademarks of Autodesk, Inc.; EPLAN is a trademark of EPLAN GmbH & Co. KG; KiCad is a trademark of the KiCad project. MadakeCAD is not affiliated with, endorsed by, or derived from any of them. The names only describe the conventions MadakeCAD follows and the tools it exchanges data with. This repository contains no artwork, icons, screenshots or text from those products.
+AutoCAD, AutoCAD Electrical and Autodesk are trademarks of Autodesk, Inc.; EPLAN is a trademark of EPLAN GmbH & Co. KG; KiCad is a trademark of the KiCad project. Other company and product names are trademarks of their owners. MadakeCAD is not affiliated with, endorsed by, or derived from any of them. The names only describe the conventions MadakeCAD follows and the tools it exchanges data with. This repository contains no artwork, icons, screenshots or text from those products.

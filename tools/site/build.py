@@ -5,12 +5,16 @@
     python3 tools/site/build.py --release FILE        published site; FILE is the output of
         gh release view --json tagName,publishedAt,assets
     ... --manual-ja DIR --manual-en DIR               add the built manuals
+    ... --samples DIR                                 sample projects (default: manual/samples)
 
 English is the default language: / is the English page and /ja/ the Japanese one, with their manuals
 in /manual/ and /ja/manual/. Without --manual-en the English page links to the Japanese manual.
 Texts are in site/ja.html and site/en.html. The look (site.css, site.js, assets/) and the
 colours (tokens.css) come from design/opendesign/, so the design and the site cannot differ.
 Only the standard library is used.
+
+The published site takes the manuals and the samples from the release tag, not from master: the
+released app cannot open samples in a newer file format.
 """
 from __future__ import annotations
 
@@ -75,7 +79,7 @@ def downloads(release: dict, lang: int) -> str:
             links.append(
                 f'<a href="{html.escape(asset["url"])}">{label} <span>{asset["size"] / 1e6:.1f} MB</span></a>'
             )
-        rows.append(f'<tr><th scope="row">{names[lang]}</th><td>{"".join(links)}</td></tr>')
+        rows.append(f'<tr role="row"><th role="rowheader" scope="row">{names[lang]}</th><td role="cell">{"".join(links)}</td></tr>')
     return "".join(rows)
 
 
@@ -112,6 +116,7 @@ def render(template: str, release: dict, sheet: str, page_count: int, lang: int,
     values = {
         "root": root,
         "manual": "manual/" if lang == 0 or manual_en else "ja/manual/",
+        "manual_lang": ' hreflang="ja"' if lang == 0 or not manual_en else "",
         "manual_note": "" if lang == 0 or manual_en else " (Japanese)",
         "head": head_tags(template, lang),
         "sheet": sheet.strip().replace("{{sheet_label}}", SHEET_LABEL[lang]),
@@ -140,9 +145,12 @@ class Refs(HTMLParser):
         self.ids: set[str] = set()
         self.links: list[str] = []
         self.loads: list[str] = []
+        self.image = ""
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         attributes = dict(attrs)
+        if tag == "meta" and attributes.get("property") == "og:image":
+            self.image = attributes["content"]
         if attributes.get("id"):
             self.ids.add(attributes["id"])
         if tag == "a" and attributes.get("href"):
@@ -153,23 +161,31 @@ class Refs(HTMLParser):
             self.loads.append(attributes["href"])
 
 
-def check_page(path: Path, with_manual: bool) -> list[str]:
-    """Return the problems of a page: missing files, missing anchors, files loaded from elsewhere."""
+def read_refs(path: Path) -> Refs:
     refs = Refs()
     refs.feed(path.read_text(encoding="utf-8"))
+    return refs
+
+
+def check_page(path: Path, with_manual: bool) -> list[str]:
+    """Return the problems of a page: missing files, missing anchors, files loaded from elsewhere."""
+    refs = read_refs(path)
     problems = [f"loads {url}" for url in refs.loads if re.match(r"(\w+:)?//", url)]
     for url in refs.loads + refs.links:
         if re.match(r"(\w+:)?//", url) or (not with_manual and "manual/" in url):
             continue
         name, _, anchor = url.partition("#")
-        if name and not (path.parent / unquote(name)).is_file():
+        target = path.parent / unquote(name) if name else path
+        if not target.is_file():
             problems.append(f"missing file {url}")
-        elif not name and anchor and anchor not in refs.ids:
+        elif anchor and unquote(anchor) not in read_refs(target).ids:
             problems.append(f"missing anchor {url}")
     return [f"{path.parent.name}/{path.name}: {problem}" for problem in problems]
 
 
-def build(out: Path, release: dict, manual_ja: Path | None, manual_en: Path | None) -> None:
+def build(
+    out: Path, release: dict, manual_ja: Path | None, manual_en: Path | None, samples: Path = ROOT / "manual/samples"
+) -> None:
     """Write the site into out, replacing an earlier build, and check it."""
     design = ROOT / "design/opendesign"
     if out.exists():
@@ -177,6 +193,7 @@ def build(out: Path, release: dict, manual_ja: Path | None, manual_en: Path | No
     shutil.copytree(design / "site/assets", out / "assets")
     for source in (design / "tokens.css", design / "site/site.css", design / "site/site.js"):
         shutil.copy(source, out)
+    shutil.copytree(samples, out / "samples", ignore=lambda _, names: [n for n in names if not n.endswith(".mdkproj")])
     for manual, target in ((manual_ja, out / "ja/manual"), (manual_en, out / "manual")):
         if manual is None:
             continue
@@ -193,7 +210,12 @@ def build(out: Path, release: dict, manual_ja: Path | None, manual_en: Path | No
         page.parent.mkdir(exist_ok=True)
         page.write_text(render(template, release, sheet, page_count, lang, manual_en is not None), encoding="utf-8")
         pages.append(page)
-    problems = [problem for page in pages for problem in check_page(page, manual_ja is not None)]
+    problems = []
+    for page in pages:
+        problems += check_page(page, (manual_ja or manual_en) is not None)
+        image = read_refs(page).image
+        if not image.startswith(BASE_URL) or not (out / image[len(BASE_URL):]).is_file():
+            problems.append(f"{page.parent.name}/{page.name}: missing preview picture {image}")
     if problems:
         raise SiteError("\n".join(problems))
 
@@ -203,6 +225,7 @@ def main() -> int:
     parser.add_argument("--release", type=Path, help="release data from gh; without it the links are placeholders")
     parser.add_argument("--manual-ja", type=Path, help="folder of the built Japanese manual")
     parser.add_argument("--manual-en", type=Path, help="folder of the built English manual")
+    parser.add_argument("--samples", type=Path, default=ROOT / "manual/samples", help="folder of the sample projects")
     args = parser.parse_args()
     out = ROOT / "site/dist"
     try:
@@ -210,7 +233,7 @@ def main() -> int:
         release = json.loads(source.read_text(encoding="utf-8"))
         if args.release:
             check_publishable(release)
-        build(out, release, args.manual_ja, args.manual_en)
+        build(out, release, args.manual_ja, args.manual_en, args.samples)
     except SiteError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

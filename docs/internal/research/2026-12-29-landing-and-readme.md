@@ -65,7 +65,6 @@ connection diagram, graphical report), which is how our drawing set is shown.
 | Order | Drawing, output, checks and their limits, PLC and panel, sample circuits, AI and automation, data exchange, download, notes | The order of the work |
 | Limits | A section of its own on the page and in the README | The drawings are used for equipment. LibrePCB and FreeCAD place their warnings next to the file |
 | Download | One table by system with the file types of the real release | FreeCAD, LibrePCB |
-| Language | Japanese at `/`, English at `/en/`, a link in the header | FreeCAD, QElectroTech. No automatic redirect, so a link always shows the same page |
 | Left out | Donations, news, testimonials, user counts, comparison tables with named products, animated backgrounds | We have no data for them, or they do not help the visitor |
 | README | At most three badges, one picture before the first heading, short features, table of chapters; detail stays in `docs/` | The length of the READMEs above, and the project's own documentation rules |
 | Language | English is the default (`/`), Japanese is at `/ja/`. Both pages link to each other | Request of the user, 2026-12-29 |

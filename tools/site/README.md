@@ -30,4 +30,7 @@ python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
 3. ［Settings］＞［Secrets and variables］＞［Actions］＞［Variables］に `PUBLISH_SITE` を追加し、値を `true` にする。
 4. ［Actions］＞［Public site］＞［Run workflow］を実行する。
 
-以後は、サイトか取扱説明書の変更が `master` に入ったときと、リリースのインストーラーができたときに、自動で公開する。
+5. `README.md` と `README.ja.md` から、v0.5.0 が古いという「お知らせ」を削除する。
+
+以後は、サイトの変更が `master` に入ったときと、リリースのインストーラーができたときに、自動で公開する。
+取扱説明書とサンプルのファイルは、最新のリリースのタグから作る。`master` の新しい形式のサンプルは、公開中のアプリで開けないため。
