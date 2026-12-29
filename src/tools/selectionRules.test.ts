@@ -308,7 +308,7 @@ describe("rotating and mirroring shapes, harnesses, cables and panel elements", 
     doc.selection = new Set(["r1", "f1"]);
     await controller.onKeyDown(key("r"));
     expect(edits[0].map((c) => (c.type === "update_entity" ? c.entity.id : c.type))).toEqual(["f1"]);
-    expect(ui.lastMessage).toBe(en.ui.transformSkippedLog.replace("{count}", "1"));
+    expect(ui.lastMessage).toBe(en.ui.transformSkippedLog.split(" | ")[0].replace("{count}", "1"));
   });
 
   // ja: 回転できない要素だけを選んで R を押したときは、図面を変更しない

@@ -4,7 +4,7 @@
 // 安定しない接点の注意。「表示」(一覧に表示するシート) と一覧の切り替え (画面41)。
 // 本体: 部品ごとの結果の表 (行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
 import { ChevronDown, ChevronRight, CircleDashed, CircleX, Copy, Info, Layers, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
-import { computed, inject, nextTick, ref, toRaw, watch, watchEffect } from "vue";
+import { computed, inject, nextTick, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
@@ -220,11 +220,6 @@ function chipLabel(c: SimConditionChip): string {
   else if (c.kind === "open_switch") text = t("simulation.openSwitchChip", { reference: c.label });
   return c.missing ? `${text} (${t("simulation.missing")})` : text;
 }
-
-// 新しいケースの名前の頭を画面の言語に合わせる
-watchEffect(() => {
-  sim.caseNameBase = t("simulation.caseBase");
-});
 
 /** すべての値 (ネット電圧・部品電流) を開いているか。 */
 const showAll = ref(false);

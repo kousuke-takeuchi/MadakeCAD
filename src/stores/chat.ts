@@ -708,7 +708,7 @@ function isLocalId(id: string | null): boolean {
 }
 
 /** ユーザーが中断したターンに載せるラベル(Rust側`CANCELLED_MESSAGE`と同文言)。 */
-const CANCELLED_MESSAGE = "キャンセルされました";
+export const CANCELLED_MESSAGE = "キャンセルされました";
 
 // ---------------------------------------------------------------------------
 // ストア

@@ -4,6 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { ipc, type SimFinding, type SimOpResult } from "../ipc";
 import { nextCaseName, useSimulationStore } from "./simulation";
+import { i18n } from "../i18n";
 import { useDocumentStore } from "./document";
 
 const result: SimOpResult = {
@@ -15,6 +16,8 @@ const result: SimOpResult = {
 
 describe("simulation store", () => {
   beforeEach(() => {
+    // 新しいケースの名前は表示言語の言葉になる
+    i18n.global.locale.value = "ja";
     vi.restoreAllMocks();
     setActivePinia(createPinia());
   });
