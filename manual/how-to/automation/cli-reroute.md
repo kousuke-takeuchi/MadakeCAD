@@ -16,6 +16,8 @@
 - 必要なら元に戻す
 :::
 
+`--lang en` を指定すると、結果は英語で表示されます。
+
 ## 手順
 
 ```{image} /_images/automation-reroute-before.png

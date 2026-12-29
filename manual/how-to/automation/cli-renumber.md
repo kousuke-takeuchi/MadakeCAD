@@ -16,6 +16,8 @@
 - 画面で線番を確認
 :::
 
+`--lang en` を指定すると、結果は英語で表示されます。
+
 ## 手順
 
 ```{image} /_images/automation-renumber-before.png

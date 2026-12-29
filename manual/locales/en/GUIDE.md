@@ -28,9 +28,11 @@ sentence, and `tools/manual/translate.py` keeps it in step. The page structure a
 - Keep Markdown exactly: links, `{doc}` and `{download}` roles, code spans, reference symbols (K1, PB2).
   For ``{doc}`title </path>` `` translate the title only; leave ``{doc}`/path` `` as it is.
 - Never leave ［］「」、。 or full-width digits in the English text, except in a quoted Japanese text.
-- The app shows some texts only in Japanese (report columns, the output of the `madake` command, some
-  messages). Write the English meaning first and the Japanese text in parentheses once:
-  "Net (ネット)", without code marks around it, exactly as the app shows it. Do not claim an English text that the app does not have.
+- Verification findings, simulation notes, report headings and drawing labels follow the display language. The `madake`
+  command prints English with `--lang en`. Quote the English text of the code.
+- The app shows some texts only in Japanese (errors of rejected commands and report requests, DXF notes, some API texts
+  and agent messages). Write the English meaning first and the Japanese text in parentheses once, without code marks
+  around it, exactly as the app shows it. Do not claim an English text that the app does not have.
 - The sample drawings have English copies. Take their words from `manual/samples/en/strings.json`.
 - File names, commands, options, JSON keys and CSV headings are not translated.
 
@@ -44,7 +46,7 @@ sentence, and `tools/manual/translate.py` keeps it in step. The page structure a
 | 型番 | part number |
 | 参照記号 | reference designation |
 | 配線 / 電線 / 線番 / 線色 / 線径 | wire (drawn line) / wire / wire number / wire color / wire size |
-| 端子 / 端子台 / 渡り、ジャンパ | terminal / terminal strip / jumper |
+| 端子 / 端子台 / 渡り、ジャンパ | terminal / terminal block (keep "terminal strip" only where `en.json` says it) / jumper |
 | 予備端子 / 付属品 | spare terminal / accessory |
 | ネット / ネットラベル / 電位 | net / net label / potential |
 | 電磁接触器 / サーマルリレー / 遮断器 | contactor / thermal overload relay / circuit breaker |

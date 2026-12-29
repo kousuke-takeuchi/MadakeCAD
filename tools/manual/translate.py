@@ -31,13 +31,11 @@ LOCALES = ROOT / "src" / "locales"
 JAPANESE = re.compile("[ぁ-んァ-ヶ一-龠々]")
 # A screen label in the Japanese text: ［保存］. A message or an input: 「保存しました」.
 QUOTED = re.compile(r"［([^［］]+)］|「([^「」]+)」")
-# Japanese that the English text keeps on purpose: output that the app writes in Japanese in every language,
-# headings of its CSV files, and the names of the languages.
+# Japanese that the English text keeps on purpose: headings of the CSV file that a user writes, and the names
+# of the languages.
 KEPT = (
-    "madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続できませんでした)。",
-    "アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。",
     "線色,線径sq,電線品番,備考",
-    "操作した機器", "コイルによる動作", "直流", "日本語", "中文",
+    "日本語", "中文",
 )
 HEADER = "# English translation of the MadakeCAD manual. Edit with tools/manual/translate.py or by hand.\n"
 

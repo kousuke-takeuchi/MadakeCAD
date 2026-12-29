@@ -158,7 +158,7 @@ msgstr "Reader"
 
 #: about/index
 msgid "部品表、電線リスト、端子台の帳票などの出力"
-msgstr "Producing reports such as bills of materials, wire lists and terminal strip reports"
+msgstr "Producing reports such as bills of materials, wire lists and terminal block reports"
 
 #: about/index
 msgid "配線の検証と、直流回路のシミュレーション"
@@ -1435,7 +1435,7 @@ msgstr "Click the square button (**Stop**) below the input box."
 
 #: how-to/agent/stop
 msgid "回答が停止し、「キャンセルされました」と表示されます。"
-msgstr "The answer stops and \"Cancelled\" (キャンセルされました) is shown."
+msgstr "The answer stops and \"Cancelled\" is shown."
 
 #: how-to/agent/stop
 msgid "回答の回数の上限"
@@ -1814,7 +1814,7 @@ msgstr "**Tidy variants** at the bottom of the screen. The status and metrics of
 
 #: how-to/agent/variants
 msgid "表示中のシートが案の数だけ複製され、「シート名 · 案A」のような名前で追加されます。 画面下部に［整え案の比較］が表示されます。 案ごとに別の会話が同時に実行されます。"
-msgstr "The shown sheet is duplicated once per variant, and the copies are added with names such as \"Sheet name · Variant A\" (シート名 · 案A). **Tidy variants** appears at the bottom of the screen. A separate conversation runs for each variant at the same time."
+msgstr "The shown sheet is duplicated once per variant, and the copies are added with names such as \"Sheet name · Variant A\". **Tidy variants** appears at the bottom of the screen. A separate conversation runs for each variant at the same time."
 
 #: how-to/agent/variants
 msgid "表示言語が日本語以外の場合、追加するシートは「シート名 · Variant A」のような名前になります。名前は追加した時点の言語で決まります。"
@@ -1889,8 +1889,8 @@ msgid ""
 "madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続できませんでした)。\n"
 "アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。\n"
 msgstr ""
-"madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続できませんでした)。\n"
-"アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。\n"
+"madake: The MadakeCAD app is not running (could not connect to 127.0.0.1:9310).\n"
+"Start the app and run the command again. If the app uses another port, specify it with --port.\n"
 
 #: how-to/automation/cli
 msgid "madakeコマンドで図面を確認する"
@@ -1975,11 +1975,11 @@ msgstr "Check the version with the following command."
 
 #: how-to/automation/cli
 msgid "次のメッセージが表示され、終了コードは1になります。アプリを起動してから、もう一度実行してください。"
-msgstr "The following message is shown, and the exit code is 1. The message is in Japanese. It means that the MadakeCAD app is not running (no connection to 127.0.0.1:9310), that you need to start the app and run the command again, and that you give --port if the app runs on another port. Start the app, then run the command again."
+msgstr "The following message is shown, and the exit code is 1. Start the app, then run the command again."
 
 #: how-to/automation/cli
 msgid "端子台の一覧を表示する"
-msgstr "Show the list of terminal strips"
+msgstr "Show the list of terminal blocks"
 
 #: how-to/automation/cli
 msgid "表示と書き出すファイルの言語を指定します。英語にする場合は `en` を指定します。"
@@ -2012,6 +2012,14 @@ msgstr "MadakeCAD is running with a project open."
 #: reference/cli-commands
 msgid "オプション"
 msgstr "Option"
+
+#: how-to/automation/cli how-to/automation/cli-draft how-to/automation/cli-exec
+#: how-to/automation/cli-files how-to/automation/cli-renumber
+#: how-to/automation/cli-reroute how-to/automation/cli-sim how-to/parts/search
+#: how-to/simulation/command-line how-to/terminals/list-terminals
+#: how-to/verify/run
+msgid "`--lang en` を指定すると、結果は英語で表示されます。"
+msgstr "With `--lang en`, the command prints the results in English. This page quotes the English texts."
 
 #: how-to/automation/cli how-to/automation/cli-renumber
 #: how-to/editing/properties how-to/editing/zoom-pan
@@ -2210,7 +2218,7 @@ msgstr "Undo"
 
 #: how-to/automation/cli-draft
 msgid "1つのシンボルで描いた端子台は、`columns` に指定できます。すべての端子を配置し、端子番号とジャンパを引き継ぎます。各端子の配線は、端子台の片側だけに接続します。"
-msgstr "A terminal strip drawn as one symbol can be given in `columns`. All its terminals are placed, and the terminal numbers and jumpers are carried over. The wires of each terminal are connected to only one side of the terminal strip."
+msgstr "A terminal block drawn as one symbol can be given in `columns`. All its terminals are placed, and the terminal numbers and jumpers are carried over. The wires of each terminal are connected to only one side of the terminal block."
 
 #: how-to/automation/cli-draft
 msgid "MadakeCADを起動し、下書きの追加先のプロジェクトを開いていること。"
@@ -2227,7 +2235,7 @@ msgstr "Between the reference designations in `columns`, you can write `{\"gap_m
 
 #: how-to/automation/cli-draft
 msgid "`madake draft` は、作成したシートのID、機器とピンの数、配線したネットの数などを表示します。アプリには、末尾に新しいシートが追加されます。 `madake draft-check` は、1行目に「合っています」または「合っていません」と、一致したネットの数を表示します。"
-msgstr "`madake draft` shows the ID of the created sheet, the number of devices and pins, the number of wired nets, and so on. A new sheet is added at the end in the app. The first line of `madake draft-check` shows that the connections match (合っています) or do not match (合っていません), and the number of matching nets."
+msgstr "`madake draft` shows the ID of the created sheet, the number of devices and pins, the number of wired nets, and so on. A new sheet is added at the end in the app. The first line of `madake draft-check` shows \"Match\" or \"Mismatch\", and the number of matching nets."
 
 #: how-to/automation/cli-draft
 msgid "`power_nets`、`ground_nets`、`destinations` のネットが元の図面にない"
@@ -2259,15 +2267,15 @@ msgstr "The names of all the sheets you are going to draft. Space is reserved fo
 
 #: how-to/automation/cli-draft
 msgid "つながってしまったネット"
-msgstr "Merged nets (つながってしまったネット)"
+msgstr "Merged nets"
 
 #: how-to/automation/cli-draft
 msgid "つながりが分かれたネット"
-msgstr "Split nets (つながりが分かれたネット)"
+msgstr "Split nets"
 
 #: how-to/automation/cli-draft
 msgid "つながりが違う場合と、ラベルがはみ出した場合は、終了コードが1になります。すべての機能シートを下書きするまでは、「どのシートにも無いピン」が表示されます。"
-msgstr "If the connections differ or a label sticks out, the exit code is 1. Until all function sheets are drafted, the pins on no sheet (どのシートにも無いピン) are shown."
+msgstr "If the connections differ or a tag sticks out, the exit code is 1. Until all function sheets are drafted, \"Pins on no sheet\" is shown."
 
 #: how-to/automation/cli-draft
 msgid "つながりを検算"
@@ -2275,7 +2283,7 @@ msgstr "Check the connections"
 
 #: how-to/automation/cli-draft
 msgid "どのシートにも無いピン"
-msgstr "Pins on no sheet (どのシートにも無いピン)"
+msgstr "Pins on no sheet"
 
 #: how-to/automation/cli-draft
 msgid "ブロックのピンの間隔です。2.5または5.0（既定）です。"
@@ -2331,7 +2339,7 @@ msgstr "Separate nets of the source drawing have become one."
 
 #: how-to/automation/cli-draft
 msgid "元の図に無いピン"
-msgstr "Pins not in the source drawing (元の図に無いピン)"
+msgstr "Pins not in the source drawing"
 
 #: how-to/automation/cli-draft
 msgid "元の図面とつながりを比べます。"
@@ -2369,7 +2377,7 @@ msgstr "The destinations of nets that continue outside the drawing. An example i
 
 #: how-to/automation/cli-draft
 msgid "図枠からはみ出した札"
-msgstr "Labels outside the drawing frame (図枠からはみ出した札)"
+msgstr "Tags outside the drawing frame"
 
 #: how-to/automation/cli-draft
 msgid "左から右へ並ぶ列です。1から8列です。各列には、上から下の順に参照記号を書きます。"
@@ -2430,7 +2438,7 @@ msgstr "The title block values. You can specify `company`, `title`, `drawing_no`
 
 #: how-to/automation/cli-draft
 msgid "複数のシンボルに分けて描いた機器を指定した（リレーのコイルと接点、分けて描いた端子台など）"
-msgstr "A device drawn as several symbols is given (such as a relay coil and its contacts, or a terminal strip drawn in parts)"
+msgstr "A device drawn as several symbols is given (such as a relay coil and its contacts, or a terminal block drawn in parts)"
 
 #: how-to/automation/cli-draft
 #, python-brace-format
@@ -2545,7 +2553,7 @@ msgstr "Cancel the edit you ran."
 
 #: how-to/automation/cli-exec
 msgid "手順3では、実行した件数と変更した件数が表示され、アプリの図面に直流電源が追加されます。手順4、5では、「元に戻しました」「やり直しました」と表示されます。"
-msgstr "Step 3 shows the number of commands run and the number of changes, and a DC power supply is added to the drawing in the app. Steps 4 and 5 show the messages for undone (元に戻しました) and redone (やり直しました)."
+msgstr "Step 3 shows the number of commands run and the number of changes, and a DC power supply is added to the drawing in the app. Steps 4 and 5 show \"Undid the last edit\" and \"Redid the edit\"."
 
 #: how-to/automation/cli-exec
 msgid "編集するシートのIDを確認します。"
@@ -2651,7 +2659,7 @@ msgstr "Check the file"
 
 #: how-to/automation/cli-export
 msgid "プロジェクト全体、または端子台1台"
-msgstr "Whole project, or one terminal strip"
+msgstr "Whole project, or one terminal block"
 
 #: how-to/automation/cli-export
 msgid "保存先を指定して実行"
@@ -2683,7 +2691,7 @@ msgstr "Decide the type"
 
 #: how-to/automation/cli-export
 msgid "端子台X1の端子接続図を書き出します。"
-msgstr "Export the terminal connection diagram of terminal strip X1."
+msgstr "Export the terminal connection diagram of terminal block X1."
 
 #: how-to/automation/cli-export
 msgid "端子接続図（PDFのみ）"
@@ -2784,7 +2792,7 @@ msgstr "`madake open` replaces unsaved changes without confirmation. The replace
 
 #: how-to/automation/cli-files
 msgid "`保存しました:` と `読み込みました:` に続けて、ファイルの場所が表示されます。アプリの画面には、開いたプロジェクトが表示されます。"
-msgstr "The file location is shown after `保存しました:` (saved) and `読み込みました:` (loaded). The app screen shows the opened project."
+msgstr "The file location is shown after `Saved:` and `Opened:`. The app screen shows the opened project."
 
 #: how-to/automation/cli-files
 msgid "madakeコマンドでプロジェクトを保存して開く"
@@ -3085,11 +3093,11 @@ msgstr "To release the issued setting, run it with `\"fixed\": false`. While eve
 
 #: how-to/automation/cli-renumber
 msgid "端子台の端子で番号を変えるかを指定します。ネットごとの番号の場合に働きます。"
-msgstr "Specifies whether the number changes at a terminal of a terminal strip. It takes effect with per-net numbers."
+msgstr "Specifies whether the number changes at a terminal of a terminal block. It takes effect with per-net numbers."
 
 #: how-to/automation/cli-renumber
 msgid "端子台の端子の両側を別の番号にする場合は、次のコマンドを実行します。"
-msgstr "To give different numbers to the two sides of a terminal of a terminal strip, run the following command."
+msgstr "To give different numbers to the two sides of a terminal of a terminal block, run the following command."
 
 #: how-to/automation/cli-renumber
 msgid "線番が1、2、3の回路。"
@@ -3134,7 +3142,7 @@ msgstr "Change the state of wire numbers"
 
 #: how-to/automation/cli-renumber
 msgid "線番を書いた配線の本数が表示されます。付いていた線番が変わった場合は「変更した既存の線番」の行に前後の線番が、`--sheet` で指定したシートのほかにも線番を書いた場合は「線番を書いたほかのシート」の行にシート名が表示されます。変更がない場合は、「線番の変更はありません (対象のネットは全て採番済みです)」と表示されます。"
-msgstr "The number of wires that received a wire number is shown. If existing wire numbers changed, the line for changed existing wire numbers (変更した既存の線番) shows the numbers before and after. If wire numbers were also written on sheets other than the one given with `--sheet`, the line for other sheets that received wire numbers (線番を書いたほかのシート) shows the sheet names. If nothing changes, a message says that no wire number changed because all target nets are already numbered (線番の変更はありません (対象のネットは全て採番済みです))."
+msgstr "The number of wires that received a wire number is shown. If existing wire numbers changed, the \"Existing wire numbers changed\" line shows the numbers before and after. If wire numbers were also written on sheets other than the one given with `--sheet`, the \"Other sheets with new numbers\" line shows the sheet names. If nothing changes, \"No wire numbers changed (every target net already has a number).\" is shown."
 
 #: how-to/automation/cli-renumber
 msgid "線番を確定する"
@@ -3257,7 +3265,7 @@ msgstr "Specifies the net to reroute. It can be given more than once. If omitted
 
 #: how-to/automation/cli-reroute
 msgid "引き直せないネットは、元の配線を残し、「そのままのネット:」の下に理由を英語で表示します。"
-msgstr "A net that cannot be rerouted keeps its original wires, and the reason is shown in English under the heading for nets left as they are (そのままのネット:)."
+msgstr "A net that cannot be rerouted keeps its original wires, and the reason is shown under \"Unchanged nets:\"."
 
 #: how-to/automation/cli-reroute
 msgid "指定した名前のネットがありません。"
@@ -3297,7 +3305,7 @@ msgstr "`--case \"P24 earth fault\"`"
 
 #: how-to/automation/cli-sim
 msgid "`DC動作点` に続けて、ネット電圧、部品電流、注意、定格超過、操作した機器、計算の前提が表示されます。該当がない項目は表示されません。コイルによって動作した機器は、「操作した機器: K1 (コイルによる動作: K1)」のように表示されます。電源につながらず、計算していないネットと部品の値は「なし」です。"
-msgstr "The output starts with `DC動作点` (DC operating point), followed by net voltages, component currents, notes, exceeded ratings, operated devices, and calculation assumptions. Items with nothing to report are not shown. A device operated by its coil is shown as \"操作した機器: K1 (コイルによる動作: K1)\", which means operated devices: K1, operated by its coil: K1. Nets and parts that are not connected to a power source and are not calculated have the value for none (なし)."
+msgstr "The output starts with `DC operating point`, followed by net voltages, component currents, notes, exceeded ratings, operated devices, and calculation assumptions. Items with nothing to report are not shown. A device operated by its coil is shown as \"Operated devices: K1 (operated by a coil: K1)\". Nets and parts that are not connected to a power source and are not calculated have the value \"none\"."
 
 #: how-to/automation/cli-sim
 msgid "madake sim --case 通常運転\n"
@@ -3769,11 +3777,11 @@ msgstr "`curl` (a command that sends HTTP requests) is available."
 
 #: how-to/automation/link-api
 msgid "`entity_id` の端子台を確認します。"
-msgstr "Checks the terminal strip `entity_id`."
+msgstr "Checks the terminal block `entity_id`."
 
 #: how-to/automation/link-api
 msgid "`entity_id` の端子台チャートを取得します。"
-msgstr "Gets the terminal chart of the terminal strip `entity_id`."
+msgstr "Gets the terminal chart of the terminal block `entity_id`."
 
 #: how-to/automation/link-api
 msgid "`path` にプロジェクトを保存します。拡張子 `.kicad_sch` と `.dxf` には保存できません。`document` に `/api/v1` の `file.recovery_id` を指定すると、別の図面に入れ替わっていた場合は保存せずに400を返します。"
@@ -4033,11 +4041,11 @@ msgstr "Checking, verification, and drawing"
 
 #: how-to/automation/link-api
 msgid "端子台、PLC、盤、部品DB"
-msgstr "Terminal strips, PLC, panel, and parts database"
+msgstr "Terminal blocks, PLC, panel, and parts database"
 
 #: how-to/automation/link-api
 msgid "端子台の一覧を取得します。"
-msgstr "Gets the list of terminal strips."
+msgstr "Gets the list of terminal blocks."
 
 #: how-to/automation/link-api
 msgid "編集コマンドの送信"
@@ -4191,7 +4199,7 @@ msgstr "Creates PLC I/O sheets."
 
 #: how-to/automation/mcp
 msgid "PLC、端子台、部品DB"
-msgstr "PLC, terminal strips, and parts database"
+msgstr "PLC, terminal blocks, and parts database"
 
 #: how-to/automation/mcp
 msgid "Streamable HTTP（MCPの通信方式の1つ）に対応したMCPクライアントがあること。"
@@ -4377,15 +4385,15 @@ msgstr "Checking and verification"
 
 #: how-to/automation/mcp
 msgid "端子台1台の端子台チャートを返します。"
-msgstr "Returns the terminal chart of one terminal strip."
+msgstr "Returns the terminal chart of one terminal block."
 
 #: how-to/automation/mcp
 msgid "端子台の一覧を返します。"
-msgstr "Returns the list of terminal strips."
+msgstr "Returns the list of terminal blocks."
 
 #: how-to/automation/mcp
 msgid "端子台の不整合を確認します。"
-msgstr "Checks a terminal strip for inconsistencies."
+msgstr "Checks a terminal block for inconsistencies."
 
 #: how-to/automation/mcp
 msgid "線番の確定"
@@ -4393,7 +4401,7 @@ msgstr "Issuing wire numbers"
 
 #: how-to/automation/mcp
 msgid "編集コマンドの列を実行します。シート、表題欄、線番、端子台、盤レイアウトも編集できます。"
-msgstr "Runs a series of edit commands. It can also edit sheets, the title block, wire numbers, terminal strips, and the panel layout."
+msgstr "Runs a series of edit commands. It can also edit sheets, the title block, wire numbers, terminal blocks, and the panel layout."
 
 #: how-to/automation/mcp
 msgid "表紙、全回路図シート、帳票を1つのPDFに書き出します。"
@@ -6700,7 +6708,7 @@ msgstr "Harness boundary"
 
 #: how-to/export/dxf how-to/export/svg
 msgid "線番は、つながっている配線ごとに1か所に出力します。つながっていない配線に同じ線番がある場合は、それぞれの配線に出力します。端子台のジャンパでつながった配線は、ジャンパの両側にそれぞれの線番を出力します。"
-msgstr "A wire number is written once for each set of connected wires. If unconnected wires have the same wire number, it is written on each of them. For wires connected by a terminal strip jumper, the wire number is written on both sides of the jumper."
+msgstr "A wire number is written once for each set of connected wires. If unconnected wires have the same wire number, it is written on each of them. For wires connected by a terminal block jumper, the wire number is written on both sides of the jumper."
 
 #: how-to/export/dxf how-to/panel/index reference/verification-messages
 msgid "盤レイアウト"
@@ -6819,7 +6827,7 @@ msgstr "Dashed polygon and name"
 
 #: how-to/export/kicad
 msgid "線番は、つながっている配線ごとに1か所に出力します。つながっていない配線に同じ線番がある場合は、それぞれの配線に出力します。端子台のジャンパでつながった配線は、ジャンパの両側にそれぞれの線番を出力します。 ネットラベルがあるネットの線番は出力しません。"
-msgstr "A wire number is written once for each set of connected wires. If unconnected wires have the same wire number, it is written on each of them. For wires connected by a terminal strip jumper, the wire number is written on both sides of the jumper. The wire number of a net that has a net label is not written."
+msgstr "A wire number is written once for each set of connected wires. If unconnected wires have the same wire number, it is written on each of them. For wires connected by a terminal block jumper, the wire number is written on both sides of the jumper. The wire number of a net that has a net label is not written."
 
 #: how-to/export/kicad
 msgid "表示しているシートをKiCadの回路図ファイル（`.kicad_sch`）に書き出します。"
@@ -9000,7 +9008,7 @@ msgstr "Click **KiCad schematic...** in **Import**."
 #: how-to/import/kicad how-to/reports/terminal-chart how-to/sheets/draft-sheet
 #: reference/glossary
 msgid "端子台"
-msgstr "Terminal strip"
+msgstr "Terminal block"
 
 #: how-to/import/kicad how-to/simulation/conditions tutorials/control-power
 #: tutorials/conveyor-panel tutorials/forward-reverse tutorials/motor-starter
@@ -9615,11 +9623,11 @@ msgstr "**Clearance check** run with F1 and K2 overlapping, with an overlap warn
 
 #: how-to/panel/clearance-check
 msgid "「F1 と K2 が盤面で重なっています」"
-msgstr "\"F1 and K2 overlap on the panel\" (F1 と K2 が盤面で重なっています)"
+msgstr "\"F1 and K2 overlap on the panel\""
 
 #: how-to/panel/clearance-check
 msgid "「レール1: 充填率 50%」"
-msgstr "\"Rail 1: fill ratio 50%\" (レール1: 充填率 50%)"
+msgstr "\"Rail 1: 50% filled\""
 
 #: how-to/panel/clearance-check
 #, python-brace-format
@@ -10647,7 +10655,7 @@ msgstr "Select a part in the drawing (L1 in the example)."
 #: how-to/parts/part-number
 #, python-brace-format
 msgid "端子台の型番は、端子台の画面の［部品割当］で部品DBから割り当てられます（{doc}`/how-to/terminals/index`）。"
-msgstr "Assign the part number of a terminal strip from the parts database with **Assign part** on the terminal strip screen ({doc}`/how-to/terminals/index`)."
+msgstr "Assign the part number of a terminal block from the parts database with **Assign part** on the terminal block screen ({doc}`/how-to/terminals/index`)."
 
 #: how-to/parts/part-number
 msgid "部品の型番が変更されます。"
@@ -10947,7 +10955,7 @@ msgstr "Run `madake parts`"
 
 #: how-to/parts/search
 msgid "「部品: 3件」のような件数と、型番、メーカー、名称、シンボル、定格の一覧が表示されます。"
-msgstr "A count such as \"Parts: 3\" (部品: 3件) and a list of part numbers, manufacturers, names, symbols and ratings are shown."
+msgstr "A count such as \"Parts: 3\" and a list of part numbers, manufacturers, names, symbols and ratings are shown."
 
 #: how-to/parts/search
 msgid "コマンドラインで部品を検索する"
@@ -10971,7 +10979,7 @@ msgstr "Search term"
 
 #: how-to/parts/search
 msgid "該当する部品がないときは、「該当する部品がありません。」と表示されます。"
-msgstr "If no part matches, \"No matching parts.\" (該当する部品がありません) is shown."
+msgstr "If no part matches, \"No parts match.\" is shown."
 
 #: how-to/parts/search
 msgid "部品DBの部品を、ターミナルで一覧表示します。"
@@ -11747,7 +11755,7 @@ msgstr "Part number or value set on the symbol"
 
 #: how-to/reports/bom
 msgid "シンボルの名前。表示言語が日本語の場合は日本語名、それ以外の場合は英語名です。その名前がないシンボルはもう一方の名前、定義が見つからないシンボルはアプリ内部の名前を出力します。電線、ケーブル、端子台付属品の行はその種類"
-msgstr "Name of the symbol: the Japanese name when the display language is Japanese, and the English name otherwise. The other name is written for symbols without that name, and the internal name in the app for symbols whose definition is not found. Rows for wires, cables and terminal strip accessories show their kind"
+msgstr "Name of the symbol: the Japanese name when the display language is Japanese, and the English name otherwise. The other name is written for symbols without that name, and the internal name in the app for symbols whose definition is not found. Rows for wires, cables and terminal block accessories show their kind"
 
 #: how-to/reports/bom
 msgid "メーカ"
@@ -11900,7 +11908,7 @@ msgstr "Power mark"
 #: how-to/reports/bom
 #, python-brace-format
 msgid "電線は電線品番ごとに長さを合計します。品番がない配線は「(未割当)」の行にまとめます。品番がない配線のどれにも長さが入力されていない場合、この行は出力しません。ケーブルの芯の配線は、電線として数えません。端子台の付属品、ケーブル、盤の銘板の行も後ろに追加します。ケーブルは型番ごとにまとめます。すべてのケーブルに長さがある場合は合計の長さ、長さがないケーブルがある場合は本数を出力します。型番がないケーブルは出力しません。部品DBに単価がある場合は、通貨ごとの合計行を末尾に追加します。部品の登録は{doc}`/how-to/parts/index`を参照してください。"
-msgstr "For wires, the lengths are totaled for each wire part number. Wires without a part number are combined into the \"(unassigned)\" row. If none of the wires without a part number has a length, this row is not written. Wires of cable cores are not counted as wires. Rows for terminal strip accessories, cables and panel nameplates are also added after these. Cables are grouped by part number. The total length is written if all the cables have a length, and the number of cables if some have no length. Cables without a part number are not written. If the parts database has unit prices, a total row for each currency is added at the end. To register parts, see {doc}`/how-to/parts/index`."
+msgstr "For wires, the lengths are totaled for each wire part number. Wires without a part number are combined into the \"(unassigned)\" row. If none of the wires without a part number has a length, this row is not written. Wires of cable cores are not counted as wires. Rows for terminal block accessories, cables and panel nameplates are also added after these. Cables are grouped by part number. The total length is written if all the cables have a length, and the number of cables if some have no length. Cables without a part number are not written. If the parts database has unit prices, a total row for each currency is added at the end. To register parts, see {doc}`/how-to/parts/index`."
 
 #: how-to/reports/bom
 msgid "［帳票の生成］の画面で［帳票:］が［部品表 (BOM)］の状態。出力形式、［参照...］、［生成］に番号を付けています。"
@@ -12148,7 +12156,7 @@ msgstr "Length of the connection. For a cable core, the length of the cable. Emp
 
 #: how-to/reports/harness
 msgid "端子台のジャンパは出力しません。"
-msgstr "Terminal strip jumpers are not written."
+msgstr "Terminal block jumpers are not written."
 
 #: how-to/reports/harness
 msgid "行はハーネス名、From、Toの番号の順に並びます（H2はH10より前）。「(名前なし)」の行は最後です。"
@@ -12540,7 +12548,7 @@ msgstr "Number of rows that have neither a wire number nor a net label name"
 
 #: how-to/reports/mark-tubes
 msgid "行は線番の番号の順に並び（2は10より前）、線番のない行は最後です。端子台のジャンパ、端子どうしを直接重ねた接続、嵌合したコネクタの内部の接続は出力しません。"
-msgstr "Rows are in the number order of wire numbers (2 comes before 10), and rows without a wire number come last. Terminal strip jumpers, connections made by placing terminals directly on each other, and connections inside mated connectors are not written."
+msgstr "Rows are in the number order of wire numbers (2 comes before 10), and rows without a wire number come last. Terminal block jumpers, connections made by placing terminals directly on each other, and connections inside mated connectors are not written."
 
 #: how-to/reports/mark-tubes
 msgid "表に含めない配線と芯の本数。端子から端子までつながっていないものと、つながっている箇所を途中で結ぶ余分なもの"
@@ -12652,7 +12660,7 @@ msgstr "The terminal paired with it in the {doc}`From-To wire list </how-to/repo
 
 #: how-to/reports/panel-wiring
 msgid "ピン番号。端子台は振り直した端子番号、ブロックは端子名"
-msgstr "Pin number. For terminal strips, the renumbered terminal number; for blocks, the terminal name"
+msgstr "Pin number. For terminal blocks, the renumbered terminal number; for blocks, the terminal name"
 
 #: how-to/reports/panel-wiring
 msgid "列の表はCSVの列です。CSVは端子ごとに接続1件を1行で出力します。1つの端子に2件の接続がある場合は2行です。接続の途中で線色や線径が違う場合は、「1.25 / 2」のようにすべて出力します。ケーブルの芯も出力し、線色は芯の色、線径はケーブルの線径です。端子どうしを直接重ねた接続も1行で出力し、線番、線色、線径は空欄です。PDFは部品ごとの図をA4横の2列に並べます。盤に配置していない部品は出力しません。"
@@ -13004,11 +13012,11 @@ msgstr "External side"
 
 #: how-to/reports/terminal-chart
 msgid "多段端子台の段（a、b、c）。1段の端子台は空欄"
-msgstr "Level of a multi-level terminal strip (a, b, c). Empty for a single-level terminal strip"
+msgstr "Level of a multi-level terminal block (a, b, c). Empty for a single-level terminal block"
 
 #: how-to/reports/terminal-chart
 msgid "対象を端子台1つに絞る"
-msgstr "Limit the target to one terminal strip"
+msgstr "Limit the target to one terminal block"
 
 #: how-to/reports/terminal-chart
 msgid "接続先の調べ方"
@@ -13029,11 +13037,11 @@ msgstr "A wire that passes along one side of a terminal and ends at the connecti
 
 #: how-to/reports/terminal-chart
 msgid "端子台の参照記号。対象が［プロジェクト全体］の場合だけ出力"
-msgstr "Reference designation of the terminal strip. Written only when the target is **Whole project**"
+msgstr "Reference designation of the terminal block. Written only when the target is **Whole project**"
 
 #: how-to/reports/terminal-chart
 msgid "端子台の端子ごとに、接続先、線番、電線を一覧にして書き出します。"
-msgstr "Export a list of the targets, wire numbers and wires for each terminal of a terminal strip."
+msgstr "Export a list of the targets, wire numbers and wires for each terminal of a terminal block."
 
 #: how-to/reports/terminal-chart
 msgid "端子台チャートのPDFの1ページ目。"
@@ -13066,7 +13074,7 @@ msgstr "The **Generate report** screen with **Report:** set to **Terminal chart*
 #: how-to/reports/terminal-chart
 #, python-brace-format
 msgid "［帳票の生成］の画面の［対象:］で、端子台を選択できます。初期値は［プロジェクト全体］です。接続していない端子は、接続先が空欄の行として出力します。行の順番は{doc}`端子台エディタの並べ替え </how-to/terminals/sort-terminals>`に従います。"
-msgstr "You can select a terminal strip in **Target:** on the **Generate report** screen. The default is **Whole project**. Unconnected terminals are written as rows with an empty target. The order of rows follows the {doc}`sorting in the terminal strip editor </how-to/terminals/sort-terminals>`."
+msgstr "You can select a terminal block in **Target:** on the **Generate report** screen. The default is **Whole project**. Unconnected terminals are written as rows with an empty target. The order of rows follows the {doc}`sorting in the terminal strip editor </how-to/terminals/sort-terminals>`."
 
 #: how-to/reports/terminal-chart
 msgid "［端子台チャート］をクリックします。［帳票の生成］の画面が開き、［帳票:］に［端子台チャート］が選択されます。"
@@ -13074,7 +13082,7 @@ msgstr "Click **Terminal chart**. The **Generate report** screen opens with **Te
 
 #: how-to/reports/terminal-chart how-to/reports/terminal-diagram
 msgid "端子台を配置していること。"
-msgstr "A terminal strip is placed."
+msgstr "A terminal block is placed."
 
 #: how-to/reports/terminal-chart how-to/reports/terminal-diagram
 #: how-to/reports/xref-table
@@ -13152,7 +13160,7 @@ msgstr "Internal-side edge of the terminals"
 
 #: how-to/reports/terminal-diagram
 msgid "端子台の接続を図にして、PDFに書き出します。"
-msgstr "Draw the connections of terminal strips as a diagram and export it to PDF."
+msgstr "Draw the connections of terminal blocks as a diagram and export it to PDF."
 
 #: how-to/reports/terminal-diagram
 msgid "端子接続図のPDFの1ページ目。"
@@ -13172,7 +13180,7 @@ msgstr "Check that **Format:** is **Drawing sheet (PDF)**. PDF is the only outpu
 
 #: how-to/reports/terminal-diagram
 msgid "［対象:］で端子台を1つ選択できます。［プロジェクト全体］の場合は、すべての端子台を出力します。端子が多い端子台は複数のページに分かれます。用紙はA4横です。"
-msgstr "You can select one terminal strip in **Target:**. With **Whole project**, all terminal strips are written. A terminal strip with many terminals is split across multiple pages. The paper is A4 landscape."
+msgstr "You can select one terminal block in **Target:**. With **Whole project**, all terminal blocks are written. A terminal block with many terminals is split across multiple pages. The paper is A4 landscape."
 
 #: how-to/reports/terminal-diagram
 msgid "［帳票の生成］の画面で［帳票:］が［端子接続図］の状態。出力形式、［参照...］、［生成］に番号を付けています。"
@@ -13204,7 +13212,7 @@ msgstr "Length of the connection. Empty if there is none"
 
 #: how-to/reports/wire-cut
 msgid "行は線番の番号の順に並び（2は10より前）、線番のない行は最後です。ケーブルの芯と端子台のジャンパは、単独の電線として切断しないため出力しません。配線に割り当てた芯も同じです。"
-msgstr "Rows are in the number order of wire numbers (2 comes before 10), and rows without a wire number come last. Cable cores and terminal strip jumpers are not written because they are not cut as individual wires. The same applies to cores assigned to wires."
+msgstr "Rows are in the number order of wire numbers (2 comes before 10), and rows without a wire number come last. Cable cores and terminal block jumpers are not written because they are not cut as individual wires. The same applies to cores assigned to wires."
 
 #: how-to/reports/wire-cut
 msgid "表に含めない配線の本数。端子から端子までつながっていないものと、つながっている箇所を途中で結ぶ余分なもの"
@@ -13330,7 +13338,7 @@ msgstr "Terminals are connected in the order in which the drawn wires are traced
 
 #: how-to/reports/wire-list
 msgid "端子台の端子は、左右の接続点を別の端子として扱います。表示はどちらも同じ「参照記号:端子番号」です。端子台のジャンパは配線ではないため、行に出力しません。端子どうしを直接重ねた接続と、嵌合したコネクタの内部の接続も出力しません。"
-msgstr "The left and right connection points of a terminal strip terminal are treated as separate terminals. Both are shown as the same \"reference designation:terminal number\". Terminal strip jumpers are not wires, so they are not written as rows. Connections made by placing terminals directly on each other and connections inside mated connectors are also not written."
+msgstr "The left and right connection points of a terminal block terminal are treated as separate terminals. Both are shown as the same \"reference designation:terminal number\". Terminal block jumpers are not wires, so they are not written as rows. Connections made by placing terminals directly on each other and connections inside mated connectors are also not written."
 
 #: how-to/reports/wire-list
 msgid "行はシートの順、同じシートではFrom、Toの順に並びます。"
@@ -13390,7 +13398,7 @@ msgstr "Numbers of the sheets that have the net"
 
 #: how-to/reports/xref-table
 msgid "ネットにつながるすべてのピン（参照記号:ピン番号）。端子台は振り直した端子番号で出力し、番号の順に並べる。電源の印は載せない"
-msgstr "All pins connected to the net (reference designation:pin number). Terminal strips are written with their renumbered terminal numbers, in number order. Power marks are not listed"
+msgstr "All pins connected to the net (reference designation:pin number). Terminal blocks are written with their renumbered terminal numbers, in number order. Power marks are not listed"
 
 #: how-to/reports/xref-table
 msgid "ネットに含まれる線番。番号の順に並べる"
@@ -13410,7 +13418,7 @@ msgstr "Export a list of the targets and locations for each net in the whole pro
 
 #: how-to/reports/xref-table
 msgid "同じ名前のネットラベルを持つネットは、シートが異なっても1行にまとめます。端子台のジャンパで接続した端子は、同じネットにまとめます。行はネット名の順に並びます。"
-msgstr "Nets with net labels of the same name are combined into one row, even if they are on different sheets. Terminals connected by terminal strip jumpers are combined into the same net. Rows are ordered by net name."
+msgstr "Nets with net labels of the same name are combined into one row, even if they are on different sheets. Terminals connected by terminal block jumpers are combined into the same net. Rows are ordered by net name."
 
 #: how-to/reports/xref-table
 msgid "所在"
@@ -14161,7 +14169,7 @@ msgstr "Place"
 
 #: how-to/sheets/draft-sheet
 msgid "1つの図記号で描かれた端子台は、すべての端子を配置します。端子番号とジャンパは元の図と同じです。各端子の配線は、端子台の片側だけに接続します。"
-msgstr "For a terminal strip drawn with one graphic symbol, all terminals are placed. The terminal numbers and jumpers are the same as in the source drawing. The wire of each terminal is connected to only one side of the terminal strip."
+msgstr "For a terminal block drawn with one graphic symbol, all terminals are placed. The terminal numbers and jumpers are the same as in the source drawing. The wire of each terminal is connected to only one side of the terminal block."
 
 #: how-to/sheets/draft-sheet
 msgid "8列までです。同じ機器は1回だけ追加できます。"
@@ -15291,7 +15299,7 @@ msgstr "The added template is shown in the list. If there is a file that cannot 
 
 #: how-to/sheets/templates
 msgid "電源、ヒューズ、24 Vと0 Vの母線、4極の端子台"
-msgstr "Power supply, fuse, 24 V and 0 V bus lines, 4-pole terminal strip"
+msgstr "Power supply, fuse, 24 V and 0 V bus lines, 4-pole terminal block"
 
 #: how-to/sheets/templates
 msgid "［24V制御基本］"
@@ -15595,7 +15603,7 @@ msgstr "A line that starts with `⚠` is a note. It is shown, for example, when 
 
 #: how-to/simulation/command-line
 msgid "「DC動作点 (電源 24V)」に続いて、「ネット電圧:」と「部品電流:」が表示されます。定格超過があるときは「定格超過:」も表示されます。操作した機器があるときは「操作した機器:」、最後に「計算の前提:」が表示されます。"
-msgstr "The output shows DC operating point (DC動作点) with the supply voltage, followed by net voltages (ネット電圧) and component currents (部品電流). When a rating is exceeded, over-rating items (定格超過) are also shown. When devices are operated, the operated devices (操作した機器) are shown, and the assumptions of the calculation (計算の前提) come last."
+msgstr "The output shows \"DC operating point\" with the supply voltage, followed by \"Net voltages\" and \"Component currents\". When a rating is exceeded, \"Over rating\" is also shown. When devices are operated, \"Operated devices\" are shown, and \"Assumptions\" come last."
 
 #: how-to/simulation/command-line
 msgid "アプリで開いているプロジェクトを、ターミナルから計算します。"
@@ -15604,7 +15612,7 @@ msgstr "Calculate the project that is open in the app from a terminal."
 #: how-to/simulation/command-line
 #, python-brace-format
 msgid "コイルに動作電圧（既定は定格電圧の85%）以上がかかると、同じ参照記号の接点が切り替わります（{doc}`/how-to/simulation/operate`）。「操作した機器: K1, K2 (コイルによる動作: K2)」のように表示されます。"
-msgstr "When a coil receives its pick-up voltage (85% of the rated voltage by default) or more, the contacts with the same reference designation change over ({doc}`/how-to/simulation/operate`). The output shows the operated devices and those operated by their coils, such as K1, K2 with K2 operated by its coil (操作した機器: K1, K2 (コイルによる動作: K2))."
+msgstr "When a coil receives its pick-up voltage (85% of the rated voltage by default) or more, the contacts with the same reference designation change over ({doc}`/how-to/simulation/operate`). The output shows the operated devices and those operated by their coils, such as \"Operated devices: K1, K2 (operated by a coil: K2)\"."
 
 #: how-to/simulation/command-line
 msgid "コマンドラインで計算する"
@@ -15624,7 +15632,7 @@ msgstr "Calculates with the conditions of a saved case. Specify the name or the 
 
 #: how-to/simulation/command-line
 msgid "存在しないケース名を指定すると、「計算ケース「…」がありません (あるケース: …)」と表示されます。`--set` の形式が違うときは、「--set は 参照記号.属性=値 の形で書いてください」と表示されます。"
-msgstr "If you specify a case name that does not exist, a message says that the case does not exist and lists the existing cases (計算ケース…がありません). If the format of `--set` is wrong, a message asks you to write it in the form REF.ATTR=VALUE (参照記号.属性=値 の形で書いてください)."
+msgstr "If you specify a case name that does not exist, \"Study case \"…\" does not exist (available cases: …).\" is shown. If the format of `--set` is wrong, \"Write --set as REF.ATTR=VALUE\" is shown."
 
 #: how-to/simulation/command-line
 msgid "指定した参照記号のスイッチ、接点、ヒューズを開いた状態にします。"
@@ -15728,7 +15736,7 @@ msgstr "Short-circuits the pin nearest to the right-clicked position."
 
 #: how-to/simulation/conditions
 msgid "図面にない参照記号を指定しても追加されます。属性の指定は、注意に「置き換え指定の参照記号 … が図面にありません」と表示されます。操作と開路の指定は、条件の表示に「(見つかりません)」が付きます。"
-msgstr "A condition with a reference designation that is not in the drawing is still added. For an attribute replacement, a note says that the reference designation is not in the drawing (置き換え指定の参照記号 … が図面にありません). For an operate or open condition, \"(missing)\" is added to the condition."
+msgstr "A condition with a reference designation that is not in the drawing is still added. For an attribute replacement, the note \"Reference … given for a value override is not on the drawing\" is shown. For an operate or open condition, \"(missing)\" is added to the condition."
 
 #: how-to/simulation/conditions
 msgid "図面の右クリックで短絡、断線を指定する"
@@ -16428,11 +16436,11 @@ msgstr "Check how the contacts operate"
 
 #: how-to/simulation/operate
 msgid "接点を切り替えません。コイルにつながる電源の電圧の10%を超える電圧がかかっている場合は、注意に「…: コイルの電圧 …V が動作電圧 (…V = 定格 …V の…%) に届かないため、接点を切り替えていません」と表示します。"
-msgstr "The contacts do not change over. If the voltage applied to the coil exceeds 10% of the voltage of the connected supply, a note says that the coil voltage does not reach the pick-up voltage, so the contacts are not changed over (接点を切り替えていません)."
+msgstr "The contacts do not change over. If the voltage applied to the coil exceeds 10% of the voltage of the connected supply, a note says that the coil voltage does not reach the pick-up voltage, so the contacts are not switched."
 
 #: how-to/simulation/operate
 msgid "操作した状態のまま計算し、注意に「コイルに電圧がかかっていません」と表示します。"
-msgstr "The calculation keeps the device operated, and a note says that no voltage is applied to the coil (コイルに電圧がかかっていません)."
+msgstr "The calculation keeps the device operated, and a note says that the coil has no voltage."
 
 #: how-to/simulation/operate
 msgid "操作の指定を外します。"
@@ -16449,7 +16457,7 @@ msgstr "The state does not settle, so \"The contact states do not settle.\" is s
 
 #: how-to/simulation/operate
 msgid "状態が安定するまで繰り返し計算します。回数の上限は、リレーの数に2を足した回数（最大200回）です。上限に達した場合は、「接点の状態が … 回の計算で落ち着かなかったため、最後の計算結果を表示しています」と表示します。"
-msgstr "The calculation is repeated until the state settles. The maximum number of passes is the number of relays plus 2 (up to 200). When the maximum is reached, a message says that the contact states did not settle and the last result is shown (回の計算で落ち着かなかった)."
+msgstr "The calculation is repeated until the state settles. The maximum number of passes is the number of relays plus 2 (up to 200). When the maximum is reached, \"The contact states did not settle after … calculations, so the last result is shown\" is shown."
 
 #: how-to/simulation/operate
 msgid "直流の電圧が1つある。例: 「DC24V」「24V」"
@@ -16974,7 +16982,7 @@ msgstr "ngspice is installed."
 
 #: how-to/simulation/run
 msgid "ngspiceが見つかりません。導入してください…"
-msgstr "ngspice was not found. Install it (ngspiceが見つかりません)"
+msgstr "ngspice was not found. Install it"
 
 #: how-to/simulation/run
 msgid "ngspiceの公式インストーラーでインストールします。`C:\\Program Files\\Spice64\\bin` か `C:\\Spice64\\bin` にあれば自動で見つかります。"
@@ -16994,15 +17002,15 @@ msgstr "Set up ngspice"
 
 #: how-to/simulation/run
 msgid "「…: コイルの電圧 …V が動作電圧 (…V = 定格 …V の…%) に届かないため、接点を切り替えていません」"
-msgstr "The coil voltage does not reach the pick-up voltage, so the contacts are not changed over (接点を切り替えていません)"
+msgstr "The coil voltage does not reach the pick-up voltage, so the contacts are not switched"
 
 #: how-to/simulation/run
 msgid "「…: ポートのピンに着く芯は、回路計算に含めていません」"
-msgstr "Cores that end on a port pin are not included in the circuit calculation (ポートのピンに着く芯は)"
+msgstr "Cores that land on port pins are not included in the circuit calculation"
 
 #: how-to/simulation/run
 msgid "「…: 接地につながっていない回路のため、負極を接地の基準にしました」"
-msgstr "The circuit is not connected to earth, so the negative pole is used as the earth reference (負極を接地の基準にしました)"
+msgstr "The circuit is not connected to ground, so the negative terminal was used as the ground reference"
 
 #: how-to/simulation/run
 msgid "「コイルの種類」が交流のコイル、または値の欄が交流の電圧だけ（接点の定格電流の記載がない）のコイルは、直流の電圧がかかっても動作させません。"
@@ -17010,7 +17018,7 @@ msgstr "A coil whose **Coil type** is AC, or whose value field has only an AC vo
 
 #: how-to/simulation/run
 msgid "「シート「…」の…。この電源につながる回路は計算していません」"
-msgstr "A circuit connected to a supply on a sheet is not calculated (この電源につながる回路は計算していません)"
+msgstr "The circuits connected to this supply are not calculated"
 
 #: how-to/simulation/run
 msgid "「プロジェクト全体」（初期値）"
@@ -17018,15 +17026,15 @@ msgstr "\"Whole project\" (default)"
 
 #: how-to/simulation/run
 msgid "「図面の状態で開いている接点: …」"
-msgstr "Contacts that are open in the drawing state (図面の状態で開いている接点: …)"
+msgstr "Contacts open as drawn: …"
 
 #: how-to/simulation/run
 msgid "「操作指定: K1」「開路指定: PB1」「置き換え: L1 current_a=3」"
-msgstr "Operated devices (操作指定: K1), opened devices (開路指定: PB1) and replaced values (置き換え: L1 current_a=3)"
+msgstr "Operated devices (\"Operated: K1\"), opened devices (\"Opened: PB1\") and replaced values (\"Override: L1 current_a=3\")"
 
 #: how-to/simulation/run
 msgid "「操作指定の参照記号 … が図面にありません」「開路指定の参照記号 … が図面にありません」「置き換え指定の参照記号 … が図面にありません」"
-msgstr "A reference designation in an operate, open or replacement condition is not in the drawing (操作指定の参照記号 … が図面にありません / 開路指定の参照記号 … が図面にありません / 置き換え指定の参照記号 … が図面にありません)"
+msgstr "A reference designation in an operate, open or replacement condition is not in the drawing (\"Reference … set as operated is not on the drawing\" / \"Reference … set as open is not on the drawing\" / \"Reference … given for a value override is not on the drawing\")"
 
 #: how-to/simulation/run
 msgid "「計算していません」"
@@ -17132,7 +17140,7 @@ msgstr "The circuit calculation failed. Check how the sources and loads are conn
 
 #: how-to/simulation/run
 msgid "回路を計算できません。…"
-msgstr "The circuit cannot be calculated (回路を計算できません)"
+msgstr "The circuit cannot be calculated"
 
 #: how-to/simulation/run
 msgid "回路図に直流電源のシンボルがあること。"
@@ -17140,7 +17148,7 @@ msgstr "The schematic has a DC source symbol."
 
 #: how-to/simulation/run
 msgid "回路図の全シートです。配線、同じ名前のネットラベル、端子台のジャンパ、区間ケーブルの芯でつながります。一覧に表示する範囲は［表示］で選択します。整え案の比較で複製したシートは、そのシートだけを計算します。"
-msgstr "All schematic sheets. They are connected by wires, net labels with the same name, terminal strip jumpers and segment cable cores. Select the range shown in the list with **View**. A sheet copied by Tidy variants is calculated by itself."
+msgstr "All schematic sheets. They are connected by wires, net labels with the same name, terminal block jumpers and segment cable cores. Select the range shown in the list with **View**. A sheet copied by Tidy variants is calculated by itself."
 
 #: how-to/simulation/run
 msgid "回路図の全シートをまとめて直流の動作点を計算し、部品の電圧と電流を表示します。一覧に表示する範囲は、［表示］で選択できます。"
@@ -17223,7 +17231,7 @@ msgstr "DC source symbols. **Voltage** under **Electrical ratings** is used, or 
 
 #: how-to/simulation/run
 msgid "端子台のジャンパ"
-msgstr "Terminal strip jumpers"
+msgstr "Terminal block jumpers"
 
 #: how-to/simulation/run
 msgid "行をクリックすると、部品のあるシートに切り替わり、部品が選択されます。盤レイアウトのシートは選択できません。整え案の比較で複製したシートを開いて計算した場合は、そのシートだけを計算して表示します。"
@@ -18083,7 +18091,7 @@ msgstr "Place it in the drawing"
 
 #: how-to/symbols/sensors-valves
 msgid "直流、単相、三相のいずれも計算しません。「6端子の電動機は、結線 (スター、デルタ) ごとの計算に対応していないため、判定していません」と表示します。"
-msgstr "It is not calculated in DC, single-phase or three-phase. The app shows a message that a 6-terminal motor is not judged (判定していません) because calculation for each connection (star or delta) is not supported."
+msgstr "It is not calculated in DC, single-phase or three-phase. The app shows a message that a 6-terminal motor is not judged because calculation for each connection (star or delta) is not supported."
 
 #: how-to/symbols/sensors-valves
 msgid "端子どうしを配線します。"
@@ -18451,7 +18459,7 @@ msgstr "**Timer contact, off-delay (NO)**, **Timer contact, off-delay (NC)** and
 
 #: how-to/terminals/accessories
 msgid "エンドブラケット、仕切り板、エンドプレートを端子台に追加します。"
-msgstr "Add end brackets, partitions and end plates to a terminal strip."
+msgstr "Add end brackets, partitions and end plates to a terminal block."
 
 #: how-to/terminals/accessories
 msgid "付属品の型番。空欄の付属品は部品表に出力しない"
@@ -18475,7 +18483,7 @@ msgstr "Kind"
 
 #: how-to/terminals/accessories
 msgid "端子台に付属品を追加する"
-msgstr "Add accessories to a terminal strip"
+msgstr "Add accessories to a terminal block"
 
 #: how-to/terminals/accessories
 msgid "端子台エディタの［付属品］の画面。手順2から5の位置に番号があります。"
@@ -18535,7 +18543,7 @@ msgstr "Terminal strip editor"
 #: how-to/terminals/multi-level how-to/terminals/renumber-terminals
 #: how-to/terminals/sort-terminals how-to/terminals/swap-sides
 msgid "端子台を配置したシートを表示していること。"
-msgstr "A sheet with a terminal strip placed on it is displayed."
+msgstr "A sheet with a terminal block placed on it is displayed."
 
 #: how-to/terminals/add-spare-terminals
 msgid "予備を空き番号のまま残す"
@@ -18571,15 +18579,15 @@ msgstr "Add a pole at the end and shift the numbers down"
 
 #: how-to/terminals/add-spare-terminals
 msgid "端子台の極数が増え、指定した番号の予備端子が追加されます。状態には［予備］が表示されます。番号を繰り下げた端子の付属品の位置と内外スワップの指定は、同じ端子のままです。既存の配線は外れません。`Ctrl+Z`（macOSは `Cmd+Z`）で元に戻せます。"
-msgstr "The terminal strip gets more poles, and spare terminals with the specified numbers are added. Their state shows **spare**. For terminals whose numbers were shifted down, the accessory positions and side swaps stay with the same terminals. Existing wires are not disconnected. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
+msgstr "The terminal block gets more poles, and spare terminals with the specified numbers are added. Their state shows **spare**. For terminals whose numbers were shifted down, the accessory positions and side swaps stay with the same terminals. Existing wires are not disconnected. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
 
 #: how-to/terminals/add-spare-terminals
 msgid "端子台の極数は50までです。多段端子台は、1極につき段数分の端子が増えます。端子番号に数字がない場合は追加できません。"
-msgstr "A terminal strip can have up to 50 poles. On a multi-level terminal strip, each pole adds one terminal per level. You cannot add spare terminals if the terminal numbers contain no digits."
+msgstr "A terminal block can have up to 50 poles. On a multi-level terminal block, each pole adds one terminal per level. You cannot add spare terminals if the terminal numbers contain no digits."
 
 #: how-to/terminals/add-spare-terminals
 msgid "端子台の極数を増やして、配線がない予備端子を追加します。"
-msgstr "Increase the number of poles of a terminal strip and add spare terminals that have no wires."
+msgstr "Increase the number of poles of a terminal block and add spare terminals that have no wires."
 
 #: how-to/terminals/add-spare-terminals
 msgid "端子台エディタの［予備端子の挿入］の画面。手順2から4の位置に番号があります。"
@@ -18623,20 +18631,20 @@ msgstr "The kind follows the registration in the parts database and is one of **
 
 #: how-to/terminals/assign-part
 msgid "端子台に型番と端子台の種別が設定されます。部品表には、この型番で出力されます。`Ctrl+Z`（macOSは `Cmd+Z`）で元に戻せます。"
-msgstr "The part number and the terminal strip kind are set on the terminal strip. The bill of materials shows this part number. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
+msgstr "The part number and the terminal block kind are set on the terminal block. The bill of materials shows this part number. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
 
 #: how-to/terminals/assign-part
 msgid "端子台に部品の型番を割り当てる"
-msgstr "Assign a part number to a terminal strip"
+msgstr "Assign a part number to a terminal block"
 
 #: how-to/terminals/assign-part
 #, python-brace-format
 msgid "端子台の部品を部品DBに登録していること。登録は{doc}`/how-to/parts/index`を参照してください。"
-msgstr "The terminal strip part is registered in the parts database. For registration, see {doc}`/how-to/parts/index`."
+msgstr "The terminal block part is registered in the parts database. For registration, see {doc}`/how-to/parts/index`."
 
 #: how-to/terminals/assign-part
 msgid "部品DBに登録した端子台の型番を、端子台に割り当てます。"
-msgstr "Assign the part number of a terminal strip registered in the parts database to a terminal strip."
+msgstr "Assign the part number of a terminal block registered in the parts database to a terminal block."
 
 #: how-to/terminals/assign-part
 msgid "［割当］"
@@ -18705,15 +18713,15 @@ msgstr "What is counted"
 
 #: how-to/terminals/check-terminals
 msgid "端子台の予備端子と、誤ったジャンパや付属品の指定の有無を確認します。"
-msgstr "Check a terminal strip for spare terminals and for incorrect jumper or accessory settings."
+msgstr "Check a terminal block for spare terminals and for incorrect jumper or accessory settings."
 
 #: how-to/terminals/check-terminals
 msgid "端子台の参照記号、端子番号などの内容"
-msgstr "Content such as the reference designation of the terminal strip and the terminal number"
+msgstr "Content such as the reference designation of the terminal block and the terminal number"
 
 #: how-to/terminals/check-terminals
 msgid "端子台をチェックする"
-msgstr "Check a terminal strip"
+msgstr "Check a terminal block"
 
 #: how-to/terminals/check-terminals
 msgid "詳細"
@@ -18742,7 +18750,7 @@ msgstr "Clicking **Check terminal block** on the **Reports** tab opens the edito
 #: how-to/terminals/check-terminals how-to/terminals/jumpers
 #, python-brace-format
 msgid "画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/en/10-conveyor-panel.mdkproj>`を開き、端子台X1に撮影用の予備端子を2個追加した状態です（{doc}`/tutorials/conveyor-panel`）。"
-msgstr "The screen example shows {download}`sample file 10-conveyor-panel.mdkproj </samples/en/10-conveyor-panel.mdkproj>` opened, with two spare terminals added to terminal strip X1 for the screenshot ({doc}`/tutorials/conveyor-panel`)."
+msgstr "The screen example shows {download}`sample file 10-conveyor-panel.mdkproj </samples/en/10-conveyor-panel.mdkproj>` opened, with two spare terminals added to terminal block X1 for the screenshot ({doc}`/tutorials/conveyor-panel`)."
 
 #: how-to/terminals/check-terminals reference/screen
 msgid "［端子台チェック］"
@@ -18755,7 +18763,7 @@ msgstr "To export the chart, click **Generate chart** and specify where to save 
 #: how-to/terminals/export-chart
 #, python-brace-format
 msgid "出力形式の選択と、全端子台をまとめた出力は、{doc}`/how-to/reports/terminal-chart`と{doc}`/how-to/reports/terminal-diagram`を参照してください。"
-msgstr "For choosing the output format and exporting all terminal strips together, see {doc}`/how-to/reports/terminal-chart` and {doc}`/how-to/reports/terminal-diagram`."
+msgstr "For choosing the output format and exporting all terminal blocks together, see {doc}`/how-to/reports/terminal-chart` and {doc}`/how-to/reports/terminal-diagram`."
 
 #: how-to/terminals/export-chart
 msgid "指定した場所にファイルが作成され、画面下部のステータスバーに行数またはページ数と保存先が表示されます。"
@@ -18775,7 +18783,7 @@ msgstr "To export the terminal connection diagram, click **Generate connection d
 
 #: how-to/terminals/export-chart
 msgid "表示している端子台のチャート（CSV）と端子接続図（PDF）を書き出します。"
-msgstr "Export the chart (CSV) and the terminal connection diagram (PDF) of the displayed terminal strip."
+msgstr "Export the chart (CSV) and the terminal connection diagram (PDF) of the displayed terminal block."
 
 #: how-to/terminals/export-chart
 msgid "［チャートを生成］または［端子接続図を生成］"
@@ -18788,7 +18796,7 @@ msgstr "Terminals connected by a jumper are treated as electrically connected. F
 
 #: how-to/terminals/index
 msgid "端子台を編集する"
-msgstr "Edit terminal strips"
+msgstr "Edit terminal blocks"
 
 #: how-to/terminals/index
 msgid "端子台エディタで、端子の接続を確認し、ジャンパ、端子番号、予備端子などを編集できます。"
@@ -18864,7 +18872,7 @@ msgstr "Drawings created with earlier versions"
 
 #: how-to/terminals/jumpers
 msgid "以前のバージョンで無効だったジャンパ（隣り合わない端子どうし、多段端子台で段の記号がない端子番号どうし）は、接続していないまま残り、端子台チェックでエラーになります。使用する場合は、削除してから指定し直してください。"
-msgstr "Jumpers that were invalid in earlier versions (between terminals that are not adjacent, or between terminal numbers without a level letter on a multi-level terminal strip) stay unconnected and cause an error in the terminal block check. To use them, remove them and specify them again."
+msgstr "Jumpers that were invalid in earlier versions (between terminals that are not adjacent, or between terminal numbers without a level letter on a multi-level terminal block) stay unconnected and cause an error in the terminal block check. To use them, remove them and specify them again."
 
 #: how-to/terminals/jumpers
 msgid "作成済みのジャンパの種類を変えるには、ジャンパが掛かっている端子の行を選択して［ジャンパ生成］をクリックします。種類を選択して［変更］をクリックします。"
@@ -18892,7 +18900,7 @@ msgstr "The wires of the same net get one wire number"
 
 #: how-to/terminals/jumpers
 msgid "同じ端子台の端子であれば、どの2つにもジャンパを指定できます。［ジャンパ生成］は、2つ以上の行を選択すると有効になります。3つ以上の行を選択した場合は、端子の並び順に接続します。"
-msgstr "You can specify a jumper between any two terminals of the same terminal strip. **Add jumper** is enabled when two or more rows are selected. If three or more rows are selected, the terminals are connected in their order."
+msgstr "You can specify a jumper between any two terminals of the same terminal block. **Add jumper** is enabled when two or more rows are selected. If three or more rows are selected, the terminals are connected in their order."
 
 #: how-to/terminals/jumpers
 msgid "図面の描き方"
@@ -18904,7 +18912,7 @@ msgstr "Line on the drawing"
 
 #: how-to/terminals/jumpers
 msgid "多段の端子台では、同じ番号で離れた段の端子どうしは、黒丸だけを描きます。何も接続しないジャンパは描きません。"
-msgstr "On a multi-level terminal strip, only filled dots are drawn for terminals with the same number on levels that are apart. Jumpers that connect nothing are not drawn."
+msgstr "On a multi-level terminal block, only filled dots are drawn for terminals with the same number on levels that are apart. Jumpers that connect nothing are not drawn."
 
 #: how-to/terminals/jumpers
 msgid "太線"
@@ -18948,15 +18956,15 @@ msgstr "A thick line between the terminals"
 
 #: how-to/terminals/jumpers
 msgid "端子台にジャンパを掛ける"
-msgstr "Put jumpers on a terminal strip"
+msgstr "Put jumpers on a terminal block"
 
 #: how-to/terminals/jumpers
 msgid "端子台の端子どうしをジャンパで接続します。離れた端子も接続できます。ジャンパは削除もできます。"
-msgstr "Connect terminals of a terminal strip with jumpers. You can also connect terminals that are apart. You can also remove jumpers."
+msgstr "Connect terminals of a terminal block with jumpers. You can also connect terminals that are apart. You can also remove jumpers."
 
 #: how-to/terminals/jumpers
 msgid "端子番号、ジャンパ、付属品、内部側と外部側の向きは、端子台ごとに保存します。以前のバージョンの図面を開くと、この形式に変換されます。端子台チャートの内容は変わりません。シンボルを回転または反転しても、内部側と外部側は入れ替わりません。"
-msgstr "Terminal numbers, jumpers, accessories and the direction of the internal and external sides are saved per terminal strip. Opening a drawing from an earlier version converts it to this format. The content of the terminal chart does not change. Rotating or flipping a symbol does not swap the internal and external sides."
+msgstr "Terminal numbers, jumpers, accessories and the direction of the internal and external sides are saved per terminal block. Opening a drawing from an earlier version converts it to this format. The content of the terminal chart does not change. Rotating or flipping a symbol does not swap the internal and external sides."
 
 #: how-to/terminals/jumpers
 msgid "線番が異なる配線どうしをジャンパで接続すると、検証で「1つのネットに異なる線番があります」と表示されます。この状態では、線番を次のように扱います。"
@@ -19040,7 +19048,7 @@ msgstr "Shown when there are two or more levels"
 
 #: how-to/terminals/list-terminals
 msgid "`--sheet <シートID>` を指定すると、そのシートの端子台だけを表示します。"
-msgstr "With `--sheet <sheet ID>`, only the terminal strips on that sheet are shown."
+msgstr "With `--sheet <sheet ID>`, only the terminal blocks on that sheet are shown."
 
 #: how-to/terminals/list-terminals
 msgid "`madake terminals` を実行します。"
@@ -19057,7 +19065,7 @@ msgstr "Internal identifier of the app. You can give it to `--terminal` of `mada
 
 #: how-to/terminals/list-terminals
 msgid "コマンドラインで端子台の一覧を表示する"
-msgstr "List terminal strips from the command line"
+msgstr "List terminal blocks from the command line"
 
 #: how-to/terminals/list-terminals
 msgid "ジャンパの指定"
@@ -19069,7 +19077,7 @@ msgstr "Open a terminal."
 
 #: how-to/terminals/list-terminals
 msgid "プロジェクト内の端子台の参照記号、極数、ジャンパをターミナルに表示します。"
-msgstr "Show the reference designation, number of poles and jumpers of the terminal strips in a project in the terminal."
+msgstr "Show the reference designation, number of poles and jumpers of the terminal blocks in a project in the terminal."
 
 #: how-to/terminals/list-terminals
 msgid "極数"
@@ -19081,23 +19089,23 @@ msgstr "Levels"
 
 #: how-to/terminals/list-terminals
 msgid "端子台があるシート"
-msgstr "Sheet that has the terminal strip"
+msgstr "Sheet that has the terminal block"
 
 #: how-to/terminals/list-terminals
 msgid "端子台に設定した型番または値"
-msgstr "Part number or value set on the terminal strip"
+msgstr "Part number or value set on the terminal block"
 
 #: how-to/terminals/list-terminals
 msgid "端子台の参照記号"
-msgstr "Reference designation of the terminal strip"
+msgstr "Reference designation of the terminal block"
 
 #: how-to/terminals/list-terminals
 msgid "端子台の台数と一覧が表示されます。端子台がない場合は「端子台がありません。」と表示されます。"
-msgstr "The number of terminal strips and the list are shown. If there are no terminal strips, a message that there are none is shown (端子台がありません)."
+msgstr "The number of terminal blocks and the list are shown. If there are no terminal blocks, \"There are no terminal blocks.\" is shown."
 
 #: how-to/terminals/list-terminals
 msgid "端子台の極数"
-msgstr "Number of poles of the terminal strip"
+msgstr "Number of poles of the terminal block"
 
 #: how-to/terminals/list-terminals
 msgid "表示する列"
@@ -19122,15 +19130,15 @@ msgstr "Specify the number of levels"
 
 #: how-to/terminals/multi-level
 msgid "端子台の段数が変更されます。2段以上では、端子番号に段の記号（1a、1b）が付き、［Lv］列が表示されます。図面、チャート、端子接続図に反映されます。`Ctrl+Z`（macOSは `Cmd+Z`）で元に戻せます。"
-msgstr "The number of levels of the terminal strip changes. With two or more levels, the terminal numbers get level letters (1a, 1b) and the **Lv** column is shown. The change is reflected in the drawing, the chart and the terminal connection diagram. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
+msgstr "The number of levels of the terminal block changes. With two or more levels, the terminal numbers get level letters (1a, 1b) and the **Lv** column is shown. The change is reflected in the drawing, the chart and the terminal connection diagram. You can undo with `Ctrl+Z` (`Cmd+Z` on macOS)."
 
 #: how-to/terminals/multi-level
 msgid "端子台の段数を1段から3段の範囲で変更します。"
-msgstr "Change the number of levels of a terminal strip in the range of one to three."
+msgstr "Change the number of levels of a terminal block in the range of one to three."
 
 #: how-to/terminals/multi-level
 msgid "端子台を多段にする"
-msgstr "Make a terminal strip multi-level"
+msgstr "Make a terminal block multi-level"
 
 #: how-to/terminals/multi-level
 msgid "［多段生成］"
@@ -19158,7 +19166,7 @@ msgstr "Internal target"
 
 #: how-to/terminals/open-editor
 msgid "図面の端子台を表示する"
-msgstr "Show a terminal strip on the drawing"
+msgstr "Show a terminal block on the drawing"
 
 #: how-to/terminals/open-editor
 msgid "外部ケーブル"
@@ -19174,7 +19182,7 @@ msgstr "Name of the harness that the external-side wire belongs to, or name of t
 
 #: how-to/terminals/open-editor
 msgid "多段端子台の段。多段端子台の場合だけ表示"
-msgstr "Level of a multi-level terminal strip. Shown only for multi-level terminal strips"
+msgstr "Level of a multi-level terminal block. Shown only for multi-level terminal blocks"
 
 #: how-to/terminals/open-editor
 msgid "端子に掛かっているジャンパと種類（例: 1-2 バー）"
@@ -19186,24 +19194,24 @@ msgstr "Sheet name and zone of the symbol that draws the terminal"
 
 #: how-to/terminals/open-editor
 msgid "端子台X1を表示した端子台エディタ。上部の一覧の位置。"
-msgstr "The terminal strip editor showing terminal strip X1, with the position of the list at the top."
+msgstr "The terminal strip editor showing terminal block X1, with the position of the list at the top."
 
 #: how-to/terminals/open-editor
 msgid "端子台が複数ある場合は、上部の一覧で対象の端子台を選択します。"
-msgstr "If there are several terminal strips, select the one you want from the list at the top."
+msgstr "If there are several terminal blocks, select the one you want from the list at the top."
 
 #: how-to/terminals/open-editor
 msgid "端子台の端子ごとの接続先、線番、電線を表で確認します。"
-msgstr "Check the destination, wire number and wire of each terminal of a terminal strip in a table."
+msgstr "Check the destination, wire number and wire of each terminal of a terminal block in a table."
 
 #: how-to/terminals/open-editor
 msgid "端子台を選択"
-msgstr "Select a terminal strip"
+msgstr "Select a terminal block"
 
 #: how-to/terminals/open-editor
 #, python-brace-format
 msgid "端子台を配置したシートを表示していること。端子台は、部品挿入の画面の［端子台(N極)］で配置します。詳しくは{doc}`/how-to/symbols/index`を参照してください。"
-msgstr "A sheet with a terminal strip placed on it is displayed. Place a terminal strip with **Terminal block (N poles)** on the insert part screen. For details, see {doc}`/how-to/symbols/index`."
+msgstr "A sheet with a terminal block placed on it is displayed. Place a terminal block with **Terminal block (N poles)** on the insert part screen. For details, see {doc}`/how-to/symbols/index`."
 
 #: how-to/terminals/open-editor
 msgid "端子台エディタを開く"
@@ -19219,7 +19227,7 @@ msgstr "Row"
 
 #: how-to/terminals/open-editor
 msgid "行をダブルクリックするか、［図面へジャンプ］をクリックします。エディタが閉じ、図面の端子台が表示されます。もう一度エディタを開くと、同じ端子台と行の選択に戻ります。"
-msgstr "Double-click a row, or click **Go to drawing**. The editor closes and the terminal strip on the drawing is shown. When you open the editor again, the same terminal strip and row are selected."
+msgstr "Double-click a row, or click **Go to drawing**. The editor closes and the terminal block on the drawing is shown. When you open the editor again, the same terminal block and row are selected."
 
 #: how-to/terminals/open-editor
 msgid "表の行番号"
@@ -19231,7 +19239,7 @@ msgstr "The table is created from the content of the drawing. You cannot edit wi
 
 #: how-to/terminals/open-editor
 msgid "選択した端子台の端子が表に表示されます。右上の［×］（閉じる）をクリックすると閉じます。"
-msgstr "The terminals of the selected terminal strip are shown in the table. Click **×** (close) at the upper right to close it."
+msgstr "The terminals of the selected terminal block are shown in the table. Click **×** (close) at the upper right to close it."
 
 #: how-to/terminals/open-editor
 msgid "配線の線番"
@@ -19267,7 +19275,7 @@ msgstr "Step"
 
 #: how-to/terminals/renumber-terminals
 msgid "対象は端子台の全端子です。番号が重複する場合、空欄になる場合、区切り記号「,」を含む場合は、［適用］をクリックできません。多段端子台は、極ごとに番号を付け、段の記号を残します。"
-msgstr "All terminals of the terminal strip are renumbered. You cannot click **Apply** if numbers would be duplicated, would be blank, or contain the delimiter \",\". On a multi-level terminal strip, numbers are assigned per pole and the level letters are kept."
+msgstr "All terminals of the terminal block are renumbered. You cannot click **Apply** if numbers would be duplicated, would be blank, or contain the delimiter \",\". On a multi-level terminal block, numbers are assigned per pole and the level letters are kept."
 
 #: how-to/terminals/renumber-terminals
 msgid "接頭辞"
@@ -19291,7 +19299,7 @@ msgstr "Characters put before the number"
 
 #: how-to/terminals/renumber-terminals
 msgid "端子台の全端子の番号を、開始番号と増分を指定して振り直します。"
-msgstr "Renumber all terminals of a terminal strip by specifying a start number and a step."
+msgstr "Renumber all terminals of a terminal block by specifying a start number and a step."
 
 #: how-to/terminals/renumber-terminals
 msgid "端子番号を振り直す"
@@ -19355,7 +19363,7 @@ msgstr "Terminal numbers in ascending numeric order (default)"
 
 #: how-to/terminals/sort-terminals
 msgid "端子台の表と帳票に出力する端子の順番を変更します。"
-msgstr "Change the order of the terminals in the terminal strip table and in reports."
+msgstr "Change the order of the terminals in the terminal block table and in reports."
 
 #: how-to/terminals/sort-terminals
 msgid "端子台エディタの［並べ替え:］の位置。"
@@ -19391,15 +19399,15 @@ msgstr "Select an order in **Sort:**."
 
 #: how-to/terminals/split-strip
 msgid "1つの端子台を、端子の範囲を分けて複数のシンボルで描けます。シンボルは、別のシートにも配置できます。端子台エディタでは、1つの端子台として表示します。"
-msgstr "You can draw one terminal strip as several symbols, each with a range of terminals. The symbols can also be placed on other sheets. The terminal strip editor shows them as one terminal strip."
+msgstr "You can draw one terminal block as several symbols, each with a range of terminals. The symbols can also be placed on other sheets. The terminal strip editor shows them as one terminal block."
 
 #: how-to/terminals/split-strip
 msgid "2極以上の端子台を配置したシートを表示していること。"
-msgstr "A sheet with a terminal strip of two or more poles placed on it is displayed."
+msgstr "A sheet with a terminal block of two or more poles placed on it is displayed."
 
 #: how-to/terminals/split-strip
 msgid "8極の端子台の端子5と6のように、途中の端子を分けると、後ろの端子の位置が詰まります。後ろの端子に配線がある場合は、先に後ろの端子を分けます。"
-msgstr "When you split off terminals in the middle, such as terminals 5 and 6 of an 8-pole terminal strip, the positions of the following terminals move up. If the following terminals have wires, split off the following terminals first."
+msgstr "When you split off terminals in the middle, such as terminals 5 and 6 of an 8-pole terminal block, the positions of the following terminals move up. If the following terminals have wires, split off the following terminals first."
 
 #: how-to/terminals/split-strip
 #, python-brace-format
@@ -19441,7 +19449,7 @@ msgstr "Press `Esc` to cancel the placement. The symbol does not change."
 #: how-to/terminals/split-strip
 #, python-brace-format
 msgid "`madake` コマンドで、描く端子の範囲を付けたシンボルを追加することもできます。{doc}`/how-to/automation/cli` の手順で `madake` コマンドをインストールし、端子台（4極）TB1を配置したプロジェクトを開いておきます。"
-msgstr "You can also add a symbol with a range of terminals to draw with the `madake` command. Install the `madake` command with the steps in {doc}`/how-to/automation/cli`, and have a project with a terminal strip (4 poles) TB1 open."
+msgstr "You can also add a symbol with a range of terminals to draw with the `madake` command. Install the `madake` command with the steps in {doc}`/how-to/automation/cli`, and have a project with a terminal block (4 poles) TB1 open."
 
 #: how-to/terminals/split-strip
 msgid "`split-strip.json` を作成します。`sheet_id` には手順1のIDを、`id` には、ほかで使っていないUUID（重複しない形式のID）を指定します。"
@@ -19502,11 +19510,11 @@ msgstr "There is no operation that merges split symbols into one. Immediately af
 
 #: how-to/terminals/split-strip
 msgid "分けた端子台の確認"
-msgstr "Check a split terminal strip"
+msgstr "Check a split terminal block"
 
 #: how-to/terminals/split-strip
 msgid "分けた端子台の編集"
-msgstr "Edit a split terminal strip"
+msgstr "Edit a split terminal block"
 
 #: how-to/terminals/split-strip
 msgid "分けられない場合"
@@ -19574,11 +19582,11 @@ msgstr "Split off terminals 7 to 8. Place the new symbol so that terminals 7 and
 
 #: how-to/terminals/split-strip
 msgid "端子が1つのシンボルは分けられません。多段の端子台は、極の番号で分けます。同じ極の段は分けられません。端子番号を変更した端子台も、極の番号で分けます。ダイアログに、新しいシンボルの端子番号が表示されます。整え案の比較で複製したシートと盤レイアウトのシートには配置できません。"
-msgstr "A symbol with one terminal cannot be split. A multi-level terminal strip is split by pole number. The levels of one pole cannot be separated. A terminal strip with changed terminal numbers is also split by pole number. The dialog shows the terminal numbers of the new symbol. You cannot place it on a sheet duplicated by tidy variants or on a panel layout sheet."
+msgstr "A symbol with one terminal cannot be split. A multi-level terminal block is split by pole number. The levels of one pole cannot be separated. A terminal block with changed terminal numbers is also split by pole number. The dialog shows the terminal numbers of the new symbol. You cannot place it on a sheet duplicated by tidy variants or on a panel layout sheet."
 
 #: how-to/terminals/split-strip
 msgid "端子台を複数のシンボルに分けて描く"
-msgstr "Draw a terminal strip as several symbols"
+msgstr "Draw a terminal block as several symbols"
 
 #: how-to/terminals/split-strip
 msgid "端子番号、ジャンパ、付属品、内外スワップの指定、ピングループ"
@@ -19586,7 +19594,7 @@ msgstr "Terminal numbers, jumpers, accessories, side swaps and pin groups"
 
 #: how-to/terminals/split-strip
 msgid "端子番号の変更、段数の変更、予備端子の挿入は、端子台全体が対象です。"
-msgstr "Changing terminal numbers, changing the number of levels and inserting spare terminals apply to the whole terminal strip."
+msgstr "Changing terminal numbers, changing the number of levels and inserting spare terminals apply to the whole terminal block."
 
 #: how-to/terminals/split-strip
 msgid "表示される場所"
@@ -19662,7 +19670,7 @@ msgstr "Swap the internal and external sides of terminals"
 
 #: how-to/terminals/swap-sides
 msgid "端子台のシンボルの左側と右側のうち、どちらを内部側にするかを指定します。指定は、端子台のすべてのシンボルに使用します。"
-msgstr "Specify which of the left and right sides of the terminal strip symbol is the internal side. The setting applies to every symbol of the terminal strip."
+msgstr "Specify which of the left and right sides of the terminal block symbol is the internal side. The setting applies to every symbol of the terminal block."
 
 #: how-to/terminals/swap-sides
 msgid "行の選択は残るため、もう一度［内外スワップ］をクリックすると元に戻ります。"
@@ -19969,7 +19977,7 @@ msgstr "Short circuits through switches and push buttons"
 
 #: how-to/verify/read-results
 msgid "ステータスバーの「検証完了: エラー 1 / 警告 2 / 情報 0」は、区分ごとの件数です。未評価は含みません。"
-msgstr "\"Verification done: 1 errors / 2 warnings / 0 info\" in the status bar shows the count of each category. Not evaluated items are not included."
+msgstr "\"Verification done. Errors: 1, warnings: 2, info: 0\" in the status bar shows the count of each category. Not evaluated items are not included."
 
 #: how-to/verify/read-results
 msgid "パネルを閉じるときは、見出しの右端の「×」のボタンをクリックします。"
@@ -20184,7 +20192,7 @@ msgstr "\"Electrical check: calculated\""
 
 #: how-to/verify/run
 msgid "`--sheet` を指定すると、プロジェクト全体で行う確認が省略されます。コイルと接点の対応、端子台のジャンパや付属品の指定、盤レイアウト、コネクタの嵌合、シートをまたぐネットラベルが該当します。出図前はシートを指定せずに検証してください。"
-msgstr "With `--sheet`, checks that cover the whole project are skipped. These are the matching of coils and contacts, terminal strip jumpers and accessories, panel layout, connector mating, and net labels across sheets. Before issuing drawings, verify without specifying a sheet."
+msgstr "With `--sheet`, checks that cover the whole project are skipped. These are the matching of coils and contacts, terminal block jumpers and accessories, panel layout, connector mating, and net labels across sheets. Before issuing drawings, verify without specifying a sheet."
 
 #: how-to/verify/run
 msgid "`madake verify --sheet <シートID>`"
@@ -20202,7 +20210,7 @@ msgstr "With the app running, run `madake verify` from a terminal. To set up the
 #: how-to/verify/run
 #, python-brace-format
 msgid "エラー、警告、未評価の項目がないときは、「問題は見つかりませんでした。」と表示されます。未評価の項目があるときは、「未評価の項目が 2 件あります。」のように件数が表示されます。回路計算に失敗したときと、ngspiceが見つからないときは、「問題は見つかりませんでした。」は表示されません。出力の一覧は{doc}`/reference/cli-commands`を参照してください。"
-msgstr "When there are no errors, warnings or not evaluated items, the output says that no problems were found (問題は見つかりませんでした). When there are not evaluated items, the count is shown, such as 2 not evaluated items (未評価の項目が 2 件あります). When the circuit calculation fails or ngspice is not found, the no-problems line is not shown. For the list of output, see {doc}`/reference/cli-commands`."
+msgstr "When there are no errors, warnings or not evaluated items, the output says \"No problems were found.\" When there are not evaluated items, the count is shown, such as \"2 items were not evaluated.\" When the circuit calculation fails or ngspice is not found, the no-problems line is not shown. For the list of output, see {doc}`/reference/cli-commands`."
 
 #: how-to/verify/run
 #, python-brace-format
@@ -20231,7 +20239,7 @@ msgstr "The specified sheet only"
 
 #: how-to/verify/run
 msgid "指摘があるときは、「検証結果: エラー 0 / 警告 1 / 情報 2」の形式の行と一覧が表示されます。最後の行には、「電気検証: 計算済み」などの電気検証の状態が表示されます。"
-msgstr "When there are findings, a line with the result counts (検証結果: エラー 0 / 警告 1 / 情報 2) and the list are shown. The last line shows the status of the electrical check, such as calculated (電気検証: 計算済み)."
+msgstr "When there are findings, a line with the result counts (\"Results: errors 0 / warnings 1 / information 2\") and the list are shown. The last line shows the status of the electrical check, such as \"Electrical check: calculated\"."
 
 #: how-to/verify/run
 msgid "検証の範囲"
@@ -20247,7 +20255,7 @@ msgstr "Verify from the screen"
 
 #: how-to/verify/run
 msgid "画面下部に［検証結果］が表示されます。見出しの下の帯に、電気検証の状態が表示されます。ステータスバーに「検証完了: エラー … / 警告 … / 情報 …」が表示されます。"
-msgstr "**Verification** is shown at the bottom of the screen. The band below the heading shows the status of the electrical check. The status bar shows \"Verification done: … errors / … warnings / … info\"."
+msgstr "**Verification** is shown at the bottom of the screen. The band below the heading shows the status of the electrical check. The status bar shows \"Verification done. Errors: …, warnings: …, info: …\"."
 
 #: how-to/verify/run
 msgid "［パネル］タブの［間隔の検証］でも、同じ検証を実行できます。"
@@ -20448,7 +20456,7 @@ msgstr "Conditions under which recorded content remains"
 
 #: how-to/wiring/connection-data
 msgid "記録した内容は、接続の両端の端子に結び付きます。部品の移動、配線の引き直し、配線の分割、端子番号、参照記号、端子台の段数の変更をしても残ります。シートの複製と、両端の部品を含むコピーと貼り付けでは、内容もコピーされます。"
-msgstr "The recorded content is tied to the terminals at both ends of the connection. It remains after you move parts, redraw or split wires, or change terminal numbers, reference designations or the number of levels of a terminal strip. Duplicating a sheet, and copying and pasting that includes the parts at both ends, also copy the content."
+msgstr "The recorded content is tied to the terminals at both ends of the connection. It remains after you move parts, redraw or split wires, or change terminal numbers, reference designations or the number of levels of a terminal block. Duplicating a sheet, and copying and pasting that includes the parts at both ends, also copy the content."
 
 #: how-to/wiring/connection-data
 #, python-brace-format
@@ -20485,7 +20493,7 @@ msgstr "Check the content on the **Delete data without a connection** screen and
 
 #: how-to/wiring/connection-data
 msgid "［接続順の編集...］をクリックします。［接続順の編集］の画面に、配線と同じネットの接続が一覧で表示されます。端子台の反対側の接続は、反対側の配線から開きます。"
-msgstr "Click **Edit connection order...**. The **Edit connection order** screen lists the connections of the same net as the wire. Open the connections on the other side of a terminal strip from a wire on that side."
+msgstr "Click **Edit connection order...**. The **Edit connection order** screen lists the connections of the same net as the wire. Open the connections on the other side of a terminal block from a wire on that side."
 
 #: how-to/wiring/connection-data
 msgid "［長さ:］、［From の端末処理:］、［品番:］、［ストリップ長:］と、To側の同じ項目を入力します。"
@@ -20561,7 +20569,7 @@ msgstr "Move terminals"
 
 #: how-to/wiring/connection-order
 msgid "端子台の端子では、内側と外側の順を別々に指定します。反対側の順は、反対側の配線から開きます。ジャンパは端子台エディタで編集します。"
-msgstr "For terminals of a terminal strip, you specify the inner and outer orders separately. Open the order on the other side from a wire on that side. Edit jumpers in the terminal strip editor."
+msgstr "For terminals of a terminal block, you specify the inner and outer orders separately. Open the order on the other side from a wire on that side. Edit jumpers in the terminal strip editor."
 
 #: how-to/wiring/connection-order
 msgid "線番11の端子を移動した［接続順の編集］の画面。手順2から4の位置に番号があります。"
@@ -20972,7 +20980,7 @@ msgstr "Move, rotate and flip"
 
 #: how-to/wiring/harness
 msgid "端子台X1の上の配線を囲んだハーネス境界を選択した画面。手順5から7の位置に番号があります。"
-msgstr "A harness boundary enclosing the wires above terminal strip X1, selected. Numbers mark the positions for steps 5 to 7."
+msgstr "A harness boundary enclosing the wires above terminal block X1, selected. Numbers mark the positions for steps 5 to 7."
 
 #: how-to/wiring/harness
 #, python-brace-format
@@ -21418,7 +21426,7 @@ msgstr "Register rules that determine the default end treatment from the wire si
 
 #: how-to/wiring/termination-rules
 msgid "線径の単位はsq、ストリップ長の単位はmmです。下限と上限の値は範囲に含みます。下限と上限が空欄の行は、すべての線径に合います。線径が未入力の接続には、線径の条件がない行だけを使用します。［端子の種類］で［すべて］以外を選択した行は、端子台の端子だけに使用します。"
-msgstr "Wire sizes are in sq and strip lengths in mm. The minimum and maximum values are included in the range. A row with a blank minimum and maximum matches every wire size. A connection with no wire size entered uses only rows without a wire size condition. A row with anything other than **All** selected in **Terminal type** is used only for terminals of terminal strips."
+msgstr "Wire sizes are in sq and strip lengths in mm. The minimum and maximum values are included in the range. A row with a blank minimum and maximum matches every wire size. A connection with no wire size entered uses only rows without a wire size condition. A row with anything other than **All** selected in **Terminal type** is used only for terminals of terminal blocks."
 
 #: how-to/wiring/termination-rules
 msgid "行を1つ追加した［端末処理のルール］の画面。手順2から4の位置に番号があります。"
@@ -21612,17 +21620,17 @@ msgstr "Names of `P`, `N` or `V` followed by two or more digits"
 #: how-to/wiring/wire-numbers
 #, python-brace-format
 msgid "「1つのネットに異なる線番があります: {線番}」。シートをまたぐ場合は、線番の後ろにシート名を表示します"
-msgstr "\"One net has two wire numbers.\" The details, in Japanese, list the wire numbers. When the net spans sheets, the sheet names are shown after the wire numbers"
+msgstr "\"One net has different wire numbers: {wire numbers}\". When the net spans sheets, the sheet names are shown after the wire numbers"
 
 #: how-to/wiring/wire-numbers
 #, python-brace-format
 msgid "「線番 {線番} が、別々の{数}つのネットに使われています」"
-msgstr "\"Two wire numbers have the same text.\" The details, in Japanese, say that wire number {number} is used on {count} separate nets"
+msgstr "\"Wire number {number} is used on {count} separate nets\""
 
 #: how-to/wiring/wire-numbers
 #, python-brace-format
 msgid "「線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています」"
-msgstr "\"One wire number is on two separate nets.\" The details, in Japanese, say that the wires with wire number {number} are split across {count} separate nets"
+msgstr "\"Wires with wire number {number} are split into {count} separate nets\""
 
 #: how-to/wiring/wire-numbers
 msgid "つながっていない複数のネットが同じ線番を使っている場合は、［新しい線番を付ける］をクリックすると、選択している配線のネットに新しい線番を付けます。確定した線番のネットと、電源や接地の名前を持つネットには表示されません。"
@@ -21809,7 +21817,7 @@ msgstr "Change wire number states in bulk"
 
 #: how-to/wiring/wire-numbers
 msgid "線番はネットに付きます。ネットは、接続されている配線のまとまりです。 1本の配線に線番を入力すると、同じネットのすべての配線に同じ線番が付きます。 線番のあるネットに配線を追加すると、追加した配線にも同じ線番を表示します。 線番は、図面、［プロパティ］、電線リスト、端子台の表に表示します。"
-msgstr "A wire number is assigned to a net. A net is a group of connected wires. When you enter a wire number on one wire, all wires of the same net get the same wire number. When you add a wire to a net that has a wire number, the added wire also shows the same wire number. Wire numbers are shown in the drawing, **Properties**, the wire list and the terminal strip table."
+msgstr "A wire number is assigned to a net. A net is a group of connected wires. When you enter a wire number on one wire, all wires of the same net get the same wire number. When you add a wire to a net that has a wire number, the added wire also shows the same wire number. Wire numbers are shown in the drawing, **Properties**, the wire list and the terminal block table."
 
 #: how-to/wiring/wire-numbers
 msgid "線番を採番する"
@@ -22056,8 +22064,8 @@ msgid "DXFだけで使えます。既定は名前に `WIRE` を含むレイヤ�
 msgstr "Can be used only with DXF. The default is the layers whose names contain `WIRE`."
 
 #: reference/cli-commands
-msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`madake export` で書き出す帳票と図面では、見出しと標準の線色の名前が英語になります。`--json` を付けた場合は、出力も書き出すファイルも日本語のままです。終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
-msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. In the reports and drawings that `madake export` writes, the headings and the names of the standard wire colors are in English. With `--json`, the output and the exported files stay in Japanese. Exit codes do not change. The display texts quoted on this page are the Japanese ones."
+msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`madake export` で書き出す帳票と図面では、見出しと標準の線色の名前が英語になります。`--json` を付けた場合は、出力も書き出すファイルも日本語のままです。終了コードは変わりません。このページで引用している表示の文言は、`--lang` を指定しない場合の日本語のものです。"
+msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. In the reports and drawings that `madake export` writes, the headings and the names of the standard wire colors are in English. With `--json`, the output and the exported files stay in Japanese. Exit codes do not change. The display texts quoted on this page are the English ones. Without `--lang`, the command prints Japanese."
 
 #: reference/cli-commands
 msgid "`.mdkproj`、`.kicad_sch`、`.dxf` のファイルです（必須）。"
@@ -22094,7 +22102,7 @@ msgstr "Omits the cover of `pdf-book`. By default there is a cover."
 
 #: reference/cli-commands
 msgid "`svg`、`pdf`、`dxf`、`kicad` の対象です。既定は先頭のシートです。帳票では `--terminal` と併用して、端子台を探すシートを指定します。`pdf-book` では使いません。"
-msgstr "The target for `svg`, `pdf`, `dxf`, and `kicad`. The default is the first sheet. For reports, use it together with `--terminal` to specify the sheet in which to search for the terminal strip. It is not used with `pdf-book`."
+msgstr "The target for `svg`, `pdf`, `dxf`, and `kicad`. The default is the first sheet. For reports, use it together with `--terminal` to specify the sheet in which to search for the terminal block. It is not used with `pdf-book`."
 
 #: reference/cli-commands
 msgid "`svg`、`pdf`、`dxf`、`kicad`、`pdf-book`、`bom`、`wire-list`（`from-to`）、`terminal-chart`、`terminal-diagram`、`xref-table`（`xref`）、`plc-io`（`plc`）、`panel-placement`（`panel`）、`cable-list`（`cables`）、`panel-wiring`、`load-table`、`protection-table`、`harness`、`mark-tubes`、`wire-cut`（必須）"
@@ -22126,32 +22134,32 @@ msgstr "madake command list"
 
 #: reference/cli-commands
 msgid "「やり直しました (revision N, 変更 N 件)」。対象がない場合は「やり直せる操作がありません。」"
-msgstr "A redone message with the revision and the number of changes (やり直しました (revision N, 変更 N 件)). If there is nothing to redo, a message saying so (やり直せる操作がありません)"
+msgstr "A redone message with the revision and the number of changes (\"Redid the edit (revision N, N changes)\"). If there is nothing to redo, \"There is nothing to redo.\""
 
 #: reference/cli-commands
 msgid "「保存しました: 」と保存先"
-msgstr "A saved message (保存しました: ) and the destination"
+msgstr "A saved message (\"Saved: \") and the destination"
 
 #: reference/cli-commands
 msgid "「元に戻しました (revision N, 変更 N 件)」。対象がない場合は「元に戻せる操作がありません。」"
-msgstr "An undone message with the revision and the number of changes (元に戻しました (revision N, 変更 N 件)). If there is nothing to undo, a message saying so (元に戻せる操作がありません)"
+msgstr "An undone message with the revision and the number of changes (\"Undid the last edit (revision N, N changes)\"). If there is nothing to undo, \"There is nothing to undo.\""
 
 #: reference/cli-commands
 msgid "「読み込みました: 」と場所。KiCadとDXFは、件数、スキップした内容、注意"
-msgstr "A loaded message (読み込みました: ) and the location. For KiCad and DXF, the counts, what was skipped, and warnings"
+msgstr "A loaded message (\"Opened: \") and the location. For KiCad and DXF, the counts, what was skipped, and warnings"
 
 #: reference/cli-commands
 msgid "「電気検証: 計算できませんでした (近似計算で判定)」"
-msgstr "Electrical check: calculation failed, judged by approximate calculation (電気検証: 計算できませんでした (近似計算で判定))"
+msgstr "\"Electrical check: calculation failed (judged by approximate calculation)\""
 
 #: reference/cli-commands
 #, python-brace-format
 msgid "「電気検証: 評価していません ({理由})」"
-msgstr "Electrical check: not evaluated, with the reason (電気検証: 評価していません ({reason}))"
+msgstr "\"Electrical check: not evaluated ({reason})\""
 
 #: reference/cli-commands
 msgid "「電気検証: 近似計算 (ngspice が見つかりません)」"
-msgstr "Electrical check: approximate calculation, ngspice not found (電気検証: 近似計算 (ngspice が見つかりません))"
+msgstr "\"Electrical check: approximate calculation (ngspice was not found)\""
 
 #: reference/cli-commands
 msgid "この実行で変更しない線番です。空白かカンマで区切ります。"
@@ -22166,8 +22174,8 @@ msgid "つながりが一致し、ラベルのはみ出しもなければ0。そ
 msgstr "0 if the connections match and no label sticks out. Otherwise 1."
 
 #: reference/cli-commands
-msgid "アプリから受け取る文章の一部は、`--lang en` でも日本語で表示されることがあります。電位の食い違い、引き直さなかった理由、読み込みと書き出しの注意、アプリが返すエラーの内容が該当します。"
-msgstr "Some text received from the app can be displayed in Japanese even with `--lang en`. This applies to potential mismatches, the reasons why nets were not rerouted, import and export notices, and the details of errors returned by the app."
+msgid "アプリから受け取る文章の一部は、`--lang en` でも日本語で表示されることがあります。電位の食い違い、読み込みと書き出しの注意、アプリが返すエラーの内容が該当します。"
+msgstr "Some text received from the app can be displayed in Japanese even with `--lang en`. This applies to potential mismatches, import and export notices, and the details of errors returned by the app."
 
 #: reference/cli-commands
 msgid "アプリのポートです。"
@@ -22175,7 +22183,7 @@ msgstr "The port of the app."
 
 #: reference/cli-commands
 msgid "エラー、警告、未評価の項目がない場合は、「問題は見つかりませんでした。」と表示します。回路計算に失敗した場合と、ngspiceが見つからない場合は、表示しません。"
-msgstr "If there are no errors, warnings, or unevaluated items, a message that no problems were found (問題は見つかりませんでした) is shown. It is not shown if the circuit calculation fails or ngspice is not found."
+msgstr "If there are no errors, warnings, or unevaluated items, \"No problems were found.\" is shown. It is not shown if the circuit calculation fails or ngspice is not found."
 
 #: reference/cli-commands
 msgid "エラーの内容は標準エラー出力に表示します。`draft-check` の結果は、不一致でも標準出力に表示します。"
@@ -22219,7 +22227,7 @@ msgstr "A table of net name, kind, pole and phase, nominal voltage, system, basi
 
 #: reference/cli-commands
 msgid "ネット数と、ネット、ピン数、配線数、接続の表。ネットがない場合は「ネットがありません。」"
-msgstr "The number of nets and a table of net, number of pins, number of wires, and connections. If there are no nets, a message that there are no nets (ネットがありません)"
+msgstr "The number of nets and a table of net, number of pins, number of wires, and connections. If there are no nets, \"There are no nets.\""
 
 #: reference/cli-commands
 msgid "バージョンを表示します（`madake` の直後に指定）。"
@@ -22247,7 +22255,7 @@ msgstr "Filters the list. `--net` is a net label name or a wire number."
 
 #: reference/cli-commands
 msgid "件数と、型番、メーカー、名称、シンボル、定格電圧、定格電流の行。該当がない場合は「該当する部品がありません。」"
-msgstr "The number of parts and rows of part number, manufacturer, name, symbol, rated voltage, and rated current. If nothing matches, a message that there are no matching parts (該当する部品がありません)"
+msgstr "The number of parts and rows of part number, manufacturer, name, symbol, rated voltage, and rated current. If nothing matches, \"No parts match.\""
 
 #: reference/cli-commands
 #, python-brace-format
@@ -22292,7 +22300,7 @@ msgstr "The number moved, columns and rows, the number of rerouted nets, wires c
 
 #: reference/cli-commands
 msgid "台数と、参照記号、極数、段数、型番、ジャンパ、シート、entity id（要素のID）の表。ない場合は「端子台がありません。」"
-msgstr "The number of strips and a table of reference designation, number of poles, number of levels, part number, jumpers, sheet, and entity id (the ID of the element). If there are none, a message that there are no terminal strips (端子台がありません)"
+msgstr "The number of terminal blocks and a table of reference designation, number of poles, number of levels, part number, jumpers, sheet, and entity id (the ID of the element). If there are none, \"There are no terminal blocks.\""
 
 #: reference/cli-commands
 msgid "合否と一致したネット数、不一致の内容"
@@ -22357,7 +22365,7 @@ msgstr "Clears the specification."
 
 #: reference/cli-commands
 msgid "指摘がある場合は「検証結果: エラー N / 警告 N / 情報 N」と一覧。最後の行に電気検証の状態を表示します。"
-msgstr "If there are findings, a line with the verification results as counts of errors, warnings, and information (検証結果: エラー N / 警告 N / 情報 N) and a list. The last line shows the state of the electrical check."
+msgstr "If there are findings, a line with the verification results (\"Results: errors N / warnings N / information N\") and a list. The last line shows the state of the electrical check."
 
 #: reference/cli-commands
 msgid "接地へ短絡させるネットの名前か線番です。繰り返し指定できます。既定はなしです。"
@@ -22365,7 +22373,7 @@ msgstr "The name or wire number of a net to short to earth. Can be specified mor
 
 #: reference/cli-commands
 msgid "接続、プロジェクト、ファイル（保存先。未定の場合は「(保存先なし)」）、未保存の変更（あり、なし）、リビジョン、シート、エンティティ（要素の数）、undo / redo（元に戻すとやり直しの可否）"
-msgstr "Connection, project, file (the save location, or \"no save location\" (保存先なし) if it is not decided), unsaved changes (yes or no), revision, sheets, entities (the number of elements), and undo / redo (whether undo and redo are possible)"
+msgstr "Connection, project, file (the save location, or \"(not saved to a file)\" if it is not decided), unsaved changes (yes or no), revision, sheets, entities (the number of elements), and undo / redo (whether undo and redo are possible)"
 
 #: reference/cli-commands
 msgid "接続、実行、ファイル、JSON、オプションの組み合わせのエラーです。`draft-check` の不一致も1です。"
@@ -22422,7 +22430,7 @@ msgstr "Last line"
 #: reference/cli-commands
 #, python-brace-format
 msgid "未評価の項目がある場合は、「未評価の項目が N 件あります。」と表示します。未評価の項目は、一覧と「検証結果」の件数では警告か情報に含まれます。未評価になるコードは{doc}`/reference/verification-messages`を参照してください。"
-msgstr "If there are unevaluated items, a message that there are N unevaluated items (未評価の項目が N 件あります) is shown. Unevaluated items are included in the warnings or the information in the list and in the counts of the verification results (検証結果). For the codes that result in unevaluated items, see {doc}`/reference/verification-messages`."
+msgstr "If there are unevaluated items, \"N items were not evaluated.\" is shown. Unevaluated items are included in the warnings or the information in the list and in the counts of the \"Results\" line. For the codes that result in unevaluated items, see {doc}`/reference/verification-messages`."
 
 #: reference/cli-commands
 msgid "比較から除外する参照記号です。繰り返し指定できます。既定はなしです。"
@@ -22442,7 +22450,7 @@ msgstr "Calculates DC voltages and currents. ngspice is required."
 
 #: reference/cli-commands
 msgid "端子台の一覧を表示します。"
-msgstr "Shows the list of terminal strips."
+msgstr "Shows the list of terminal blocks."
 
 #: reference/cli-commands
 msgid "終了コード"
@@ -22478,7 +22486,7 @@ msgstr "Can be specified more than once. The default is all nets."
 
 #: reference/cli-commands
 msgid "行の順は図面の内容だけで決まります。配線とケーブルの芯の接続（読み順で最初の端子からたどる順）の後に、端子台のジャンパ、嵌合したコネクタの内部の接続が並びます。接続がないデータは端子の番号の順です。"
-msgstr "The order of the rows depends only on the content of the drawing. The connections of wires and cable cores (in the order traced from the first terminal in reading order) are followed by the jumpers of terminal strips and the internal connections of mated connectors. Data with no connection is in the order of terminal numbers."
+msgstr "The order of the rows depends only on the content of the drawing. The connections of wires and cable cores (in the order traced from the first terminal in reading order) are followed by the jumpers of terminal blocks and the internal connections of mated connectors. Data with no connection is in the order of terminal numbers."
 
 #: reference/cli-commands
 msgid "表示と書き出すファイルの言語を指定します。`ja`は日本語、`en`は英語です。"
@@ -22766,7 +22774,7 @@ msgstr "Graphic symbol"
 
 #: reference/glossary
 msgid "図面から作成する一覧です。部品表、電線リスト、端子台の帳票などがあります。"
-msgstr "A list created from drawings. There are bills of materials, wire lists, terminal strip reports, and so on."
+msgstr "A list created from drawings. There are bills of materials, wire lists, terminal block reports, and so on."
 
 #: reference/glossary
 msgid "図面で使っている部品の一覧です。"
@@ -22818,7 +22826,7 @@ msgstr "A part that relays wires between the inside and the outside of the panel
 
 #: reference/glossary
 msgid "端子台の端子どうしを接続する金具です。"
-msgstr "A piece of hardware that connects terminals of a terminal strip."
+msgstr "A piece of hardware that connects terminals of a terminal block."
 
 #: reference/glossary
 msgid "線番号"
@@ -23629,12 +23637,12 @@ msgstr "Switch the variant of the macro being placed"
 #: reference/verification-messages
 #, python-brace-format
 msgid "1つのネットに異なるネットラベルが混在しています: {名前}"
-msgstr "One net has different net labels: {name} (1つのネットに異なるネットラベルが混在しています: {名前})"
+msgstr "One net has different net labels: {name}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "1つのネットに異なる線番があります: {線番}（シートをまたぐ場合は、線番の後ろにシート名）"
-msgstr "One net has different wire numbers: {wire numbers} (across sheets, the sheet name follows each wire number) (1つのネットに異なる線番があります: {線番}（シートをまたぐ場合は、線番の後ろにシート名)"
+msgstr "One net has different wire numbers: {wire numbers} (across sheets, the sheet name follows each wire number)"
 
 #: reference/verification-messages
 msgid "1つのネットに直流と交流の部品か電源があります。"
@@ -23659,7 +23667,7 @@ msgstr "A panel with DIN rails has a part off the rails."
 #: reference/verification-messages
 #, python-brace-format
 msgid "PEのピンが保護接地につながっていません。交流の電源がある図面に保護接地がない場合は「交流の電源 {参照記号} がありますが、図面に保護接地がありません。保護接地が必要か確認してください」です。"
-msgstr "The PE pin is not connected to protective earth. When a drawing with an AC supply has no protective earth, the message is \"There is an AC supply {reference}, but the drawing has no protective earth. Check whether protective earth is needed\" (交流の電源 {参照記号} がありますが、図面に保護接地がありません。保護接地が必要か確認してください)."
+msgstr "The PE pin is not connected to protective earth. When a drawing with an AC supply has no protective earth, the message is \"There is an AC supply {reference}, but the drawing has no protective earth. Check whether protective earth is required\"."
 
 #: reference/verification-messages
 msgid "`elec.contact_rating` と同じメッセージ"
@@ -23692,327 +23700,327 @@ msgstr "In the approximate calculation used when ngspice is not available or the
 #: reference/verification-messages
 #, python-brace-format
 msgid "{ピン} は {ポート} ({接点}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く"
-msgstr "{pin} is connected to {port} ({contact}), but the contact cannot be determined. Use a contact name as the pin name, or route each core with connect_cable ({ピン} は {ポート} ({接点}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く)"
+msgstr "{pin} is connected to {port} ({contact}), but the contact cannot be determined. Use a contact name as the pin name, or route each core with connect_cable"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} ({数}極) と {相手} ({数}極) で嵌合相手の極数が一致しません"
-msgstr "The pole counts of the mating connectors do not match: {reference} (poles: {count}) and {other} (poles: {count}) ({参照記号} ({数}極) と {相手} ({数}極) で嵌合相手の極数が一致しません)"
+msgstr "The pole counts of the mating connectors do not match: {reference} (poles: {count}) and {other} (poles: {count})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピン {ピン} を{数}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く"
-msgstr "{count} partial views show pin {pin} of {reference}. Place each pin on only one partial view ({参照記号} のピン {ピン} を{数}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く)"
+msgstr "{count} partial views show pin {pin} of {reference}. Place each pin on only one partial view"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピン {番号}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください"
-msgstr "{reference} pin {number}: connected in the middle of a wire. To connect it, place a junction. Otherwise move the wire away ({参照記号} のピン {番号}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください)"
+msgstr "{reference} pin {number}: connected in the middle of a wire. To connect it, place a junction. Otherwise move the wire away"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピングループ「{指定}」: {理由}"
-msgstr "Pin group \"{setting}\" of {reference}: {reason} ({参照記号} のピングループ「{指定}」: {理由})"
+msgstr "Pin group \"{setting}\" of {reference}: {reason}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピングループ「{指定}」: 他のピングループと範囲が重なっています"
-msgstr "Pin group \"{setting}\" of {reference}: its range overlaps another pin group ({参照記号} のピングループ「{指定}」: 他のピングループと範囲が重なっています)"
+msgstr "Pin group \"{setting}\" of {reference}: The range overlaps another pin group"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピングループ「{指定}」: 存在しないピン {番号} を指しています"
-msgstr "Pin group \"{setting}\" of {reference}: it points to pin {number}, which does not exist ({参照記号} のピングループ「{指定}」: 存在しないピン {番号} を指しています)"
+msgstr "Pin group \"{setting}\" of {reference}: It points to pins that do not exist: {number}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} の定格電流 {値}A が、電線 {線径}sqの許容電流 {値}A を超えています ({条件})"
-msgstr "The rated current {value}A of {reference} exceeds the ampacity {value}A of a {wire size}sq wire ({condition}) ({参照記号} の定格電流 {値}A が、電線 {線径}sqの許容電流 {値}A を超えています ({条件}))"
+msgstr "The rated current {value} A of {reference} exceeds the ampacity {value} A of {wire size} sq wire ({condition})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} の部分表示で型番が食い違っています: {型番}"
-msgstr "The partial views of {reference} have different part numbers: {part numbers} ({参照記号} の部分表示で型番が食い違っています: {型番})"
+msgstr "The partial views of {reference} have different part numbers: {part numbers}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} は {相手} を嵌合相手に指定していますが、{相手} 側には対応する指定がありません"
-msgstr "{reference} names {other} as its mating connector, but {other} does not name {reference} ({参照記号} は {相手} を嵌合相手に指定していますが、{相手} 側には対応する指定がありません)"
+msgstr "{reference} names {other} as its mating connector, but {other} does not name {reference}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} を{数}つのデバイスで使用しています"
-msgstr "{reference} is used by {count} devices ({参照記号} を{数}つのデバイスで使用しています)"
+msgstr "{reference} is used by {count} devices"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} ピン{番号}: 電流 {値}A がピン定格 {値}A を超えています"
-msgstr "{reference} pin {number}: current {value}A exceeds the pin rating {value}A ({参照記号} ピン{番号}: 電流 {値}A がピン定格 {値}A を超えています)"
+msgstr "{reference} {pin}: the current {value} A exceeds the pin rating of {value} A"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: PEのピンが保護接地につながっていません"
-msgstr "{reference}: the PE pin is not connected to protective earth ({参照記号}: PEのピンが保護接地につながっていません)"
+msgstr "{reference}: the PE pin is not connected to protective earth"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: {理由}、判定していません"
-msgstr "{reference}: {reason}, so it is not judged ({参照記号}: {理由}、判定していません)"
+msgstr "{reference}: {reason}, so it is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 「電気特性」の「{項目}」の値「{値}」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください"
-msgstr "{reference}: the value \"{value}\" of \"{field}\" in \"Electrical ratings\" cannot be read as a rating. Enter a number and a unit (example: 5A, 500mA) ({参照記号}: 「電気特性」の「{項目}」の値「{値}」を定格として読み取れません。数値と単位 (例: 5A、500mA) で入力してください)"
+msgstr "{reference}: the value \"{value}\" of \"{field}\" in \"Electrical ratings\" cannot be read as a rating. Enter a number with a unit (e.g. 5A, 500mA)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 「電気特性」の「効率」の値「{値}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください"
-msgstr "{reference}: the value \"{value}\" of \"Efficiency\" in \"Electrical ratings\" cannot be used as an efficiency. Enter a number greater than 0 and not greater than 1 (example: 0.9) ({参照記号}: 「電気特性」の「効率」の値「{値}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください)"
+msgstr "{reference}: the value \"{value}\" of \"Efficiency\" in \"Electrical ratings\" cannot be used as an efficiency. Enter a number greater than 0 and at most 1 (e.g. 0.9)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 「電気特性」の「動作電圧」の値「{値}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください"
-msgstr "{reference}: the value \"{value}\" of \"Pick-up voltage\" in \"Electrical ratings\" cannot be used. Enter a value greater than 0% and not greater than 100% (example: 85%) ({参照記号}: 「電気特性」の「動作電圧」の値「{値}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください)"
+msgstr "{reference}: the value \"{value}\" of \"Pick-up voltage\" in \"Electrical ratings\" cannot be used. Enter a value greater than 0% and at most 100% (e.g. 85%)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません"
-msgstr "{reference}: no current flows in the calculation under these conditions. The contact combination keeps current from flowing in this circuit, so wire size and voltage drop are not judged ({参照記号}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません)"
+msgstr "{reference}: no current flows in the calculation under these conditions. The contact combination keeps current from flowing in this circuit, so wire size and voltage drop are not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: コイルが接点を1つも動かしていません"
-msgstr "{reference}: the coil operates no contacts ({参照記号}: コイルが接点を1つも動かしていません)"
+msgstr "{reference}: the coil operates no contacts"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: コイルの電圧 {値}V が、動作電圧 {値}V (定格 {値}V の{値}%) に届きません"
-msgstr "{reference}: the coil voltage {value} V does not reach the pick-up voltage {value} V ({value}% of the {value} V rating) ({参照記号}: コイルの電圧 {値}V が、動作電圧 {値}V (定格 {値}V の{値}%) に届きません)"
+msgstr "{reference}: the coil voltage {value} V does not reach the pick-up voltage {value} V ({value}% of the {value} V rating)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: シミュレーションの役割が使うピン{番号}が見つからないため、この部品を除きました"
-msgstr "{reference}: this part was left out because pin {number} used by its simulation role was not found ({参照記号}: シミュレーションの役割が使うピン{番号}が見つからないため、この部品を除きました)"
+msgstr "{reference}: this part was left out because pin {number} used by its simulation role was not found"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 二次側の負荷 {値}VA が、定格容量 {値}VA を超えています"
-msgstr "{reference}: the secondary load of {value} VA exceeds the rated capacity of {value} VA ({参照記号}: 二次側の負荷 {値}VA が、定格容量 {値}VA を超えています)"
+msgstr "{reference}: the secondary load of {value} VA exceeds the rated capacity of {value} VA"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流のコイルのため、直流の回路では判定していません"
-msgstr "{reference}: AC coil, so it is not judged in the DC circuit ({参照記号}: 交流のコイルのため、直流の回路では判定していません)"
+msgstr "{reference}: AC coil, so it is not judged in the DC circuit"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流のコイルのため、直流の計算では動作させていません"
-msgstr "{reference}: AC coil, so it is not operated in the DC calculation ({参照記号}: 交流のコイルのため、直流の計算では動作させていません)"
+msgstr "{reference}: AC coil, so it is not operated in the DC calculation"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流の電源につながるため、電流と電圧は判定していません"
-msgstr "{reference}: connected to an AC supply, so current and voltage are not judged ({参照記号}: 交流の電源につながるため、電流と電圧は判定していません)"
+msgstr "{reference}: connected to an AC supply, so current and voltage are not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 値「{値}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください"
-msgstr "{reference}: the rated current cannot be read from the value \"{value}\". Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 値「{値}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください)"
+msgstr "{reference}: the rated current cannot be read from the value \"{value}\". Enter \"Rated current\" in \"Electrical ratings\""
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 値「{値}」から電源電圧を読み取れないため、この部品がある回路を計算していません。「電気特性」の「電圧」を入力してください"
-msgstr "{reference}: the supply voltage cannot be read from the value \"{value}\", so circuits that contain this part are not calculated. Enter \"Voltage\" in \"Electrical ratings\" ({参照記号}: 値「{値}」から電源電圧を読み取れないため、この部品がある回路を計算していません。「電気特性」の「電圧」を入力してください)"
+msgstr "{reference}: the supply voltage cannot be read from the value \"{value}\", so the circuits with this part are not calculated. Enter \"Voltage\" in \"Electrical ratings\""
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 値「{値}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください"
-msgstr "{reference}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 値「{値}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください)"
+msgstr "{reference}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical ratings\""
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 入力が計算できる電源につながっていないため、出力を計算していません"
-msgstr "{reference}: the input is not connected to a supply that can be calculated, so the output is not calculated ({参照記号}: 入力が計算できる電源につながっていないため、出力を計算していません)"
+msgstr "{reference}: the input is not connected to a supply that can be calculated, so the output is not calculated"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください"
-msgstr "{reference}: the output voltage is not entered, so circuits that contain this converter are not calculated. Enter \"Output voltage\" in \"Electrical ratings\" ({参照記号}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください)"
+msgstr "{reference}: the output voltage is empty, so the circuits with this converter are not calculated. Enter \"Output voltage\" in \"Electrical ratings\""
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています"
-msgstr "{reference}: the converter value cannot be read, so the ampacity and voltage drop of the input side wires are judged without the input current of this converter ({参照記号}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています)"
+msgstr "{reference}: the converter value cannot be read, so the ampacity and voltage drop of the input side wires are judged without the input current of this converter"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 変換器の出力電流 {値}A が定格 {値}A を超えています"
-msgstr "{reference}: the converter output current {value}A exceeds the rating {value}A ({参照記号}: 変換器の出力電流 {値}A が定格 {値}A を超えています)"
+msgstr "{reference}: the converter output current {value} A exceeds the rating of {value} A"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください"
-msgstr "{reference}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください)"
+msgstr "{reference}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical ratings\""
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 実機ブロック表示のシンボルにはピングループ括弧を描けません"
-msgstr "{reference}: pin group brackets cannot be drawn on a symbol shown as a physical device block ({参照記号}: 実機ブロック表示のシンボルにはピングループ括弧を描けません)"
+msgstr "{reference}: pin group brackets cannot be drawn on a symbol shown as a physical device block"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください"
-msgstr "{reference}: the conducting pin pair cannot be determined, so it is calculated as open. Specify the conducting pins in the simulation settings of the symbol ({参照記号}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください)"
+msgstr "{reference}: the conducting pin pair cannot be determined, so it is calculated as open. Specify the conducting pins in the simulation settings of the symbol"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 嵌合相手に自分自身を指定しています"
-msgstr "{reference}: it names itself as its mating connector ({参照記号}: 嵌合相手に自分自身を指定しています)"
+msgstr "{reference}: it names itself as its mating connector"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 嵌合相手の参照記号 {相手} が見つかりません"
-msgstr "{reference}: the mating connector {other} was not found ({参照記号}: 嵌合相手の参照記号 {相手} が見つかりません)"
+msgstr "{reference}: the mating connector {other} was not found"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点に対応するコイルがありません"
-msgstr "{reference}: there is no coil for the contacts ({参照記号}: 接点に対応するコイルがありません)"
+msgstr "{reference}: there is no coil for the contacts"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点の定格 {値}A を、電流 {値}A が超えています"
-msgstr "{reference}: current {value}A exceeds the contact rating {value}A ({参照記号}: 接点の定格 {値}A を、電流 {値}A が超えています)"
+msgstr "{reference}: the current {value} A exceeds the contact rating of {value} A"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点の端子番号 {番号} は、接点構成 ({値}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください"
-msgstr "{reference}: the contact terminal numbers {number} were made from the contact configuration ({value}). They are not the terminal numbers of the part, so check the part data sheet ({参照記号}: 接点の端子番号 {番号} は、接点構成 ({値}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください)"
+msgstr "{reference}: the contact terminal numbers {number} were made from the contact configuration ({value}). They are not the terminal numbers of the part, so check the part data sheet"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点構成「{値}」の実装数を超えて使っています: {内訳}"
-msgstr "{reference}: more contacts are used than the contact configuration \"{value}\" has: {breakdown} ({参照記号}: 接点構成「{値}」の実装数を超えて使っています: {内訳})"
+msgstr "{reference}: more contacts are used than the contact configuration \"{value}\" has: {breakdown}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点構成「{値}」を読み取れないので接点数を検証できません (例: 2NO+2NC)"
-msgstr "{reference}: the contact configuration \"{value}\" cannot be read, so the number of contacts cannot be verified (e.g. 2NO+2NC) ({参照記号}: 接点構成「{値}」を読み取れないので接点数を検証できません (例: 2NO+2NC))"
+msgstr "{reference}: the contact configuration \"{value}\" cannot be read, so the number of contacts cannot be verified (e.g. 2NO+2NC)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 未接続のピン: {ピン番号}"
-msgstr "{reference}: unconnected pins: {pin numbers} ({参照記号}: 未接続のピン: {ピン番号})"
+msgstr "{reference}: unconnected pins: {pin numbers}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 端子電圧 {値}V が下限 {値}V を下回っています"
-msgstr "{reference}: the terminal voltage {value}V is below the lower limit {value}V ({参照記号}: 端子電圧 {値}V が下限 {値}V を下回っています)"
+msgstr "{reference}: the terminal voltage {value} V is below the minimum of {value} V"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 給電する電源を1つに決められないため、電圧降下は判定していません"
-msgstr "{reference}: the supply cannot be narrowed down to one, so voltage drop is not judged ({参照記号}: 給電する電源を1つに決められないため、電圧降下は判定していません)"
+msgstr "{reference}: the supply cannot be narrowed down to one, so voltage drop is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 計算できる電源につながっていないため、電流と電圧は判定していません"
-msgstr "{reference}: not connected to a supply that can be calculated, so current and voltage are not judged ({参照記号}: 計算できる電源につながっていないため、電流と電圧は判定していません)"
+msgstr "{reference}: not connected to a supply that can be calculated, so current and voltage are not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 遮断容量 {値}kA が、電源 {参照記号} の短絡電流 {値}kA より小さい値です"
-msgstr "{reference}: the breaking capacity {value} kA is lower than the short-circuit current {value} kA of supply {reference} ({参照記号}: 遮断容量 {値}kA が、電源 {参照記号} の短絡電流 {値}kA より小さい値です)"
+msgstr "{reference}: the breaking capacity {value} kA is lower than the short-circuit current {value} kA of supply {reference}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 部品に空いた端子が無いので、端子番号を割り当てられません"
-msgstr "{reference}: the part has no free terminal, so no terminal number can be assigned ({参照記号}: 部品に空いた端子が無いので、端子番号を割り当てられません)"
+msgstr "{reference}: the part has no free terminal, so no terminal number can be assigned"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 部品の端子の定義を読み取れないので使いません"
-msgstr "{reference}: the terminal definition of the part cannot be read, so it is not used ({参照記号}: 部品の端子の定義を読み取れないので使いません)"
+msgstr "{reference}: the terminal definition of the part cannot be read, so it is not used"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電圧降下 {割合}% ({値}V) が、上限 {割合}% を超えています"
-msgstr "{reference}: the voltage drop {percentage}% ({value}V) exceeds the limit of {percentage}% ({参照記号}: 電圧降下 {割合}% ({値}V) が、上限 {割合}% を超えています)"
+msgstr "{reference}: the voltage drop {percentage}% ({value} V) exceeds the limit of {percentage}%"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電流 {値}A がヒューズ定格 {値}A を超えています"
-msgstr "{reference}: current {value}A exceeds the fuse rating {value}A ({参照記号}: 電流 {値}A がヒューズ定格 {値}A を超えています)"
+msgstr "{reference}: the current {value} A exceeds the fuse rating of {value} A"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電流 {値}A がヒューズ定格 {値}A を超えています (シミュレーション値)"
-msgstr "{reference}: current {value}A exceeds the fuse rating {value}A (simulation value) ({参照記号}: 電流 {値}A がヒューズ定格 {値}A を超えています (シミュレーション値))"
+msgstr "{reference}: the current {value} A exceeds the fuse rating of {value} A (simulated value)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「定格電流」か、値 (例: 24V 5W、0.5A) に入力してください"
-msgstr "{reference}: the current is not entered, so the part is left out of the current calculation. Enter it in \"Rated current\" of \"Electrical ratings\" or in the value (example: 24V 5W, 0.5A) ({参照記号}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「定格電流」か、値 (例: 24V 5W、0.5A) に入力してください)"
+msgstr "{reference}: the current is empty, so it was left out of the current calculation. Enter it in \"Rated current\" in \"Electrical ratings\" or in the value (e.g. 24V 5W, 0.5A)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源から到達できません (断線または開路)"
-msgstr "{reference}: cannot be reached from the supply (broken or open circuit) ({参照記号}: 電源から到達できません (断線または開路))"
+msgstr "{reference}: cannot be reached from the supply (broken or open circuit)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源から負荷までの電圧降下 {値}V ({割合}%) が、許容値 {値}V (電源電圧 {値}V の 3%) を超えています (往復の合計)"
-msgstr "{reference}: the voltage drop {value}V ({percentage}%) from the supply to the load exceeds the allowable {value}V (3% of the supply voltage {value}V) (total of both directions) ({参照記号}: 電源から負荷までの電圧降下 {値}V ({割合}%) が、許容値 {値}V (電源電圧 {値}V の 3%) を超えています (往復の合計))"
+msgstr "{reference}: the voltage drop from the supply to the load, {value} V ({percentage}%), exceeds the limit of {value} V (3% of the {value} V supply voltage) (total of both directions)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源の電圧を読み取れないため、電圧降下は判定していません"
-msgstr "{reference}: the supply voltage cannot be read, so voltage drop is not judged ({参照記号}: 電源の電圧を読み取れないため、電圧降下は判定していません)"
+msgstr "{reference}: the supply voltage cannot be read, so voltage drop is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源の電流 {値}A が許容 {値}A を超えています"
-msgstr "{reference}: the supply current {value}A exceeds the allowable {value}A ({参照記号}: 電源の電流 {値}A が許容 {値}A を超えています)"
+msgstr "{reference}: the supply current {value} A exceeds the maximum of {value} A"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{理由}、判定していません"
-msgstr "{reason}, so it is not judged ({理由}、判定していません)"
+msgstr "{reason}, so it is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{理由}、指定した接続順を使用していません"
-msgstr "The specified connection order is not used {reason} ({理由}、指定した接続順を使用していません)"
+msgstr "The specified connection order is not used {reason}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} と {端子} の接続の途中で、配線の線色・線径・品番が食い違っています"
-msgstr "The wire color, size or part number of the wires differ within the connection between {terminal} and {terminal} ({端子} と {端子} の接続の途中で、配線の線色・線径・品番が食い違っています)"
+msgstr "The wire color, size or part number of the wires differ within the connection between {terminal} and {terminal}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} に接続できる電線は{数}本ですが、{数}本接続されています／{端子} に接続できる線径は{値} sqまでですが、{値} sqの電線が接続されています"
-msgstr "{terminal} takes {count} wires, but {count} are connected / {terminal} takes wires up to {value} sq, but a {value} sq wire is connected ({端子} に接続できる電線は{数}本ですが、{数}本接続されています／{端子} に接続できる線径は{値} sqまでですが、{値} sqの電線が接続されています)"
+msgstr "{terminal} accepts {count} wires, but {count} wires are connected / {terminal} accepts wires up to {value} sq, but a {value} sq wire is connected"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} に電線が{数}本接続されています。部品に接続できる本数がないため、判定していません"
-msgstr "{count} wires are connected to {terminal}. The part has no maximum wire count, so it is not judged ({端子} に電線が{数}本接続されています。部品に接続できる本数がないため、判定していません)"
+msgstr "{count} wires are connected to {terminal}. The part has no maximum wire count, so it is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} は、元の図にない接続を持っています。"
-msgstr "{terminal} has a connection that is not in the source drawing ({端子} は、元の図にない接続を持っています)"
+msgstr "{terminal} has a connection that the source does not have."
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{部品} と {部品} が盤面で重なっています (どちらかをずらしてください)"
-msgstr "{part} and {part} overlap on the panel (move one of them) ({部品} と {部品} が盤面で重なっています (どちらかをずらしてください))"
+msgstr "{part} and {part} overlap on the panel (move one of them)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{部品} はDINレールに乗っていません (取付板へ直付けするなら問題ありません)"
-msgstr "{part} is not on a DIN rail (no problem if it is mounted directly on the mounting plate) ({部品} はDINレールに乗っていません (取付板へ直付けするなら問題ありません))"
+msgstr "{part} is not on a DIN rail (no problem if it is mounted directly on the mounting plate)"
 
 #: reference/verification-messages
 msgid "「85 %」のように入力します。"
@@ -24062,12 +24070,12 @@ msgstr "**Maximum current** in **Electrical ratings** is exceeded."
 
 #: reference/verification-messages
 msgid "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します"
-msgstr "This sheet has no power supply, so current and voltage are not calculated. Circuits supplied from another sheet are calculated by the project-wide verification (このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します)"
+msgstr "This sheet has no power supply, so current and voltage are not calculated. Circuits supplied from another sheet are calculated by the project-wide verification"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "どこにも接続されていないワイヤ端点があります ({数}箇所)"
-msgstr "A wire has {count} ends connected to nothing (どこにも接続されていないワイヤ端点があります ({数}箇所))"
+msgstr "A wire has {count} ends connected to nothing"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24089,42 +24097,42 @@ msgstr "A pin number that does not exist is specified."
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} に {数} 本の配線が割り当てられていますが、芯数は {数} です"
-msgstr "Cable {name} has {count} wires assigned, but its core count is {count} (ケーブル {名前} に {数} 本の配線が割り当てられていますが、芯数は {数} です)"
+msgstr "Cable {name} has {count} wires assigned, but its core count is {count}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の1本線の端 {端} が {参照記号} から {距離}mm 離れています (線がどこへ行くか図から読めません)"
-msgstr "End {end} of the single line of cable {name} is {distance}mm away from {reference} (the drawing does not show where the line goes) (ケーブル {名前} の1本線の端 {端} が {参照記号} から {距離}mm 離れています (線がどこへ行くか図から読めません))"
+msgstr "End {end} of the single line of cable {name} is {distance} mm away from {reference} (the drawing does not show where the line goes)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} が同じネットに繋がっています (短絡)"
-msgstr "Cores {core} of cable {name} are on the same net (short circuit) (ケーブル {名前} の芯 {芯} が同じネットに繋がっています (短絡))"
+msgstr "Cores {core} of cable {name} are on the same net (short circuit)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています)"
-msgstr "Core {core} of cable {name} has no destination (an end is not set, or the part, pin, or wire it points to was deleted) (ケーブル {名前} の芯 {芯} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています))"
+msgstr "Core {core} of cable {name} is missing a destination (an end is not set, or the part, pin or wire it points to has been removed)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} は、芯の表にありません"
-msgstr "Core {core} of cable {name} is not in the core table (ケーブル {名前} の芯 {芯} は、芯の表にありません)"
+msgstr "Core {core} of cable {name} is not in the core table"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} は使っていません"
-msgstr "Core {core} of cable {name} is not used (ケーブル {名前} の芯 {芯} は使っていません)"
+msgstr "Core {core} of cable {name} is not used"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} を、2か所以上で使っています"
-msgstr "Core {core} of cable {name} is used in two or more places (ケーブル {名前} の芯 {芯} を、2か所以上で使っています)"
+msgstr "Core {core} of cable {name} is used in two or more places"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯}: {理由}"
-msgstr "Cable {name} core {core}: {reason} (ケーブル {名前} の芯 {芯}: {理由})"
+msgstr "Cable {name} core {core}: {reason}"
 
 #: reference/verification-messages
 msgid "ケーブルとポート"
@@ -24157,7 +24165,7 @@ msgstr "Place the coil, or change the reference designation of the contact."
 #: reference/verification-messages
 #, python-brace-format
 msgid "コネクタ {参照記号} の極 {番号} の接点が、別々の{数}つのネットにあります。極の番号を変えるか、同じネットにつなぐ"
-msgstr "The contacts of pole {number} of connector {reference} are on {count} separate nets. Change the pole number or connect them to the same net (コネクタ {参照記号} の極 {番号} の接点が、別々の{数}つのネットにあります。極の番号を変えるか、同じネットにつなぐ)"
+msgstr "The contacts of pole {number} of connector {reference} are on {count} separate nets. Change the pole number or connect them to the same net"
 
 #: reference/verification-messages
 msgid "シミュレーションの指摘"
@@ -24178,22 +24186,22 @@ msgstr "One sheet has a port and the other does not."
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネット「{ネット名}」に、電圧の違う電源が並列につながっています: {電位1} と {電位2}"
-msgstr "Supplies with different voltages are connected in parallel on net \"{net name}\": {potential 1} and {potential 2} (ネット「{ネット名}」に、電圧の違う電源が並列につながっています: {電位1} と {電位2})"
+msgstr "Supplies with different voltages are connected in parallel on net \"{net name}\": {potential 1} and {potential 2}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネット「{ネット名}」に指定した電位が、電源{参照記号}の電圧と一致しません: 電源の電圧は {電圧} V、+側と−側の指定の差は {電圧} V です。+側は {電位1}、−側は {電位2}"
-msgstr "The potential specified for net \"{net name}\" does not match the voltage of supply {reference}: the supply voltage is {voltage} V, and the difference between the + and − side settings is {voltage} V. The + side is {potential 1} and the − side is {potential 2} (ネット「{ネット名}」に指定した電位が、電源{参照記号}の電圧と一致しません: 電源の電圧は {電圧} V、+側と−側の指定の差は {電圧} V です。+側は {電位1}、−側は {電位2})"
+msgstr "The potential given to net \"{net name}\" does not match the voltage of supply {reference}: the supply voltage is {voltage} V and the difference between the + and - definitions is {voltage} V. The + side is {potential 1}, the - side is {potential 2}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネット「{ネット名}」の電位が一致しません: {電位1} と {電位2}"
-msgstr "The potentials of net \"{net name}\" do not match: {potential 1} and {potential 2} (ネット「{ネット名}」の電位が一致しません: {電位1} と {電位2})"
+msgstr "The potentials of net \"{net name}\" do not match: {potential 1} and {potential 2}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネット「{名前}」に、交流と直流が混在しています (交流: {参照記号}、直流: {参照記号})"
-msgstr "AC and DC are mixed on net \"{name}\" (AC: {reference}, DC: {reference}) (ネット「{名前}」に、交流と直流が混在しています (交流: {参照記号}、直流: {参照記号}))"
+msgstr "Net \"{name}\" has both AC and DC (AC: {reference}, DC: {reference})"
 
 #: reference/verification-messages
 msgid "ネットの端子の追加や削除、または配線の変更で、指定した接続順が図面と合わなくなりました。帳票は図面の順で作成されます。"
@@ -24202,7 +24210,7 @@ msgstr "Terminals were added to or removed from the net, or the wiring changed, 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネットラベル {名前} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません)"
-msgstr "Net label {name} is on neither a wire nor a pin (this label is not connected to any net) (ネットラベル {名前} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません))"
+msgstr "Net label {name} is on neither a wire nor a pin (this label is not connected to any net)"
 
 #: reference/verification-messages
 msgid "ヒューズの「定格電流」と値の欄が空欄です。"
@@ -24218,7 +24226,7 @@ msgstr "The fuse rating is exceeded."
 
 #: reference/verification-messages
 msgid "ヒューズや遮断器の定格を超えています。ヒューズ以外は「保護機器の定格」、近似計算では「負荷電流」と表示します。"
-msgstr "The rating of a fuse or circuit breaker is exceeded. For devices other than fuses, the message shows \"protective device rating\" (保護機器の定格), and in the approximate calculation it shows \"load current\" (負荷電流)."
+msgstr "The rating of a fuse or circuit breaker is exceeded. For devices other than fuses, the message says \"protective device rating\", and in the approximate calculation it says \"load current\"."
 
 #: reference/verification-messages
 msgid "ピンが配線の途中に重なっています。"
@@ -24268,12 +24276,12 @@ msgstr "Check the part ratings, wire lengths and sizes, and wiring named in the 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ラベル {名前} は、別のシートのポート {ポート} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください"
-msgstr "Label {name} connects to the contact of port {port} on another sheet. If you mean a different signal name, rename the label (ラベル {名前} は、別のシートのポート {ポート} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください)"
+msgstr "Label {name} connects to the contact of port {port} on another sheet. If you mean a different signal name, rename the label"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ラベル {名前} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {名前}.<接点> を使う"
-msgstr "Label {name} is a port net on another sheet, but the net on this sheet has no port. The sheets are not connected. Place a port here too, or use label {name}.<contact> (ラベル {名前} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {名前}.<接点> を使う)"
+msgstr "Label {name} is a port net on another sheet, but the net on this sheet has no port. The sheets are not connected. Place a port here too, or use label {name}.<contact>"
 
 #: reference/verification-messages
 msgid "ラベルが配線から離れています。"
@@ -24286,7 +24294,7 @@ msgstr "Relays and contacts"
 #: reference/verification-messages
 #, python-brace-format
 msgid "レール{番号}: 充填率 {値}%"
-msgstr "Rail {number}: {value}% filled (レール{番号}: 充填率 {値}%)"
+msgstr "Rail {number}: {value}% filled"
 
 #: reference/verification-messages
 msgid "レールの使用率です。"
@@ -24299,7 +24307,7 @@ msgstr "The circuit has no upstream protective device. The same finding also cou
 #: reference/verification-messages
 #, python-brace-format
 msgid "上流の保護機器より細い電線があります。区間ケーブルは「ケーブル {名前} の芯 {芯}」で表示します。"
-msgstr "There is a wire thinner than allowed by the upstream protective device. A segment cable is shown as \"core {core} of cable {name}\" (ケーブル {名前} の芯 {芯})."
+msgstr "There is a wire thinner than allowed by the upstream protective device. A segment cable is shown as \"core {core} of cable {name}\"."
 
 #: reference/verification-messages
 msgid "下書きと元の図の照合"
@@ -24342,12 +24350,12 @@ msgstr "It cannot be judged by the AC calculation ({doc}`/how-to/simulation/ac`)
 #: reference/verification-messages
 #, python-brace-format
 msgid "交流の計算に必要なデータがないか、条件を判断できません。理由は{doc}`/how-to/simulation/ac`の「判定しない場合」のとおりです。"
-msgstr "Data needed for the AC calculation is missing, or the conditions cannot be determined. The reasons are those in the section on cases that are not judged (判定しない場合) of {doc}`/how-to/simulation/ac`."
+msgstr "Data needed for the AC calculation is missing, or the conditions cannot be determined. The reasons are those in the \"Cases that are not judged\" section of {doc}`/how-to/simulation/ac`."
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "交流の電源につながるため、計算していない部品があります: {参照記号}"
-msgstr "Some parts are not calculated because they are connected to an AC supply: {reference} (交流の電源につながるため、計算していない部品があります: {参照記号})"
+msgstr "Connected to an AC supply, so some parts are not calculated: {reference}"
 
 #: reference/verification-messages
 msgid "余裕が少ないときは配置を見直します。"
@@ -24356,7 +24364,7 @@ msgstr "If there is little room left, review the layout."
 #: reference/verification-messages
 #, python-brace-format
 msgid "保護の確認に必要な値がありません。理由は{doc}`/how-to/verify/protection`の「判定しない場合」のとおりです。"
-msgstr "A value needed for the protection check is missing. The reasons are those in the section on cases that are not judged (判定しない場合) of {doc}`/how-to/verify/protection`."
+msgstr "A value needed for the protection check is missing. The reasons are those in the \"Cases that are not judged\" section of {doc}`/how-to/verify/protection`."
 
 #: reference/verification-messages
 msgid "保護接地がありません。<br>`elec.pe_missing`"
@@ -24377,7 +24385,7 @@ msgstr "Review the protective device, or check the short-circuit current value."
 #: reference/verification-messages
 #, python-brace-format
 msgid "保護機器を通らずに電源の端子につながる電線 {数}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)"
-msgstr "Not compared with a protective device rating: {count} wires connected to supply terminals without passing through a protective device (the output limit of a power supply is not treated as a protective device) (保護機器を通らずに電源の端子につながる電線 {数}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません))"
+msgstr "Not compared with a protective device rating: {count} wires connected to supply terminals without passing through a protective device (the output limit of a power supply is not treated as a protective device)"
 
 #: reference/verification-messages
 msgid "保護機器を配置するか、電線の太さを別途確認します。"
@@ -24386,7 +24394,7 @@ msgstr "Place a protective device, or check the wire size separately."
 #: reference/verification-messages
 #, python-brace-format
 msgid "値を読み取れない電源につながるため、計算していない部品があります: {参照記号}"
-msgstr "Some parts are not calculated because they are connected to a supply whose value cannot be read: {reference} (値を読み取れない電源につながるため、計算していない部品があります: {参照記号})"
+msgstr "Connected to a supply whose value cannot be read, so some parts are not calculated: {reference}"
 
 #: reference/verification-messages
 msgid "値を読み取れない電源の回路だけを、計算から外しています。"
@@ -24411,17 +24419,17 @@ msgstr "A connection is not in the source drawing."
 #: reference/verification-messages
 #, python-brace-format
 msgid "元の図のネット {名前} がつながっています: {端子}"
-msgstr "Nets {name} of the source drawing are joined: {terminals} (元の図のネット {名前} がつながっています: {端子})"
+msgstr "Source nets {name} are joined: {terminals}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "元の図のネット {名前} が分かれています: {端子}"
-msgstr "Net {name} of the source drawing is split: {terminals} (元の図のネット {名前} が分かれています: {端子})"
+msgstr "Source net {name} is split: {terminals}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "元の図のネット {名前} の {端子} が接続されていません。"
-msgstr "{terminal} of net {name} in the source drawing is not connected (元の図のネット {名前} の {端子} が接続されていません)"
+msgstr "{terminal} of source net {name} is not connected."
 
 #: reference/verification-messages
 msgid "入力の下限の電圧がある変換器の入力に、電源がつながっていません。出力側の電圧と電流は表示しません。"
@@ -24450,7 +24458,7 @@ msgstr "Wire numbers specified separately have the same text."
 #: reference/verification-messages
 #, python-brace-format
 msgid "別々のネットの配線が、同じ直線の上で重なっています ({数}本)。つながっていませんが、図面では1本の線に見えます"
-msgstr "Wires of different nets overlap on the same straight line ({count} wires). They are not connected, but the drawing shows them as one line (別々のネットの配線が、同じ直線の上で重なっています ({数}本)。つながっていませんが、図面では1本の線に見えます)"
+msgstr "Wires of different nets overlap on the same straight line ({count} wires). They are not connected, but the drawing shows them as one line"
 
 #: reference/verification-messages
 msgid "別の機器に同じ参照記号があります。リレーのコイルと接点、配置したPLCモジュールとそのI/O図面のモジュールなどは除きます。"
@@ -24466,8 +24474,8 @@ msgstr "The pick-up voltage ratio is out of range. The default of 85% is used fo
 
 #: reference/verification-messages
 #, python-brace-format
-msgid "参照記号 {参照記号} が、部分表示と普通のシンボルで別々のシートに{数}回使われています"
-msgstr "Reference designation {reference} is used {count} times on different sheets, by a partial view and an ordinary symbol (参照記号 {参照記号} が、部分表示と普通のシンボルで別々のシートに{数}回使われています)"
+msgid "参照記号 {参照記号} が{数}回使われています (シート: {シート名})"
+msgstr "Reference {reference} is used {count} times (sheets: {sheet names})"
 
 #: reference/verification-messages
 msgid "参照記号が同じケーブルで、1本の芯を2回使っています。"
@@ -24476,7 +24484,7 @@ msgstr "Cables with the same reference designation use one core twice."
 #: reference/verification-messages
 #, python-brace-format
 msgid "参照記号が未設定のシンボル ({シンボル})"
-msgstr "Symbol with no reference ({symbol}) (参照記号が未設定のシンボル ({シンボル}))"
+msgstr "Symbol with no reference ({symbol})"
 
 #: reference/verification-messages
 msgid "参照記号を修正するか、盤から削除します。"
@@ -24582,7 +24590,7 @@ msgstr "Review the rating or the load."
 #: reference/verification-messages
 #, python-brace-format
 msgid "定格として読み取れない値があります。数値が複数ある場合や、負の値の場合は、そのことを示すメッセージになります。「電気特性」に項目がない定格は「属性 {属性名} の値」と表示します。読み取れない値を使う判定はしません。"
-msgstr "A value cannot be read as a rating. If there are several numbers or a negative value, the message says so. A rating with no field in **Electrical ratings** is shown as \"value of attribute {attribute name}\" (属性 {属性名} の値). Judgements that use an unreadable value are not made."
+msgstr "A value cannot be read as a rating. If there are several numbers or a negative value, the message says so. A rating with no field in **Electrical ratings** is shown as \"attribute {attribute name}\". Judgements that use an unreadable value are not made."
 
 #: reference/verification-messages
 msgid "定格として読み取れない値があります。読み取れない値を使う判定はしません。"
@@ -24668,7 +24676,7 @@ msgstr "The format or the range of the setting is wrong."
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点 {接点} は {ポート} にしかありません (同じネットのほかのポートには無い)"
-msgstr "Contact {contact} exists only on {port} (other ports on the same net do not have it) (接点 {接点} は {ポート} にしかありません (同じネットのほかのポートには無い))"
+msgstr "Contact {contact} exists only on {port} (other ports on the same net do not have it)"
 
 #: reference/verification-messages
 msgid "接点の参照記号がないため、同時に閉じない組み合わせを決められません。"
@@ -24685,12 +24693,12 @@ msgstr "A current exceeds a contact rating.<br>`sim.contact_rating`"
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の状態が {回数} 回の計算で落ち着かなかったため、最後の計算結果を表示しています"
-msgstr "The contact states did not settle after {count} calculations, so the last result is shown (接点の状態が {回数} 回の計算で落ち着かなかったため、最後の計算結果を表示しています)"
+msgstr "The contact states did not settle after {count} calculations, so the last result is shown"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の状態が安定しないため、{回数}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください"
-msgstr "The contact states do not settle, so the result of calculation {count} is shown (for example a coil that opens its own contact). Set devices as operated to fix their states (接点の状態が安定しないため、{回数}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください)"
+msgstr "The contact states do not settle, so the result of calculation {count} is shown (for example a coil that opens its own contact). Set devices as operated to fix their states"
 
 #: reference/verification-messages
 msgid "接点の状態が定まりません。<br>`sim.contacts_unstable`"
@@ -24699,16 +24707,16 @@ msgstr "The contact states do not settle.<br>`sim.contacts_unstable`"
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の組み合わせが多いため、一部の組み合わせを計算していません ({参照記号} を閉じた状態)。これらの接点を通る電流は判定していません"
-msgstr "There are too many contact combinations, so some are not calculated (with {reference} closed). The current through these contacts is not judged (接点の組み合わせが多いため、一部の組み合わせを計算していません ({参照記号} を閉じた状態)。これらの接点を通る電流は判定していません)"
+msgstr "There are too many contact combinations, so some are not calculated (with {reference} closed). The current through these contacts is not judged"
 
 #: reference/verification-messages
 msgid "接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています"
-msgstr "Closing all contacts shorts the supply. No combination of contacts that never close together could be determined, so the circuit is calculated with all contacts closed (接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています)"
+msgstr "Closing all contacts shorts the supply. No combination of contacts that never close together could be determined, so the circuit is calculated with all contacts closed"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {組み合わせ}。同時に閉じる可能性がある場合は、電源が短絡します"
-msgstr "Closing all contacts would short the supply, so the following contacts are treated as never closed at the same time (interlock) and calculated in separate combinations: {combinations}. If they can close at the same time, the supply is shorted (接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {組み合わせ}。同時に閉じる可能性がある場合は、電源が短絡します)"
+msgstr "Closing all contacts would short the supply, so the following contacts are treated as never closed at the same time (interlock) and calculated in separate combinations: {combinations}. If they can close at the same time, the supply is shorted"
 
 #: reference/verification-messages
 msgid "接点をすべて閉じると電源が短絡する回路があります。<br>`elec.exclusive_contacts`"
@@ -24725,7 +24733,7 @@ msgstr "Place a contact. If none is needed, you can ignore this."
 #: reference/verification-messages
 #, python-brace-format
 msgid "接続がないデータがあります。長さ、端末処理、線番のいずれかのデータが{数}件残っています"
-msgstr "Some data has no connection. {count} items of length, end treatment, or wire number data remain (接続がないデータがあります。長さ、端末処理、線番のいずれかのデータが{数}件残っています)"
+msgstr "Length, termination or wire number data without a connection is left over ({count} items)"
 
 #: reference/verification-messages
 msgid "接続と参照記号"
@@ -24782,7 +24790,7 @@ msgstr "This occurs in circuits such as forward and reverse. A combination is sh
 #: reference/verification-messages
 #, python-brace-format
 msgid "注記「{文字}」の引き出し先が見つかりません (対象が削除されています)"
-msgstr "The leader target of note \"{text}\" was not found (the target has been deleted) (注記「{文字}」の引き出し先が見つかりません (対象が削除されています))"
+msgstr "The leader target of note \"{text}\" was not found (the target has been deleted)"
 
 #: reference/verification-messages
 msgid "注記を削除するか、作り直します。"
@@ -24807,12 +24815,12 @@ msgstr "Specify it again as the reason describes."
 #: reference/verification-messages
 #, python-brace-format
 msgid "用紙 ({幅}×{高さ}mm) の外に出ています"
-msgstr "Outside the paper ({width}×{height}mm) (用紙 ({幅}×{高さ}mm) の外に出ています)"
+msgstr "Outside the paper ({width}×{height} mm)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "盤に置かれている {参照記号} が回路図にありません (参照記号を直すか、盤から取り除いてください)"
-msgstr "{reference} placed on the panel is not on the schematic (fix the reference or remove it from the panel) (盤に置かれている {参照記号} が回路図にありません (参照記号を直すか、盤から取り除いてください))"
+msgstr "{reference} placed on the panel is not on the schematic (fix the reference or remove it from the panel)"
 
 #: reference/verification-messages
 msgid "直流と交流が混在しています。<br>`elec.voltage_class_mixed`"
@@ -24844,7 +24852,7 @@ msgstr "Set it on the other side too."
 
 #: reference/verification-messages
 msgid "種類、極（相）、電圧のどれかが違う電位が、1つのネットにつながっています。電位は「直流 + 24 V (場所)」の形で表示します。指定した電圧と電源の電圧が合わない場合も表示します。保護接地につながる直流の0 Vと交流の中性線は、エラーにしません。"
-msgstr "Potentials that differ in kind, pole (phase), or voltage are connected to one net. A potential is shown in the form \"直流 + 24 V (place)\", where 直流 means DC. This also appears when a specified voltage does not match the voltage of the supply. A DC 0 V and an AC neutral that lead to protective earth are not errors."
+msgstr "Potentials that differ in kind, pole (phase), or voltage are connected to one net. A potential is shown in the form \"DC + 24 V (place)\". This also appears when a specified voltage does not match the voltage of the supply. A DC 0 V and an AC neutral that lead to protective earth are not errors."
 
 #: reference/verification-messages
 msgid "端をピンに合わせて引き直すか、削除します。"
@@ -24857,27 +24865,27 @@ msgstr "Move the end closer to the part."
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} のジャンパ「{指定}」: {理由}"
-msgstr "Jumper \"{setting}\" of terminal block {reference}: {reason} (端子台 {参照記号} のジャンパ「{指定}」: {理由})"
+msgstr "Jumper \"{setting}\" of terminal block {reference}: {reason}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の付属品「{指定}」: {理由}"
-msgstr "Accessory \"{setting}\" of terminal block {reference}: {reason} (端子台 {参照記号} の付属品「{指定}」: {理由})"
+msgstr "Accessory \"{setting}\" of terminal block {reference}: {reason}"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました)"
-msgstr "Terminal {number} in the internal/external swap of terminal block {reference} is not on this terminal block (ignored) (端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました))"
+msgstr "Terminal {number} in the internal/external swap of terminal block {reference} is not on this terminal block (ignored)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の端子 {番号} は未結線です (予備端子)"
-msgstr "Terminal {number} of terminal block {reference} is not wired (spare) (端子台 {参照記号} の端子 {番号} は未結線です (予備端子))"
+msgstr "Terminal {number} of terminal block {reference} is not wired (spare)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台の画面のチェックで表示される項目です（{doc}`/how-to/terminals/index`）。 端子台エディタの一覧には、指摘の種類の文に続けて、下の表のメッセージが表示されます。"
-msgstr "These are the items shown by the check on the terminal strip screen ({doc}`/how-to/terminals/index`). The list in the terminal strip editor shows the finding type text followed by the message in the table below."
+msgstr "These are the items shown by the check on the terminal block screen ({doc}`/how-to/terminals/index`). The list in the terminal strip editor shows the finding type text followed by the message in the table below."
 
 #: reference/verification-messages
 msgid "端子台エディタの確認"
@@ -24906,7 +24914,7 @@ msgstr "The wire size is outside the range of the table."
 #: reference/verification-messages
 #, python-brace-format
 msgid "線径が表の範囲外です。区間ケーブルの芯では、先頭に「ケーブル {名前} の芯 {芯}: 」が付きます。"
-msgstr "The wire size is outside the range of the table. For a core of a segment cable, the message starts with \"Core {core} of cable {name}: \" (ケーブル {名前} の芯 {芯})."
+msgstr "The wire size is outside the range of the table. For a core of a segment cable, the message starts with \"core {core} of cable {name}: \"."
 
 #: reference/verification-messages
 msgid "線径を入力します。"
@@ -24923,12 +24931,12 @@ msgstr "Use a larger wire size, or review the lengths."
 #: reference/verification-messages
 #, python-brace-format
 msgid "線番 {線番} が、別々の{数}つのネットに使われています"
-msgstr "Wire number {wire numbers} is used on {count} separate nets (線番 {線番} が、別々の{数}つのネットに使われています)"
+msgstr "Wire number {wire numbers} is used on {count} separate nets"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています"
-msgstr "Wires with wire number {wire numbers} are split into {count} separate nets (線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています)"
+msgstr "Wires with wire number {wire numbers} are split into {count} separate nets"
 
 #: reference/verification-messages
 msgid "線番のある2つのネットを接続したか、ジャンパやネットラベルで接続しています。"
@@ -25014,7 +25022,7 @@ msgstr "Heading, code"
 #: reference/verification-messages
 #, python-brace-format
 msgid "計算できる電源につながっていないため、計算していない部品があります: {参照記号}"
-msgstr "Some parts are not calculated because they are not connected to a supply that can be calculated: {reference} (計算できる電源につながっていないため、計算していない部品があります: {参照記号})"
+msgstr "Not connected to a supply that can be calculated, so some parts are not calculated: {reference}"
 
 #: reference/verification-messages
 msgid "計算の前提があります。<br>`elec.assumptions`"
@@ -25074,7 +25082,7 @@ msgstr "Load voltage is below the minimum.<br>`sim.load_voltage`"
 
 #: reference/verification-messages
 msgid "負荷の電流が分かりません。電圧のない電力と、交流の機器の電力からは、電流を計算しません。リレーコイルでは、項目の名前が「コイル電流」、入力例が「値の電圧と電力 (例: DC24V 0.9W) に入力してください」です。"
-msgstr "The current of the load is unknown. The current is not calculated from a power with no voltage, or from the power of an AC device. For a relay coil, the field name is **Coil current** and the input example is \"Enter it as the voltage and power in the value (example: DC24V 0.9W)\" (値の電圧と電力 (例: DC24V 0.9W) に入力してください)."
+msgstr "The current of the load is unknown. The current is not calculated from a power with no voltage, or from the power of an AC device. For a relay coil, the field name is **Coil current** and the message says to enter it \"as voltage and power in the value (e.g. DC24V 0.9W)\"."
 
 #: reference/verification-messages
 msgid "負荷を見直します。"
@@ -25213,11 +25221,11 @@ msgstr "The wires of a connection that has a recorded length, end treatment, or 
 #: reference/verification-messages
 #, python-brace-format
 msgid "長さが未入力の電線が {数} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します"
-msgstr "Wires with no length: {count}. Voltage drop is not calculated for them. Enter the wire lengths to calculate it (長さが未入力の電線が {数} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します)"
+msgstr "Wires with no length: {count}. Voltage drop is not calculated for them. Enter the wire lengths to calculate it"
 
 #: reference/verification-messages
 msgid "長さを入力した電線の電圧降下が、電源電圧の3%を超えています。近似計算では末尾に「(近似計算)」が付きます。"
-msgstr "The voltage drop of the wires that have a length entered exceeds 3% of the supply voltage. In the approximate calculation, \"(approximate calculation)\" (近似計算) is added at the end."
+msgstr "The voltage drop of the wires that have a length entered exceeds 3% of the supply voltage. In the approximate calculation, \"(approximate calculation)\" is added at the end."
 
 #: reference/verification-messages
 msgid "電圧降下が上限を超えています。<br>`elec.voltage_drop`"
@@ -25262,7 +25270,7 @@ msgstr "The rated current of a fuse that carries current is not entered."
 #: reference/verification-messages
 #, python-brace-format
 msgid "電流が流れる電線の線径がありません。区間ケーブルの芯では「ケーブル {名前} の芯 {芯}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません」です。"
-msgstr "A wire that carries current has no wire size. For a core of a segment cable, the message is \"Core {core} of cable {name}: the size (sq) is not entered, so the ampacity and voltage drop are not judged\" (ケーブル {名前} の芯 {芯}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません)."
+msgstr "A wire that carries current has no wire size. For a core of a segment cable, the message is \"core {core} of cable {name}: the size (sq) is empty, so ampacity and voltage drop are not judged\"."
 
 #: reference/verification-messages
 msgid "電流が流れる電線の長さがありません。"
@@ -25295,11 +25303,11 @@ msgstr "Check the supply, the wiring, and the coil voltage setting."
 #: reference/verification-messages
 #, python-brace-format
 msgid "電源か変換器の値を読み取れないため、{参照記号} につながる回路は近似計算で判定しています。ほかの回路は回路計算の結果で判定しています"
-msgstr "The value of a supply or converter cannot be read, so the circuit connected to {reference} is judged by the approximate calculation. Other circuits are judged by the result of the circuit calculation (電源か変換器の値を読み取れないため、{参照記号} につながる回路は近似計算で判定しています。ほかの回路は回路計算の結果で判定しています)"
+msgstr "The value of a supply or converter cannot be read, so the circuits connected to {reference} are judged by approximate calculation. Other circuits are judged by the circuit calculation results"
 
 #: reference/verification-messages
 msgid "電源がないため、電流と電圧は計算していません"
-msgstr "There is no power supply, so current and voltage are not calculated (電源がないため、電流と電圧は計算していません)"
+msgstr "There is no power supply, so current and voltage are not calculated"
 
 #: reference/verification-messages
 msgid "電源が交流だけの図面で、その電源につながっていない負荷です。"
@@ -25319,12 +25327,12 @@ msgstr "Enter **Voltage** in **Electrical ratings** of the supply."
 
 #: reference/verification-messages
 msgid "電源の値の欄から電圧が読み取れません。変換器では「出力電圧を読み取れないため」となり、入力する項目は「出力電圧」です。"
-msgstr "The voltage cannot be read from the value field of the supply. For a converter, the message says \"because the output voltage cannot be read\" (出力電圧を読み取れないため), and the field to enter is **Output voltage**."
+msgstr "The voltage cannot be read from the value field of the supply. For a converter, the message says \"the output voltage cannot be read\", and the field to enter is **Output voltage**."
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "電源の印に値 (ネット名) が入っていません ({シンボル})"
-msgstr "A power mark has no value (net name) ({symbol}) (電源の印に値 (ネット名) が入っていません ({シンボル}))"
+msgstr "A power mark has no value (net name) ({symbol})"
 
 #: reference/verification-messages
 msgid "電源の印の値が空です。"
@@ -25341,26 +25349,26 @@ msgstr "Supply current exceeds its limit.<br>`sim.source_overload`"
 #: reference/verification-messages
 #, python-brace-format
 msgid "電線 {線径}sq (電流 {値}A): 許容電流の表 (0.3〜325sq) の範囲外のため、判定していません"
-msgstr "{wire size}sq wire (current {value}A): outside the range of the ampacity table (0.3 to 325sq), so it is not judged (電線 {線径}sq (電流 {値}A): 許容電流の表 (0.3〜325sq) の範囲外のため、判定していません)"
+msgstr "Wire {wire size} sq (current {value} A): outside the range of the ampacity table (0.3 to 325 sq), so it is not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "電線 {線径}sq の許容電流 {値}A を、電流 {値}A が超えています ({条件})"
-msgstr "The current {value} A exceeds the ampacity {value} A of the {wire size} sq wire ({condition}) (電線 {線径}sq の許容電流 {値}A を、電流 {値}A が超えています ({条件}))"
+msgstr "The current {value} A exceeds the ampacity {value} A of the {wire size} sq wire ({condition})"
 
 #: reference/verification-messages
 msgid "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません"
-msgstr "The wire size (sq) is empty, so ampacity and voltage drop are not judged (電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません)"
+msgstr "The wire size (sq) is empty, so ampacity and voltage drop are not judged"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "電線の許容電流を超えています。区間ケーブルは「ケーブル {名前} の芯 {芯}」で始まります。"
-msgstr "The wire ampacity is exceeded. For a segment cable, the message starts with \"core {core} of cable {name}\" (ケーブル {名前} の芯 {芯})."
+msgstr "The wire ampacity is exceeded. For a segment cable, the message names \"core {core} of cable {name}\"."
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "電線の許容電流を超えています。近似計算では「電線 {線径}sq (ネット {名前}) の許容電流 {値}A を、負荷電流 {値}A が超えています」です。区間ケーブルの芯は「ケーブル {名前} の芯 {芯} ({線径}sq) の許容電流」で始まります。"
-msgstr "The wire ampacity is exceeded. In the approximate calculation, the message is \"Load current {value}A exceeds the ampacity {value}A of a {wire size}sq wire (net {name})\" (電線 {線径}sq (ネット {名前}) の許容電流 {値}A を、負荷電流 {値}A が超えています). For a core of a segment cable, the message starts with \"Ampacity of core {core} ({wire size}sq) of cable {name}\" (ケーブル {名前} の芯 {芯} ({線径}sq) の許容電流)."
+msgstr "The wire ampacity is exceeded. In the approximate calculation, the message is \"The load current {value} A exceeds the ampacity {value} A of the {wire size} sq wire (net {name})\". For a core of a segment cable, the message names \"core {core} of cable {name} ({wire size} sq)\"."
 
 #: reference/verification-messages
 msgid "電線を太くするか、保護機器の定格を見直します。"
@@ -25384,8 +25392,8 @@ msgstr "Enter the net name in **Part no. / value**."
 
 #: reference/verification-messages
 #, python-brace-format
-msgid "［検証結果］、［シミュレーション (DC動作点)］、`madake verify`、`madake sim` に表示される指摘の一覧です。`{ }` の部分には、参照記号や数値が入ります。画面には見出しとメッセージが表示されます。コードはコマンドラインの出力に表示されます。重大度が「未評価」の指摘は、判定できなかった項目です。「未評価」は画面の区分です。`madake verify` は、指摘ごとの内部の区分に応じて警告か情報として数えます。"
-msgstr "This page lists the findings shown in **Verification**, **Simulation (DC operating point)**, `madake verify`, and `madake sim`. Reference designations and values appear in the `{ }` parts. The screen shows the heading and the message. The message text is in Japanese when the display language is Japanese, and in English in every other display language. This page gives the English text with the Japanese text in parentheses. Messages made up of several parts can be worded slightly differently on the screen. The code is shown in the command-line output. A finding with the severity \"Not evaluated\" is an item that could not be judged. \"Not evaluated\" is a category on the screen. `madake verify` counts each such finding as a warning or as info, according to its internal category."
+msgid "［検証結果］、［シミュレーション (DC動作点)］、`madake verify`、`madake sim` に表示される指摘の一覧です。`{ }` の部分には、参照記号や数値が入ります。画面には見出しとメッセージが表示されます。コードはコマンドラインの出力に表示されます。重大度が「未評価」の指摘は、判定できなかった項目です。「未評価」は画面の区分です。`madake verify` は、指摘ごとの内部の区分に応じて警告か情報として数えます。`madake` コマンドは、`--lang en` を指定すると英語で表示します。"
+msgstr "This page lists the findings shown in **Verification**, **Simulation (DC operating point)**, `madake verify`, and `madake sim`. Reference designations and values appear in the `{ }` parts. The screen shows the heading and the message. The message text is in Japanese when the display language is Japanese, and in English in every other display language. This page quotes the English text. Messages made up of several parts can be worded slightly differently on the screen. The code is shown in the command-line output. A finding with the severity \"Not evaluated\" is an item that could not be judged. \"Not evaluated\" is a category on the screen. `madake verify` counts each such finding as a warning or as info, according to its internal category. The `madake` command prints in English with `--lang en`."
 
 #: reference/verification-messages
 msgid "［検証結果］と `madake verify` に表示します。"
@@ -26488,7 +26496,7 @@ msgstr "Terminal 4 of PX1 (150, 90)"
 
 #: tutorials/conveyor-panel
 msgid "SV1とL4の「電源から到達できません」です。PLCの内部の回路は計算しないため、表示されます。"
-msgstr "\"A load is not connected to the supply.\" for SV1 and L4, with the detail \"cannot be reached from the power supply\" (電源から到達できません). It appears because the circuit inside the PLC is not calculated."
+msgstr "\"A load is not connected to the supply.\" for SV1 and L4, with the detail \"cannot be reached from the supply (broken or open circuit)\". It appears because the circuit inside the PLC is not calculated."
 
 #: tutorials/conveyor-panel
 msgid "X2の端子1の左側（207.5、90）"
@@ -26515,7 +26523,7 @@ msgstr "Download the {download}`sample file 10-conveyor-panel.mdkproj </samples/
 
 #: tutorials/conveyor-panel
 msgid "「G1: 未接続のピン: N」です。三相3線式のため、Nは接続しません。"
-msgstr "\"A pin is not connected.\" with the detail \"G1: unconnected pin: N\" (G1: 未接続のピン: N). N is not connected because the supply is three-phase three-wire."
+msgstr "\"A pin is not connected.\" with the detail \"G1: unconnected pins: N\". N is not connected because the supply is three-phase three-wire."
 
 #: tutorials/conveyor-panel
 msgid "「PLC PLC1」と「PLC PLC2」のシートが追加され、「盤レイアウト」が最後のシートになります。"
@@ -26523,7 +26531,7 @@ msgstr "The sheets \"PLC PLC1\" and \"PLC PLC2\" are added, and \"Panel Layout\"
 
 #: tutorials/conveyor-panel
 msgid "「PLC1: 未接続のピン」と「PLC2: 未接続のピン」です。予備の点は配線しません。"
-msgstr "Two \"A pin is not connected.\" warnings, with the details \"PLC1: unconnected pin\" (PLC1: 未接続のピン) and \"PLC2: unconnected pin\" (PLC2: 未接続のピン). The spare points are not wired."
+msgstr "Two \"A pin is not connected.\" warnings, with the details \"PLC1: unconnected pins\" and \"PLC2: unconnected pins\". The spare points are not wired."
 
 #: tutorials/conveyor-panel
 msgid "「主回路」のタブをクリックしてから、シンボルを配置します。"
@@ -26726,11 +26734,11 @@ msgstr "Create the panel layout"
 #: tutorials/conveyor-panel
 #, python-brace-format
 msgid "直流電源装置は、直流電源の記号で作図します。シミュレーションは交流から直流への変換を計算しないため、交流の入力は端子台X2までを作図します。実際の盤では、X2から直流電源装置の交流の入力端子に配線します。CB1を切った場合の制御電源の停止は、シミュレーションの結果に反映されません。変圧器と整流器を使う回路は、{doc}`/tutorials/control-power`を参照してください。"
-msgstr "Draw the DC power supply with the DC source symbol. The simulation does not calculate AC to DC conversion, so draw the AC input only up to the terminal strip X2. In a real panel, wire from X2 to the AC input terminals of the DC power supply. The loss of the control supply when you switch off CB1 is not reflected in the simulation results. For a circuit that uses a transformer and a rectifier, see {doc}`/tutorials/control-power`."
+msgstr "Draw the DC power supply with the DC source symbol. The simulation does not calculate AC to DC conversion, so draw the AC input only up to the terminal block X2. In a real panel, wire from X2 to the AC input terminals of the DC power supply. The loss of the control supply when you switch off CB1 is not reflected in the simulation results. For a circuit that uses a transformer and a rectifier, see {doc}`/tutorials/control-power`."
 
 #: tutorials/conveyor-panel
 msgid "続けて、端子台から電動機までの4本を、1本の4芯ケーブルにします。"
-msgstr "Next, make the four wires from the terminal strip to the motor into one 4-core cable."
+msgstr "Next, make the four wires from the terminal block to the motor into one 4-core cable."
 
 #: tutorials/conveyor-panel
 msgid "表のネット名を入力し、`Enter` キーを押します。"
@@ -28553,7 +28561,7 @@ msgstr "Point on wire 30 (270, 90)"
 
 #: tutorials/forward-reverse tutorials/star-delta
 msgid "［検証結果］にエラーは表示されません。警告は「G1: 未接続のピン: N」の1件です。三相3線式のため、Nの端子は接続しません。"
-msgstr "**Verification** shows no errors. There is one warning: \"A pin is not connected.\" with the detail \"G1: unconnected pin: N\" (G1: 未接続のピン: N). The N terminal is not connected because the supply is three-phase three-wire."
+msgstr "**Verification** shows no errors. There is one warning: \"A pin is not connected.\" with the detail \"G1: unconnected pins: N\". The N terminal is not connected because the supply is three-phase three-wire."
 
 #: tutorials/forward-reverse tutorials/star-delta tutorials/timer-flicker
 msgid "K1の接点を右クリックし、［操作した状態にする］を選択します。"
@@ -28723,7 +28731,7 @@ msgstr "The simulation calculates the DC control circuit and the AC main circuit
 
 #: tutorials/motor-starter
 msgid "三相交流電源のL1、L2、L3が、左から順に下向きに並びます。端子台の端子は、左から1、2、3、4の順です。"
-msgstr "L1, L2 and L3 of the three-phase AC source point downward and are arranged in order from the left. The terminals of the terminal strip are in the order 1, 2, 3, 4 from the left."
+msgstr "L1, L2 and L3 of the three-phase AC source point downward and are arranged in order from the left. The terminals of the terminal block are in the order 1, 2, 3, 4 from the left."
 
 #: tutorials/motor-starter
 msgid "三相電動機の直入れ始動回路の図面。線番を付けて完成した状態。"
@@ -28755,7 +28763,7 @@ msgstr "Point on the drawing (390, 180)"
 
 #: tutorials/motor-starter
 msgid "端子台から電動機までの4本を、1本の4芯ケーブルにします。"
-msgstr "Make the four wires from the terminal strip to the motor into one four-core cable."
+msgstr "Make the four wires from the terminal block to the motor into one four-core cable."
 
 #: tutorials/motor-starter
 #, python-brace-format
@@ -28832,7 +28840,7 @@ msgstr "Enter the values from the table in **Designator** and **Part no. / value
 
 #: tutorials/motor-starter
 msgid "［検証結果］にエラーは表示されません。警告は「G1: 未接続のピン: N」の1件です。"
-msgstr "**Verification** shows no errors. There is one warning: \"A pin is not connected.\" with the detail \"G1: unconnected pin: N\" (G1: 未接続のピン: N)."
+msgstr "**Verification** shows no errors. There is one warning: \"A pin is not connected.\" with the detail \"G1: unconnected pins: N\"."
 
 #: tutorials/motor-starter tutorials/star-delta
 msgid "F1接点の右の端子（227.5、90）"
@@ -29064,7 +29072,7 @@ msgstr "Terminal 4 of PX2 (150, 177.5)"
 
 #: tutorials/plc-io
 msgid "SV1、SV2、L1、L2の「電源から到達できません」の4件です。PLCの内部の回路は計算しないため、表示されます。"
-msgstr "Four \"A load is not connected to the supply.\" warnings, for SV1, SV2, L1 and L2, with the detail \"cannot be reached from the power supply\" (電源から到達できません). They appear because the internal circuit of the PLC is not calculated."
+msgstr "Four \"A load is not connected to the supply.\" warnings, for SV1, SV2, L1 and L2, with the detail \"cannot be reached from the supply (broken or open circuit)\". They appear because the internal circuit of the PLC is not calculated."
 
 #: tutorials/plc-io
 msgid "SV2の右の端子（147.5、65）"
@@ -29103,7 +29111,7 @@ msgstr "The \"PLC PLC1\" and \"PLC PLC2\" sheets are added. On the rung of each 
 
 #: tutorials/plc-io
 msgid "「PLC1: 未接続のピン」と「PLC2: 未接続のピン」の2件です。予備の点は配線しないため、接続しません。"
-msgstr "Two \"A pin is not connected.\" warnings, with the details \"PLC1: unconnected pin\" (PLC1: 未接続のピン) and \"PLC2: unconnected pin\" (PLC2: 未接続のピン). Spare points are not wired, so they are not connected."
+msgstr "Two \"A pin is not connected.\" warnings, with the details \"PLC1: unconnected pins\" and \"PLC2: unconnected pins\". Spare points are not wired, so they are not connected."
 
 #: tutorials/plc-io
 msgid "「電源」と入力し、`Enter` キーを押します。"

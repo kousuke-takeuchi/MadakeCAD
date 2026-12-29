@@ -171,7 +171,7 @@ manual/.venv/bin/python tools/manual/english_samples.py              # 見本フ
 - 手動テストケースは日本語だけです。英語版のページには、テストケースの一覧を表示しません。
 - 画面写真は、手順4に `--lang en` を付けて撮ります。操作の対象は `en.json` などの対応から英語に置き換わります。対応がない文字は `manual/locales/en/shots.yaml` に追加します。FreeCADアドオンの画面は、`freecad_shots.py` に `--lang en` を付けて撮ります。
 - 帳票の画像（`reports-*-output.png`）は、`manual/samples/en/` の見本から、`manual/shots/reports.yaml` の手順で作ります。
-- 帳票の見出し、検証メッセージの詳細、`madake` の出力は、アプリの表示言語に関係なく日本語です。
+- 帳票の見出し、図枠の見出し、検証メッセージは、表示言語が日本語以外の場合は英語です。`madake` の出力の言語は `--lang` で指定します（指定しなければ日本語）。コマンドの実行や帳票の作成を断るエラーなど、一部の文章は日本語のままです。
 
 ## 由来
 
