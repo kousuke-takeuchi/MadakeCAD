@@ -34,7 +34,7 @@ pub enum SimError {
 
 /// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
 pub const ASSUMPTIONS: &[&str] = &[
-    "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
+    "回路の解析は直流の動作点だけです。交流は、単相と平衡した三相を式で計算します。不平衡の三相と過渡現象は計算していません。",
     "電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
     "電圧が未入力の電源は 24V、効率が未入力の変換器は 90% として計算しています。",
     "突入電流と始動電流は計算していません。",
@@ -1410,6 +1410,15 @@ pub(crate) mod tests {
             sheet.entities.insert(e.id(), e);
         }
         sheet
+    }
+
+    /// The stated assumptions say that the circuit analysis is DC only while single-phase and balanced three-phase AC are calculated by formulas, and never that AC or three-phase is not calculated.
+    /// 計算の前提は、回路の解析が直流だけで、単相と平衡した三相の交流は式で計算すると示す。交流や三相を計算しないとは示さない。
+    #[test]
+    fn the_assumptions_do_not_deny_the_ac_calculation() {
+        let all = assumptions(ContactMode::AsDrawn);
+        assert_eq!(all[0], "回路の解析は直流の動作点だけです。交流は、単相と平衡した三相を式で計算します。不平衡の三相と過渡現象は計算していません。");
+        assert!(!all.iter().any(|a| a.contains("交流、三相")), "{all:?}");
     }
 
     /// A coil whose entered voltage is a bare number takes AC or DC from the value field.
