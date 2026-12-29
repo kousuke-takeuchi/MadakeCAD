@@ -32,3 +32,17 @@ for (const b of buttons) {
     go(b.dataset.view.split(" ").map(Number));
   });
 }
+
+// チャットの録画: 停止中は静止画を表示する。動きを減らす設定では、停止した状態で始める
+const movie = document.querySelector(".demo img");
+const toggle = document.querySelector(".demo button");
+const files = { play: movie.getAttribute("src"), stop: movie.dataset.still };
+
+function play(on) {
+  movie.src = on ? files.play : files.stop;
+  toggle.textContent = on ? toggle.dataset.stop : toggle.dataset.play;
+  toggle.onclick = () => play(!on);
+}
+
+play(!still.matches);
+toggle.hidden = false;

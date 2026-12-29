@@ -153,6 +153,8 @@ class Refs(HTMLParser):
             self.image = attributes["content"]
         if attributes.get("id"):
             self.ids.add(attributes["id"])
+        if attributes.get("data-still"):
+            self.loads.append(attributes["data-still"])
         if tag == "a" and attributes.get("href"):
             self.links.append(attributes["href"])
         elif attributes.get("src"):

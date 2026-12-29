@@ -34,3 +34,15 @@ python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
 
 以後は、サイトの変更が `master` に入ったときと、リリースのインストーラーができたときに、自動で公開する。
 取扱説明書とサンプルのファイルは、最新のリリースのタグから作る。`master` の新しい形式のサンプルは、公開中のアプリで開けないため。
+
+## チャットの録画
+
+`design/opendesign/site/assets/chat-en.gif` と `chat-ja.gif` は、README とサイトで共有する。静止画の `chat-en.webp` と `chat-ja.webp` は、停止中に表示する。画面が変わったときは、次の条件で録画し直す（2026-12-29の録画と同じ条件）。
+
+- アプリ: 空の利用者フォルダと、普段と別のポート（`MADAKE_MCP_PORT`）で起動する。画面はブラウザ（幅1200、高さ750）で開き、プロパティパネルを閉じる。手順は `tools/manual/README.md` の「撮る手順」と同じ。
+- AI: Claude Code。個人の設定が入らないように `--setting-sources ""` を付けて実行する。英語版は、設定の知識ファイルで英語の応答を指定する。
+- 図面: A4横の空のシート。
+- 指示（英語）: `Draw a 24 V DC start/stop circuit: stop button PB1, start button PB2, relay K1 with a self-holding contact, and a run lamp PL1.`
+- 指示（日本語）: `DC24Vの運転、停止回路を作図して。停止ボタンPB1、起動ボタンPB2、自己保持のリレーK1、運転表示灯PL1を使う。`
+- 編集: 図面が変わる前後だけを残し、入力は2倍速にする。最後に、完成した回路を拡大して4秒表示する。30秒以内、毎秒8コマにする。
+- 作図の時間が変わった場合は、README とサイトの「約60秒」も変更する。

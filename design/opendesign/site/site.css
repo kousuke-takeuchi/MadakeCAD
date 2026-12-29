@@ -63,6 +63,13 @@ code, pre { font-family: var(--mono-font); }
 .viewer :focus-visible { outline-color: var(--cv-wire-number); }
 .viewer .say { min-height: 3.6em; max-width: 46em; }
 
+/* チャットでの作図 */
+.demo figure { margin-top: 40px; }
+.demo img { width: 100%; height: auto; border: 1px solid var(--ribbon-line); }
+.demo figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; margin-top: 12px; }
+.demo button { font: inherit; color: var(--acad-blue); background: none; border: 1px solid var(--acad-blue); border-radius: var(--r-sm); min-height: 44px; padding: 0 16px; cursor: pointer; }
+.demo button:hover { text-decoration: underline; }
+
 /* 図面一式 */
 .book { background: var(--ribbon-strip); }
 .book-head { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 64px; align-items: end; }
