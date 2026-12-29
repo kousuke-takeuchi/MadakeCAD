@@ -2,15 +2,18 @@
 
 use std::process::ExitCode;
 
-use clap::Parser;
-use madake_cli::{run, Cli, HttpClient};
+use clap::FromArgMatches;
+use madake_cli::{help, run, Cli, HttpClient};
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    // ヘルプの言語は解析の前に決める。引数そのものは元の値 (OsString) を解析する
+    let matches = help::command(help::requested_lang(&args)).get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let client = match HttpClient::new(cli.port) {
-        Ok(c) => c,
+        Ok(c) => c.lang(cli.lang),
         Err(e) => {
-            eprintln!("madake: {e}");
+            eprintln!("madake: {}", e.message(cli.lang));
             return ExitCode::FAILURE;
         }
     };
@@ -25,7 +28,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         Err(e) => {
-            eprintln!("madake: {e}");
+            eprintln!("madake: {}", e.message(cli.lang));
             ExitCode::FAILURE
         }
     }

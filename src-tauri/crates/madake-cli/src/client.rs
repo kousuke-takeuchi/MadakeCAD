@@ -7,6 +7,8 @@ use std::fmt;
 
 use serde_json::{json, Value};
 
+use crate::lang::{tr, Lang};
+
 /// Link APIの既定ポート (アプリ内蔵サーバー)。
 pub const DEFAULT_PORT: u16 = 9310;
 
@@ -116,26 +118,31 @@ impl ExportKind {
 
     /// 人間向けの表示名。
     pub fn label(self) -> &'static str {
+        self.label_in(Lang::Ja)
+    }
+
+    /// 指定した言語の表示名。
+    pub fn label_in(self, lang: Lang) -> &'static str {
         match self {
             ExportKind::Svg => "SVG",
             ExportKind::Pdf => "PDF",
             ExportKind::Dxf => "DXF",
-            ExportKind::Kicad => "KiCad回路図",
-            ExportKind::Bom => "部品表(BOM)",
-            ExportKind::WireList => "From-To電線リスト",
-            ExportKind::TerminalChart => "端子台チャート",
-            ExportKind::TerminalDiagram => "端子接続図",
-            ExportKind::XrefTable => "クロスリファレンス表",
-            ExportKind::PlcIo => "PLC I/Oレポート",
-            ExportKind::PanelPlacement => "盤内部品配置表",
-            ExportKind::CableList => "ケーブル一覧",
-            ExportKind::PanelWiring => "盤内配線図",
-            ExportKind::LoadTable => "負荷・電圧降下一覧",
-            ExportKind::ProtectionTable => "保護機器一覧",
-            ExportKind::Harness => "ハーネス表",
-            ExportKind::MarkTubes => "マークチューブデータ",
-            ExportKind::WireCut => "電線切断リスト",
-            ExportKind::PdfBook => "図面一式PDF",
+            ExportKind::Kicad => lang.pick("KiCad回路図", "KiCad schematic"),
+            ExportKind::Bom => lang.pick("部品表(BOM)", "bill of materials (BOM)"),
+            ExportKind::WireList => lang.pick("From-To電線リスト", "From-To wire list"),
+            ExportKind::TerminalChart => lang.pick("端子台チャート", "terminal chart"),
+            ExportKind::TerminalDiagram => lang.pick("端子接続図", "terminal connection diagram"),
+            ExportKind::XrefTable => lang.pick("クロスリファレンス表", "cross-reference table"),
+            ExportKind::PlcIo => lang.pick("PLC I/Oレポート", "PLC I/O report"),
+            ExportKind::PanelPlacement => lang.pick("盤内部品配置表", "panel placement table"),
+            ExportKind::CableList => lang.pick("ケーブル一覧", "cable list"),
+            ExportKind::PanelWiring => lang.pick("盤内配線図", "panel wiring diagram"),
+            ExportKind::LoadTable => lang.pick("負荷・電圧降下一覧", "load and voltage drop table"),
+            ExportKind::ProtectionTable => lang.pick("保護機器一覧", "protection table"),
+            ExportKind::Harness => lang.pick("ハーネス表", "harness table"),
+            ExportKind::MarkTubes => lang.pick("マークチューブデータ", "mark tube data"),
+            ExportKind::WireCut => lang.pick("電線切断リスト", "wire cut list"),
+            ExportKind::PdfBook => lang.pick("図面一式PDF", "PDF book"),
         }
     }
 }
@@ -167,11 +174,15 @@ impl ReportFormat {
         }
     }
 
-    /// 件数の単位 (CSV=行、PDF=ページ)。
-    pub fn count_unit(self) -> &'static str {
-        match self {
-            ReportFormat::Csv => "行",
-            ReportFormat::Pdf => "ページ",
+    /// 件数と単位 (CSV=行、PDF=ページ)。
+    pub fn counted(self, n: u64, lang: Lang) -> String {
+        let (ja, one, many) = match self {
+            ReportFormat::Csv => ("行", "row", "rows"),
+            ReportFormat::Pdf => ("ページ", "page", "pages"),
+        };
+        match lang {
+            Lang::Ja => format!("{n} {ja}"),
+            Lang::En => crate::lang::count(n, one, many),
         }
     }
 }
@@ -334,23 +345,34 @@ pub enum CliError {
     CheckFailed(String),
 }
 
+impl CliError {
+    /// 指定した言語の文章。`Usage`・`Io`・`Json` の中身は、作るときに言語を選んである。
+    pub fn message(&self, lang: Lang) -> String {
+        match self {
+            CliError::NotRunning { port } => tr!(
+                lang,
+                "MadakeCADアプリが起動していません (127.0.0.1:{port} に接続できませんでした)。\n\
+                 アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。",
+                "The MadakeCAD app is not running (could not connect to 127.0.0.1:{port}).\n\
+                 Start the app and run the command again. If the app uses another port, specify it with --port."
+            ),
+            CliError::Transport(msg) => tr!(lang, "Link APIとの通信に失敗しました: {msg}", "Communication with the Link API failed: {msg}"),
+            CliError::Api { status, body } => tr!(
+                lang,
+                "Link APIがエラーを返しました (HTTP {status}): {body}",
+                "The Link API returned an error (HTTP {status}): {body}"
+            ),
+            CliError::Io(msg) => tr!(lang, "ファイル入出力エラー: {msg}", "File input/output error: {msg}"),
+            CliError::Json(msg) => tr!(lang, "JSONが不正です: {msg}", "Invalid JSON: {msg}"),
+            CliError::Usage(msg) => tr!(lang, "オプションの指定が正しくありません: {msg}", "Invalid options: {msg}"),
+            CliError::CheckFailed(report) => report.clone(),
+        }
+    }
+}
+
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            CliError::NotRunning { port } => write!(
-                f,
-                "MadakeCADアプリが起動していません (127.0.0.1:{port} に接続できませんでした)。\n\
-                 アプリを起動してから再実行してください。別ポートで起動している場合は --port を指定します。"
-            ),
-            CliError::Transport(msg) => write!(f, "Link APIとの通信に失敗しました: {msg}"),
-            CliError::Api { status, body } => {
-                write!(f, "Link APIがエラーを返しました (HTTP {status}): {body}")
-            }
-            CliError::Io(msg) => write!(f, "ファイル入出力エラー: {msg}"),
-            CliError::Json(msg) => write!(f, "JSONが不正です: {msg}"),
-            CliError::Usage(msg) => write!(f, "オプションの指定が正しくありません: {msg}"),
-            CliError::CheckFailed(report) => write!(f, "{report}"),
-        }
+        f.write_str(&self.message(Lang::Ja))
     }
 }
 
@@ -419,6 +441,25 @@ pub fn arrange_body(sheet_id: Option<&str>, channel_mm: Option<f64>) -> Value {
     let mut body = json!({ "sheet_id": sheet_id });
     if let Some(channel) = channel_mm {
         body["options"] = json!({ "channel_mm": channel, "max_gap_mm": channel.max(20.0) });
+    }
+    body
+}
+
+/// 英語のときだけ、クエリに `lang=en` を足す (指定が無ければサーバーは日本語を返す)。
+pub fn lang_url(url: String, lang: Lang) -> String {
+    match lang {
+        Lang::Ja => url,
+        Lang::En => {
+            let sep = if url.contains('?') { '&' } else { '?' };
+            format!("{url}{sep}lang=en")
+        }
+    }
+}
+
+/// 英語のときだけ、本文に `"lang": "en"` を足す。
+pub fn lang_body(mut body: Value, lang: Lang) -> Value {
+    if lang == Lang::En {
+        body["lang"] = json!("en");
     }
     body
 }
@@ -506,6 +547,7 @@ pub trait LinkApi {
 /// reqwest blocking による実装。
 pub struct HttpClient {
     port: u16,
+    lang: Lang,
     http: reqwest::blocking::Client,
 }
 
@@ -514,7 +556,13 @@ impl HttpClient {
         let http = reqwest::blocking::Client::builder()
             .build()
             .map_err(|e| CliError::Transport(e.to_string()))?;
-        Ok(Self { port, http })
+        Ok(Self { port, lang: Lang::Ja, http })
+    }
+
+    /// 返る文章の言語を指定する (言語を受け付けるリクエストにだけ送る)。
+    pub fn lang(mut self, lang: Lang) -> Self {
+        self.lang = lang;
+        self
     }
 
     fn send(&self, req: reqwest::blocking::RequestBuilder) -> Result<Value, CliError> {
@@ -573,7 +621,7 @@ impl LinkApi for HttpClient {
     }
 
     fn verify(&self, sheet_id: Option<&str>) -> Result<Value, CliError> {
-        self.get(verify_url(self.port, sheet_id))
+        self.get(lang_url(verify_url(self.port, sheet_id), self.lang))
     }
 
     fn simulate_op(&self, sheet_id: Option<&str>, options: Value) -> Result<Value, CliError> {
@@ -581,7 +629,7 @@ impl LinkApi for HttpClient {
         if let Some(obj) = body.as_object_mut() {
             obj.insert("sheet_id".into(), json!(sheet_id));
         }
-        self.post("/simulate/op", body)
+        self.post("/simulate/op", lang_body(body, self.lang))
     }
 
     fn reroute(&self, sheet_id: Option<&str>, nets: &[String]) -> Result<Value, CliError> {
@@ -630,7 +678,7 @@ impl LinkApi for HttpClient {
     }
 
     fn open(&self, path: &str) -> Result<Value, CliError> {
-        self.post("/load", json!({ "path": path }))
+        self.post("/load", lang_body(json!({ "path": path }), self.lang))
     }
 
     fn import_kicad(&self, path: &str) -> Result<Value, CliError> {
@@ -712,6 +760,17 @@ mod tests {
     fn base_url_uses_loopback_and_api_v1() {
         assert_eq!(base_url(9310), "http://127.0.0.1:9310/api/v1");
         assert_eq!(base_url(19310), "http://127.0.0.1:19310/api/v1");
+    }
+
+    /// Requests carry the language only for English, so a Japanese run sends what it sent before.
+    /// 言語は英語のときだけリクエストに付き、日本語ではこれまでと同じ内容を送る。
+    #[test]
+    fn language_is_sent_only_for_english() {
+        assert_eq!(lang_url(verify_url(9310, None), Lang::Ja), verify_url(9310, None));
+        assert!(lang_url(verify_url(9310, None), Lang::En).ends_with("/verify/report?lang=en"));
+        assert!(lang_url(verify_url(9310, Some("s")), Lang::En).ends_with("?sheet_id=s&lang=en"));
+        assert_eq!(lang_body(json!({"path": "a"}), Lang::Ja), json!({"path": "a"}));
+        assert_eq!(lang_body(json!({"path": "a"}), Lang::En), json!({"path": "a", "lang": "en"}));
     }
 
     /// endpoint() joins the base URL with a relative path.

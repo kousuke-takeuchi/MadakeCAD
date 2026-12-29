@@ -48,6 +48,8 @@ Claude Codeはリポジトリの`.mcp.json`で自動接続。
 ### madake CLI
 Link APIの薄いターミナルクライアント: `status`・`project`・`netlist`・`verify`・`sim`・`reroute`(`--sheet <ID>`・繰り返せる`--net <NAME>`。`--json`で返事をそのまま出す)・`arrange`(`--sheet <ID>`・`--channel <MM>`。20mmを超える幅なら`max_gap_mm`もその幅に上げる。`--json`で返事をそのまま出す)・`draft <request.json>`(機能シートの下書き。下の節を参照。`--json`で返事をそのまま出す)・`draft-check <source.mdkproj>`(繰り返せる`--ignore <REF>`。シートが元の図と合わないか札の旗が図枠をはみ出すとき終了コード0以外)・`parts`・`terminals`(端子台一覧)・`export`・`save`/`open`(`.kicad_sch`・`.dxf`対応。DXFは`--wire-layer`)・`renumber`(線番採番: `--sheet`・`--mode append|renumber`・`--start`)・`exec`(JSONのCommand配列)・`undo`/`redo`。`--json`で機械可読出力。
 
+`--lang ja|en`(既定は`ja`)は、要約・表・警告・コマンド自身が出すエラー・`--help`の言語を指定する。`en`では、`lang`を受け付けるリクエスト(`/verify/report`・`/simulate/op`・`/load`)にその指定を付ける。JSONのキーと値、終了コードはどちらの言語でも同じ。ほかのリクエストでアプリが返す文章(電位の食い違い、ネットを引き直さなかった理由、読み込みと書き出しの注意、エラーの本文など)は、アプリが返したまま表示するため日本語になることがある。
+
 `madake export <種別> <path>`は回路図と帳票の両方を扱う:
 
 | 種別 | オプション |

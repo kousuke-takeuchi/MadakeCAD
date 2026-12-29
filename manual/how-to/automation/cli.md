@@ -97,6 +97,7 @@ macOSとWindowsでは、この場所はコマンドの検索先（PATH）に含�
 |---|---|---|
 | `--port <番号>` | 9310 | アプリが接続を受け付けるポートを指定します。 |
 | `--json` | なし | 整形せず、JSONで出力します。スクリプトで結果を読み取る場合に使います。 |
+| `--lang <言語>` | `ja` | 表示の言語を指定します。英語で表示する場合は `en` を指定します。 |
 | `--help` | なし | 使い方を表示します。 |
 
 ## 図面の内容を調べる
@@ -127,5 +128,5 @@ madake: MadakeCADアプリが起動していません (127.0.0.1:9310 に接続�
 
 ## テストケース
 
-```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007 TC-CLI-030 TC-CLI-034
+```{testcase-links} TC-CLI-001 TC-CLI-002 TC-CLI-003 TC-CLI-004 TC-CLI-005 TC-CLI-006 TC-CLI-007 TC-CLI-030 TC-CLI-034 TC-CLI-041
 ```

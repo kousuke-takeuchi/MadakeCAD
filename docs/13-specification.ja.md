@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7381仕様項目**。
+全6領域・**7390仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4574,11 +4574,14 @@
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。 <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- --lang を省くと日本語で、--lang en はサブコマンドの前にも後にも書ける。 <sub>`lang_is_a_global_option`</sub>
+- --lang en では、madakeコマンド自身が出すエラーと返事が英語になる。 <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link APIクライアント
 
 - 並べ直しの本文は通り道の幅があるときだけ設定を送り、幅が既定の20mmを超えれば空きの上限もその幅に広げる。 <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - CLIは http://127.0.0.1:<ポート>/api/v1(ループバックのみ)へ接続する。 <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- 言語は英語のときだけリクエストに付き、日本語ではこれまでと同じ内容を送る。 <sub>`language_is_sent_only_for_english`</sub>
 - endpoint()はベースURLに相対パスを連結する。 <sub>`endpoint_appends_path`</sub>
 - シート未指定のときnetlist URLにクエリは付かない。 <sub>`netlist_url_omits_query_without_sheet`</sub>
 - シート指定はサーバー側と同じsheet_idクエリ名を使う。 <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4632,6 +4635,15 @@
 - 食い違いのあるネットは、不明ではなく不一致と表示します。 <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。 <sub>`an_ac_result_lists_the_parts`</sub>
 - 計算できた負荷がない交流の結果は、未評価と理由を表示します。 <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- --lang en ではすべての要約・表・注意が英語になり、日本語は利用者が入力した名前だけになる。 <sub>`every_summary_is_in_english`</sub>
+- --lang を指定しないと、要約は日本語のまま。 <sub>`every_summary_is_japanese_by_default`</sub>
+- 英語の文の数え方は、1件は単数形、それ以外は複数形にする。 <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- --lang en では、コマンド全体とすべてのサブコマンドのヘルプに日本語が出ない。 <sub>`every_help_screen_has_english_text`</sub>
+- 英語のコマンド定義は日本語と同じ引数を受け付け、違うのは説明の文だけになる。 <sub>`english_help_keeps_the_arguments`</sub>
+- --lang en か --lang=en と指定したときだけ、ヘルプが英語になる。 <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## フロントエンド (エディタUI)

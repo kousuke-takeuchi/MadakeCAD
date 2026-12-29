@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7381 specification clauses** across 6 areas.
+**7390 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4574,11 +4574,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumber does not claim zero wires when it numbered connections instead of whole nets. <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- Without --lang the output is Japanese, and --lang en is accepted before or after the subcommand. <sub>`lang_is_a_global_option`</sub>
+- With --lang en the errors the command raises itself, and its own replies, are in English. <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link API client
 
 - The arrange body sends options only with a channel width, and widens the maximum gap to the channel when the channel is above the default 20 mm. <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - The CLI talks to http://127.0.0.1:<port>/api/v1 (loopback only). <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- Requests carry the language only for English, so a Japanese run sends what it sent before. <sub>`language_is_sent_only_for_english`</sub>
 - endpoint() joins the base URL with a relative path. <sub>`endpoint_appends_path`</sub>
 - The netlist URL has no query string when no sheet is specified. <sub>`netlist_url_omits_query_without_sheet`</sub>
 - Sheet selection uses the sheet_id query parameter, matching the server. <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4632,6 +4635,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net in conflict is shown as 不一致, not as 不明. <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - An AC result is headed as an AC calculation and lists the current, voltage and drop of each part. <sub>`an_ac_result_lists_the_parts`</sub>
 - An AC result without any calculated load is shown as not evaluated. <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- With --lang en every summary, table and note is in English; only names the user entered may be Japanese. <sub>`every_summary_is_in_english`</sub>
+- Without --lang every summary stays Japanese. <sub>`every_summary_is_japanese_by_default`</sub>
+- Counts in English sentences use the singular for one and the plural otherwise. <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- With --lang en, the help of the command and of every subcommand has no Japanese text. <sub>`every_help_screen_has_english_text`</sub>
+- The English command reads the same arguments as the Japanese one: only the descriptions differ. <sub>`english_help_keeps_the_arguments`</sub>
+- The help stays Japanese unless English is asked for, with either spelling of the option. <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## Frontend (editor UI)

@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::client::{ExportKind, ReportFormat};
+use crate::lang::{count as counted, tr, Lang};
 
 /// 列の区切り。
 const GUTTER: &str = "  ";
@@ -80,11 +81,11 @@ fn text(v: &Value, key: &str) -> String {
     }
 }
 
-fn yes_no(v: &Value, key: &str) -> &'static str {
+fn yes_no(lang: Lang, v: &Value, key: &str) -> &'static str {
     if v[key].as_bool().unwrap_or(false) {
-        "可"
+        lang.pick("可", "yes")
     } else {
-        "不可"
+        lang.pick("不可", "no")
     }
 }
 
@@ -115,7 +116,7 @@ fn sheets(snapshot: &Value) -> &[Value] {
 }
 
 /// `madake status`
-pub fn status(health: &Value, snapshot: &Value, port: u16) -> String {
+pub fn status_in(lang: Lang, health: &Value, snapshot: &Value, port: u16) -> String {
     let sheets = sheets(snapshot);
     let names: Vec<String> = sheets.iter().map(|s| text(s, "name")).collect();
     let entities: usize = sheets
@@ -129,31 +130,34 @@ pub fn status(health: &Value, snapshot: &Value, port: u16) -> String {
     );
     let mut rows = vec![
         (
-            "接続",
+            lang.pick("接続", "Connection"),
             format!("{} ({})", crate::client::base_url(port), api),
         ),
-        ("プロジェクト", text(&snapshot["project"], "name")),
-        ("リビジョン", text(snapshot, "revision")),
+        (lang.pick("プロジェクト", "Project"), text(&snapshot["project"], "name")),
+        (lang.pick("リビジョン", "Revision"), text(snapshot, "revision")),
         (
-            "シート",
-            format!("{} 枚 ({})", sheets.len(), names.join(", ")),
+            lang.pick("シート", "Sheets"),
+            match lang {
+                Lang::Ja => format!("{} 枚 ({})", sheets.len(), names.join(", ")),
+                Lang::En => format!("{} ({})", sheets.len(), names.join(", ")),
+            },
         ),
-        ("エンティティ", entities.to_string()),
+        (lang.pick("エンティティ", "Entities"), entities.to_string()),
         (
             "undo / redo",
             format!(
                 "{} / {}",
-                yes_no(snapshot, "can_undo"),
-                yes_no(snapshot, "can_redo")
+                yes_no(lang, snapshot, "can_undo"),
+                yes_no(lang, snapshot, "can_redo")
             ),
         ),
     ];
     // 古いアプリはファイルの状態を返さない
     if let Some(file) = health.get("file") {
-        let path = file["path"].as_str().unwrap_or("(保存先なし)").to_string();
-        let unsaved = if file["unsaved"].as_bool() == Some(true) { "あり" } else { "なし" };
-        rows.insert(2, ("ファイル", path));
-        rows.insert(3, ("未保存の変更", unsaved.to_string()));
+        let path = file["path"].as_str().unwrap_or(lang.pick("(保存先なし)", "(not saved to a file)")).to_string();
+        let unsaved = if file["unsaved"].as_bool() == Some(true) { lang.pick("あり", "yes") } else { lang.pick("なし", "no") };
+        rows.insert(2, (lang.pick("ファイル", "File"), path));
+        rows.insert(3, (lang.pick("未保存の変更", "Unsaved changes"), unsaved.to_string()));
     }
     let label_width = rows.iter().map(|(l, _)| disp_width(l)).max().unwrap_or(0);
     rows.iter()
@@ -163,11 +167,12 @@ pub fn status(health: &Value, snapshot: &Value, port: u16) -> String {
 }
 
 /// `madake project`
-pub fn project(snapshot: &Value) -> String {
+pub fn project_in(lang: Lang, snapshot: &Value) -> String {
     let proj = &snapshot["project"];
     let mut out = vec![
         format!(
-            "プロジェクト: {} (format_version {}, revision {})",
+            "{}: {} (format_version {}, revision {})",
+            lang.pick("プロジェクト", "Project"),
             text(proj, "name"),
             text(proj, "format_version"),
             text(snapshot, "revision")
@@ -194,15 +199,15 @@ pub fn project(snapshot: &Value) -> String {
         .collect();
     out.push(table(
         &[
-            "シートID",
-            "名前",
-            "用紙",
-            "向き",
-            "シンボル",
-            "配線",
-            "接続点",
-            "ラベル",
-            "テキスト",
+            lang.pick("シートID", "Sheet ID"),
+            lang.pick("名前", "Name"),
+            lang.pick("用紙", "Paper"),
+            lang.pick("向き", "Orientation"),
+            lang.pick("シンボル", "Symbols"),
+            lang.pick("配線", "Wires"),
+            lang.pick("接続点", "Junctions"),
+            lang.pick("ラベル", "Labels"),
+            lang.pick("テキスト", "Texts"),
         ],
         &rows,
     ));
@@ -210,7 +215,8 @@ pub fn project(snapshot: &Value) -> String {
     let parts = proj["wire_parts"].as_array().cloned().unwrap_or_default();
     if !parts.is_empty() {
         out.push(String::new());
-        out.push(format!("電線品番: {} 件", parts.len()));
+        let n = parts.len();
+        out.push(tr!(lang, "電線品番: {n} 件", "Wire part numbers: {n}"));
         let rows: Vec<Vec<String>> = parts
             .iter()
             .map(|p| {
@@ -222,27 +228,32 @@ pub fn project(snapshot: &Value) -> String {
                 ]
             })
             .collect();
-        out.push(table(&["品番", "色", "線径", "備考"], &rows));
+        let headers = [
+            lang.pick("品番", "Part number"),
+            lang.pick("色", "Color"),
+            lang.pick("線径", "Size"),
+            lang.pick("備考", "Note"),
+        ];
+        out.push(table(&headers, &rows));
     }
     out.join("\n")
 }
 
 /// `madake netlist`
 /// `madake open <path.kicad_sch|path.dxf>` (KiCad / DXFインポート)。`what`は形式の表示名。
-pub fn imported(what: &str, result: &Value, path: &str) -> String {
+pub fn imported_in(lang: Lang, what: &str, result: &Value, path: &str) -> String {
     let r = &result["report"];
     let count = |k: &str| r[k].as_u64().unwrap_or(0);
-    let mut out = format!(
-        "{what}を読み込みました: {path}\nシンボル {} / 配線 {} / ラベル {} / ジャンクション {} / 注記 {}",
-        count("symbols"),
-        count("wires"),
-        count("labels"),
-        count("junctions"),
-        count("texts"),
+    let (symbols, wires, labels, junctions, texts) =
+        (count("symbols"), count("wires"), count("labels"), count("junctions"), count("texts"));
+    let mut out = tr!(
+        lang,
+        "{what}を読み込みました: {path}\nシンボル {symbols} / 配線 {wires} / ラベル {labels} / ジャンクション {junctions} / 注記 {texts}",
+        "Imported {what}: {path}\nSymbols {symbols} / wires {wires} / labels {labels} / junctions {junctions} / notes {texts}"
     );
     let skipped = r["skipped"].as_array().cloned().unwrap_or_default();
     if !skipped.is_empty() {
-        out.push_str("\nスキップ:");
+        out.push_str(lang.pick("\nスキップ:", "\nSkipped:"));
         for s in &skipped {
             out.push_str(&format!("\n  - {}", s.as_str().unwrap_or("?")));
         }
@@ -254,44 +265,48 @@ pub fn imported(what: &str, result: &Value, path: &str) -> String {
 }
 
 /// `madake sim`
-pub fn sim_op(result: &Value) -> String {
+pub fn sim_op_in(lang: Lang, result: &Value) -> String {
     let voltage = result["voltage"].as_f64().unwrap_or(0.0);
     let ac = result.get("ac").filter(|ac| ac.is_object());
     let mut out = match ac.map(|ac| ac["with_dc"].as_bool() == Some(true)) {
-        None => format!("DC動作点 (電源 {voltage}V)\n"),
-        Some(true) => format!("DC動作点と交流の計算 (直流の電源 {voltage}V)\n"),
-        Some(false) => "交流の計算\n".to_string(),
+        None => tr!(lang, "DC動作点 (電源 {voltage}V)\n", "DC operating point (supply {voltage} V)\n"),
+        Some(true) => tr!(
+            lang,
+            "DC動作点と交流の計算 (直流の電源 {voltage}V)\n",
+            "DC operating point and AC calculation (DC supply {voltage} V)\n"
+        ),
+        Some(false) => lang.pick("交流の計算\n", "AC calculation\n").to_string(),
     };
     if result["status"]["state"].as_str() == Some("not_run") {
-        out.push_str(&format!("未評価: {}\n", text(&result["status"], "reason")));
+        out.push_str(&format!("{}: {}\n", lang.pick("未評価", "Not evaluated"), text(&result["status"], "reason")));
     }
     let nets = result["nets"].as_array().cloned().unwrap_or_default();
     if !nets.is_empty() {
-        out.push_str("\nネット電圧:\n");
+        out.push_str(lang.pick("\nネット電圧:\n", "\nNet voltages:\n"));
         for n in &nets {
             // 電源につながらず、計算していないネットは 0 V ではない
             let (Some(lo), Some(hi)) = (n["volts_min"].as_f64(), n["volts_max"].as_f64()) else {
-                out.push_str(&format!("  {:<10} {:>7}\n", text(n, "name"), "なし"));
+                out.push_str(&format!("  {:<10} {:>7}\n", text(n, "name"), lang.pick("なし", "none")));
                 continue;
             };
             if (hi - lo).abs() < 0.005 {
                 out.push_str(&format!("  {:<10} {:>7.2} V\n", text(n, "name"), hi));
             } else {
-                out.push_str(&format!(
-                    "  {:<10} {:>7.2} 〜 {:.2} V (配線降下)\n",
-                    text(n, "name"),
-                    lo,
-                    hi
+                let name = text(n, "name");
+                out.push_str(&tr!(
+                    lang,
+                    "  {name:<10} {lo:>7.2} 〜 {hi:.2} V (配線降下)\n",
+                    "  {name:<10} {lo:>7.2} to {hi:.2} V (drop in the wires)\n"
                 ));
             }
         }
     }
     let comps = result["components"].as_array().cloned().unwrap_or_default();
     if !comps.is_empty() {
-        out.push_str("\n部品電流:\n");
+        out.push_str(lang.pick("\n部品電流:\n", "\nComponent currents:\n"));
         for c in &comps {
             let (Some(amps), Some(watts)) = (c["amps"].as_f64(), c["watts"].as_f64()) else {
-                out.push_str(&format!("  {:<8} {:>7}\n", text(c, "reference"), "なし"));
+                out.push_str(&format!("  {:<8} {:>7}\n", text(c, "reference"), lang.pick("なし", "none")));
                 continue;
             };
             out.push_str(&format!("  {:<8} {amps:>7.3} A  {watts:>8.2} W\n", text(c, "reference")));
@@ -299,9 +314,9 @@ pub fn sim_op(result: &Value) -> String {
     }
     let parts = ac.and_then(|ac| ac["parts"].as_array()).cloned().unwrap_or_default();
     if !parts.is_empty() {
-        out.push_str("\n交流の部品 (電流・回路の電圧・電圧降下):\n");
+        out.push_str(lang.pick("\n交流の部品 (電流・回路の電圧・電圧降下):\n", "\nAC parts (current, circuit voltage, voltage drop):\n"));
         for p in &parts {
-            let shown = |key: &str, digits: usize, unit: &str| p[key].as_f64().map_or_else(|| "なし".into(), |v| format!("{v:.digits$} {unit}"));
+            let shown = |key: &str, digits: usize, unit: &str| p[key].as_f64().map_or_else(|| lang.pick("なし", "none").into(), |v| format!("{v:.digits$} {unit}"));
             out.push_str(&format!(
                 "  {:<8} {:>10}  {:>8}  {:>8}\n",
                 text(p, "reference"),
@@ -316,7 +331,7 @@ pub fn sim_op(result: &Value) -> String {
     }
     let findings = result["findings"].as_array().cloned().unwrap_or_default();
     if !findings.is_empty() {
-        out.push_str("\n定格超過:\n");
+        out.push_str(lang.pick("\n定格超過:\n", "\nOver rating:\n"));
         for f in &findings {
             let mark = match f["severity"].as_str().unwrap_or("") {
                 "error" => "✗",
@@ -332,12 +347,16 @@ pub fn sim_op(result: &Value) -> String {
     let operated = names("operated");
     if !operated.is_empty() {
         let auto = names("auto_operated");
-        let by_coil = if auto.is_empty() { String::new() } else { format!(" (コイルによる動作: {})", auto.join(", ")) };
-        out.push_str(&format!("\n操作した機器: {}{by_coil}\n", operated.join(", ")));
+        let by_coil = match auto.join(", ") {
+            list if list.is_empty() => list,
+            list => tr!(lang, " (コイルによる動作: {list})", " (operated by a coil: {list})"),
+        };
+        let list = operated.join(", ");
+        out.push_str(&tr!(lang, "\n操作した機器: {list}{by_coil}\n", "\nOperated devices: {list}{by_coil}\n"));
     }
     let assumptions = names("assumptions");
     if !assumptions.is_empty() {
-        out.push_str("\n計算の前提:\n");
+        out.push_str(lang.pick("\n計算の前提:\n", "\nAssumptions:\n"));
         for a in assumptions {
             out.push_str(&format!("- {a}\n"));
         }
@@ -346,10 +365,10 @@ pub fn sim_op(result: &Value) -> String {
 }
 
 /// `madake parts`
-pub fn parts(parts: &Value) -> String {
+pub fn parts_in(lang: Lang, parts: &Value) -> String {
     let rows = parts.as_array().cloned().unwrap_or_default();
     if rows.is_empty() {
-        return "該当する部品がありません。".to_string();
+        return lang.pick("該当する部品がありません。", "No parts match.").to_string();
     }
     let lines: Vec<String> = rows
         .iter()
@@ -371,21 +390,31 @@ pub fn parts(parts: &Value) -> String {
             .to_string()
         })
         .collect();
-    format!("部品: {}件\n\n{}", rows.len(), lines.join("\n"))
+    let (n, lines) = (rows.len(), lines.join("\n"));
+    tr!(lang, "部品: {n}件\n\n{lines}", "Parts: {n}\n\n{lines}")
 }
 
 /// `madake verify`。`/verify/report` の指摘を並べ、最後に回路計算の状態を1行で示す。
-pub fn verification(report: &Value) -> String {
+pub fn verification_in(lang: Lang, report: &Value) -> String {
     let solve = &report["solve"];
     let cause = text(solve, "cause");
     let (state, calculated) = match text(solve, "state").as_str() {
-        "solved" => ("計算済み".to_string(), true),
-        "failed" => ("計算できませんでした (近似計算で判定)".to_string(), false),
-        _ if cause == "no_solver" => ("近似計算 (ngspice が見つかりません)".to_string(), false),
-        _ => (format!("評価していません ({})", text(solve, "reason")), true),
+        "solved" => (lang.pick("計算済み", "Calculated").to_string(), true),
+        "failed" => (
+            lang.pick("計算できませんでした (近似計算で判定)", "Calculation failed (judged by an approximate calculation)").to_string(),
+            false,
+        ),
+        _ if cause == "no_solver" => (
+            lang.pick("近似計算 (ngspice が見つかりません)", "Approximate calculation (ngspice was not found)").to_string(),
+            false,
+        ),
+        _ => {
+            let reason = text(solve, "reason");
+            (tr!(lang, "評価していません ({reason})", "Not evaluated ({reason})"), true)
+        }
     };
-    let list = diagnostics(&report["diagnostics"], calculated);
-    let line = format!("電気検証: {state}");
+    let list = diagnostics(lang, &report["diagnostics"], calculated);
+    let line = tr!(lang, "電気検証: {state}", "Electrical verification: {state}");
     if list.is_empty() { line } else { format!("{list}\n{line}") }
 }
 
@@ -410,7 +439,7 @@ fn is_unevaluated(code: &str) -> bool {
 }
 
 /// 指摘の一覧。情報は問題に数えない。`calculated` でないか、判定できなかった項目があれば、問題がないとは言わない。
-fn diagnostics(diags: &Value, calculated: bool) -> String {
+fn diagnostics(lang: Lang, diags: &Value, calculated: bool) -> String {
     let diags = diags.as_array().cloned().unwrap_or_default();
     let mark = |sev: &str| match sev {
         "error" => "✗",
@@ -434,24 +463,29 @@ fn diagnostics(diags: &Value, calculated: bool) -> String {
     let unevaluated = diags.iter().filter(|d| is_unevaluated(&text(d, "code"))).count();
     let mut out = Vec::new();
     if unevaluated > 0 {
-        out.push(format!("未評価の項目が {unevaluated} 件あります。"));
+        out.push(match lang {
+            Lang::Ja => format!("未評価の項目が {unevaluated} 件あります。"),
+            Lang::En if unevaluated == 1 => "1 item was not evaluated.".to_string(),
+            Lang::En => format!("{unevaluated} items were not evaluated."),
+        });
     } else if calculated && errors == 0 && warnings == 0 {
-        out.push("問題は見つかりませんでした。".to_string());
+        out.push(lang.pick("問題は見つかりませんでした。", "No problems were found.").to_string());
     }
     if !diags.is_empty() {
-        out.push(format!(
-            "検証結果: エラー {errors} / 警告 {warnings} / 情報 {}\n\n{}",
-            diags.len() - errors - warnings,
-            lines.join("\n")
+        let (info, lines) = (diags.len() - errors - warnings, lines.join("\n"));
+        out.push(tr!(
+            lang,
+            "検証結果: エラー {errors} / 警告 {warnings} / 情報 {info}\n\n{lines}",
+            "Results: errors {errors} / warnings {warnings} / information {info}\n\n{lines}"
         ));
     }
     out.join("\n\n")
 }
 
-pub fn netlist(nets: &Value) -> String {
+pub fn netlist_in(lang: Lang, nets: &Value) -> String {
     let nets = nets.as_array().cloned().unwrap_or_default();
     if nets.is_empty() {
-        return "ネットがありません。".to_string();
+        return lang.pick("ネットがありません。", "There are no nets.").to_string();
     }
     let rows: Vec<Vec<String>> = nets
         .iter()
@@ -480,28 +514,42 @@ pub fn netlist(nets: &Value) -> String {
             ]
         })
         .collect();
-    format!(
-        "ネット数: {}\n\n{}",
-        nets.len(),
-        table(&["ネット", "ピン", "配線", "接続"], &rows)
-    )
+    let headers = [
+        lang.pick("ネット", "Net"),
+        lang.pick("ピン", "Pins"),
+        lang.pick("配線", "Wires"),
+        lang.pick("接続", "Connections"),
+    ];
+    let (n, body) = (nets.len(), table(&headers, &rows));
+    tr!(lang, "ネット数: {n}\n\n{body}", "Nets: {n}\n\n{body}")
 }
 
 /// ネットの接続順 (`POST /net-order`)。
-pub fn net_order(view: &Value) -> String {
+pub fn net_order_in(lang: Lang, view: &Value) -> String {
     let rows: Vec<Vec<String>> = view["terminals"]
         .as_array()
         .into_iter()
         .flatten()
         .enumerate()
-        .map(|(i, t)| vec![(i + 1).to_string(), text(t, "text"), text(t, "part_ja"), format!("{} · {}", t["sheet"], text(t, "zone"))])
+        .map(|(i, t)| vec![(i + 1).to_string(), text(t, "text"), text(t, lang.pick("part_ja", "part")), format!("{} · {}", t["sheet"], text(t, "zone"))])
         .collect();
-    let order = if view["custom"].as_bool() == Some(true) { "指定した順" } else { "図面の順" };
-    format!("順序: {order}\n\n{}\n\n{}", table(&["順序", "端子", "部品", "シート・位置"], &rows), connections(view))
+    let order = if view["custom"].as_bool() == Some(true) {
+        lang.pick("指定した順", "set order")
+    } else {
+        lang.pick("図面の順", "drawing order")
+    };
+    let headers = [
+        lang.pick("順序", "Order"),
+        lang.pick("端子", "Terminal"),
+        lang.pick("部品", "Part"),
+        lang.pick("シート・位置", "Sheet / location"),
+    ];
+    let (body, list) = (table(&headers, &rows), connections_in(lang, view));
+    tr!(lang, "順序: {order}\n\n{body}\n\n{list}", "Order: {order}\n\n{body}\n\n{list}")
 }
 
 /// 接続の一覧 (`GET /connections`)。
-pub fn connections(list: &Value) -> String {
+pub fn connections_in(lang: Lang, list: &Value) -> String {
     let rows: Vec<Vec<String>> = list["connections"]
         .as_array()
         .into_iter()
@@ -514,13 +562,13 @@ pub fn connections(list: &Value) -> String {
             let end = |key: &str| {
                 let treatment = &c[key]["treatment"];
                 let kind = match treatment["kind"].as_str() {
-                    Some("none") => "なし",
-                    Some("ferrule") => "棒端子",
-                    Some("twin_ferrule") => "棒端子 (2線用)",
-                    Some("ring") => "丸形端子",
-                    Some("fork") => "Y形端子",
-                    Some("pin") => "ピン端子",
-                    Some("other") => "その他",
+                    Some("none") => lang.pick("なし", "None"),
+                    Some("ferrule") => lang.pick("棒端子", "Ferrule"),
+                    Some("twin_ferrule") => lang.pick("棒端子 (2線用)", "Twin ferrule"),
+                    Some("ring") => lang.pick("丸形端子", "Ring terminal"),
+                    Some("fork") => lang.pick("Y形端子", "Fork terminal"),
+                    Some("pin") => lang.pick("ピン端子", "Pin terminal"),
+                    Some("other") => lang.pick("その他", "Other"),
                     _ => "",
                 };
                 [kind, &text(treatment, "part_no")].join(" ").trim().to_string()
@@ -530,16 +578,25 @@ pub fn connections(list: &Value) -> String {
         })
         .collect();
     let mut out = match rows.is_empty() {
-        true => "接続がありません。".to_string(),
-        false => format!(
-            "接続数: {}\n\n{}",
-            rows.len(),
-            table(&["From", "To", "線色", "sq", "芯", "長さ m", "From端末処理", "To端末処理"], &rows)
-        ),
+        true => lang.pick("接続がありません。", "There are no connections.").to_string(),
+        false => {
+            let headers = [
+                "From",
+                "To",
+                lang.pick("線色", "Wire color"),
+                "sq",
+                lang.pick("芯", "Core"),
+                lang.pick("長さ m", "Length m"),
+                lang.pick("From端末処理", "From end treatment"),
+                lang.pick("To端末処理", "To end treatment"),
+            ];
+            let (n, body) = (rows.len(), table(&headers, &rows));
+            tr!(lang, "接続数: {n}\n\n{body}", "Connections: {n}\n\n{body}")
+        }
     };
     let orphans = list["orphans"].as_array().map(Vec::len).unwrap_or(0);
     if orphans > 0 {
-        out.push_str(&format!("\n\n接続がないデータ: {orphans} 件"));
+        out.push_str(&tr!(lang, "\n\n接続がないデータ: {orphans} 件", "\n\nData without a connection: {orphans}"));
     }
     out
 }
@@ -556,12 +613,20 @@ fn patches_summary(patches: &Value) -> Option<(String, usize)> {
 }
 
 /// `madake exec`
-pub fn exec_result(command_count: usize, patches: &Value) -> String {
+pub fn exec_result_in(lang: Lang, command_count: usize, patches: &Value) -> String {
     match patches_summary(patches) {
-        Some((revision, ops)) => format!(
-            "{command_count} 件のコマンドを実行しました (revision {revision}, 変更 {ops} 件)"
-        ),
-        None => format!("{command_count} 件のコマンドを実行しました (変更なし)"),
+        Some((revision, ops)) => match lang {
+            Lang::Ja => format!("{command_count} 件のコマンドを実行しました (revision {revision}, 変更 {ops} 件)"),
+            Lang::En => format!(
+                "Ran {} (revision {revision}, {})",
+                counted(command_count as u64, "command", "commands"),
+                counted(ops as u64, "change", "changes")
+            ),
+        },
+        None => match lang {
+            Lang::Ja => format!("{command_count} 件のコマンドを実行しました (変更なし)"),
+            Lang::En => format!("Ran {} (no changes)", counted(command_count as u64, "command", "commands")),
+        },
     }
 }
 
@@ -572,15 +637,26 @@ fn ops_of(patches: &Value, kind: &str) -> usize {
 }
 
 /// `madake renumber` (Patch配列)。付いていた番号を変えたときは、前後の番号をすべて並べる。
-pub fn renumbered(patches: &Value) -> String {
+pub fn renumbered_in(lang: Lang, patches: &Value) -> String {
     let revision = match patches_summary(patches) {
-        Some((_, 0)) | None => return "線番の変更はありません (対象のネットは全て採番済みです)".to_string(),
+        Some((_, 0)) | None => {
+            return lang
+                .pick(
+                    "線番の変更はありません (対象のネットは全て採番済みです)",
+                    "No wire numbers changed (every target net already has a number).",
+                )
+                .to_string()
+        }
         Some((revision, _)) => revision,
     };
     let wires = ops_of(patches, "entity_upserted");
     // 接続ごとの採番は番号を接続の表に書くため、配線の変更が無いことがある。
-    let written = if wires == 0 { String::new() } else { format!(", 線番を書いた配線 {wires} 本") };
-    let mut out = format!("線番を採番しました (revision {revision}{written})");
+    let written = match lang {
+        _ if wires == 0 => String::new(),
+        Lang::Ja => format!(", 線番を書いた配線 {wires} 本"),
+        Lang::En => format!(", wrote numbers to {}", counted(wires as u64, "wire", "wires")),
+    };
+    let mut out = tr!(lang, "線番を採番しました (revision {revision}{written})", "Assigned wire numbers (revision {revision}{written})");
     let reports = || patches.as_array().into_iter().flatten().map(|p| &p["renumbered"]);
     let changed: Vec<String> = reports()
         .filter_map(|r| r["changed"].as_array())
@@ -588,18 +664,20 @@ pub fn renumbered(patches: &Value) -> String {
         .map(|c| format!("{} -> {}", text(c, "old"), text(c, "new")))
         .collect();
     if !changed.is_empty() {
-        out.push_str(&format!("\n変更した既存の線番 {} 件: {}", changed.len(), changed.join(", ")));
+        let (n, list) = (changed.len(), changed.join(", "));
+        out.push_str(&tr!(lang, "\n変更した既存の線番 {n} 件: {list}", "\nExisting wire numbers changed ({n}): {list}"));
     }
     let others: Vec<&str> =
         reports().filter_map(|r| r["other_sheets"].as_array()).flatten().filter_map(Value::as_str).collect();
     if !others.is_empty() {
-        out.push_str(&format!("\n線番を書いたほかのシート: {}", others.join(", ")));
+        let list = others.join(", ");
+        out.push_str(&tr!(lang, "\n線番を書いたほかのシート: {list}", "\nOther sheets with new numbers: {list}"));
     }
     out
 }
 
 /// `madake potentials`
-pub fn potentials(value: &Value) -> String {
+pub fn potentials_in(lang: Lang, value: &Value) -> String {
     let word = |v: &Value, pairs: &[(&str, &str)]| {
         pairs.iter().find(|(key, _)| v.as_str() == Some(key)).map_or("-", |p| p.1).to_string()
     };
@@ -608,21 +686,41 @@ pub fn potentials(value: &Value) -> String {
         .iter()
         .map(|n| {
             let kind = if n["conflicted"].as_bool() == Some(true) {
-                "不一致".to_string()
+                lang.pick("不一致", "Mismatch").to_string()
             } else {
-                word(&n["kind"], &[("dc", "直流"), ("ac", "交流"), ("pe", "保護接地"), ("signal", "信号"), ("unknown", "不明")])
+                word(
+                    &n["kind"],
+                    &[
+                        ("dc", lang.pick("直流", "DC")),
+                        ("ac", lang.pick("交流", "AC")),
+                        ("pe", lang.pick("保護接地", "Protective earth")),
+                        ("signal", lang.pick("信号", "Signal")),
+                        ("unknown", lang.pick("不明", "Unknown")),
+                    ],
+                )
             };
             let pole = word(&n["pole"], &[("plus", "+"), ("minus", "−"), ("l", "L"), ("l1", "L1"), ("l2", "L2"), ("l3", "L3"), ("n", "N")]);
             let volts = n["nominal_v"].as_f64().map_or_else(|| "-".into(), |v| format!("{v} V"));
-            let system = word(&n["system"], &[("dc", "直流"), ("ac1", "単相"), ("ac3", "三相")]);
-            let origin = word(&n["origin"], &[("entered", "指定"), ("supply", "電源"), ("followed", "引き継ぎ"), ("unknown", "-")]);
+            let system = word(
+                &n["system"],
+                &[("dc", lang.pick("直流", "DC")), ("ac1", lang.pick("単相", "Single-phase")), ("ac3", lang.pick("三相", "Three-phase"))],
+            );
+            let origin = word(
+                &n["origin"],
+                &[
+                    ("entered", lang.pick("指定", "Entered")),
+                    ("supply", lang.pick("電源", "Supply")),
+                    ("followed", lang.pick("引き継ぎ", "Carried over")),
+                    ("unknown", "-"),
+                ],
+            );
             let supplies: Vec<&str> = n["supplies"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             let name = n["name"].as_str().unwrap_or_default();
             format!("{name}\t{kind}\t{pole}\t{volts}\t{system}\t{origin}\t{}", supplies.join(","))
         })
         .collect();
     if out.is_empty() {
-        out.push("ネットがありません。".into());
+        out.push(lang.pick("ネットがありません。", "There are no nets.").into());
     }
     let conflicts = value["conflicts"].as_array().into_iter().flatten();
     out.extend(conflicts.filter_map(|d| d["message"].as_str()).map(str::to_string));
@@ -630,114 +728,129 @@ pub fn potentials(value: &Value) -> String {
 }
 
 /// `madake wire-numbers`
-pub fn wire_numbers(list: &Value) -> String {
+pub fn wire_numbers_in(lang: Lang, list: &Value) -> String {
     let rows = list.as_array().cloned().unwrap_or_default();
     if rows.is_empty() {
-        return "線番がありません。".to_string();
+        return lang.pick("線番がありません。", "There are no wire numbers.").to_string();
     }
     let lines: Vec<String> = rows
         .iter()
         .map(|r| {
             let state = match r["state"].as_str() {
-                Some("auto") => "自動",
-                Some("issued") => "確定",
-                _ => "手動",
+                Some("auto") => lang.pick("自動", "auto"),
+                Some("issued") => lang.pick("確定", "issued"),
+                _ => lang.pick("手動", "manual"),
             };
             let connections = match r["connections"].as_u64().unwrap_or(0) {
                 0 => String::new(),
-                n => format!("  接続 {n} 件"),
+                n => tr!(lang, "  接続 {n} 件", "  connections {n}"),
             };
-            format!("{:<12} {state}  配線 {} 本{connections}", text(r, "text"), r["wires"].as_u64().unwrap_or(0))
+            let (number, wires) = (text(r, "text"), r["wires"].as_u64().unwrap_or(0));
+            tr!(lang, "{number:<12} {state}  配線 {wires} 本{connections}", "{number:<12} {state:<6}  wires {wires}{connections}")
         })
         .collect();
-    format!("線番: {}件\n\n{}", rows.len(), lines.join("\n"))
+    let (n, lines) = (rows.len(), lines.join("\n"));
+    tr!(lang, "線番: {n}件\n\n{lines}", "Wire numbers: {n}\n\n{lines}")
 }
 
 /// `madake wire-number-state` (Patch配列)
-pub fn wire_number_state(patches: &Value, count: usize, state: &str) -> String {
+pub fn wire_number_state_in(lang: Lang, patches: &Value, count: usize, state: &str) -> String {
     let changed = ops_of(patches, "wire_number_upserted");
     match patches_summary(patches) {
-        Some((revision, _)) if changed > 0 => {
-            format!("線番 {changed} 件の状態を{state}にしました (revision {revision})")
-        }
-        _ => format!("線番 {count} 件の状態はすでに{state}です"),
+        Some((revision, _)) if changed > 0 => match lang {
+            Lang::Ja => format!("線番 {changed} 件の状態を{state}にしました (revision {revision})"),
+            Lang::En => format!("Set {} to {state} (revision {revision})", counted(changed as u64, "wire number", "wire numbers")),
+        },
+        _ => match lang {
+            Lang::Ja => format!("線番 {count} 件の状態はすでに{state}です"),
+            Lang::En if count == 1 => format!("1 wire number is already {state}."),
+            Lang::En => format!("{count} wire numbers are already {state}."),
+        },
     }
 }
 
 /// `madake draft` (Link APIの返り値)
-pub fn draft(result: &Value) -> String {
+pub fn draft_in(lang: Lang, result: &Value) -> String {
     let count = |key: &str| result[key].as_u64().unwrap_or(0);
     let names = |key: &str| -> Vec<String> {
         result[key].as_array().cloned().unwrap_or_default().iter().filter_map(|n| n.as_str().map(String::from)).collect()
     };
-    let mut out = format!(
-        "機能シートを作りました (シートID {})。機器 {} 個・ピン {} 本\n",
-        text(result, "sheet_id"),
-        count("units"),
-        count("pins")
-    );
+    let (id, units, pins) = (text(result, "sheet_id"), count("units"), count("pins"));
+    let mut out = match lang {
+        Lang::Ja => format!("機能シートを作りました (シートID {id})。機器 {units} 個・ピン {pins} 本\n"),
+        Lang::En => format!(
+            "Created a function sheet (sheet ID {id}) with {} and {}.\n",
+            counted(units, "device", "devices"),
+            counted(pins, "pin", "pins")
+        ),
+    };
     let wired = names("wired");
-    out.push_str(&format!("配線したネット: {}\n", wired.len()));
+    let n = wired.len();
+    out.push_str(&tr!(lang, "配線したネット: {n}\n", "Wired nets: {n}\n"));
     let tagged = result["tagged"].as_array().cloned().unwrap_or_default();
     if !tagged.is_empty() {
-        let list: Vec<String> = tagged.iter().map(|t| format!("{} ({} ピン)", text(t, "net"), t["pins"].as_u64().unwrap_or(0))).collect();
-        out.push_str(&format!("札を付けたネット: {}\n", list.join(", ")));
+        let list: Vec<String> = tagged
+            .iter()
+            .map(|t| {
+                let (net, pins) = (text(t, "net"), t["pins"].as_u64().unwrap_or(0));
+                match lang {
+                    Lang::Ja => format!("{net} ({pins} ピン)"),
+                    Lang::En => format!("{net} ({})", counted(pins, "pin", "pins")),
+                }
+            })
+            .collect();
+        let list = list.join(", ");
+        out.push_str(&tr!(lang, "札を付けたネット: {list}\n", "Tagged nets: {list}\n"));
     }
-    out.push_str(&format!(
-        "電源の印 {} 個・接地の印 {} 個\n",
-        result["marked"]["power"].as_u64().unwrap_or(0),
-        result["marked"]["ground"].as_u64().unwrap_or(0)
-    ));
+    let (power, ground) = (result["marked"]["power"].as_u64().unwrap_or(0), result["marked"]["ground"].as_u64().unwrap_or(0));
+    out.push_str(&tr!(lang, "電源の印 {power} 個・接地の印 {ground} 個\n", "Power marks: {power} / earth marks: {ground}\n"));
     let labelled = names("labelled");
     if !labelled.is_empty() {
-        out.push_str(&format!("ラベルでつないだネット: {}\n", labelled.join(", ")));
+        let list = labelled.join(", ");
+        out.push_str(&tr!(lang, "ラベルでつないだネット: {list}\n", "Nets connected by labels: {list}\n"));
     }
     let skipped = result["skipped_pins"].as_array().cloned().unwrap_or_default();
     if !skipped.is_empty() {
-        out.push_str("載せなかったピン:\n");
+        out.push_str(lang.pick("載せなかったピン:\n", "Pins that were not placed:\n"));
         for s in &skipped {
             out.push_str(&format!("  {}.{} ({})\n", text(s, "reference"), text(s, "pin"), text(s, "reason")));
         }
     }
     let metric = |key: &str| result["metrics"][key].as_u64().unwrap_or(0);
     if result["metrics"].is_object() {
-        out.push_str(&format!(
-            "整い具合: 交差 {} / 文字の重なり {} / シンボルの重なり {} / グリッド外 {}\n",
-            metric("crossings"),
-            metric("label_overlaps"),
-            metric("symbol_overlaps"),
-            metric("off_grid")
+        let (a, b, c, d) = (metric("crossings"), metric("label_overlaps"), metric("symbol_overlaps"), metric("off_grid"));
+        out.push_str(&tr!(
+            lang,
+            "整い具合: 交差 {a} / 文字の重なり {b} / シンボルの重なり {c} / グリッド外 {d}\n",
+            "Layout: crossings {a} / text overlaps {b} / symbol overlaps {c} / off grid {d}\n"
         ));
     }
     out.trim_end().to_string()
 }
 
 /// `madake draft-check` (Link APIの返り値)
-pub fn draft_check(result: &Value) -> String {
+pub fn draft_check_in(lang: Lang, result: &Value) -> String {
     let count = |key: &str| result[key].as_u64().unwrap_or(0);
     let ok = result["ok"].as_bool().unwrap_or(false);
-    let mut out = format!(
-        "{}: 元のネット {} 本のうち {} 本が一致\n",
-        if ok { "合っています" } else { "合っていません" },
-        count("source_nets"),
-        count("matched")
-    );
+    let (total, matched) = (count("source_nets"), count("matched"));
+    let verdict = if ok { lang.pick("合っています", "Match") } else { lang.pick("合っていません", "Mismatch") };
+    let mut out = tr!(lang, "{verdict}: 元のネット {total} 本のうち {matched} 本が一致\n", "{verdict}: source nets {total}, matched {matched}\n");
     let pins = |key: &str, label: &str, out: &mut String| {
         let list = result[key].as_array().cloned().unwrap_or_default();
         if !list.is_empty() {
             out.push_str(&format!("{label}:\n"));
             for p in &list {
                 let net = text(p, "source_net");
-                let net = if net.is_empty() { String::new() } else { format!(" (元のネット {net})") };
+                let net = if net.is_empty() { String::new() } else { tr!(lang, " (元のネット {net})", " (source net {net})") };
                 out.push_str(&format!("  {}.{}{}\n", text(p, "reference"), text(p, "pin"), net));
             }
         }
     };
-    pins("missing_pins", "どのシートにも無いピン", &mut out);
-    pins("extra_pins", "元の図に無いピン", &mut out);
+    pins("missing_pins", lang.pick("どのシートにも無いピン", "Pins on no sheet"), &mut out);
+    pins("extra_pins", lang.pick("元の図に無いピン", "Pins not in the source drawing"), &mut out);
     let split = result["split"].as_array().cloned().unwrap_or_default();
     if !split.is_empty() {
-        out.push_str("つながりが分かれたネット:\n");
+        out.push_str(lang.pick("つながりが分かれたネット:\n", "Split nets:\n"));
         for s in &split {
             let parts: Vec<String> = s["parts"]
                 .as_array()
@@ -754,39 +867,44 @@ pub fn draft_check(result: &Value) -> String {
     }
     let merged = result["merged"].as_array().cloned().unwrap_or_default();
     if !merged.is_empty() {
-        out.push_str("つながってしまったネット:\n");
+        out.push_str(lang.pick("つながってしまったネット:\n", "Merged nets:\n"));
         for m in &merged {
             let join = |key: &str| -> String {
                 m[key].as_array().cloned().unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>().join(", ")
             };
-            out.push_str(&format!("  {} (ピン {})\n", join("source_nets"), join("pins")));
+            let (nets, pins) = (join("source_nets"), join("pins"));
+            out.push_str(&tr!(lang, "  {nets} (ピン {pins})\n", "  {nets} (pins {pins})\n"));
         }
     }
     let outside = result["tags_outside"].as_array().cloned().unwrap_or_default();
     if !outside.is_empty() {
-        out.push_str("図枠からはみ出した札:\n");
+        out.push_str(lang.pick("図枠からはみ出した札:\n", "Tags outside the drawing frame:\n"));
         for t in &outside {
             let excess = t["excess_mm"].as_f64().unwrap_or(0.0);
-            out.push_str(&format!("  {} の {} ({:.1} mm)\n", text(t, "sheet"), text(t, "net"), excess));
+            let (sheet, net) = (text(t, "sheet"), text(t, "net"));
+            out.push_str(&tr!(lang, "  {sheet} の {net} ({excess:.1} mm)\n", "  {sheet}: {net} ({excess:.1} mm)\n"));
         }
     }
     out.trim_end().to_string()
 }
 
 /// `madake arrange` (Link APIの返り値)
-pub fn arrange(result: &Value) -> String {
+pub fn arrange_in(lang: Lang, result: &Value) -> String {
     let count = |key: &str| result[key].as_u64().unwrap_or(0);
     let routed = result["routed"].as_array().cloned().unwrap_or_default();
-    let mut out = format!(
-        "{} 単位を動かしました ({} 列 x {} 行)。引き直したネット: {}\n",
-        count("moved"),
-        count("columns"),
-        count("rows"),
-        routed.len()
-    );
+    let (moved, columns, rows, n) = (count("moved"), count("columns"), count("rows"), routed.len());
+    let mut out = match lang {
+        Lang::Ja => format!("{moved} 単位を動かしました ({columns} 列 x {rows} 行)。引き直したネット: {n}\n"),
+        Lang::En => format!(
+            "Moved {} ({} x {}). Rerouted nets: {n}\n",
+            counted(moved, "unit", "units"),
+            counted(columns, "column", "columns"),
+            counted(rows, "row", "rows")
+        ),
+    };
     let labelled = result["labelled"].as_array().cloned().unwrap_or_default();
     if !labelled.is_empty() {
-        out.push_str("ラベルでつないだかたまり:\n");
+        out.push_str(lang.pick("ラベルでつないだかたまり:\n", "Clusters connected by labels:\n"));
         for l in &labelled {
             out.push_str(&format!("  {} -> {}\n", text(l, "net"), text(l, "label")));
         }
@@ -794,18 +912,24 @@ pub fn arrange(result: &Value) -> String {
     let kept: Vec<String> =
         result["kept_shape"].as_array().cloned().unwrap_or_default().iter().filter_map(|n| n.as_str().map(String::from)).collect();
     if !kept.is_empty() {
-        out.push_str(&format!("元の形のまま伸び縮みさせたネット: {}\n", kept.join(", ")));
+        let list = kept.join(", ");
+        out.push_str(&tr!(lang, "元の形のまま伸び縮みさせたネット: {list}\n", "Nets stretched without changing their shape: {list}\n"));
     }
     let metric = |side: &str, key: &str| result[side][key].as_u64().unwrap_or(0);
     if result["before"].is_object() && result["after"].is_object() {
         out.push_str(&format!(
-            "整い具合 (前 → 後): 交差 {} → {} / 文字の重なり {} → {} / シンボルの重なり {} → {} / グリッド外 {} → {}\n",
+            "{}: {} {} → {} / {} {} → {} / {} {} → {} / {} {} → {}\n",
+            lang.pick("整い具合 (前 → 後)", "Layout (before → after)"),
+            lang.pick("交差", "crossings"),
             metric("before", "crossings"),
             metric("after", "crossings"),
+            lang.pick("文字の重なり", "text overlaps"),
             metric("before", "label_overlaps"),
             metric("after", "label_overlaps"),
+            lang.pick("シンボルの重なり", "symbol overlaps"),
             metric("before", "symbol_overlaps"),
             metric("after", "symbol_overlaps"),
+            lang.pick("グリッド外", "off grid"),
             metric("before", "off_grid"),
             metric("after", "off_grid"),
         ));
@@ -813,7 +937,8 @@ pub fn arrange(result: &Value) -> String {
     let len = &result["wire_length_mm"];
     if len.is_object() {
         out.push_str(&format!(
-            "配線長の合計 (前 → 後): {} mm → {} mm\n",
+            "{}: {} mm → {} mm\n",
+            lang.pick("配線長の合計 (前 → 後)", "Total wire length (before → after)"),
             len["before"].as_f64().unwrap_or(0.0),
             len["after"].as_f64().unwrap_or(0.0)
         ));
@@ -822,7 +947,8 @@ pub fn arrange(result: &Value) -> String {
     if size.is_object() {
         let dim = |side: &str, i: usize| size[side][i].as_f64().unwrap_or(0.0);
         out.push_str(&format!(
-            "大きさ (前 → 後): {} x {} mm → {} x {} mm\n",
+            "{}: {} x {} mm → {} x {} mm\n",
+            lang.pick("大きさ (前 → 後)", "Size (before → after)"),
             dim("before", 0),
             dim("before", 1),
             dim("after", 0),
@@ -833,24 +959,33 @@ pub fn arrange(result: &Value) -> String {
 }
 
 /// `madake reroute` (Link APIの返り値)
-pub fn reroute(result: &Value) -> String {
+pub fn reroute_in(lang: Lang, result: &Value) -> String {
     let rerouted = result["rerouted"].as_array().cloned().unwrap_or_default();
     let names: Vec<String> = rerouted.iter().filter_map(|n| n.as_str().map(String::from)).collect();
     let mut out = if names.is_empty() {
-        "引き直したネットはありません\n".to_string()
+        lang.pick("引き直したネットはありません\n", "No nets were rerouted.\n").to_string()
     } else {
-        format!("{} ネットを引き直しました: {}\n", names.len(), names.join(", "))
+        let (n, list) = (names.len(), names.join(", "));
+        match lang {
+            Lang::Ja => format!("{n} ネットを引き直しました: {list}\n"),
+            Lang::En => format!("Rerouted {}: {list}\n", counted(n as u64, "net", "nets")),
+        }
     };
     let metric = |side: &str, key: &str| result[side][key].as_u64().unwrap_or(0);
     if result["before"].is_object() && result["after"].is_object() {
         out.push_str(&format!(
-            "整い具合 (前 → 後): 交差 {} → {} / 文字の重なり {} → {} / シンボルの重なり {} → {} / グリッド外 {} → {}\n",
+            "{}: {} {} → {} / {} {} → {} / {} {} → {} / {} {} → {}\n",
+            lang.pick("整い具合 (前 → 後)", "Layout (before → after)"),
+            lang.pick("交差", "crossings"),
             metric("before", "crossings"),
             metric("after", "crossings"),
+            lang.pick("文字の重なり", "text overlaps"),
             metric("before", "label_overlaps"),
             metric("after", "label_overlaps"),
+            lang.pick("シンボルの重なり", "symbol overlaps"),
             metric("before", "symbol_overlaps"),
             metric("after", "symbol_overlaps"),
+            lang.pick("グリッド外", "off grid"),
             metric("before", "off_grid"),
             metric("after", "off_grid"),
         ));
@@ -858,14 +993,15 @@ pub fn reroute(result: &Value) -> String {
     let len = &result["wire_length_mm"];
     if len.is_object() {
         out.push_str(&format!(
-            "配線長の合計 (前 → 後): {} mm → {} mm\n",
+            "{}: {} mm → {} mm\n",
+            lang.pick("配線長の合計 (前 → 後)", "Total wire length (before → after)"),
             len["before"].as_f64().unwrap_or(0.0),
             len["after"].as_f64().unwrap_or(0.0)
         ));
     }
     let unchanged = result["unchanged"].as_array().cloned().unwrap_or_default();
     if !unchanged.is_empty() {
-        out.push_str("そのままのネット:\n");
+        out.push_str(lang.pick("そのままのネット:\n", "Unchanged nets:\n"));
         for u in &unchanged {
             out.push_str(&format!("  {}  {}\n", text(u, "net"), text(u, "reason")));
         }
@@ -874,50 +1010,48 @@ pub fn reroute(result: &Value) -> String {
 }
 
 /// `madake undo` / `madake redo` (Patch or null)
-pub fn history_result(patch: &Value, done: &str, empty: &str) -> String {
+pub fn history_result_in(lang: Lang, patch: &Value, done: &str, empty: &str) -> String {
     if patch.is_null() {
         return empty.to_string();
     }
-    format!(
-        "{done} (revision {}, 変更 {} 件)",
-        text(patch, "revision"),
-        patch["ops"].as_array().map(|a| a.len()).unwrap_or(0)
-    )
+    let (revision, ops) = (text(patch, "revision"), patch["ops"].as_array().map(|a| a.len()).unwrap_or(0));
+    match lang {
+        Lang::Ja => format!("{done} (revision {revision}, 変更 {ops} 件)"),
+        Lang::En => format!("{done} (revision {revision}, {})", counted(ops as u64, "change", "changes")),
+    }
 }
 
-fn written_path(result: &Value) -> String {
+fn written_path(lang: Lang, result: &Value) -> String {
     match result["written"].as_str() {
         Some(p) => p.to_string(),
-        None => "(不明)".to_string(),
+        None => lang.pick("(不明)", "(unknown)").to_string(),
     }
 }
 
 /// `madake save`
-pub fn saved(result: &Value) -> String {
-    format!("保存しました: {}", written_path(result))
+pub fn saved_in(lang: Lang, result: &Value) -> String {
+    let path = written_path(lang, result);
+    tr!(lang, "保存しました: {path}", "Saved: {path}")
 }
 
 /// `madake open`
-pub fn opened(patch: &Value, path: &str) -> String {
-    let mut out = format!("読み込みました: {} (revision {})", path, text(patch, "revision"));
+pub fn opened_in(lang: Lang, patch: &Value, path: &str) -> String {
+    let revision = text(patch, "revision");
+    let mut out = tr!(lang, "読み込みました: {path} (revision {revision})", "Opened: {path} (revision {revision})");
     for note in patch["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        out.push_str(&format!("\n注意: {note}"));
+        out.push_str(&tr!(lang, "\n注意: {note}", "\nNote: {note}"));
     }
     out
 }
 
 /// `madake export ...`。ページ数を返すエクスポート (一括PDF) では枚数も添える。
-pub fn exported(kind: ExportKind, result: &Value) -> String {
+pub fn exported_in(lang: Lang, kind: ExportKind, result: &Value) -> String {
     let pages = match result["pages"].as_u64() {
-        Some(n) => format!(" ({n} ページ)"),
+        Some(n) => format!(" ({})", ReportFormat::Pdf.counted(n, lang)),
         None => String::new(),
     };
-    let mut out = format!(
-        "{} を書き出しました: {}{}",
-        kind.label(),
-        written_path(result),
-        pages
-    );
+    let (label, path) = (kind.label_in(lang), written_path(lang, result));
+    let mut out = tr!(lang, "{label} を書き出しました: {path}{pages}", "Exported {label}: {path}{pages}");
     // DXF / KiCadは種別ごとの件数と、出せなかった種別を返す (無い形式では何も足さない)
     let report = &result["report"];
     if let Some(counts) = report["counts"].as_object() {
@@ -926,35 +1060,32 @@ pub fn exported(kind: ExportKind, result: &Value) -> String {
             .map(|(kind, n)| format!("{kind} {}", n.as_u64().unwrap_or(0)))
             .collect();
         if !counts.is_empty() {
-            out.push_str(&format!("\n内容: {}", counts.join(" / ")));
+            let list = counts.join(" / ");
+            out.push_str(&tr!(lang, "\n内容: {list}", "\nContents: {list}"));
         }
     }
     for skipped in report["skipped"].as_array().cloned().unwrap_or_default() {
-        out.push_str(&format!("\n⚠ 出せなかったもの: {}", skipped.as_str().unwrap_or("")));
+        let item = skipped.as_str().unwrap_or("");
+        out.push_str(&tr!(lang, "\n⚠ 出せなかったもの: {item}", "\n⚠ Not exported: {item}"));
     }
     out
 }
 
 /// `madake export <帳票>`。件数の単位はCSVなら行、PDFならページ。
-pub fn exported_report(kind: ExportKind, format: ReportFormat, result: &Value) -> String {
+pub fn exported_report_in(lang: Lang, kind: ExportKind, format: ReportFormat, result: &Value) -> String {
     let count = match result["count"].as_u64() {
-        Some(n) => format!(" ({n} {})", format.count_unit()),
+        Some(n) => format!(" ({})", format.counted(n, lang)),
         None => String::new(),
     };
-    format!(
-        "{} を{}で書き出しました: {}{}",
-        kind.label(),
-        format.as_json().to_uppercase(),
-        written_path(result),
-        count
-    )
+    let (label, kind_name, path) = (kind.label_in(lang), format.as_json().to_uppercase(), written_path(lang, result));
+    tr!(lang, "{label} を{kind_name}で書き出しました: {path}{count}", "Exported {label} as {kind_name}: {path}{count}")
 }
 
 /// `madake terminals`
-pub fn terminals(list: &Value) -> String {
+pub fn terminals_in(lang: Lang, list: &Value) -> String {
     let blocks = list.as_array().cloned().unwrap_or_default();
     if blocks.is_empty() {
-        return "端子台がありません。".to_string();
+        return lang.pick("端子台がありません。", "There are no terminal blocks.").to_string();
     }
     let rows: Vec<Vec<String>> = blocks
         .iter()
@@ -963,8 +1094,15 @@ pub fn terminals(list: &Value) -> String {
             let levels = b.get("levels").and_then(|v| v.as_u64()).unwrap_or(1);
             vec![
                 text(b, "reference"),
-                format!("{}極", text(b, "poles")),
-                if levels > 1 { format!("{levels}段") } else { String::new() },
+                match lang {
+                    Lang::Ja => format!("{}極", text(b, "poles")),
+                    Lang::En => text(b, "poles"),
+                },
+                match lang {
+                    _ if levels <= 1 => String::new(),
+                    Lang::Ja => format!("{levels}段"),
+                    Lang::En => levels.to_string(),
+                },
                 text(b, "value"),
                 text(b, "jumpers"),
                 text(b, "sheet_name"),
@@ -972,15 +1110,48 @@ pub fn terminals(list: &Value) -> String {
             ]
         })
         .collect();
-    format!(
-        "端子台: {} 台\n\n{}",
-        blocks.len(),
-        table(
-            &["参照記号", "極数", "段数", "型番", "ジャンパ", "シート", "entity id"],
-            &rows
-        )
-    )
+    let headers = [
+        lang.pick("参照記号", "Reference"),
+        lang.pick("極数", "Poles"),
+        lang.pick("段数", "Levels"),
+        lang.pick("型番", "Part number"),
+        lang.pick("ジャンパ", "Jumpers"),
+        lang.pick("シート", "Sheet"),
+        "entity id",
+    ];
+    let (n, body) = (blocks.len(), table(&headers, &rows));
+    tr!(lang, "端子台: {n} 台\n\n{body}", "Terminal blocks: {n}\n\n{body}")
 }
+
+/// 日本語の出力を確かめるテスト用の、言語を省いた呼び方。
+#[cfg(test)]
+mod japanese {
+    use super::*;
+
+    macro_rules! japanese {
+        ($($name:ident => $inner:ident($($arg:ident: $ty:ty),*);)*) => {
+            $(pub fn $name($($arg: $ty),*) -> String { $inner(Lang::Ja, $($arg),*) })*
+        };
+    }
+    japanese! {
+        status => status_in(health: &Value, snapshot: &Value, port: u16);
+        project => project_in(snapshot: &Value);
+        netlist => netlist_in(nets: &Value);
+        sim_op => sim_op_in(result: &Value);
+        verification => verification_in(report: &Value);
+        potentials => potentials_in(value: &Value);
+        arrange => arrange_in(result: &Value);
+        exec_result => exec_result_in(command_count: usize, patches: &Value);
+        history_result => history_result_in(patch: &Value, done: &str, empty: &str);
+        saved => saved_in(result: &Value);
+        opened => opened_in(patch: &Value, path: &str);
+        exported => exported_in(kind: ExportKind, result: &Value);
+        exported_report => exported_report_in(kind: ExportKind, format: ReportFormat, result: &Value);
+        terminals => terminals_in(list: &Value);
+    }
+}
+#[cfg(test)]
+use japanese::*;
 
 #[cfg(test)]
 mod tests {
@@ -1534,5 +1705,142 @@ mod tests {
     fn an_ac_result_without_a_load_reads_as_not_evaluated() {
         let value = serde_json::json!({"voltage": 0.0, "status": {"state": "not_run", "reason": "負荷がありません", "cause": "no_source"}, "ac": {"with_dc": false, "parts": []}});
         assert!(sim_op(&value).contains("未評価: 負荷がありません"), "{}", sim_op(&value));
+    }
+
+    /// 利用者が入力した名前の代わり。英語の出力にもそのまま出る。
+    const USER: &str = "盤の名前";
+
+    /// すべての整形関数を、分岐がひととおり通る内容で呼んだ結果。
+    fn every_summary(lang: Lang) -> Vec<String> {
+        let metrics = json!({"crossings": 1, "label_overlaps": 0, "symbol_overlaps": 0, "off_grid": 0});
+        let routed = json!({
+            "moved": 1, "columns": 2, "rows": 1, "routed": ["N1"], "rerouted": ["N1"],
+            "labelled": [{"net": USER, "label": "L1"}], "kept_shape": ["N2"],
+            "before": metrics, "after": metrics,
+            "wire_length_mm": {"before": 10.0, "after": 8.0},
+            "size_mm": {"before": [1.0, 2.0], "after": [3.0, 4.0]},
+            "unchanged": [{"net": "N3", "reason": "x"}],
+        });
+        let ends = ["none", "ferrule", "twin_ferrule", "ring", "fork", "pin", "other"]
+            .map(|k| json!({"from": USER, "to": "B:1", "from_end": {"treatment": {"kind": k}}}));
+        let connections = json!({
+            "custom": true,
+            "terminals": [{"text": "K1:1", "part": "Relay", "part_ja": "リレー", "sheet": 1, "zone": "A1"}],
+            "connections": ends,
+            "orphans": [1],
+        });
+        let patches = json!([{"revision": 4, "ops": [{"op": "entity_upserted"}, {"op": "wire_number_upserted"}],
+            "renumbered": {"changed": [{"old": "1", "new": "2"}], "other_sheets": [USER]}}]);
+        let no_patches = json!([]);
+        let report = |state: &str, cause: &str| {
+            verification_in(lang, &json!({"solve": {"state": state, "cause": cause, "reason": "x"}, "diagnostics": []}))
+        };
+        let mut out = vec![
+            status_in(lang, &json!({"name": "Link API", "version": 1, "file": {"path": null, "unsaved": true}}), &sample_snapshot(), 9310)
+                .replace("電源系統", "")
+                .replace("サンプル図面", ""),
+            project_in(lang, &sample_snapshot()).replace("サンプル図面", "").replace("電源系統", "").replace("水色", ""),
+            imported_in(lang, "DXF", &json!({"report": {"skipped": ["x"], "warnings": ["y"]}}), "a.dxf"),
+            sim_op_in(lang, &json!({
+                "voltage": 24.0,
+                "status": {"state": "not_run", "reason": "x"},
+                "nets": [{"name": "N1"}, {"name": "N2", "volts_min": 24.0, "volts_max": 24.0}, {"name": "N3", "volts_min": 1.0, "volts_max": 2.0}],
+                "components": [{"reference": "K1"}, {"reference": "K2", "amps": 1.0, "watts": 2.0}],
+                "ac": {"with_dc": true, "parts": [{"reference": "M1"}]},
+                "warnings": ["w"], "findings": [{"severity": "error", "code": "c", "message": "m"}],
+                "operated": ["PB1"], "auto_operated": ["K1"], "assumptions": ["a"],
+            })),
+            sim_op_in(lang, &json!({"voltage": 24.0})),
+            sim_op_in(lang, &json!({"ac": {"with_dc": false}})),
+            parts_in(lang, &json!([])),
+            parts_in(lang, &json!([{"part_no": "P1", "name": USER, "rated_current_a": 1.0}])),
+            report("solved", ""),
+            report("failed", ""),
+            report("not_run", "no_solver"),
+            report("not_run", ""),
+            diagnostics(lang, &json!([{"severity": "error", "code": "elec.not_judged", "message": "m"}]), true),
+            netlist_in(lang, &json!([])),
+            netlist_in(lang, &sample_netlist()),
+            net_order_in(lang, &connections).replace("リレー", ""),
+            net_order_in(lang, &json!({"terminals": []})),
+            connections_in(lang, &connections),
+            exec_result_in(lang, 1, &patches),
+            exec_result_in(lang, 2, &no_patches),
+            renumbered_in(lang, &patches),
+            renumbered_in(lang, &no_patches),
+            potentials_in(lang, &json!({"nets": []})),
+            potentials_in(lang, &json!({"nets": [
+                {"name": "A", "conflicted": true, "system": "dc", "origin": "entered"},
+                {"name": "B", "kind": "dc", "system": "ac1", "origin": "supply", "pole": "minus"},
+                {"name": "C", "kind": "ac", "system": "ac3", "origin": "followed"},
+                {"name": "D", "kind": "pe"}, {"name": "E", "kind": "signal"}, {"name": "F", "kind": "unknown"},
+            ]})),
+            wire_numbers_in(lang, &json!([])),
+            wire_numbers_in(lang, &json!([{"text": "1", "state": "auto"}, {"text": "2", "state": "issued", "connections": 2}, {"text": "3"}])),
+            wire_number_state_in(lang, &patches, 1, lang.pick("確定", "issued")),
+            wire_number_state_in(lang, &no_patches, 1, lang.pick("確定", "issued")),
+            wire_number_state_in(lang, &no_patches, 2, lang.pick("確定", "issued")),
+            draft_in(lang, &json!({
+                "sheet_id": "s", "units": 1, "pins": 2, "wired": ["N1"], "tagged": [{"net": "N2", "pins": 1}],
+                "marked": {"power": 1, "ground": 1}, "labelled": ["N3"],
+                "skipped_pins": [{"reference": "U1", "pin": "1", "reason": "x"}], "metrics": metrics,
+            })),
+            draft_check_in(lang, &json!({"ok": true, "source_nets": 1, "matched": 1})),
+            draft_check_in(lang, &json!({
+                "ok": false,
+                "missing_pins": [{"reference": "U1", "pin": "1", "source_net": "N1"}],
+                "extra_pins": [{"reference": "U2", "pin": "2"}],
+                "split": [{"source_net": "N1", "parts": [["U1.1"], ["U2.1"]]}],
+                "merged": [{"source_nets": ["N1", "N2"], "pins": ["U1.1"]}],
+                "tags_outside": [{"sheet": USER, "net": "N1", "excess_mm": 1.5}],
+            })),
+            arrange_in(lang, &routed),
+            reroute_in(lang, &routed),
+            reroute_in(lang, &json!({})),
+            history_result_in(lang, &json!({"revision": 1, "ops": [1]}), lang.pick("完了", "done"), lang.pick("なし", "empty")),
+            history_result_in(lang, &Value::Null, lang.pick("完了", "done"), lang.pick("なし", "empty")),
+            saved_in(lang, &json!({})),
+            opened_in(lang, &json!({"revision": 1, "notes": ["n"]}), "a.mdkproj"),
+            exported_in(lang, ExportKind::Dxf, &json!({"written": "a", "pages": 1, "report": {"counts": {"wire": 1}, "skipped": ["x"]}})),
+            terminals_in(lang, &json!([])),
+            terminals_in(lang, &json!([{"reference": "TB1", "poles": 8, "levels": 2, "sheet_name": USER}])),
+        ];
+        let kinds = <ExportKind as clap::ValueEnum>::value_variants();
+        out.extend(kinds.iter().map(|k| exported_in(lang, *k, &json!({"written": "a"}))));
+        for format in [ReportFormat::Csv, ReportFormat::Pdf] {
+            out.push(exported_report_in(lang, ExportKind::Bom, format, &json!({"written": "a", "count": 1})));
+        }
+        out
+    }
+
+    /// With --lang en every summary, table and note is in English; only names the user entered may be Japanese.
+    /// --lang en ではすべての要約・表・注意が英語になり、日本語は利用者が入力した名前だけになる。
+    #[test]
+    fn every_summary_is_in_english() {
+        for out in every_summary(Lang::En) {
+            let own = out.replace(USER, "");
+            let japanese = |c: char| matches!(c as u32, 0x3000..=0x30FF | 0x3400..=0x9FFF | 0xFF00..=0xFFEF);
+            assert!(!own.chars().any(japanese), "{out}");
+        }
+    }
+
+    /// Without --lang every summary stays Japanese.
+    /// --lang を指定しないと、要約は日本語のまま。
+    #[test]
+    fn every_summary_is_japanese_by_default() {
+        for (ja, en) in every_summary(Lang::Ja).iter().zip(every_summary(Lang::En)) {
+            assert_ne!(*ja, en);
+        }
+    }
+
+    /// Counts in English sentences use the singular for one and the plural otherwise.
+    /// 英語の文の数え方は、1件は単数形、それ以外は複数形にする。
+    #[test]
+    fn english_counts_use_singular_and_plural() {
+        let patches = |n: usize| json!([{"revision": 1, "ops": vec![json!({}); n]}]);
+        assert_eq!(exec_result_in(Lang::En, 1, &patches(1)), "Ran 1 command (revision 1, 1 change)");
+        assert_eq!(exec_result_in(Lang::En, 2, &patches(0)), "Ran 2 commands (revision 1, 0 changes)");
+        assert_eq!(ReportFormat::Csv.counted(1, Lang::En), "1 row");
+        assert_eq!(ReportFormat::Pdf.counted(3, Lang::En), "3 pages");
     }
 }
