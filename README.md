@@ -59,8 +59,6 @@ Download the installer from the [latest release](https://github.com/kousuke-take
 
 On macOS, allow the first start in System Settings → Privacy & Security → *Open Anyway*.
 
-> **Note (2026-12-29):** the latest release, v0.5.0, is older than this page. It cannot open the sample circuits and does not have all functions described here. Until the next release, [build from source](#development) to use them.
-
 Optional programs: [ngspice](https://ngspice.sourceforge.io/) for the simulation and the circuit-based checks (`brew install ngspice`, `apt install ngspice`), and one [AI provider](docs/09-ai-assistant.md#providers) for the assistant. With Ollama the AI runs on your computer. With the other providers, the contents of the drawing are sent to the provider you choose.
 
 ## Quick start
