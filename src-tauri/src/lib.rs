@@ -4,6 +4,7 @@ mod quit;
 mod recovery;
 mod updates;
 
+use madake_core::{localized, Lang, Localize};
 use std::sync::Arc;
 
 use madake_agent::{AgentManager, AppSettings, Conversation, DetectResult};
@@ -245,10 +246,11 @@ fn start_variants(
     state: State<AppState>,
     sheet_id: madake_core::SheetId,
     count: usize,
+    lang: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (patch, run) = state
         .doc
-        .start_variants(sheet_id, count, madake_core::EditOrigin::User)?;
+        .start_variants(sheet_id, count, madake_core::EditOrigin::User, Lang::from_opt(lang.as_deref()))?;
     Ok(serde_json::json!({ "patch": patch, "run": run }))
 }
 
@@ -409,8 +411,10 @@ fn file_state(state: State<AppState>) -> madake_mcp::FileState {
 }
 
 #[tauri::command(async)]
-fn load_project(state: State<AppState>, path: String) -> Result<Patch, String> {
-    madake_mcp::agent::load_project_with_chat(&state.doc, &state.agent, &PathBuf::from(path))
+fn load_project(state: State<AppState>, path: String, lang: Option<String>) -> Result<Patch, String> {
+    let mut patch = madake_mcp::agent::load_project_with_chat(&state.doc, &state.agent, &PathBuf::from(path))?;
+    patch.notes.localize(Lang::from_opt(lang.as_deref()));
+    Ok(patch)
 }
 
 #[tauri::command(async)]
@@ -545,7 +549,9 @@ async fn simulate_op(
     case_id: Option<madake_core::EntityId>,
     operated: Option<Vec<String>>,
     list_without_source: Option<bool>,
+    lang: Option<String>,
 ) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::sim::SimOpResult>>, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     let options = madake_core::sim::SimOptions {
         open_switches,
         overrides: overrides.unwrap_or_default(),
@@ -556,8 +562,11 @@ async fn simulate_op(
         ..Default::default()
     };
     off_main(&state.doc, move |doc| {
-        let (revision, result) = doc.simulate(sheet_id, case_id, options)?;
-        Ok(madake_mcp::link_api::AtRevision { revision, result })
+        let (revision, result) = doc.simulate(sheet_id, case_id, options).map_err(|mut reason| {
+            reason.localize(lang);
+            String::from(reason)
+        })?;
+        Ok(madake_mcp::link_api::AtRevision { revision, result: localized(result, lang) })
     })
     .await
 }
@@ -628,9 +637,16 @@ fn part_model_exists(path: String) -> bool {
 async fn run_verification(
     state: State<'_, AppState>,
     sheet_id: Option<madake_core::SheetId>,
+    lang: Option<String>,
 ) -> Result<Vec<madake_core::verify::Diagnostic>, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
-    off_main(&state.doc, move |doc| Ok(doc.verify_report(sheet_id)?.1.diagnostics.clone())).await
+    off_main(&state.doc, move |doc| {
+        let mut diagnostics = doc.verify_report(sheet_id)?.1.diagnostics.clone();
+        diagnostics.iter_mut().for_each(|d| d.localize(lang));
+        Ok(diagnostics)
+    })
+    .await
 }
 
 /// `run_verification` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
@@ -638,10 +654,12 @@ async fn run_verification(
 async fn run_verification_report(
     state: State<'_, AppState>,
     sheet_id: Option<madake_core::SheetId>,
+    lang: Option<String>,
 ) -> Result<madake_mcp::link_api::AtRevision<std::sync::Arc<madake_core::verify::VerifyReport>>, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let (revision, result) = doc.verify_report(sheet_id)?;
-        Ok(madake_mcp::link_api::AtRevision { revision, result })
+        Ok(madake_mcp::link_api::AtRevision { revision, result: localized(result, lang) })
     })
     .await
 }
@@ -797,11 +815,15 @@ fn list_terminal_blocks(
 async fn get_terminal_chart(
     state: State<'_, AppState>,
     entity_id: madake_core::EntityId,
+    lang: Option<String>,
 ) -> Result<Option<madake_core::terminal_chart::TerminalChart>, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
-        Ok(doc.compute(&doc.snapshot(), |project| {
+        let mut chart = doc.compute(&doc.snapshot(), |project| {
             madake_core::terminal_chart::terminal_chart_in_project(project, entity_id)
-        }))
+        });
+        chart.localize(lang);
+        Ok(chart)
     })
     .await
 }
@@ -811,11 +833,15 @@ async fn get_terminal_chart(
 async fn check_terminal_block(
     state: State<'_, AppState>,
     entity_id: madake_core::EntityId,
+    lang: Option<String>,
 ) -> Result<Vec<madake_core::verify::Diagnostic>, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
-        Ok(doc.compute(&doc.snapshot(), |project| {
+        let mut diagnostics = doc.compute(&doc.snapshot(), |project| {
             madake_core::terminal_chart::check_terminal_block_in_project(project, entity_id)
-        }))
+        });
+        diagnostics.iter_mut().for_each(|d| d.localize(lang));
+        Ok(diagnostics)
     })
     .await
 }

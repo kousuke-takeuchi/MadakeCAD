@@ -104,7 +104,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
         let Some(target_ref) = &entry.declared else {
             continue;
         };
-        let diag = |severity, code: &str, message: String, ids: Vec<EntityId>| Diagnostic {
+        let diag = |severity, code: &str, message: crate::lang::Text, ids: Vec<EntityId>| Diagnostic {
             severity,
             code: code.into(),
             message,
@@ -115,7 +115,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Warning,
                 MATE_UNKNOWN,
-                format!("{reference}: 嵌合相手に自分自身を指定しています"),
+                crate::t!("{reference}: 嵌合相手に自分自身を指定しています", "{reference}: it specifies itself as its mating partner"),
                 vec![entry.entity_id],
             ));
             continue;
@@ -124,7 +124,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Warning,
                 MATE_UNKNOWN,
-                format!("{reference}: 嵌合相手の参照記号 {target_ref} が見つかりません"),
+                crate::t!("{reference}: 嵌合相手の参照記号 {target_ref} が見つかりません", "{reference}: the reference {target_ref} of the mating partner was not found"),
                 vec![entry.entity_id],
             ));
             continue;
@@ -136,10 +136,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 diags.push(diag(
                     Severity::Warning,
                     MATE_POLE_MISMATCH,
-                    format!(
-                        "{reference} ({}極) と {target_ref} ({}極) で嵌合相手の極数が一致しません",
-                        entry.pole_count, target.pole_count
-                    ),
+                    crate::t!("{reference} ({}極) と {target_ref} ({}極) で嵌合相手の極数が一致しません", "The pole counts of the mating partners do not match: {reference} ({} poles) and {target_ref} ({} poles)"; entry.pole_count, target.pole_count),
                     vec![entry.entity_id, target.entity_id],
                 ));
             }
@@ -149,9 +146,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Info,
                 MATE_ONE_SIDED,
-                format!(
-                    "{reference} は {target_ref} を嵌合相手に指定していますが、{target_ref} 側には対応する指定がありません"
-                ),
+                crate::t!("{reference} は {target_ref} を嵌合相手に指定していますが、{target_ref} 側には対応する指定がありません", "{reference} specifies {target_ref} as its mating partner, but {target_ref} has no matching specification"),
                 vec![entry.entity_id],
             ));
         }

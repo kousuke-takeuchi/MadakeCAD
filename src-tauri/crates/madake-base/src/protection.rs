@@ -12,6 +12,8 @@
 //! 比較できない電線 (電源から最初の保護機器まで、保護機器のない図面など) は、理由とシートごとに1件の
 //! 「判定していません」にまとめる。黙って通さない。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ac_calc::{Topology, TopoEdge};
@@ -19,7 +21,7 @@ use crate::diagnostic::{Diagnostic, Severity};
 use crate::electrical::{role_of, Field, RatingValue, Role};
 use crate::model::{Entity, Project, Sheet, SheetId, SymbolInstance};
 use crate::potential::{Pole, PotentialKind};
-use crate::rating::{ampacity, AMPACITY_SHORT};
+use crate::rating::{ampacity, AMPACITY_SHORT, AMPACITY_SHORT_EN};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::spice::DeckOptions;
 use crate::symbol::{DefIndex, SimRole, SymbolDef};
@@ -32,7 +34,10 @@ pub const VOLTAGE_CLASS_MIXED: &str = "elec.voltage_class_mixed";
 pub const PE_MISSING: &str = "elec.pe_missing";
 
 /// 計算の前提に添える、保護の確認の範囲。
-const ASSUMPTION: &str = "保護の確認は定格どうしの比較です。保護協調 (選択性)、動作特性曲線、短絡電流の計算は判定していません。遮断容量は、電源に入力した短絡電流と比べます。電圧の区分は直流と交流の違いを比べ、電圧の高さによる区分は判定していません。保護接地は、PEのピンがある部品の接続と、交流の電源がある図面に保護接地があるかを確認します。";
+const ASSUMPTION: (&str, &str) = (
+    "保護の確認は定格どうしの比較です。保護協調 (選択性)、動作特性曲線、短絡電流の計算は判定していません。遮断容量は、電源に入力した短絡電流と比べます。電圧の区分は直流と交流の違いを比べ、電圧の高さによる区分は判定していません。保護接地は、PEのピンがある部品の接続と、交流の電源がある図面に保護接地があるかを確認します。",
+    "The protection check compares ratings. Coordination (selectivity), trip curves and short-circuit current calculation are not judged. Breaking capacity is compared with the short-circuit current entered on the supply. Voltage class compares DC and AC only; classes by voltage level are not judged. Protective earth is checked for the connection of parts with a PE pin and for the presence of protective earth on drawings with an AC supply.",
+);
 
 /// 判定の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,14 +65,14 @@ pub(crate) struct Guard {
     /// 遮断容量の判定。None は対象外 (サーマルリレー)。
     pub breaking_verdict: Option<Verdict>,
     /// 超過と、判定していない理由。
-    pub notes: BTreeSet<String>,
+    pub notes: BTreeSet<Text>,
 }
 
 #[derive(Debug, Clone)]
 struct Finding {
     severity: Severity,
     code: &'static str,
-    message: String,
+    message: Text,
     entity_ids: Vec<EntityId>,
 }
 
@@ -95,17 +100,17 @@ enum Reason {
 
 impl Reason {
     /// 保護機器一覧に載せる理由。
-    fn note(self) -> &'static str {
+    fn note(self) -> Text {
         match self {
-            Self::NoDevice | Self::Lead | Self::NotFed | Self::ThroughPart => "電源か負荷とのつながりをたどれない電線は判定していません",
-            Self::NoLoad => "負荷が見つからない戻り側の電線は判定していません",
-            Self::Unprotected => "保護機器を通らない回路と共用する電線は判定していません",
-            Self::Connector => "コネクタの相手側の回路と共用する電線は判定していません",
-            Self::Unrated(_) => "定格電流が未入力か読み取れない保護機器があるため、電線は判定していません",
-            Self::Merged(_) => "ほかの保護機器と電流が合流する電線は判定していません",
-            Self::Paralleled(_) => "極を並列に使う電線は判定していません",
-            Self::NoSize => "太さが未入力の電線は判定していません",
-            Self::NotInTable => "太さが許容電流の表の範囲外の電線は判定していません",
+            Self::NoDevice | Self::Lead | Self::NotFed | Self::ThroughPart => Text::new("電源か負荷とのつながりをたどれない電線は判定していません", "Wires whose connection to a supply or load cannot be traced are not judged"),
+            Self::NoLoad => Text::new("負荷が見つからない戻り側の電線は判定していません", "Return wires with no load found are not judged"),
+            Self::Unprotected => Text::new("保護機器を通らない回路と共用する電線は判定していません", "Wires shared with a circuit that does not pass through a protective device are not judged"),
+            Self::Connector => Text::new("コネクタの相手側の回路と共用する電線は判定していません", "Wires shared with the circuit on the other side of a connector are not judged"),
+            Self::Unrated(_) => Text::new("定格電流が未入力か読み取れない保護機器があるため、電線は判定していません", "Wires are not judged because a protective device has an empty or unreadable rated current"),
+            Self::Merged(_) => Text::new("ほかの保護機器と電流が合流する電線は判定していません", "Wires where current merges with other protective devices are not judged"),
+            Self::Paralleled(_) => Text::new("極を並列に使う電線は判定していません", "Wires using poles in parallel are not judged"),
+            Self::NoSize => Text::new("太さが未入力の電線は判定していません", "Wires with no size are not judged"),
+            Self::NotInTable => Text::new("太さが許容電流の表の範囲外の電線は判定していません", "Wires with a size outside the ampacity table are not judged"),
         }
     }
 }
@@ -120,12 +125,12 @@ enum BreakingGap {
 }
 
 impl BreakingGap {
-    fn note(self) -> &'static str {
+    fn note(self) -> Text {
         match self {
-            Self::NoCapacity => "遮断容量が未入力か読み取れないため、短絡電流との比較は判定していません",
-            Self::NoField => "変圧器と電源装置の出力側は短絡電流を入力できないため、遮断容量は判定していません",
-            Self::NoShortCircuit => "電源の短絡電流が未入力か読み取れないため、遮断容量は判定していません",
-            Self::SeveralSources => "複数の電源の短絡電流の合計は計算しないため、遮断容量は判定していません",
+            Self::NoCapacity => Text::new("遮断容量が未入力か読み取れないため、短絡電流との比較は判定していません", "The breaking capacity is empty or cannot be read, so it is not compared with the short-circuit current"),
+            Self::NoField => Text::new("変圧器と電源装置の出力側は短絡電流を入力できないため、遮断容量は判定していません", "A short-circuit current cannot be entered for the output of transformers and power supplies, so the breaking capacity is not judged"),
+            Self::NoShortCircuit => Text::new("電源の短絡電流が未入力か読み取れないため、遮断容量は判定していません", "The short-circuit current of the supply is empty or cannot be read, so the breaking capacity is not judged"),
+            Self::SeveralSources => Text::new("複数の電源の短絡電流の合計は計算しないため、遮断容量は判定していません", "The total short-circuit current of several supplies is not calculated, so the breaking capacity is not judged"),
         }
     }
 }
@@ -609,7 +614,7 @@ fn judge_wires(topology: &Topology, zones: &Zones, analysis: &mut Analysis) {
             }
             if !reasons.is_empty() {
                 guard.wire_verdict = guard.wire_verdict.max(Verdict::NotJudged);
-                guard.notes.extend(reasons.iter().map(|r| r.note().to_string()));
+                guard.notes.extend(reasons.iter().map(|r| r.note()));
             }
         }
     }
@@ -619,13 +624,16 @@ fn judge_wires(topology: &Topology, zones: &Zones, analysis: &mut Analysis) {
 fn exceeds(topology: &Topology, analysis: &mut Analysis, device: usize, rating: f64, wire: (EntityId, Option<&str>, f64), cap: f64) {
     let (id, core, sq) = wire;
     let name = match (core, topology.sheet.entities.get(&id)) {
-        (Some(core), Some(Entity::Cable(c))) => format!("ケーブル {} の芯 {core} ({sq}sq)", c.reference),
-        _ => format!("電線 {sq}sq"),
+        (Some(core), Some(Entity::Cable(c))) => t!("ケーブル {} の芯 {core} ({sq}sq)", "core {core} of cable {} ({sq} sq)"; c.reference),
+        _ => t!("電線 {sq}sq", "{sq} sq wire"),
     };
     let guard = &mut analysis.guards[device];
-    let message = format!("{} の定格電流 {rating}A が、{name}の許容電流 {cap}A を超えています ({AMPACITY_SHORT})", guard.reference);
+    let message = Text::new(
+        format!("{} の定格電流 {rating}A が、{name}の許容電流 {cap}A を超えています ({AMPACITY_SHORT})", guard.reference),
+        format!("The rated current {rating} A of {} exceeds the ampacity {cap} A of {} ({AMPACITY_SHORT_EN})", guard.reference, name.get(Lang::En)),
+    );
     guard.wire_verdict = Verdict::Excess;
-    guard.notes.insert(format!("定格電流が{name}の許容電流 {cap}A を超えています"));
+    guard.notes.insert(Text::new(format!("定格電流が{name}の許容電流 {cap}A を超えています"), format!("The rated current exceeds the ampacity {cap} A of {}", name.get(Lang::En))));
     analysis.findings.push(Finding { severity: Severity::Warning, code: EXCEEDS_WIRE, message, entity_ids: vec![id, guard.id] });
 }
 
@@ -690,9 +698,9 @@ fn judge_breaking(
         }
         if let Some((source, short)) = largest.filter(|(_, short)| *short > breaking) {
             let guard = &mut analysis.guards[i];
-            let message = format!("{}: 遮断容量 {breaking}kA が、電源 {} の短絡電流 {short}kA より小さい値です", guard.reference, label(source));
+            let message = t!("{}: 遮断容量 {breaking}kA が、電源 {} の短絡電流 {short}kA より小さい値です", "{}: the breaking capacity {breaking} kA is lower than the short-circuit current {short} kA of supply {}"; guard.reference, label(source));
             guard.breaking_verdict = Some(Verdict::Excess);
-            guard.notes.insert("遮断容量が電源の短絡電流より小さい値です".into());
+            guard.notes.insert(Text::new("遮断容量が電源の短絡電流より小さい値です", "The breaking capacity is lower than the short-circuit current of the supply"));
             analysis.findings.push(Finding { severity: Severity::Error, code: BREAKING_CAPACITY, message, entity_ids: vec![id, source.id] });
             continue;
         }
@@ -797,7 +805,7 @@ fn judge_voltage_class(topology: &Topology, defs: &DefIndex, analysis: &mut Anal
             }
             names.join(", ")
         };
-        let message = format!("ネット「{}」に、交流と直流が混在しています (交流: {}、直流: {})", net.name, side(true), side(false));
+        let message = t!("ネット「{}」に、交流と直流が混在しています (交流: {}、直流: {})", "Net \"{}\" has both AC and DC (AC: {}, DC: {})"; net.name, side(true), side(false));
         analysis.findings.push(Finding { severity: Severity::Warning, code: VOLTAGE_CLASS_MIXED, message, entity_ids: ids });
     }
 }
@@ -832,13 +840,13 @@ fn judge_earth(topology: &Topology, defs: &DefIndex, whole: bool, analysis: &mut
             };
             let name = label(s);
             let (severity, code, message) = if net.is_some_and(mated) {
-                let message = format!("{name}: PEのピンがコネクタの相手側につながるため、保護接地は判定していません");
+                let message = t!("{name}: PEのピンがコネクタの相手側につながるため、保護接地は判定していません", "{name}: the PE pin connects to the other side of a connector, so protective earth is not judged");
                 (Severity::Info, NOT_JUDGED, message)
             } else if net.is_some_and(|n| topology.potentials.nets[n].name.eq_ignore_ascii_case("PE")) {
-                let message = format!("{name}: ネット名がPEですが、保護接地の印か電位の指定がないため、保護接地は判定していません");
+                let message = t!("{name}: ネット名がPEですが、保護接地の印か電位の指定がないため、保護接地は判定していません", "{name}: the net is named PE but has no protective earth symbol or potential definition, so protective earth is not judged");
                 (Severity::Info, NOT_JUDGED, message)
             } else {
-                (Severity::Warning, PE_MISSING, format!("{name}: PEのピンが保護接地につながっていません"))
+                (Severity::Warning, PE_MISSING, t!("{name}: PEのピンが保護接地につながっていません", "{name}: the PE pin is not connected to protective earth"))
             };
             analysis.findings.push(Finding { severity, code, message, entity_ids: vec![s.id] });
         }
@@ -847,53 +855,56 @@ fn judge_earth(topology: &Topology, defs: &DefIndex, whole: bool, analysis: &mut
         on_earth(topology, i, pins) && (pins.len() > 1 || !topology.potentials.nets[i].labels.is_empty())
     });
     if let Some(s) = supply.filter(|_| whole && !present) {
-        let message = format!("交流の電源 {} がありますが、図面に保護接地がありません。保護接地が必要か確認してください", label(s));
+        let message = t!("交流の電源 {} がありますが、図面に保護接地がありません。保護接地が必要か確認してください", "There is an AC supply {}, but the drawing has no protective earth. Check whether protective earth is required"; label(s));
         analysis.findings.push(Finding { severity: Severity::Warning, code: PE_MISSING, message, entity_ids: vec![s.id] });
     }
 }
 
 impl Analysis {
     /// 保護機器一覧に載せる、遮断容量を判定していない理由。
-    pub(crate) fn breaking_note(&self, guard: usize) -> &'static str {
+    pub(crate) fn breaking_note(&self, guard: usize) -> Text {
         self.breaking_gaps
             .iter()
             .find(|(_, guards)| guards.binary_search(&guard).is_ok())
-            .map_or("遮断容量と短絡電流が未入力です", |(gap, _)| gap.note())
+            .map_or_else(|| Text::new("遮断容量と短絡電流が未入力です", "Breaking capacity and short-circuit current are empty"), |(gap, _)| gap.note())
     }
 
-    fn skipped_message(&self, reason: Reason, count: usize) -> String {
+    fn skipped_message(&self, reason: Reason, count: usize) -> Text {
         match reason {
-            Reason::NoDevice => format!("保護機器がないため、電線 {count}本は、許容電流と保護機器の定格との比較を判定していません"),
-            Reason::Lead => format!("電源と最初の保護機器の間の電線 {count}本は、上流に保護機器がないため、保護機器の定格との比較を判定していません"),
-            Reason::Unprotected => format!("保護機器を通らずに電源の端子につながる電線 {count}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)"),
-            Reason::ThroughPart => format!("部品を通して電源につながる電線 {count}本 (PLCの出力など) は、保護機器の定格との比較を判定していません"),
-            Reason::Connector => format!("コネクタの相手側の回路の電流が流れる可能性がある戻り側の電線 {count}本は、保護機器の定格との比較を判定していません"),
-            Reason::NoLoad => format!("負荷が見つからない戻り側の電線 {count}本は、保護機器の定格との比較を判定していません"),
-            Reason::NotFed => format!("電源とのつながりをたどれない電線 {count}本は、保護機器の定格との比較を判定していません (コネクタの相手側から給電する回路を含みます)"),
-            Reason::Unrated(i) => format!("{} の定格電流が未入力か読み取れないため、電線 {count}本は定格との比較を判定していません", self.guards[i].reference),
-            Reason::Merged(at) => format!("{} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", self.names(&self.merged[at])),
-            Reason::Paralleled(i) => format!("{} の極を並列に使う電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", self.guards[i].reference),
-            Reason::NoSize => format!("太さ (sq) が未入力の電線 {count}本は、保護機器の定格との比較を判定していません"),
-            Reason::NotInTable => format!("太さが許容電流の表の範囲外の電線 {count}本は、保護機器の定格との比較を判定していません"),
+            Reason::NoDevice => t!("保護機器がないため、電線 {count}本は、許容電流と保護機器の定格との比較を判定していません", "There is no protective device, so {count} wires are not compared between ampacity and protective device rating"),
+            Reason::Lead => t!("電源と最初の保護機器の間の電線 {count}本は、上流に保護機器がないため、保護機器の定格との比較を判定していません", "{count} wires between the supply and the first protective device have no protective device upstream, so they are not compared with a protective device rating"),
+            Reason::Unprotected => t!("保護機器を通らずに電源の端子につながる電線 {count}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)", "{count} wires connected to supply terminals without passing through a protective device are not compared with a protective device rating (the output limit of a power supply is not treated as a protective device)"),
+            Reason::ThroughPart => t!("部品を通して電源につながる電線 {count}本 (PLCの出力など) は、保護機器の定格との比較を判定していません", "{count} wires connected to the supply through a part (such as PLC outputs) are not compared with a protective device rating"),
+            Reason::Connector => t!("コネクタの相手側の回路の電流が流れる可能性がある戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} return wires that may carry current of the circuit on the other side of a connector are not compared with a protective device rating"),
+            Reason::NoLoad => t!("負荷が見つからない戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} return wires with no load found are not compared with a protective device rating"),
+            Reason::NotFed => t!("電源とのつながりをたどれない電線 {count}本は、保護機器の定格との比較を判定していません (コネクタの相手側から給電する回路を含みます)", "{count} wires whose connection to a supply cannot be traced are not compared with a protective device rating (including circuits fed from the other side of a connector)"),
+            Reason::Unrated(i) => t!("{} の定格電流が未入力か読み取れないため、電線 {count}本は定格との比較を判定していません", "The rated current of {} is empty or cannot be read, so {count} wires are not compared with the rating"; self.guards[i].reference),
+            Reason::Merged(at) => {
+                let names = self.names(&self.merged[at]);
+                Text::new(format!("{names} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません"), format!("{count} wires where the current of {} merges are not judged because the sum of ratings exceeds the ampacity", names.get(Lang::En)))
+            }
+            Reason::Paralleled(i) => t!("{} の極を並列に使う電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", "{count} wires using poles of {} in parallel are not judged because the sum of ratings exceeds the ampacity"; self.guards[i].reference),
+            Reason::NoSize => t!("太さ (sq) が未入力の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} wires with no size (sq) are not compared with a protective device rating"),
+            Reason::NotInTable => t!("太さが許容電流の表の範囲外の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} wires with a size outside the ampacity table are not compared with a protective device rating"),
         }
     }
 
     /// 保護機器の参照記号。多いときは先頭だけを書く (指摘は全部の部品を示す)。
-    fn names(&self, ids: &[usize]) -> String {
+    fn names(&self, ids: &[usize]) -> Text {
         const SHOWN: usize = 5;
         let shown = ids.iter().take(SHOWN).map(|&i| self.guards[i].reference.as_str()).collect::<Vec<_>>().join(", ");
         if ids.len() > SHOWN {
-            format!("{shown} ほか{}台", ids.len() - SHOWN)
+            t!("{shown} ほか{}台", "{shown} and {} more"; ids.len() - SHOWN)
         } else {
-            shown
+            shown.into()
         }
     }
 
-    fn add_assumptions(&self, assumptions: &mut Vec<String>) {
+    fn add_assumptions(&self, assumptions: &mut Vec<Text>) {
         if !self.active {
             return;
         }
-        assumptions.push(ASSUMPTION.to_string());
+        assumptions.push(Text::new(ASSUMPTION.0, ASSUMPTION.1));
     }
 
     /// 指摘をシートごとに作る。`others` はほかの検査の指摘で、同じことを2回知らせないために使う。
@@ -919,7 +930,8 @@ impl Analysis {
                 }
             }
             for (sheet_id, found) in sheets {
-                let message = format!("{}: {}", self.names(&found), gap.note());
+                let (names, note) = (self.names(&found), gap.note());
+                let message = Text::new(format!("{names}: {note}"), format!("{}: {}", names.get(Lang::En), note.get(Lang::En)));
                 let entity_ids = found.iter().map(|&i| self.guards[i].id).collect();
                 out.push(Diagnostic { severity: Severity::Info, code: NOT_JUDGED.into(), message, sheet_id, entity_ids });
             }

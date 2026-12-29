@@ -140,7 +140,7 @@ pub struct StrayCore {
     pub cable_id: EntityId,
     pub reference: String,
     pub core: String,
-    pub why: String,
+    pub why: crate::lang::Text,
 }
 
 /// 端子台の渡り1本 (同じ端子台の2つの端子を短絡する)。
@@ -512,7 +512,7 @@ pub fn wire_number_conflicts(sheet: &Sheet, symbols: &[SymbolDef]) -> Vec<WireNu
         .collect()
 }
 
-fn stray(report: &mut PortReport, c: &Cable, core: &CableCore, why: String) {
+fn stray(report: &mut PortReport, c: &Cable, core: &CableCore, why: crate::lang::Text) {
     report.stray_cores.push(StrayCore { cable_id: c.id, reference: c.reference.clone(), core: core.core.clone(), why });
 }
 
@@ -912,13 +912,16 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                             .as_ref()
                             .filter(|x| !node.contacts.contains(x) && !(node.pass && node.contacts.is_empty() && slots.is_port(r)));
                         if let Some(x) = missing {
-                            let list = if node.contacts.is_empty() { "なし".to_string() } else { node.contacts.join(", ") };
-                            stray(&mut report, c, core, format!("接点 {x} は {} にありません (接点: {list})", node.label()));
+                            let list = if node.contacts.is_empty() { crate::lang::Text::new("なし", "none") } else { node.contacts.join(", ").into() };
+                            stray(&mut report, c, core, crate::lang::Text::new(
+                                format!("接点 {x} は {} にありません (接点: {list})", node.label()),
+                                format!("Contact {x} is not on {} (contacts: {})", node.label(), list.get(crate::lang::Lang::En)),
+                            ));
                             Some(slots.single_or_residual(r))
                         } else if !slots.is_port(r) {
                             Some(slots.first[&r])
                         } else if node.contacts.is_empty() && node.pass {
-                            stray(&mut report, c, core, format!("{} はかみ合わせの片側なので、どの接点か決められません", node.label()));
+                            stray(&mut report, c, core, crate::t!("{} はかみ合わせの片側なので、どの接点か決められません", "{} is one half of a mating pair, so the contact cannot be determined"; node.label()));
                             Some(slots.single_or_residual(r))
                         } else if node.contacts.is_empty() {
                             Some(pin_slots(p)[0].0)
@@ -929,8 +932,9 @@ fn build(sheet: &Sheet, symbols: &[SymbolDef], split: bool, jumpers: bool) -> (S
                                 Some(s) => Some(s),
                                 None => {
                                     // 接点の指定があればここに来る前に報告済み
-                                    let why = format!(
+                                    let why = crate::t!(
                                         "{} はポート (接点: {}) ですが、芯に接点の指定が無く、芯の名前もどの接点でもありません",
+                                        "{} is a port (contacts: {}), but the core has no contact assigned and its name matches no contact";
                                         node.label(),
                                         node.contacts.join(", ")
                                     );
@@ -3093,7 +3097,7 @@ mod project_tests {
         project.sheets = vec![one, two];
         let unconnected = |project: &Project| -> Vec<String> {
             let found = crate::verify::verify_project(project);
-            found.into_iter().filter(|d| d.code == "erc.unconnected_pin").map(|d| d.message).collect()
+            found.into_iter().filter(|d| d.code == "erc.unconnected_pin").map(|d| d.message.to_string()).collect()
         };
         assert!(extract_netlist_project(&project).nets.is_empty());
         assert_eq!(unconnected(&project), ["TB1: 未接続のピン: 1, 2, 3", "R1: 未接続のピン: 1, 2"]);
@@ -3149,7 +3153,7 @@ mod project_tests {
         let mut found: Vec<String> = crate::verify::verify_project(&project)
             .into_iter()
             .filter(|d| d.code == "erc.unconnected_pin")
-            .map(|d| d.message)
+            .map(|d| d.message.to_string())
             .collect();
         found.sort();
         assert_eq!(found, ["R1: 未接続のピン: 1", "R2: 未接続のピン: 2"]);

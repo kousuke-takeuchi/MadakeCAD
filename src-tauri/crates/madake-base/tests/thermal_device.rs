@@ -78,7 +78,7 @@ fn a_second_contact_of_one_kind_is_an_error() {
         madake_base::verify::verify_project(placed(symbols).project())
             .into_iter()
             .filter(|d| d.code == "erc.contact_overflow")
-            .map(|d| (d.message, d.entity_ids.len()))
+            .map(|d| (d.message.to_string(), d.entity_ids.len()))
             .collect()
     };
     assert_eq!(over(&THREE), []);

@@ -36,7 +36,7 @@ pub struct NotCalculated {
     pub supply: Option<String>,
     /// `reason` だけでは足りないときの説明の文。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    pub message: Option<crate::lang::Text>,
 }
 
 /// 接点の状態が安定しなかったこと。

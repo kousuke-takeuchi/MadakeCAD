@@ -1,5 +1,7 @@
 //! 定格の読み取りと電線の許容電流。回路計算 (spice)・図面の検証 (verify)・シミュレーション (sim) が同じものを使う。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use crate::model::{Entity, Sheet};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::EntityId;
@@ -36,6 +38,11 @@ const AMPACITY: &[(f64, f64)] = &[
 /// 計算の前提として示す、許容電流の条件。
 pub const AMPACITY_NOTE: &str = "許容電流は、許容電流表「ビニル絶縁銅電線 60℃」(導体の最高許容温度60℃、周囲温度30℃、気中1条布設) の値です。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません。";
 
+/// [`AMPACITY_NOTE`] の英語。
+pub(crate) const AMPACITY_NOTE_EN: &str = "Ampacity values are from the table \"PVC insulated copper wire 60 °C\" (maximum conductor temperature 60 °C, ambient 30 °C, one wire in free air). Derating for insulation type, ambient temperature and bundled wiring is not considered.";
+
+pub(crate) const AMPACITY_SHORT_EN: &str = "values for PVC insulated wire, ambient 30 °C, one wire in free air; derating for insulation type, ambient temperature and bundled wiring is not considered";
+
 /// 許容電流を超えた指摘の末尾に付ける条件。
 pub(crate) const AMPACITY_SHORT: &str = "ビニル絶縁電線、周囲温度30℃、気中1条布設の値。絶縁体の種類、周囲温度、束ね配線による低減は考慮していません";
 
@@ -53,14 +60,14 @@ pub(crate) fn tighter(a: (f64, Option<f64>), b: (f64, Option<f64>)) -> bool {
 }
 
 /// 許容電流の表の範囲外で判定しなかった電線の指摘。
-pub(crate) fn unchecked_message(sq: f64, amps: f64) -> String {
+pub(crate) fn unchecked_message(sq: f64, amps: f64) -> Text {
     let (min, max) = (AMPACITY[0].0, AMPACITY[AMPACITY.len() - 1].0);
-    format!("電線 {sq}sq (電流 {amps:.2}A): 許容電流の表 ({min}〜{max}sq) の範囲外のため、判定していません")
+    t!("電線 {sq}sq (電流 {amps:.2}A): 許容電流の表 ({min}〜{max}sq) の範囲外のため、判定していません", "Wire {sq} sq (current {amps:.2} A): outside the range of the ampacity table ({min} to {max} sq), so it is not judged")
 }
 
 /// 定格電流が未入力のヒューズの指摘。
-pub(crate) fn no_fuse_rating_message(label: &str) -> String {
-    format!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください")
+pub(crate) fn no_fuse_rating_message(label: &str) -> Text {
+    t!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical properties\"")
 }
 
 /// 読み取る値の単位。
@@ -651,7 +658,7 @@ pub struct RatingIssue {
     pub field: String,
     pub text: String,
     pub error: RatingError,
-    pub message: String,
+    pub message: Text,
     /// 回路計算の入力 (電源と変換器の値)。読み取れないと、その部品がある回路を計算しない。
     pub blocks_solve: bool,
 }
@@ -678,33 +685,37 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
 ];
 
 /// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
-fn shown_name(def: Option<&SymbolDef>, key: &str) -> String {
+fn shown_name(def: Option<&SymbolDef>, key: &str) -> Text {
     match def.and_then(|d| crate::electrical::attr_label(d, key)) {
-        Some(name) => format!("「電気特性」の「{name}」"),
-        None => format!("属性 {key} "),
+        Some(name) => Text::new(format!("「電気特性」の「{}」", name.get(Lang::Ja)), format!("\"{}\" in \"Electrical properties\"", name.get(Lang::En))),
+        None => Text::new(format!("属性 {key} "), format!("attribute {key}")),
     }
 }
 
 /// `name`は [`shown_name`]。
-fn attribute_message(label: &str, name: &str, text: &str, unit: Unit, error: RatingError) -> String {
+fn attribute_message(label: &str, name: &Text, text: &str, unit: Unit, error: RatingError) -> Text {
+    let name_en = name.get(Lang::En);
     match error {
         RatingError::Ambiguous => {
-            return format!("{label}: {name}の値「{text}」に数値が複数あります。1つだけ入力してください");
+            return t!("{label}: {name}の値「{text}」に数値が複数あります。1つだけ入力してください", "{label}: the value \"{text}\" of {name_en} has more than one number. Enter only one");
         }
         RatingError::Negative => {
-            return format!("{label}: {name}の値「{text}」が負の値です。0 以上の値を入力してください");
+            return t!("{label}: {name}の値「{text}」が負の値です。0 以上の値を入力してください", "{label}: the value \"{text}\" of {name_en} is negative. Enter a value of 0 or more");
         }
         RatingError::NoQuantity | RatingError::WrongUnit | RatingError::Alternating => {}
     }
-    let how = match unit {
-        Unit::Ampere => "数値と単位 (例: 5A、500mA)",
-        Unit::Volt => "数値と単位 (例: 24V)",
-        Unit::Watt => "数値と単位 (例: 100W)",
-        Unit::Ohm => "数値と単位 (例: 4.7kΩ)",
-        Unit::Sq => "数値と単位 (例: 0.75sq)",
-        Unit::Ratio => "数値 (例: 0.9)",
+    let (how, how_en) = match unit {
+        Unit::Ampere => ("数値と単位 (例: 5A、500mA)", "a number and unit (e.g. 5A, 500mA)"),
+        Unit::Volt => ("数値と単位 (例: 24V)", "a number and unit (e.g. 24V)"),
+        Unit::Watt => ("数値と単位 (例: 100W)", "a number and unit (e.g. 100W)"),
+        Unit::Ohm => ("数値と単位 (例: 4.7kΩ)", "a number and unit (e.g. 4.7kΩ)"),
+        Unit::Sq => ("数値と単位 (例: 0.75sq)", "a number and unit (e.g. 0.75sq)"),
+        Unit::Ratio => ("数値 (例: 0.9)", "a number (e.g. 0.9)"),
     };
-    format!("{label}: {name}の値「{text}」を定格として読み取れません。{how} で入力してください")
+    Text::new(
+        format!("{label}: {name}の値「{text}」を定格として読み取れません。{how} で入力してください"),
+        format!("{label}: the value \"{text}\" of {name_en} cannot be read as a rating. Enter it as {how_en}"),
+    )
 }
 
 fn not_negative(value: f64) -> Result<f64, RatingError> {
@@ -728,7 +739,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             "value" => true,
             _ => false,
         };
-        let mut push = |field: &str, text: &str, error: RatingError, message: String| {
+        let mut push = |field: &str, text: &str, error: RatingError, message: Text| {
             out.push(RatingIssue {
                 entity_id: s.id,
                 reference: s.reference.clone(),
@@ -748,16 +759,17 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                 Some(text) => (supply_key, text),
                 None => ("value", s.value.as_str()),
             };
-            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
+            let message = t!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です", "{label}: AC supplies are not included in the DC circuit calculation, so the circuits with this part are \"not evaluated\"");
             push(field, text, RatingError::Alternating, message);
         }
         if def.as_ref().is_some_and(|d| d.id == "ac_source" || d.id == "ac3_source") {
-            let message = format!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です");
+            let message = t!("{label}: 交流の電源は直流の回路計算に含めないため、この部品がある回路は「未評価」です", "{label}: AC supplies are not included in the DC circuit calculation, so the circuits with this part are \"not evaluated\"");
             push("value", s.value.as_str(), RatingError::Alternating, message);
         }
         for &(key, unit) in ATTRIBUTES {
             let Some(text) = filled(key) else { continue };
             let name = shown_name(def.as_deref(), key);
+            let name_en = name.get(Lang::En);
             let read = match key {
                 "rating_a" => rated_current(text),
                 "pickup_ratio" | "dropout_ratio" => parse_share(text),
@@ -766,10 +778,10 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
             if let Err(error) = read.and_then(not_negative) {
                 push(key, text, error, attribute_message(label, &name, text, unit, error));
             } else if key == "eta" && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
-                let message = format!("{label}: {name}の値「{text}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください");
+                let message = t!("{label}: {name}の値「{text}」を効率として使えません。0 より大きく 1 以下の数値 (例: 0.9) を入力してください", "{label}: the value \"{text}\" of {name_en} cannot be used as an efficiency. Enter a number greater than 0 and at most 1 (e.g. 0.9)");
                 push(key, text, RatingError::NoQuantity, message);
             } else if matches!(key, "pickup_ratio" | "dropout_ratio") && !read.is_ok_and(|v| v > 0.0 && v <= 1.0) {
-                let message = format!("{label}: {name}の値「{text}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください");
+                let message = t!("{label}: {name}の値「{text}」を使えません。0% より大きく 100% 以下の値 (例: 85%) を入力してください", "{label}: the value \"{text}\" of {name_en} cannot be used. Enter a value greater than 0% and at most 100% (e.g. 85%)");
                 push(key, text, RatingError::NoQuantity, message);
             }
         }
@@ -779,12 +791,12 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         let value = s.value.as_str();
         if value.trim().is_empty() {
             if is_converter && filled("v_out").is_none() {
-                let message = format!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください");
+                let message = t!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください", "{label}: the output voltage is empty, so the circuits with this converter are not calculated. Enter \"Output voltage\" in \"Electrical properties\"");
                 push("value", value, RatingError::NoQuantity, message);
             }
             continue;
         }
-        let mut check_value = |read: Result<f64, RatingError>, message: String| {
+        let mut check_value = |read: Result<f64, RatingError>, message: Text| {
             if let Err(error) = read.and_then(not_negative) {
                 push("value", value, error, message);
             }
@@ -792,17 +804,18 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         if crate::spice::is_fuse(def) && filled("rating_a").is_none() {
             check_value(
                 rated_current(value),
-                format!("{label}: 値「{value}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください"),
+                t!("{label}: 値「{value}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current cannot be read from the value \"{value}\". Enter \"Rated current\" in \"Electrical properties\""),
             );
         }
-        let source_message = |what: &str, key: &str| {
-            format!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。「電気特性」の「{key}」を入力してください")
+        let source_message = |what: (&str, &str), key: (&str, &str)| {
+            let ((what, what_en), (key, key_en)) = (what, key);
+            t!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。「電気特性」の「{key}」を入力してください", "{label}: the {what_en} cannot be read from the value \"{value}\", so the circuits with this part are not calculated. Enter \"{key_en}\" in \"Electrical properties\"")
         };
         if is_source && filled("voltage").is_none() && !alternating {
-            check_value(supply_voltage(value, SupplyKind::Source), source_message("電源電圧", "電圧"));
+            check_value(supply_voltage(value, SupplyKind::Source), source_message(("電源電圧", "supply voltage"), ("電圧", "Voltage")));
         }
         if is_converter && filled("v_out").is_none() && !alternating {
-            check_value(supply_voltage(value, SupplyKind::Converter), source_message("出力電圧", "出力電圧"));
+            check_value(supply_voltage(value, SupplyKind::Converter), source_message(("出力電圧", "output voltage"), ("出力電圧", "Output voltage")));
         }
         // 負荷の値の電流が1つに決まらない (コイルの値の電流は接点の定格なので読まない)
         let coil = crate::relay_xref::relay_role(&s.symbol_id) == Some(crate::relay_xref::RelayRole::Coil);
@@ -812,7 +825,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                     "value",
                     value,
                     error,
-                    format!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください"),
+                    t!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください", "{label}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical properties\""),
                 );
             }
         }

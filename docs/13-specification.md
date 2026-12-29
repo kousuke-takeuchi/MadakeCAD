@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7376 specification clauses** across 6 areas.
+**7395 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -878,6 +878,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 - A file from before panel sheets had a scale opens with every sheet at 1:1. <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
+
+### lang
+
+- Only the tag "ja" selects Japanese; every other display language gets English. <sub>`only_ja_is_japanese`</sub>
+- A message is written out in Japanese unless English was asked for; text without English stays as it is. <sub>`localize_picks_the_language`</sub>
 
 ### leader
 
@@ -2610,6 +2615,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A variant copy keeps the paper, title block, revision rows, sheet kind and note height of the original and every entity, with a new sheet id, new entity ids, the label in its name, a mark saying which sheet it copies, and a complete old-to-new id map. <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
 - A leader note in the copy points at the copy of its target, so the copy is a valid sheet on its own: the target exists, nothing points outside the sheet, and the project's own verification finds no missing leader target. <sub>`duplicate_repoints_leader_lines_inside_the_copy`</sub>
 - While variant copies exist, the cross-reference addresses (`/2.B3`) of neither the original nor the copies change, because the copies do not count as another sheet carrying the same reference. <sub>`variant_copies_do_not_grow_cross_reference_addresses`</sub>
+- A run started in English names its sheets "Variant A", "Variant B", and the same run in Japanese names them 案A, 案B. <sub>`variant_sheets_are_named_in_the_language_of_the_start`</sub>
 - Starting a run with N variants yields N RestoreSheet commands appended after the existing sheets, each with its own label and id map; N outside 1..=4 is rejected. <sub>`start_builds_one_restore_sheet_per_variant`</sub>
 - Adopting a variant writes moved entities back under their original ids, deletes what the variant removed, adds what it created with fresh ids, leaves untouched entities alone, and finally removes every variant sheet. <sub>`adopt_maps_changes_back_to_original_ids`</sub>
 - Adopting an unchanged variant only removes the variant sheets: the leader note counts as unchanged although its target id differs between the copy and the original. <sub>`adopting_an_unchanged_variant_only_removes_sheets`</sub>
@@ -3904,6 +3910,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes. <sub>`export_report_writes_the_manufacturing_outputs`</sub>
+- GET /api/v1/verify with lang=en returns the messages in English, and without lang in Japanese, with the same codes. <sub>`verify_returns_english_messages_when_asked`</sub>
 
 ### Circuit macros (REST)
 
@@ -4567,11 +4574,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumber does not claim zero wires when it numbered connections instead of whole nets. <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- Without --lang the output is Japanese, and --lang en is accepted before or after the subcommand. <sub>`lang_is_a_global_option`</sub>
+- With --json the app is asked for the same texts in both languages, so --lang does not change the JSON. <sub>`json_output_does_not_depend_on_the_language`</sub>
+- With --lang en the errors the command raises itself, and its own replies, are in English. <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link API client
 
 - The arrange body sends options only with a channel width, and widens the maximum gap to the channel when the channel is above the default 20 mm. <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - The CLI talks to http://127.0.0.1:<port>/api/v1 (loopback only). <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- Requests carry the language only for English, so a Japanese run sends what it sent before. <sub>`language_is_sent_only_for_english`</sub>
 - endpoint() joins the base URL with a relative path. <sub>`endpoint_appends_path`</sub>
 - The netlist URL has no query string when no sheet is specified. <sub>`netlist_url_omits_query_without_sheet`</sub>
 - Sheet selection uses the sheet_id query parameter, matching the server. <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4625,6 +4636,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net in conflict is shown as 不一致, not as 不明. <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - An AC result is headed as an AC calculation and lists the current, voltage and drop of each part. <sub>`an_ac_result_lists_the_parts`</sub>
 - An AC result without any calculated load is shown as not evaluated. <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- With --lang en every summary, table and note is in English; only names the user entered may be Japanese. <sub>`every_summary_is_in_english`</sub>
+- Without --lang every summary stays Japanese. <sub>`every_summary_is_japanese_by_default`</sub>
+- English output uses the same words as the app: electrical check, and a space between a number and its unit. <sub>`english_output_uses_the_terms_of_the_app`</sub>
+- Counts in English sentences use the singular for one and the plural otherwise. <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- With --lang en, the help of the command and of every subcommand has no Japanese text. <sub>`every_help_screen_has_english_text`</sub>
+- The English command reads the same arguments as the Japanese one: only the descriptions differ. <sub>`english_help_keeps_the_arguments`</sub>
+- Every subcommand and option with Japanese help has its own English help, so a new option without a translation is noticed. <sub>`every_option_has_its_own_english_help`</sub>
+- Where the English help writes the accepted values in its sentence, it names every value the option accepts. <sub>`english_help_names_every_accepted_value`</sub>
+- The English help says that the reports of a PDF book follow the order they are listed in, as the Japanese help does. <sub>`english_help_says_reports_follow_the_given_order`</sub>
+- The help stays Japanese unless English is asked for, with either spelling of the option. <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## Frontend (editor UI)
@@ -6850,6 +6874,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves a popup that already fits where it opened <sub>`keeping an open popup inside the window`</sub>
 - moves again when the popup grows while it is open <sub>`keeping an open popup inside the window`</sub>
 - stops watching the size when the popup closes <sub>`keeping an open popup inside the window`</sub>
+
+### relocalize
+
+- asks again for the shown verification and simulation results when the display language changes <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

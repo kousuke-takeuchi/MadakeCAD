@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::Text;
+
 /// 知らせの種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -17,15 +19,15 @@ pub enum NoteKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
     pub kind: NoteKind,
-    pub message: String,
+    pub message: Text,
 }
 
 impl Note {
-    pub fn check(message: impl Into<String>) -> Self {
+    pub fn check(message: impl Into<Text>) -> Self {
         Note { kind: NoteKind::NeedsCheck, message: message.into() }
     }
 
-    pub fn changed(message: impl Into<String>) -> Self {
+    pub fn changed(message: impl Into<Text>) -> Self {
         Note { kind: NoteKind::Changed, message: message.into() }
     }
 }

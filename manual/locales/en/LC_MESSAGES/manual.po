@@ -1817,6 +1817,10 @@ msgid "表示中のシートが案の数だけ複製され、「シート名 · 
 msgstr "The shown sheet is duplicated once per variant, and the copies are added with names such as \"Sheet name · Variant A\" (シート名 · 案A). **Tidy variants** appears at the bottom of the screen. A separate conversation runs for each variant at the same time."
 
 #: how-to/agent/variants
+msgid "表示言語が日本語以外の場合、追加するシートは「シート名 · Variant A」のような名前になります。名前は追加した時点の言語で決まります。"
+msgstr "When the display language is not Japanese, the added sheets have names like \"Sheet name · Variant A\". The name is set in the language in use when the sheet is added."
+
+#: how-to/agent/variants
 msgid "複数の整え案を比較して採用する"
 msgstr "Compare several tidy variants and adopt one"
 
@@ -1847,6 +1851,10 @@ msgstr "`madake.exe` in the MadakeCAD installation folder"
 #: how-to/automation/cli
 msgid "MadakeCADをインストールしていること。"
 msgstr "MadakeCAD is installed."
+
+#: how-to/automation/cli
+msgid "`--lang <言語>`"
+msgstr "`--lang <language>`"
 
 #: how-to/automation/cli
 msgid "`--port <番号>`"
@@ -1972,6 +1980,10 @@ msgstr "The following message is shown, and the exit code is 1. The message is i
 #: how-to/automation/cli
 msgid "端子台の一覧を表示する"
 msgstr "Show the list of terminal strips"
+
+#: how-to/automation/cli
+msgid "表示の言語を指定します。英語で表示する場合は `en` を指定します。"
+msgstr "Selects the display language. Specify `en` to display English."
 
 #: how-to/automation/cli
 msgid "部品DBを検索する"
@@ -13782,6 +13794,10 @@ msgid "日本語"
 msgstr "Japanese"
 
 #: how-to/settings/language
+msgid "検証の指摘、回路計算の説明、端子台のチェックの指摘も、表示言語で表示します。中国語、スペイン語、フランス語、ドイツ語では英語です。言語を変更すると、表示中の結果も切り替わります。利用者が入力した名称や文字は翻訳しません。"
+msgstr "Verification findings, circuit calculation notes and terminal block check findings are also shown in the display language. In Chinese, Spanish, French, and German they are shown in English. When you change the language, the results on screen change too. Names and text that you typed are not translated."
+
+#: how-to/settings/language
 msgid "画面の表示言語を日本語などに変更します。"
 msgstr "Change the display language of the screens."
 
@@ -22012,6 +22028,10 @@ msgid "DXFだけで使えます。既定は名前に `WIRE` を含むレイヤ�
 msgstr "Can be used only with DXF. The default is the layers whose names contain `WIRE`."
 
 #: reference/cli-commands
+msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`--json` の出力と終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
+msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. The `--json` output and the exit codes do not change. The messages quoted on this page are the Japanese ones."
+
+#: reference/cli-commands
 msgid "`.mdkproj`、`.kicad_sch`、`.dxf` のファイルです（必須）。"
 msgstr "A `.mdkproj`, `.kicad_sch`, or `.dxf` file (required)."
 
@@ -22057,8 +22077,8 @@ msgid "`terminal-chart`、`terminal-diagram` の対象を1台に限定します�
 msgstr "Limits the target of `terminal-chart` and `terminal-diagram` to one strip. The default is all strips."
 
 #: reference/cli-commands
-msgid "madake [--port <番号>] [--json] <サブコマンド>\n"
-msgstr "madake [--port <number>] [--json] <subcommand>\n"
+msgid "madake [--port <番号>] [--json] [--lang <言語>] <サブコマンド>\n"
+msgstr "madake [--port <number>] [--json] [--lang <language>] <subcommand>\n"
 
 #: reference/cli-commands
 msgid "madake netlist --sheet <シートID>\n"
@@ -22116,6 +22136,10 @@ msgstr "Targets all wire numbers."
 #: reference/cli-commands
 msgid "つながりが一致し、ラベルのはみ出しもなければ0。それ以外は1です。"
 msgstr "0 if the connections match and no label sticks out. Otherwise 1."
+
+#: reference/cli-commands
+msgid "アプリから受け取る文章の一部は、`--lang en` でも日本語で表示されることがあります。電位の食い違い、引き直さなかった理由、読み込みと書き出しの注意、アプリが返すエラーの内容が該当します。"
+msgstr "Some text received from the app can be displayed in Japanese even with `--lang en`. This applies to potential mismatches, the reasons why nets were not rerouted, import and export notices, and the details of errors returned by the app."
 
 #: reference/cli-commands
 msgid "アプリのポートです。"
@@ -22427,6 +22451,10 @@ msgstr "Can be specified more than once. The default is all nets."
 #: reference/cli-commands
 msgid "行の順は図面の内容だけで決まります。配線とケーブルの芯の接続（読み順で最初の端子からたどる順）の後に、端子台のジャンパ、嵌合したコネクタの内部の接続が並びます。接続がないデータは端子の番号の順です。"
 msgstr "The order of the rows depends only on the content of the drawing. The connections of wires and cable cores (in the order traced from the first terminal in reading order) are followed by the jumpers of terminal strips and the internal connections of mated connectors. Data with no connection is in the order of terminal numbers."
+
+#: reference/cli-commands
+msgid "表示の言語を指定します。`ja`は日本語、`en`は英語です。"
+msgstr "Selects the display language. `ja` is Japanese and `en` is English."
 
 #: reference/cli-commands
 msgid "計算ケースです。既定はなしです。"

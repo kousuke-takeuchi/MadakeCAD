@@ -12,7 +12,9 @@ use crate::geometry::Point;
 use crate::model::{Entity, Sheet, SheetId};
 use crate::cable_cross::CrossCores;
 use crate::netlist::{on_wire, pin_positions, same_point as near, sheet_netlist, Net, SheetNetlist, CONNECT_EPS};
-use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT};
+use crate::lang::{Lang, Text};
+use crate::t;
+use crate::rating::{ampacity, rating_issues, unchecked_message, AMPACITY_SHORT, AMPACITY_SHORT_EN};
 use crate::relay_xref::{relay_role, RelayRole};
 use crate::spice::{is_fuse, load_current, potential_groups, ContactMode, DeckOptions, SpiceDeck, SpiceError};
 use crate::symbol::{ContactKind, ContactPosition, SimRole, SymbolDef};
@@ -26,16 +28,25 @@ pub enum SolveStatus {
     Solved,
     /// 回路計算を実行したが失敗した。
     Failed {
-        reason: String,
+        reason: Text,
         #[serde(default)]
         cause: FailCause,
     },
     /// 回路計算を実行していない。
     NotRun {
-        reason: String,
+        reason: Text,
         #[serde(default)]
         cause: NotRunCause,
     },
+}
+
+impl crate::lang::Localize for SolveStatus {
+    fn localize(&mut self, lang: Lang) {
+        match self {
+            SolveStatus::Solved => {}
+            SolveStatus::Failed { reason, .. } | SolveStatus::NotRun { reason, .. } => reason.localize(lang),
+        }
+    }
 }
 
 /// 回路計算が失敗した理由の分類。計算プログラムが無いのは [`NotRunCause::NoSolver`]。
@@ -68,11 +79,19 @@ pub struct VerifyReport {
     pub diagnostics: Vec<Diagnostic>,
     pub solve: SolveStatus,
     /// 計算の前提。電流と電圧を評価していなければ空。
-    pub assumptions: Vec<String>,
+    pub assumptions: Vec<Text>,
     /// この検証で行う検査の種類の数。盤レイアウトだけの図面では盤の検査だけ、検査するものがなければ 0。
     pub checks: CheckCounts,
     /// 一部の回路だけを近似計算で判定し、ほかの回路は回路計算の結果で判定したか。
     pub partial: bool,
+}
+
+impl crate::lang::Localize for VerifyReport {
+    fn localize(&mut self, lang: Lang) {
+        self.diagnostics.iter_mut().for_each(|d| d.localize(lang));
+        self.solve.localize(lang);
+        self.assumptions.localize(lang);
+    }
 }
 
 /// 検査の種類の数。
@@ -191,7 +210,7 @@ fn report_linked(sheet: &Sheet, symbols: &[SymbolDef], cross: &CrossCores, exe: 
         return VerifyReport {
             diagnostics: Vec::new(),
             solve: SolveStatus::NotRun {
-                reason: "盤レイアウトシートは回路計算の対象外です".into(),
+                reason: crate::lang::Text::new("盤レイアウトシートは回路計算の対象外です", "Panel layout sheets are not subject to circuit calculation"),
                 cause: NotRunCause::NotApplicable,
             },
             assumptions: Vec::new(),
@@ -328,27 +347,30 @@ fn report_scoped(
 
     let mut assumptions = Vec::new();
     if solved.has_source {
-        let mut note = |severity: Severity, code: &str, message: String| {
+        let mut note = |severity: Severity, code: &str, message: Text| {
             diagnostics.push(Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: Vec::new() });
         };
         match &solved.status {
             SolveStatus::Solved => {}
-            SolveStatus::Failed { reason, .. } if partly => note(Severity::Warning, "elec.solve_failed", format!("{reason}。")),
+            SolveStatus::Failed { reason, .. } if partly => note(Severity::Warning, "elec.solve_failed", sentence(reason)),
             SolveStatus::Failed { reason, .. } => note(
                 Severity::Warning,
                 "elec.solve_failed",
-                format!("回路計算に失敗しました。電流と電圧は近似計算で判定しています (原因: {reason})"),
+                Text::new(
+                    format!("回路計算に失敗しました。電流と電圧は近似計算で判定しています (原因: {reason})"),
+                    format!("The circuit calculation failed. Current and voltage are judged by approximate calculation (cause: {})", reason.get(Lang::En)),
+                ),
             ),
             SolveStatus::NotRun { .. } => note(
                 Severity::Info,
                 "elec.approximate_mode",
-                "ngspiceが見つからないため、電流と電圧は近似計算で判定しています。ngspiceを導入すると回路計算で判定します".into(),
+                crate::lang::Text::new("ngspiceが見つからないため、電流と電圧は近似計算で判定しています。ngspiceを導入すると回路計算で判定します", "ngspice was not found, so current and voltage are judged by approximate calculation. Install ngspice to judge by circuit calculation"),
             ),
         }
         assumptions = crate::sim::assumptions_for(ContactMode::AllClosed { changeover: ContactPosition::Rest }, &sheet.electrical);
         for note in contact_notes(&plans.iter().map(|p| &p.1).collect::<Vec<_>>()) {
             if note.assumed {
-                assumptions.push(format!("{}。", note.message));
+                assumptions.push(sentence(&note.message));
             }
             diagnostics.push(Diagnostic {
                 severity: note.severity,
@@ -358,10 +380,10 @@ fn report_scoped(
                 entity_ids: note.contacts,
             });
         }
-        let mut note = |severity: Severity, code: &str, message: String| {
+        let mut note = |severity: Severity, code: &str, message: Text| {
             diagnostics.push(Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: Vec::new() });
         };
-        note(Severity::Info, "elec.assumptions", format!("計算の前提: {}", assumptions.join(" ")));
+        note(Severity::Info, "elec.assumptions", assumptions_message(&assumptions));
     } else {
         let defs = crate::symbol::DefIndex::new(symbols);
         let has_load = sheet
@@ -371,26 +393,40 @@ fn report_scoped(
         // 交流の電源だけのときは、その電源と負荷ごとの指摘が理由を示す
         if has_load && ac_sources.is_empty() {
             let message = match scope {
-                Scope::Sheet => "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します",
-                Scope::Project => "電源がないため、電流と電圧は計算していません",
+                Scope::Sheet => Text::new(
+                    "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します",
+                    "This sheet has no power supply, so current and voltage are not calculated. Circuits supplied from another sheet are calculated by the project-wide verification",
+                ),
+                Scope::Project => Text::new("電源がないため、電流と電圧は計算していません", "There is no power supply, so current and voltage are not calculated"),
             };
             diagnostics.push(Diagnostic {
                 severity: Severity::Info,
                 code: "elec.not_evaluated".into(),
-                message: message.into(),
+                message,
                 sheet_id: sheet.id,
                 entity_ids: Vec::new(),
             });
         }
         if !ac_sources.is_empty() {
-            let reason = format!("計算できる電源がありません。交流の電源は計算しません: {}", part_names(sheet, &ac_sources));
+            let reason = t!("計算できる電源がありません。交流の電源は計算しません: {}", "There is no power supply that can be calculated. AC supplies are not calculated: {}"; part_names(sheet, &ac_sources));
             solved.status = SolveStatus::NotRun { reason, cause: NotRunCause::NoSource };
         } else if scope == Scope::Project {
-            solved.status = SolveStatus::NotRun { reason: "プロジェクトに電源がありません".into(), cause: NotRunCause::NoSource };
+            solved.status = SolveStatus::NotRun { reason: crate::lang::Text::new("プロジェクトに電源がありません", "The project has no power supply"), cause: NotRunCause::NoSource };
         }
     }
     let checks = CheckCounts { drawing: SHEET_CHECKS.len(), electrical: ELECTRICAL_CHECKS.len() };
     VerifyReport { diagnostics, solve: solved.status, assumptions, checks, partial: partly }
+}
+
+/// 文を「。」(英語は ".") で終える。
+fn sentence(text: &Text) -> Text {
+    Text::new(format!("{text}。"), format!("{}.", text.get(Lang::En)))
+}
+
+/// 「計算の前提」の指摘の文。
+fn assumptions_message(assumptions: &[Text]) -> Text {
+    let all = Text::join(assumptions, " ", " ");
+    Text::new(format!("計算の前提: {all}"), format!("Calculation assumptions: {}", all.get(Lang::En)))
 }
 
 /// 部品の参照記号 (無ければシンボルの種類) を並べた文字。
@@ -407,9 +443,9 @@ fn part_names(sheet: &Sheet, ids: &BTreeSet<EntityId>) -> String {
 }
 
 /// 値を読み取れない部品につながる回路だけを、近似計算で判定したことの説明。
-fn partly_reason(sheet: &Sheet, skipped: &BTreeSet<EntityId>) -> String {
+fn partly_reason(sheet: &Sheet, skipped: &BTreeSet<EntityId>) -> Text {
     let names = part_names(sheet, skipped);
-    format!("電源か変換器の値を読み取れないため、{names} につながる回路は近似計算で判定しています。ほかの回路は回路計算の結果で判定しています")
+    t!("電源か変換器の値を読み取れないため、{names} につながる回路は近似計算で判定しています。ほかの回路は回路計算の結果で判定しています", "The value of a supply or converter cannot be read, so the circuits connected to {names} are judged by approximate calculation. Other circuits are judged by the circuit calculation results")
 }
 
 /// 値を読み取れない電源と変換器 (`skipped`) を外して解いた結果での電気検証。
@@ -665,9 +701,9 @@ fn project_report_with(project: &crate::model::Project, exe: Option<&std::path::
     diags.extend(crate::connection::conflict_diagnostics(charts.table()));
     diags.extend(crate::connection_data::diagnostics(project, charts.table()));
     if let Some(note) = crate::net_sequence::calculation_note(charts.table()).filter(|_| !electrical.assumptions.is_empty()) {
-        electrical.assumptions.push(note.into());
+        electrical.assumptions.push(note.clone());
         for d in diags.iter_mut().filter(|d| d.code == "elec.assumptions") {
-            d.message.push_str(&format!(" {note}"));
+            d.message.push(&format!(" {note}"), &format!(" {}", note.get(Lang::En)));
         }
     }
     crate::device_function::name_terminals(project, &mut diags);
@@ -733,7 +769,7 @@ fn project_electrical(sheets: &[SheetNets], exe: Option<&std::path::Path>, drops
     let Some(first) = sheets.first() else {
         return VerifyReport {
             diagnostics: Vec::new(),
-            solve: SolveStatus::NotRun { reason: "回路図シートがありません".into(), cause: NotRunCause::NotApplicable },
+            solve: SolveStatus::NotRun { reason: Text::new("回路図シートがありません", "There is no schematic sheet"), cause: NotRunCause::NotApplicable },
             assumptions: Vec::new(),
             checks: CheckCounts::default(),
             partial: false,
@@ -789,10 +825,7 @@ fn project_label_conflicts(netlist: &crate::xref::ProjectNetlist) -> Vec<Diagnos
         diags.push(Diagnostic {
             severity: Severity::Error,
             code: LABEL_CONFLICT.into(),
-            message: format!(
-                "1つのネットに異なるネットラベルが混在しています: {}",
-                net.label_names.join(", ")
-            ),
+            message: t!("1つのネットに異なるネットラベルが混在しています: {}", "One net has different net labels: {}"; net.label_names.join(", ")),
             sheet_id,
             entity_ids,
         });
@@ -844,10 +877,7 @@ fn project_contact_poles(project: &crate::model::Project, netlist: &crate::xref:
         diags.push(Diagnostic {
             severity: Severity::Error,
             code: CONTACT_POLE_REPEATED.into(),
-            message: format!(
-                "コネクタ {reference} の極 {pole} の接点が、別々の{}つのネットにあります。極の番号を変えるか、同じネットにつなぐ",
-                by_net.len()
-            ),
+            message: t!("コネクタ {reference} の極 {pole} の接点が、別々の{}つのネットにあります。極の番号を変えるか、同じネットにつなぐ", "The contacts of pole {pole} of connector {reference} are on {} separate nets. Change the pole number or connect them to the same net"; by_net.len()),
             sheet_id: members[0].0,
             entity_ids: members.iter().map(|(_, id)| *id).collect(),
         });
@@ -953,14 +983,17 @@ fn duplicate_reference_findings(
         }
         let devices: std::collections::BTreeSet<_> = members.iter().filter_map(|m| m.device).collect();
         let message = if relay && coils > 1 {
-            format!("リレー {reference} のコイルが{coils}個あります。コイルは1つの参照記号に1個だけ置けます")
+            t!("リレー {reference} のコイルが{coils}個あります。コイルは1つの参照記号に1個だけ置けます", "Relay {reference} has {coils} coils. Only one coil can be placed per reference")
         } else if devices.len() > 1 {
-            format!("{reference} を{}つのデバイスで使用しています", devices.len())
+            t!("{reference} を{}つのデバイスで使用しています", "{reference} is used by {} devices"; devices.len())
         } else if sheets.len() > 1 {
             let names: Vec<String> = sheets.iter().map(|id| sheet_name(*id)).collect();
-            format!("参照記号 {reference} が{}回使われています (シート: {})", members.len(), names.join("、"))
+            Text::new(
+                format!("参照記号 {reference} が{}回使われています (シート: {})", members.len(), names.join("、")),
+                format!("Reference {reference} is used {} times (sheets: {})", members.len(), names.join(", ")),
+            )
         } else {
-            format!("参照記号 {reference} が{}回使われています", members.len())
+            t!("参照記号 {reference} が{}回使われています", "Reference {reference} is used {} times"; members.len())
         };
         diags.push(Diagnostic {
             severity: Severity::Error,
@@ -1047,14 +1080,11 @@ fn wire_number_findings<'a>(
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: WIRE_NUMBER_CONFLICT.into(),
-                message: format!(
-                    "1つのネットに異なる線番があります: {}",
-                    numbers
+                message: t!("1つのネットに異なる線番があります: {}", "One net has different wire numbers: {}"; numbers.clone()
                         .into_iter()
                         .map(|number| if across { with_sheets(&sheet_of, &numbered, number) } else { number.to_string() })
                         .collect::<Vec<_>>()
-                        .join(", ")
-                ),
+                        .join(", ")),
                 sheet_id: numbered[0].0,
                 entity_ids: numbered.iter().map(|(_, id)| *id).collect(),
             });
@@ -1069,7 +1099,7 @@ fn wire_number_findings<'a>(
         for (_, id) in &uses {
             *nets_of.entry(*id).or_default() += 1;
         }
-        let mut push = |code: &str, message: String| {
+        let mut push = |code: &str, message: Text| {
             diags.push(Diagnostic {
                 severity: Severity::Error,
                 code: code.into(),
@@ -1080,11 +1110,11 @@ fn wire_number_findings<'a>(
         };
         // 1つの線番が切れて2つ以上のネットに分かれた
         if nets_of.values().any(|n| *n >= 2) {
-            push(WIRE_NUMBER_SHARED, format!("線番 {number} を持つ配線が、別々の{}つのネットに分かれています", groups.len()));
+            push(WIRE_NUMBER_SHARED, t!("線番 {number} を持つ配線が、別々の{}つのネットに分かれています", "Wires with wire number {number} are split into {} separate nets"; groups.len()));
         }
         // 同じ文字の線番が2つ以上ある
         if nets_of.len() >= 2 {
-            push(WIRE_NUMBER_DUPLICATE, format!("線番 {number} が、別々の{}つのネットに使われています", groups.len()));
+            push(WIRE_NUMBER_DUPLICATE, t!("線番 {number} が、別々の{}つのネットに使われています", "Wire number {number} is used on {} separate nets"; groups.len()));
         }
     }
     diags
@@ -1150,7 +1180,7 @@ fn connection_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: WIRE_NUMBER_CONFLICT.into(),
-                message: format!("1つの接続に異なる線番があります: {}", own.into_iter().collect::<Vec<_>>().join(", ")),
+                message: t!("1つの接続に異なる線番があります: {}", "One connection has different wire numbers: {}"; own.clone().into_iter().collect::<Vec<_>>().join(", ")),
                 sheet_id: numbered[0].0,
                 entity_ids: numbered.iter().map(|w| w.1).collect(),
             });
@@ -1170,7 +1200,7 @@ fn connection_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
         let wires: Vec<(SheetId, EntityId)> = list.iter().flat_map(|h| h.wires.iter().copied()).collect();
         let sheet_id = wires.first().map(|w| w.0).or_else(|| list[0].sheets.first().copied());
         let Some(sheet_id) = sheet_id else { continue };
-        let mut push = |code: &str, message: String| {
+        let mut push = |code: &str, message: Text| {
             diags.push(Diagnostic {
                 severity: Severity::Error,
                 code: code.into(),
@@ -1180,9 +1210,9 @@ fn connection_wire_numbers(project: &crate::model::Project) -> Vec<Diagnostic> {
             });
         };
         if ids.len() >= 2 {
-            push(WIRE_NUMBER_DUPLICATE, format!("線番 {text} が、別々の{}つの接続に使われています", list.len()));
+            push(WIRE_NUMBER_DUPLICATE, t!("線番 {text} が、別々の{}つの接続に使われています", "Wire number {text} is used on {} separate connections"; list.len()));
         } else if nets.len() >= 2 {
-            push(WIRE_NUMBER_SHARED, format!("線番 {text} を持つ接続が、別々の{}つのネットに分かれています", nets.len()));
+            push(WIRE_NUMBER_SHARED, t!("線番 {text} を持つ接続が、別々の{}つのネットに分かれています", "The connections with wire number {text} are split into {} separate nets"; nets.len()));
         }
     }
     diags
@@ -1226,10 +1256,7 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
                 diags.push(Diagnostic {
                     severity: Severity::Error,
                     code: VIEW_PIN_REPEATED.into(),
-                    message: format!(
-                        "{reference} のピン {pin} を{}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く",
-                        owners.len()
-                    ),
+                    message: t!("{reference} のピン {pin} を{}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く", "{} part views output pin {pin} of {reference}. Place each pin on only one part view"; owners.len()),
                     sheet_id: owners[0].0,
                     entity_ids: owners.iter().map(|(_, id)| *id).collect(),
                 });
@@ -1241,10 +1268,7 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: VIEW_PART_MISMATCH.into(),
-                message: format!(
-                    "{reference} の部分表示で型番が食い違っています: {}",
-                    distinct.into_iter().collect::<Vec<_>>().join(", ")
-                ),
+                message: t!("{reference} の部分表示で型番が食い違っています: {}", "The part views of {reference} have different part numbers: {}"; distinct.clone().into_iter().collect::<Vec<_>>().join(", ")),
                 sheet_id: with_part[0].0,
                 entity_ids: with_part.iter().map(|(_, id, _, _)| *id).collect(),
             });
@@ -1325,7 +1349,7 @@ struct Solve {
     /// シートに電源がある (電流と電圧を評価する)。
     has_source: bool,
     /// 回路計算から外した部品・開路にした部品 (計算に失敗しても残す)。
-    device_warnings: Vec<(EntityId, String)>,
+    device_warnings: Vec<(EntityId, Text)>,
 }
 
 /// 導通部品として橋を張るシンボルか (役割があれば役割、無ければカテゴリ)。
@@ -1497,7 +1521,7 @@ impl ContactPlan {
 #[derive(Debug, Clone)]
 pub(crate) struct ContactNote {
     pub(crate) severity: Severity,
-    pub(crate) message: String,
+    pub(crate) message: Text,
     pub(crate) contacts: Vec<EntityId>,
     /// 計算の前提にも載せる。
     assumed: bool,
@@ -1505,12 +1529,12 @@ pub(crate) struct ContactNote {
 
 /// 接点を分けて計算したこと、計算しきれなかったこと、分けられなかったことの通知。
 pub(crate) fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
-    let mut groups: Vec<String> = Vec::new();
+    let mut groups: Vec<(String, String)> = Vec::new();
     let mut unclosed: Vec<&str> = Vec::new();
     let (mut split, mut left_out, mut stuck) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     for plan in plans {
         for group in &plan.groups {
-            let name = group.join("・");
+            let name = (group.join("・"), group.join("/"));
             if !groups.contains(&name) {
                 groups.push(name);
             }
@@ -1525,34 +1549,34 @@ pub(crate) fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
         stuck.extend(plan.undecided.iter().copied());
     }
     let mut notes = Vec::new();
-    let mut note = |severity, message: String, contacts: BTreeSet<EntityId>, assumed| {
+    let mut note = |severity, message: Text, contacts: BTreeSet<EntityId>, assumed| {
         notes.push(ContactNote { severity, message, contacts: contacts.into_iter().collect(), assumed });
     };
     if !groups.is_empty() {
-        let message = format!(
-            "接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {}。同時に閉じる可能性がある場合は、電源が短絡します",
-            groups.join("、")
+        let message = Text::new(
+            format!("接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {}。同時に閉じる可能性がある場合は、電源が短絡します", groups.iter().map(|g| g.0.as_str()).collect::<Vec<_>>().join("、")),
+            format!("Closing all contacts would short the supply, so the following contacts are treated as never closed at the same time (interlock) and calculated in separate combinations: {}. If they can close at the same time, the supply is shorted", groups.iter().map(|g| g.1.as_str()).collect::<Vec<_>>().join(", ")),
         );
         note(Severity::Info, message, split, true);
     }
     if !unclosed.is_empty() {
-        let message = format!(
-            "接点の組み合わせが多いため、一部の組み合わせを計算していません ({} を閉じた状態)。これらの接点を通る電流は判定していません",
-            unclosed.join("、")
-        );
+        let message = t!("接点の組み合わせが多いため、一部の組み合わせを計算していません ({} を閉じた状態)。これらの接点を通る電流は判定していません", "There are too many contact combinations, so some are not calculated (with {} closed). The current through these contacts is not judged"; unclosed.join(", "));
         note(Severity::Warning, message, left_out, true);
     }
     if !stuck.is_empty() {
-        let message = "接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています";
-        note(Severity::Warning, message.into(), stuck, false);
+        let message = Text::new(
+            "接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています",
+            "Closing all contacts shorts the supply. No combination of contacts that never close together could be determined, so the circuit is calculated with all contacts closed",
+        );
+        note(Severity::Warning, message, stuck, false);
     }
     notes
 }
 
 /// ngspiceで解く。解けないときは理由を状態に残す。
 fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) -> Solve {
-    let not_run = |reason: &str, cause: NotRunCause, has_source: bool| Solve {
-        status: SolveStatus::NotRun { reason: reason.into(), cause },
+    let not_run = |reason: Text, cause: NotRunCause, has_source: bool| Solve {
+        status: SolveStatus::NotRun { reason, cause },
         result: None,
         has_source,
         device_warnings: Vec::new(),
@@ -1568,7 +1592,7 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
                     let references: Vec<&str> = devices.iter().filter_map(|d| d.1.split(':').next()).collect();
                     return Solve {
                         status: SolveStatus::Failed {
-                            reason: format!("電源か変換器の値を読み取れません ({})", references.join(", ")),
+                            reason: t!("電源か変換器の値を読み取れません ({})", "The value of a supply or converter cannot be read ({})"; references.join(", ")),
                             cause: FailCause::Deck,
                         },
                         result: None,
@@ -1577,12 +1601,12 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
                     };
                 }
             };
-            return Solve { device_warnings, ..not_run("このシートに電源がありません", NotRunCause::NoSource, false) };
+            return Solve { device_warnings, ..not_run(crate::lang::Text::new("このシートに電源がありません", "This sheet has no power supply"), NotRunCause::NoSource, false) };
         }
     };
     let device_warnings = deck.device_warnings.clone();
     let Some(exe) = exe else {
-        return Solve { device_warnings, ..not_run("ngspiceが見つかりません", NotRunCause::NoSolver, true) };
+        return Solve { device_warnings, ..not_run(crate::lang::Text::new("ngspiceが見つかりません", "ngspice was not found"), NotRunCause::NoSolver, true) };
     };
     match crate::ngspice::run_op(exe, &deck.deck, &deck.nodes) {
         Ok(voltages) => Solve {
@@ -1601,16 +1625,16 @@ fn simulate(deck: Result<SpiceDeck, SpiceError>, exe: Option<&std::path::Path>) 
 }
 
 /// 指摘に載せる失敗の原因。ngspiceのエラー終了は出力全体が入っているので、エラーの1行だけにする。
-fn short_reason(error: &crate::ngspice::NgspiceError) -> String {
+fn short_reason(error: &crate::ngspice::NgspiceError) -> Text {
     let crate::ngspice::NgspiceError::Failed(output) = error else {
-        return error.to_string();
+        return error.text();
     };
     let mut lines = output.lines().map(str::trim).filter(|l| !l.is_empty());
     let find = |word: &str| lines.clone().find(|l| l.to_ascii_lowercase().contains(word));
     let line = find("fatal").or_else(|| find("error")).or_else(|| lines.next_back());
     match line {
-        Some(line) => format!("ngspiceがエラー終了しました: {}", line.chars().take(200).collect::<String>()),
-        None => "ngspiceがエラー終了しました".into(),
+        Some(line) => t!("ngspiceがエラー終了しました: {}", "ngspice exited with an error: {}"; line.chars().take(200).collect::<String>()),
+        None => crate::lang::Text::new("ngspiceがエラー終了しました", "ngspice exited with an error"),
     }
 }
 
@@ -1638,7 +1662,9 @@ pub(crate) fn is_conductor(def: &SymbolDef) -> bool {
 /// 6端子の三相電動機のシンボル。結線 (スター、デルタ) ごとの計算はしないので、負荷にしない。
 pub(crate) const SIX_LEAD_MOTOR_ID: &str = "motor_3ph_6t";
 /// [`SIX_LEAD_MOTOR_ID`]を判定しない理由。
-pub(crate) const SIX_LEAD_MOTOR_REASON: &str = "6端子の電動機は、結線 (スター、デルタ) ごとの計算に対応していないため、判定していません";
+pub(crate) fn six_lead_motor_reason() -> Text {
+    Text::new("6端子の電動機は、結線 (スター、デルタ) ごとの計算に対応していないため、判定していません", "Calculation for each connection (star, delta) of a 6-terminal motor is not supported, so it is not judged")
+}
 
 /// 負荷 (電流を消費する部品)。
 pub(crate) fn is_load(def: &SymbolDef) -> bool {
@@ -1660,8 +1686,8 @@ struct Supply {
     volts: Option<f64>,
 }
 
-fn unevaluated_message(count: usize) -> String {
-    format!("長さが未入力の電線が {count} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します")
+fn unevaluated_message(count: usize) -> Text {
+    t!("長さが未入力の電線が {count} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します", "{count} wires have no length. Voltage drop is not calculated for these wires. Enter the wire lengths to calculate it")
 }
 
 /// 給電する電源を1つに決められない負荷の指摘。
@@ -1670,7 +1696,7 @@ fn no_supply_finding(sheet_id: SheetId, label: &str, load: EntityId) -> Finding 
         diagnostic: Diagnostic {
             severity: Severity::Info,
             code: VOLTAGE_DROP_NO_SUPPLY.into(),
-            message: format!("{label}: 給電する電源を1つに決められないため、電圧降下は判定していません"),
+            message: t!("{label}: 給電する電源を1つに決められないため、電圧降下は判定していません", "{label}: the supply cannot be narrowed down to one, so voltage drop is not judged"),
             sheet_id,
             entity_ids: vec![load],
         },
@@ -1707,11 +1733,8 @@ fn voltage_drop_finding(
     let diagnostic = Diagnostic {
         severity: Severity::Warning,
         code: VOLTAGE_DROP.into(),
-        message: format!(
-            "{label}: 電源から負荷までの電圧降下 {drop:.2}V ({:.1}%) が、許容値 {limit:.2}V (電源電圧 {volts}V の {}%) を超えています (往復の合計)",
-            drop / supply_volts * 100.0,
-            percent,
-        ),
+        message: t!("{label}: 電源から負荷までの電圧降下 {drop:.2}V ({:.1}%) が、許容値 {limit:.2}V (電源電圧 {volts}V の {}%) を超えています (往復の合計)", "{label}: the voltage drop from the supply to the load, {drop:.2} V ({:.1}%), exceeds the limit of {limit:.2} V ({}% of the {volts} V supply voltage) (total of both directions)"; drop / supply_volts * 100.0,
+            percent),
         sheet_id,
         entity_ids,
     };
@@ -1758,7 +1781,7 @@ impl DcLoad {
 }
 
 /// プロジェクトの直流の負荷の計算値。検証と同じく、回路図シートを1枚にまとめ、接点を閉じた状態で計算する。
-pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> Result<BTreeMap<EntityId, DcLoad>, String> {
+pub(crate) fn dc_loads(project: &crate::model::Project, exe: &std::path::Path) -> Result<BTreeMap<EntityId, DcLoad>, Text> {
     let project = &*crate::device_view::distinct_view(project);
     let project = &*crate::connection_data::with_connection_lengths(project);
     let resolved: Vec<std::borrow::Cow<Sheet>> = project
@@ -1946,7 +1969,9 @@ fn solved_voltage_drops(
 }
 
 /// 太さが未入力の電線の指摘。
-pub(crate) const NO_SIZE_MESSAGE: &str = "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません";
+pub(crate) fn no_size_message() -> Text {
+    Text::new("電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません", "The wire size (sq) is empty, so ampacity and voltage drop are not judged")
+}
 
 /// 電気検証。`nets` は `sheet` のネットリスト。
 fn electrical(
@@ -1959,12 +1984,12 @@ fn electrical(
 ) -> Vec<Finding> {
     let defs = crate::symbol::DefIndex::new(symbols);
     let mut found: Vec<Finding> = Vec::new();
-    let rated = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>, magnitude: f64| Finding {
+    let rated = |severity: Severity, code: &str, message: Text, ids: Vec<EntityId>, magnitude: f64| Finding {
         diagnostic: Diagnostic { severity, code: code.into(), message, sheet_id: sheet.id, entity_ids: ids },
         magnitude,
         key: None,
     };
-    let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| rated(severity, code, message, ids, 0.0);
+    let diag = |severity: Severity, code: &str, message: Text, ids: Vec<EntityId>| rated(severity, code, message, ids, 0.0);
 
     // (シンボルid, ピン番号) → ネット番号 (ポートのピンは接点ごとに複数のネットに入る)
     let mut pin_net: BTreeMap<(EntityId, &str), Vec<usize>> = BTreeMap::new();
@@ -2041,7 +2066,7 @@ fn electrical(
                 continue;
             }
             let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
-            found.push(diag(Severity::Warning, NOT_JUDGED, format!("{label}: {SIX_LEAD_MOTOR_REASON}"), vec![s.id]));
+            found.push(diag(Severity::Warning, NOT_JUDGED, { let why = six_lead_motor_reason(); Text::new(format!("{label}: {why}"), format!("{label}: {}", why.get(Lang::En))) }, vec![s.id]));
         }
     }
 
@@ -2063,12 +2088,12 @@ fn electrical(
             None if opts.attr(s, "current_a").is_none_or(|t| t.trim().is_empty()) && !unreadable_values.contains(&s.id) => {
                 // コイルの値の電流は接点の定格とみなして読まない
                 let coil = crate::relay_xref::relay_role(&def.id) == Some(crate::relay_xref::RelayRole::Coil);
-                let field = if coil { "コイル電流" } else { "定格電流" };
-                let how = if coil { "値の電圧と電力 (例: DC24V 0.9W)" } else { "値 (例: 24V 5W、0.5A)" };
+                let (field, field_en) = if coil { ("コイル電流", "Coil current") } else { ("定格電流", "Rated current") };
+                let (how, how_en) = if coil { ("値の電圧と電力 (例: DC24V 0.9W)", "as voltage and power in the value (e.g. DC24V 0.9W)") } else { ("値 (例: 24V 5W、0.5A)", "in the value (e.g. 24V 5W, 0.5A)") };
                 found.push(diag(
                     Severity::Info,
                     "elec.no_current_attr",
-                    format!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください"),
+                    t!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください", "{label}: the current is empty, so it was left out of the current calculation. Enter it in \"{field_en}\" in \"Electrical properties\" or {how_en}"),
                     vec![s.id],
                 ));
             }
@@ -2091,9 +2116,9 @@ fn electrical(
         let message = if is_fuse(&def) && opts.fuse_rating_missing(s) {
             crate::rating::no_fuse_rating_message(label)
         } else if !is_fuse(&def) && crate::protection::is_guard(&def) && opts.fuse_rating(s).is_none() {
-            format!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください")
+            t!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty or cannot be read, so the rating of the protective device is not judged. Enter \"Rated current\" in \"Electrical properties\"")
         } else if converter && unreadable_supplies.contains(&s.id) {
-            format!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています")
+            t!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています", "{label}: the converter value cannot be read, so the ampacity and voltage drop of the input side wires are judged without the input current of this converter")
         } else {
             continue;
         };
@@ -2115,7 +2140,7 @@ fn electrical(
             let label = if s.reference.is_empty() { s.symbol_id.as_str() } else { s.reference.as_str() };
             if crate::sim::alternating_coil(&opts, s) {
                 if volts > 1.0 {
-                    let message = format!("{label}: 交流のコイルのため、直流の回路では判定していません");
+                    let message = t!("{label}: 交流のコイルのため、直流の回路では判定していません", "{label}: AC coil, so it is not judged in the DC circuit");
                     found.push(diag(Severity::Info, NOT_JUDGED, message, vec![s.id]));
                 }
                 continue;
@@ -2127,10 +2152,7 @@ fn electrical(
             if volts <= rated_v * 0.1 || volts >= pickup - 1e-6 {
                 continue;
             }
-            let message = format!(
-                "{label}: コイルの電圧 {volts:.1}V が、動作電圧 {pickup:.1}V (定格 {rated_v}V の{}%) に届きません",
-                (ratio * 1000.0).round() / 10.0
-            );
+            let message = t!("{label}: コイルの電圧 {volts:.1}V が、動作電圧 {pickup:.1}V (定格 {rated_v}V の{}%) に届きません", "{label}: the coil voltage {volts:.1} V does not reach the pickup voltage {pickup:.1} V ({}% of the {rated_v} V rating)"; (ratio * 1000.0).round() / 10.0);
             found.push(rated(Severity::Warning, "elec.coil_voltage", message, vec![s.id], (pickup - volts) / rated_v));
         }
     }
@@ -2257,7 +2279,7 @@ fn electrical(
             found.push(diag(
                 Severity::Info,
                 NOT_JUDGED,
-                format!("{label}: 交流の電源につながるため、電流と電圧は判定していません"),
+                t!("{label}: 交流の電源につながるため、電流と電圧は判定していません", "{label}: connected to an AC supply, so current and voltage are not judged"),
                 vec![s.id],
             ));
             unreachable.insert(s.id);
@@ -2266,14 +2288,14 @@ fn electrical(
             found.push(diag(
                 Severity::Info,
                 NOT_JUDGED,
-                format!("{label}: 計算できる電源につながっていないため、電流と電圧は判定していません"),
+                t!("{label}: 計算できる電源につながっていないため、電流と電圧は判定していません", "{label}: not connected to a supply that can be calculated, so current and voltage are not judged"),
                 vec![s.id],
             ));
         } else if !all_pins_wired || dead {
             found.push(diag(
                 Severity::Warning,
                 "elec.unreachable_load",
-                format!("{label}: 電源から到達できません (断線または開路)"),
+                t!("{label}: 電源から到達できません (断線または開路)", "{label}: cannot be reached from the supply (broken or open circuit)"),
                 vec![s.id],
             ));
             unreachable.insert(s.id);
@@ -2311,13 +2333,13 @@ fn electrical(
                 continue;
             }
             if w.sq <= 0.0 {
-                found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
+                found.push(diag(Severity::Info, "elec.wire_unchecked", no_size_message(), vec![w.id]));
             } else {
                 match ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if *amps > cap + 1e-9 => found.push(rated(
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
+                        t!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", "The current {amps:.2} A exceeds the ampacity {cap} A of the {} sq wire ({AMPACITY_SHORT_EN})"; w.sq),
                         vec![w.id],
                         *amps,
                     )),
@@ -2341,18 +2363,19 @@ fn electrical(
                 continue;
             }
             let head = format!("ケーブル {} の芯 {core}", c.reference);
+            let head_en = format!("core {core} of cable {}", c.reference);
             let (severity, code, message) = if sq <= 0.0 {
-                let message = format!("{head}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません");
+                let message = t!("{head}: 太さ (sq) が未入力のため、許容電流と電圧降下は判定していません", "{head_en}: the size (sq) is empty, so ampacity and voltage drop are not judged");
                 (Severity::Info, "elec.wire_unchecked", message)
             } else {
                 match ampacity(sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => (
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", sq),
+                        t!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", "The current {amps:.2} A exceeds the ampacity {cap} A of {head_en} ({} sq) ({AMPACITY_SHORT_EN})"; sq),
                     ),
                     Some(_) => continue,
-                    None => (Severity::Info, "elec.wire_unchecked", format!("{head}: {}", unchecked_message(sq, amps))),
+                    None => (Severity::Info, "elec.wire_unchecked", { let why = unchecked_message(sq, amps); Text::new(format!("{head}: {why}"), format!("{head_en}: {}", why.get(Lang::En))) }),
                 }
             };
             let mut finding = rated(severity, code, message, vec![c.id], amps);
@@ -2381,16 +2404,14 @@ fn electrical(
             }
             let rating = opts.fuse_rating(s);
             let Some(rating) = rating else { continue };
-            let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
+            let (fallback, what, what_en) = if is_fuse(&def) { ("fuse", "ヒューズ", "fuse") } else { ("breaker", "保護機器の", "protective device") };
             let amps = comp_amps.get(&s.id).copied().unwrap_or(0.0);
             let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
             if amps > rating + 1e-9 {
                 found.push(rated(
                     Severity::Warning,
                     "elec.fuse_rating",
-                    format!(
-                        "{label}: 電流 {amps:.2}A が{what}定格 {rating}A を超えています (シミュレーション値)"
-                    ),
+                    t!("{label}: 電流 {amps:.2}A が{what}定格 {rating}A を超えています (シミュレーション値)", "{label}: the current {amps:.2} A exceeds the {what_en} rating of {rating} A (simulated value)"),
                     vec![s.id],
                     amps,
                 ));
@@ -2408,7 +2429,7 @@ fn electrical(
                 found.push(diag(
                     Severity::Info,
                     LOAD_NOT_ENERGIZED,
-                    format!("{label}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません"),
+                    t!("{label}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません", "{label}: no current flows in the calculation under these conditions. Because of the contact combination no current flows in this circuit, so wire size and voltage drop are not judged"),
                     vec![s.id],
                 ));
             }
@@ -2445,17 +2466,14 @@ fn electrical(
             let Some(Entity::Wire(w)) = sheet.entities.get(wid) else { continue };
             if w.sq <= 0.0 {
                 if amps > 1e-6 {
-                    found.push(diag(Severity::Info, "elec.wire_unchecked", NO_SIZE_MESSAGE.into(), vec![w.id]));
+                    found.push(diag(Severity::Info, "elec.wire_unchecked", no_size_message(), vec![w.id]));
                 }
             } else {
                 match ampacity(w.sq).map(|a| a * sheet.electrical.reduction_factor) {
                     Some(cap) if amps > cap + 1e-9 => found.push(diag(
                         Severity::Error,
                         "elec.wire_ampacity",
-                        format!(
-                            "電線 {}sq (ネット {}) の許容電流 {cap}A を、負荷電流 {amps:.2}A が超えています ({AMPACITY_SHORT})",
-                            w.sq, net.name
-                        ),
+                        t!("電線 {}sq (ネット {}) の許容電流 {cap}A を、負荷電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", "The load current {amps:.2} A exceeds the ampacity {cap} A of the {} sq wire (net {}) ({AMPACITY_SHORT_EN})"; w.sq, net.name),
                         vec![w.id],
                     )),
                     Some(_) => {}
@@ -2553,7 +2571,7 @@ fn electrical(
             found.push(diag(
                 Severity::Info,
                 NOT_JUDGED,
-                format!("{label}: 電源の電圧を読み取れないため、電圧降下は判定していません"),
+                t!("{label}: 電源の電圧を読み取れないため、電圧降下は判定していません", "{label}: the supply voltage cannot be read, so voltage drop is not judged"),
                 vec![s.id],
             ));
             continue;
@@ -2578,7 +2596,7 @@ fn electrical(
             _ => LoadDrop { approximate: true, ..LoadDrop::judged(s.id, label, volts, drop, finding.is_some()) },
         });
         if let Some(mut finding) = finding {
-            finding.diagnostic.message.push_str(" (近似計算)");
+            finding.diagnostic.message.push(" (近似計算)", " (approximate calculation)");
             found.push(finding);
         }
     }
@@ -2609,7 +2627,7 @@ fn electrical(
         }
         let rating = opts.fuse_rating(s);
         let Some(rating) = rating else { continue };
-        let (fallback, what) = if is_fuse(&def) { ("fuse", "ヒューズ") } else { ("breaker", "保護機器の") };
+        let (fallback, what, what_en) = if is_fuse(&def) { ("fuse", "ヒューズ", "fuse") } else { ("breaker", "保護機器の", "protective device") };
         let label = if s.reference.is_empty() { fallback } else { s.reference.as_str() };
         let max_amps = nets_of(s, &def)
             .into_iter()
@@ -2619,7 +2637,7 @@ fn electrical(
             found.push(diag(
                 Severity::Warning,
                 "elec.fuse_rating",
-                format!("{label}: 負荷電流 {max_amps}A が{what}定格 {rating}A を超えています"),
+                t!("{label}: 負荷電流 {max_amps}A が{what}定格 {rating}A を超えています", "{label}: the load current {max_amps} A exceeds the {what_en} rating of {rating} A"),
                 vec![s.id],
             ));
         }
@@ -2701,7 +2719,7 @@ fn erc(
     let nets = &netlist.nets;
     let defs = crate::symbol::DefIndex::new(symbols);
     let mut diags = Vec::new();
-    let diag = |severity: Severity, code: &str, message: String, ids: Vec<EntityId>| Diagnostic {
+    let diag = |severity: Severity, code: &str, message: Text, ids: Vec<EntityId>| Diagnostic {
         severity,
         code: code.into(),
         message,
@@ -2732,10 +2750,7 @@ fn erc(
             diags.push(diag(
                 Severity::Error,
                 CONTACT_POLE_REPEATED,
-                format!(
-                    "コネクタ {reference} の極 {pole} の接点が、別々の{}つのネットにあります。極の番号を変えるか、同じネットにつなぐ",
-                    by_net.len()
-                ),
+                t!("コネクタ {reference} の極 {pole} の接点が、別々の{}つのネットにあります。極の番号を変えるか、同じネットにつなぐ", "The contacts of pole {pole} of connector {reference} are on {} separate nets. Change the pole number or connect them to the same net"; by_net.len()),
                 by_net.values().flatten().copied().collect(),
             ));
         }
@@ -2763,7 +2778,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.unconnected_pin",
-                format!("{label}: 未接続のピン: {}", unconnected.join(", ")),
+                t!("{label}: 未接続のピン: {}", "{label}: unconnected pins: {}"; unconnected.join(", ")),
                 vec![s.id],
             ));
         }
@@ -2772,7 +2787,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.empty_net_name",
-                format!("電源の印に値 (ネット名) が入っていません ({})", s.symbol_id),
+                t!("電源の印に値 (ネット名) が入っていません ({})", "A power symbol has no value (net name) ({})"; s.symbol_id),
                 vec![s.id],
             ));
         }
@@ -2781,7 +2796,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.empty_reference",
-                format!("参照記号が未設定のシンボル ({})", s.symbol_id),
+                t!("参照記号が未設定のシンボル ({})", "Symbol with no reference ({})"; s.symbol_id),
                 vec![s.id],
             ));
         }
@@ -2793,7 +2808,7 @@ fn erc(
                 diags.push(diag(
                     Severity::Error,
                     crate::pin_groups::PIN_GROUP_UNSUPPORTED,
-                    format!("{label}: 実機ブロック表示のシンボルにはピングループ括弧を描けません"),
+                    t!("{label}: 実機ブロック表示のシンボルにはピングループ括弧を描けません", "{label}: pin group brackets cannot be drawn on a symbol shown as a device block"),
                     vec![s.id],
                 ));
             }
@@ -2804,7 +2819,7 @@ fn erc(
                 diags.push(diag(
                     Severity::Error,
                     &issue.code,
-                    format!("{label} のピングループ「{}」: {}", issue.text, issue.message),
+                    Text::new(format!("{label} のピングループ「{}」: {}", issue.text, issue.message), format!("Pin group \"{}\" of {label}: {}", issue.text, issue.message.get(Lang::En))),
                     vec![s.id],
                 ));
             }
@@ -2820,7 +2835,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.leader_target_missing",
-                format!("注記「{}」の引き出し先が見つかりません (対象が削除されています)", t.text),
+                t!("注記「{}」の引き出し先が見つかりません (対象が削除されています)", "The leader target of note \"{}\" was not found (the target has been deleted)"; t.text),
                 vec![t.id],
             ));
         }
@@ -2894,7 +2909,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.dangling_wire",
-                format!("どこにも接続されていないワイヤ端点があります ({dangling}箇所)"),
+                t!("どこにも接続されていないワイヤ端点があります ({dangling}箇所)", "There are wire ends connected to nothing ({dangling})"),
                 vec![w.id],
             ));
         }
@@ -2905,7 +2920,7 @@ fn erc(
         diags.push(diag(
             Severity::Warning,
             WIRE_OVERLAP,
-            format!("別々のネットの配線が、同じ直線の上で重なっています ({}本)。つながっていませんが、図面では1本の線に見えます", ids.len()),
+            t!("別々のネットの配線が、同じ直線の上で重なっています ({}本)。つながっていませんが、図面では1本の線に見えます", "Wires of different nets overlap on the same straight line ({}). They are not connected, but the drawing shows them as one line"; ids.len()),
             ids,
         ));
     }
@@ -2931,7 +2946,7 @@ fn erc(
                 diags.push(diag(
                     Severity::Warning,
                     PIN_ON_WIRE,
-                    format!("{label} のピン {pin}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください"),
+                    t!("{label} のピン {pin}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください", "{label} pin {pin}: connected in the middle of a wire. To connect it, place a junction. Otherwise move the wire away"),
                     vec![s.id, w.id],
                 ));
                 reported.insert(pin);
@@ -2949,10 +2964,7 @@ fn erc(
         diags.push(diag(
             Severity::Warning,
             DANGLING_LABEL,
-            format!(
-                "ネットラベル {} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません)",
-                l.name
-            ),
+            t!("ネットラベル {} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません)", "Net label {} is on neither a wire nor a pin (this label is not connected to any net)"; l.name),
             vec![l.id],
         ));
     }
@@ -2965,10 +2977,7 @@ fn erc(
             diags.push(diag(
                 Severity::Error,
                 LABEL_CONFLICT,
-                format!(
-                    "1つのネットに異なるネットラベルが混在しています: {}",
-                    names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
-                ),
+                t!("1つのネットに異なるネットラベルが混在しています: {}", "One net has different net labels: {}"; names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
                 tag.label_ids.iter().copied().collect(),
             ));
         }
@@ -2990,7 +2999,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 OUTSIDE_PAPER,
-                format!("用紙 ({paper_w}×{paper_h}mm) の外に出ています"),
+                t!("用紙 ({paper_w}×{paper_h}mm) の外に出ています", "Outside the paper ({paper_w}×{paper_h} mm)"),
                 vec![e.id()],
             ));
         }
@@ -4568,7 +4577,7 @@ mod tests {
         let found = with_code(&r, "elec.assumptions");
         assert_eq!(found.len(), 1, "{:?}", r.diagnostics);
         assert_eq!(found[0].severity, Severity::Info);
-        assert_eq!(found[0].message, format!("計算の前提: {}", expected.join(" ")));
+        assert_eq!(found[0].message, format!("計算の前提: {}", expected.iter().map(|a| a.as_str()).collect::<Vec<_>>().join(" ")));
     }
 
     /// A sheet with a load but no power source says that current and voltage were not calculated.
@@ -6793,7 +6802,7 @@ mod tests {
     /// 指摘のうち、部品か電線がこのシートにあるもの (コード、対象、文)。長さが未入力の電線は全シートで1件なので除く。
     fn findings_on(sheet: &Sheet, diags: &[Diagnostic]) -> Vec<(String, Vec<EntityId>, String)> {
         let own = |d: &&Diagnostic| d.code.starts_with("elec.") && d.code != VOLTAGE_DROP_UNEVALUATED && d.entity_ids.first().is_some_and(|id| sheet.entities.contains_key(id));
-        let mut out: Vec<_> = diags.iter().filter(own).map(|d| (d.code.clone(), d.entity_ids.clone(), d.message.clone())).collect();
+        let mut out: Vec<_> = diags.iter().filter(own).map(|d| (d.code.clone(), d.entity_ids.clone(), d.message.to_string())).collect();
         out.sort();
         out
     }

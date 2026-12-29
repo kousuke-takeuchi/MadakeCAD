@@ -174,7 +174,7 @@ fn the_timer_lamp_circuit() {
     assert_eq!((on(&d, &r, "K1"), on(&d, &r, "L1"), on(&d, &r, "L2")), (false, false, true), "{:?}", r.warnings);
     let r = d.solve(&["SW1"]).unwrap();
     assert_eq!((on(&d, &r, "K1"), on(&d, &r, "L1"), on(&d, &r, "L2")), (true, false, true), "{:?}", r.warnings);
-    assert!(r.warnings.contains(&"K1: 限時接点は、設定時間の経過前の状態で計算しています".to_string()), "{:?}", r.warnings);
+    assert!(r.warnings.iter().any(|w| w == "K1: 限時接点は、設定時間の経過前の状態で計算しています"), "{:?}", r.warnings);
     assert!(!r.auto_operated.contains(&"K1".to_string()));
     let r = d.solve(&["SW1", "K1"]).unwrap();
     assert_eq!((on(&d, &r, "K1"), on(&d, &r, "L1"), on(&d, &r, "L2")), (true, true, false), "{:?}", r.warnings);
@@ -182,7 +182,7 @@ fn the_timer_lamp_circuit() {
     // 電圧がない状態で操作すると、経過後として計算することを知らせる
     let r = d.solve(&["K1"]).unwrap();
     assert_eq!((on(&d, &r, "L1"), on(&d, &r, "L2")), (true, false));
-    assert!(r.warnings.contains(&"K1: コイルに電圧がない状態で、設定時間の経過後として計算しています".to_string()), "{:?}", r.warnings);
+    assert!(r.warnings.iter().any(|w| w == "K1: コイルに電圧がない状態で、設定時間の経過後として計算しています"), "{:?}", r.warnings);
 }
 
 /// The off-delay contacts follow the coil and stay switched when the timer is operated without voltage.
@@ -205,7 +205,7 @@ fn an_off_delay_timer() {
     let r = d.solve(&["K1"]).unwrap();
     // 限時接点だけが切り替わったままで、遅延のない接点はコイルに従う
     assert_eq!((on(&d, &r, "L1"), on(&d, &r, "L2")), (true, false), "{:?}", r.warnings);
-    assert!(r.warnings.contains(&"K1: コイルに電圧がない状態で、設定時間の経過前として計算しています".to_string()), "{:?}", r.warnings);
+    assert!(r.warnings.iter().any(|w| w == "K1: コイルに電圧がない状態で、設定時間の経過前として計算しています"), "{:?}", r.warnings);
 }
 
 /// A flicker circuit of two on-delay timers settles for every combination of operated timers.

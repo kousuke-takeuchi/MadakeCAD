@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7376仕様項目**。
+全6領域・**7395仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -878,6 +878,11 @@
 - 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 - 盤レイアウトの尺度が無かった頃のファイルは、全てのシートが1:1で開く。 <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
+
+### lang
+
+- タグ "ja" だけが日本語で、ほかの表示の言語は英語になる。 <sub>`only_ja_is_japanese`</sub>
+- 文章は英語を指定しなければ日本語で出力し、英語を持たない文章は変えない。 <sub>`localize_picks_the_language`</sub>
 
 ### leader
 
@@ -2610,6 +2615,7 @@
 - 案の複製は用紙・表題欄・改訂欄・シート種別・注記文字高と全エンティティを元のまま持ち、シートidとエンティティidだけ新しく、名前にラベルが付き、どのシートの複製かの印が付き、元id→新idの対応表が全要素分できる。 <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
 - 複製の引き出し線つき注記は「複製側の対象」を指すので、複製だけで成り立つ正しいシートになる。対象は複製の中に実在し、シートの外を指す参照は残らず、図面検証も引き出し線の対象欠落を出さない。 <sub>`duplicate_repoints_leader_lines_inside_the_copy`</sub>
 - 案の複製がある間も、元シートと各案のシート間クロスリファレンス住所 (`/2.B3`) は増えない。複製は「同じ参照記号を持つ別シート」として数えないため。 <sub>`variant_copies_do_not_grow_cross_reference_addresses`</sub>
+- 英語で開始した案のシートは「Variant A」「Variant B」という名前になり、日本語では「案A」「案B」になります。 <sub>`variant_sheets_are_named_in_the_language_of_the_start`</sub>
 - N案で開始すると既存シートの後ろへ入るRestoreSheetがN個でき、案ごとにラベルと対応表が付く。1〜4以外の数は拒否される。 <sub>`start_builds_one_restore_sheet_per_variant`</sub>
 - 採用すると、動かした要素は元idのまま更新、案で消えた要素は削除、案で増えた要素は新idで追加、変わらない要素は触らず、最後に全ての案シートが消える。 <sub>`adopt_maps_changes_back_to_original_ids`</sub>
 - 何も変わっていない案を採用すると、案シートを消すだけになる。引き出し線つき注記は複製側と元で対象idが違っても「変わっていない」と見なす。 <sub>`adopting_an_unchanged_variant_only_removes_sheets`</sub>
@@ -3904,6 +3910,7 @@
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。 <sub>`export_report_writes_the_manufacturing_outputs`</sub>
+- GET /api/v1/verify は lang=en を指定すると指摘の文章を英語で返し、指定がなければ日本語で返します。コードは同じです。 <sub>`verify_returns_english_messages_when_asked`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4567,11 +4574,15 @@
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。 <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- --lang を省くと日本語で、--lang en はサブコマンドの前にも後にも書ける。 <sub>`lang_is_a_global_option`</sub>
+- --json では、どちらの言語でもアプリへの依頼は同じで、--lang を指定してもJSONは変わらない。 <sub>`json_output_does_not_depend_on_the_language`</sub>
+- --lang en では、madakeコマンド自身が出すエラーと返事が英語になる。 <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link APIクライアント
 
 - 並べ直しの本文は通り道の幅があるときだけ設定を送り、幅が既定の20mmを超えれば空きの上限もその幅に広げる。 <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - CLIは http://127.0.0.1:<ポート>/api/v1(ループバックのみ)へ接続する。 <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- 言語は英語のときだけリクエストに付き、日本語ではこれまでと同じ内容を送る。 <sub>`language_is_sent_only_for_english`</sub>
 - endpoint()はベースURLに相対パスを連結する。 <sub>`endpoint_appends_path`</sub>
 - シート未指定のときnetlist URLにクエリは付かない。 <sub>`netlist_url_omits_query_without_sheet`</sub>
 - シート指定はサーバー側と同じsheet_idクエリ名を使う。 <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4625,6 +4636,19 @@
 - 食い違いのあるネットは、不明ではなく不一致と表示します。 <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。 <sub>`an_ac_result_lists_the_parts`</sub>
 - 計算できた負荷がない交流の結果は、未評価と理由を表示します。 <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- --lang en ではすべての要約・表・注意が英語になり、日本語は利用者が入力した名前だけになる。 <sub>`every_summary_is_in_english`</sub>
+- --lang を指定しないと、要約は日本語のまま。 <sub>`every_summary_is_japanese_by_default`</sub>
+- 英語の出力は、アプリと同じ用語 (Electrical check) を使い、数と単位の間を空ける。 <sub>`english_output_uses_the_terms_of_the_app`</sub>
+- 英語の文の数え方は、1件は単数形、それ以外は複数形にする。 <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- --lang en では、コマンド全体とすべてのサブコマンドのヘルプに日本語が出ない。 <sub>`every_help_screen_has_english_text`</sub>
+- 英語のコマンド定義は日本語と同じ引数を受け付け、違うのは説明の文だけになる。 <sub>`english_help_keeps_the_arguments`</sub>
+- 日本語の説明があるサブコマンドとオプションには、必ず英語の説明がある。オプションを追加して訳を忘れると分かる。 <sub>`every_option_has_its_own_english_help`</sub>
+- 英語の説明の文に選べる値を書くオプションでは、受け付ける値がすべて文に書いてある。 <sub>`english_help_names_every_accepted_value`</sub>
+- 英語の説明も日本語と同じく、一括PDFの帳票は並べた順に付くと書く。 <sub>`english_help_says_reports_follow_the_given_order`</sub>
+- --lang en か --lang=en と指定したときだけ、ヘルプが英語になる。 <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -6850,6 +6874,10 @@
 - 画面に収まっているポップアップは、ボタンの下の位置から動かさない <sub>`keeping an open popup inside the window`</sub>
 - 開いたまま行が増えて高くなったポップアップも、下のボタンが見える位置へずらす <sub>`keeping an open popup inside the window`</sub>
 - ポップアップを閉じると、大きさの監視を終える <sub>`keeping an open popup inside the window`</sub>
+
+### relocalize
+
+- 表示言語を変えると、出ている検証結果とシミュレーション結果を図面の編集なしで受け取り直す <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

@@ -105,7 +105,7 @@ fn findings(engine: &Engine) -> Vec<(String, String)> {
     madake_core::verify::verify_project(engine.project())
         .into_iter()
         .filter(|d| d.code.starts_with("wireno."))
-        .map(|d| (d.code, d.message))
+        .map(|d| (d.code, d.message.to_string()))
         .collect()
 }
 
@@ -649,7 +649,7 @@ fn opening_an_older_file_names_the_sheets_that_print_borrowed_numbers() {
         let path = folder.join(name);
         std::fs::write(&path, file.to_string()).unwrap();
         let loaded = madake_core::io::load_project_with_notes(&path).unwrap();
-        loaded.migration_notes.into_iter().map(|n| n.message).collect::<Vec<_>>()
+        loaded.migration_notes.into_iter().map(|n| n.message.to_string()).collect::<Vec<_>>()
     };
     let found = notes("a.mdkproj", Some("42"));
     assert_eq!(found.len(), 1, "{found:?}");

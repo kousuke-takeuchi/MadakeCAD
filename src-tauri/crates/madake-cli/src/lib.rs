@@ -7,6 +7,9 @@
 pub mod cli;
 pub mod client;
 pub mod format;
+pub mod help;
+pub mod lang;
 
 pub use cli::{run, Cli, Commands};
 pub use client::{CliError, ExportKind, HttpClient, LinkApi, DEFAULT_PORT};
+pub use lang::Lang;

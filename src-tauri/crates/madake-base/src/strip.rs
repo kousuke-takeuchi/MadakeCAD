@@ -25,6 +25,7 @@ use crate::terminal_chart::{
 };
 
 /// ジャンパの属性。
+const UNNAMED_STRIP: &str = "参照記号のない端子台";
 pub const JUMPERS_ATTR: &str = "jumpers";
 /// シンボルが描く極 (`"5-8"` や `"5,6,9"`)。省略時は1から順。写しではなく図面の内容。
 pub const POLES_ATTR: &str = "strip_poles";
@@ -922,7 +923,7 @@ fn disable_unowned(project: &mut Project) -> Vec<(String, String)> {
                 .collect();
             if !found.is_empty() {
                 s.attrs.insert(JUMPERS_ATTR.to_string(), items.join(","));
-                out.extend(found.into_iter().map(|j| ("参照記号のない端子台".to_string(), j)));
+                out.extend(found.into_iter().map(|j| (UNNAMED_STRIP.to_string(), j)));
             }
         }
     }
@@ -934,17 +935,30 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
     let rejected = adopt(project, true);
     if project.devices.values().any(|d| d.content.strip().is_some()) {
         notes.push(crate::conversion::Note::changed(
-            "端子台の端子番号、ジャンパ、付属品、内部側と外部側の向きを、端子台のデバイスに保存しました。\
-             シンボルを回転または反転しても、内部側と外部側は入れ替わりません"
-                .to_string(),
+            crate::lang::Text::new(
+                "端子台の端子番号、ジャンパ、付属品、内部側と外部側の向きを、端子台のデバイスに保存しました。\
+                 シンボルを回転または反転しても、内部側と外部側は入れ替わりません",
+                "Terminal numbers, jumpers, accessories and the internal/external orientation are now stored in the terminal block device. \
+                 Rotating or mirroring the symbol does not swap the internal and external sides",
+            ),
         ));
     }
     if !rejected.is_empty() {
-        let list: Vec<String> = rejected.iter().take(20).map(|(tag, j)| format!("{tag}の{j}")).collect();
-        notes.push(crate::conversion::Note::check(format!(
-            "前の版で無効だったジャンパがあります: {}。これまでと同じく接続していません。\
-             端子台エディタで確認してください",
-            list.join(", ")
+        let list: Vec<crate::lang::Text> = rejected
+            .iter()
+            .take(20)
+            .map(|(tag, j)| {
+                let tag_en = if tag == UNNAMED_STRIP { "a terminal block with no reference" } else { tag };
+                crate::lang::Text::new(format!("{tag}の{j}"), format!("{j} of {tag_en}"))
+            })
+            .collect();
+        let list = crate::lang::Text::join(&list, ", ", ", ");
+        notes.push(crate::conversion::Note::check(crate::lang::Text::new(
+            format!("前の版で無効だったジャンパがあります: {list}。これまでと同じく接続していません。端子台エディタで確認してください"),
+            format!(
+                "Some jumpers were invalid in the previous version: {}. As before, they are not connected. Check them in the terminal block editor",
+                list.get(crate::lang::Lang::En)
+            ),
         )));
     }
     Ok(())

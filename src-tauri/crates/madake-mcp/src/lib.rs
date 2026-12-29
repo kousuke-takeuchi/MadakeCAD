@@ -16,6 +16,7 @@ pub mod tool_bridge;
 pub use auto_draw::DraftSourceInfo;
 
 pub use operations::sheet_of;
+use madake_core::{localized, Lang, Localize};
 use derived::Snapshot;
 pub use session::{DocumentSource, FileState};
 
@@ -543,6 +544,7 @@ impl SharedDoc {
         sheet_id: Uuid,
         count: usize,
         origin: EditOrigin,
+        lang: Lang,
     ) -> Result<(Patch, madake_core::variants::VariantRun), String> {
         let (patch, run) = self.edit_with(|engine| {
             let (commands, run) = {
@@ -550,7 +552,7 @@ impl SharedDoc {
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-                let (mut commands, run) = madake_core::variants::start_commands(sheet, count, project.sheets.len())?;
+                let (mut commands, run) = madake_core::variants::start_commands_in(sheet, count, project.sheets.len(), lang)?;
                 // 同じシートの案がすでにあるときは、案の名前に番号を付ける
                 for command in &mut commands {
                     if let Command::RestoreSheet { sheet, .. } = command {
@@ -1222,7 +1224,28 @@ pub struct GeneratePlcSheetParams {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct VerifyParams {
+    /// 対象シートのID。省略時は全シート。
+    pub sheet_id: Option<Uuid>,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct TerminalLangParams {
+    /// 端子台シンボルのentity id (list_terminal_blocksで得る)。
+    pub entity_id: Uuid,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct SimulateOpParams {
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
     /// 結果を返すシートのID。省略時はプロジェクト全体。回路の計算はどちらも全シートをまとめて行う。
     pub sheet_id: Option<Uuid>,
     /// 開路として扱うスイッチ/接点の参照記号 (what-if)。
@@ -2255,11 +2278,12 @@ impl MadakeMcp {
     )]
     async fn run_verification(
         &self,
-        Parameters(p): Parameters<SheetRefParams>,
+        Parameters(p): Parameters<VerifyParams>,
     ) -> Result<String, ErrorData> {
         // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
         self.off_runtime(move |doc, _| {
             let (_, report) = doc.verify_report(p.sheet_id).map_err(|_| ErrorData::invalid_params("sheet not found", None))?;
+            let report = localized(report, Lang::from_opt(p.lang.as_deref()));
             json_ok(&report.diagnostics)
         })
         .await
@@ -2362,12 +2386,13 @@ impl MadakeMcp {
     )]
     async fn get_terminal_chart(
         &self,
-        Parameters(p): Parameters<TerminalRefParams>,
+        Parameters(p): Parameters<TerminalLangParams>,
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
             doc.compute(&doc.snapshot(), |project| {
-                let chart = madake_core::terminal_chart::terminal_chart_in_project(project, p.entity_id)
+                let mut chart = madake_core::terminal_chart::terminal_chart_in_project(project, p.entity_id)
                     .ok_or_else(|| ErrorData::invalid_params("terminal block not found", None))?;
+                chart.localize(Lang::from_opt(p.lang.as_deref()));
                 json_ok(&chart)
             })
         })
@@ -2379,11 +2404,13 @@ impl MadakeMcp {
     )]
     async fn check_terminal_block(
         &self,
-        Parameters(p): Parameters<TerminalRefParams>,
+        Parameters(p): Parameters<TerminalLangParams>,
     ) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
             doc.compute(&doc.snapshot(), |project| {
-                json_ok(&madake_core::terminal_chart::check_terminal_block_in_project(project, p.entity_id))
+                let mut diagnostics = madake_core::terminal_chart::check_terminal_block_in_project(project, p.entity_id);
+                diagnostics.iter_mut().for_each(|d| d.localize(Lang::from_opt(p.lang.as_deref())));
+                json_ok(&diagnostics)
             })
         })
         .await
@@ -2513,6 +2540,7 @@ impl MadakeMcp {
         Parameters(p): Parameters<SimulateOpParams>,
     ) -> Result<String, ErrorData> {
         let sheet_id = p.sheet_id;
+        let lang = Lang::from_opt(p.lang.as_deref());
         self.off_runtime(move |doc, _| {
             let options = madake_core::sim::SimOptions {
                 open_switches: p.open_switches,
@@ -2524,8 +2552,11 @@ impl MadakeMcp {
             };
             let (_, result) = doc
                 .simulate(sheet_id, p.case_id, options)
-                .map_err(|e| ErrorData::invalid_params(e, None))?;
-            json_ok(&*result)
+                .map_err(|mut reason| {
+                    reason.localize(lang);
+                    ErrorData::invalid_params(String::from(reason), None)
+                })?;
+            json_ok(&*localized(result, lang))
         })
         .await
     }

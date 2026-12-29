@@ -404,7 +404,7 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for e in sheet.entities.values() {
         let Entity::Cable(c) = e else { continue };
-        let diag = |severity: Severity, code: &str, message: String| Diagnostic {
+        let diag = |severity: Severity, code: &str, message: crate::lang::Text| Diagnostic {
             severity,
             code: code.into(),
             message,
@@ -420,10 +420,7 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
             out.push(diag(
                 Severity::Error,
                 CABLE_CORE_OVERFLOW,
-                format!(
-                    "ケーブル {} に {} 本の配線が割り当てられていますが、芯数は {} です",
-                    c.reference, used, c.core_count
-                ),
+                crate::t!("ケーブル {} に {} 本の配線が割り当てられていますが、芯数は {} です", "Cable {} has {} wires assigned, but its core count is {}"; c.reference, used, c.core_count),
             ));
         }
         // 芯2本が同じネット = 短絡 (偽の分岐ブロックや、1本の配線を複数のピンに触れさせた図で起こる)
@@ -444,11 +441,8 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
             out.push(diag(
                 Severity::Error,
                 CABLE_CORES_SHORTED,
-                format!(
-                    "ケーブル {} の芯 {} が同じネットに繋がっています (短絡)",
-                    c.reference,
-                    names.join(", ")
-                ),
+                crate::t!("ケーブル {} の芯 {} が同じネットに繋がっています (短絡)", "Cores {1} of cable {0} are on the same net (short circuit)"; c.reference,
+                    names.join(", ")),
             ));
         }
         if !c.is_run() {
@@ -470,7 +464,7 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
                     Far::Connected => {}
                     Far::Missing => gone = true,
                     Far::NoContact(why) => {
-                        out.push(diag(Severity::Error, CABLE_CORE_UNASSIGNED, format!("ケーブル {} の芯 {}: {why}", c.reference, k.core)));
+                        out.push(diag(Severity::Error, CABLE_CORE_UNASSIGNED, crate::lang::Text::new(format!("ケーブル {} の芯 {}: {why}", c.reference, k.core), format!("Cable {} core {}: {}", c.reference, k.core, why.get(crate::lang::Lang::En)))));
                     }
                 }
             }
@@ -482,11 +476,8 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
             out.push(diag(
                 Severity::Error,
                 CABLE_CORE_UNASSIGNED,
-                format!(
-                    "ケーブル {} の芯 {} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています)",
-                    c.reference,
-                    missing.join(", ")
-                ),
+                crate::t!("ケーブル {} の芯 {} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています)", "Cable {} core {}: the destination is missing (an end is not set, or the part, pin or wire it points to has been removed)"; c.reference,
+                    missing.join(", ")),
             ));
         }
         for end in RunEnd::BOTH {
@@ -509,13 +500,10 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
                     out.push(diag(
                         Severity::Warning,
                         CABLE_RUN_END_DETACHED,
-                        format!(
-                            "ケーブル {} の1本線の端 {} が {} から {:.1}mm 離れています (線がどこへ行くか図から読めません)",
-                            c.reference,
+                        crate::t!("ケーブル {} の1本線の端 {} が {} から {:.1}mm 離れています (線がどこへ行くか図から読めません)", "End {1} of the single line of cable {0} is {3:.1} mm away from {2} (the drawing does not show where the line goes)"; c.reference,
                             end.letter().to_uppercase(),
                             reference,
-                            d
-                        ),
+                            d),
                     ));
                 }
             }

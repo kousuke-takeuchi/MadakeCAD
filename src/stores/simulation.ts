@@ -272,6 +272,13 @@ export const useSimulationStore = defineStore("simulation", {
     rerunAfterChange() {
       if (this.result || this.error) void this.run(this.sheetId);
     },
+    /** 表示言語が変わったときに、出ている結果を同じシートで計算し直す。パネルの開閉は変えない。 */
+    async relocalize() {
+      if (!this.result && !this.error) return;
+      const open = this.panelOpen;
+      await this.run(this.sheetId);
+      this.panelOpen = open;
+    },
     /** ケースを選ぶ (null = 通常) と、結果が出ていれば計算し直す。 */
     selectCase(id: string | null) {
       this.caseId = id;

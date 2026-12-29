@@ -62,7 +62,7 @@ pub struct PinGroupIssue {
     /// 元の項目全体 (例 "1-4:電源")。
     pub text: String,
     pub code: String,
-    pub message: String,
+    pub message: crate::lang::Text,
 }
 
 /// `parse_pin_groups`の結果。
@@ -170,7 +170,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
             issues.push(PinGroupIssue {
                 text: text.to_string(),
                 code: PIN_GROUP_INVALID.into(),
-                message: "「範囲:名前」の形式で書いてください".into(),
+                message: crate::lang::Text::new("「範囲:名前」の形式で書いてください", "Write it as \"range:name\""),
             });
             continue;
         };
@@ -183,7 +183,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
             issues.push(PinGroupIssue {
                 text: text.to_string(),
                 code: PIN_GROUP_INVALID.into(),
-                message: "ピン番号に「-」を含む端子は範囲指定に使えません".into(),
+                message: crate::lang::Text::new("ピン番号に「-」を含む端子は範囲指定に使えません", "A terminal whose pin number contains \"-\" cannot be used in a range"),
             });
             continue;
         }
@@ -195,7 +195,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
             issues.push(PinGroupIssue {
                 text: text.to_string(),
                 code: PIN_GROUP_INVALID.into(),
-                message: "範囲の両端を書いてください (例 \"1-4\" または単ピンなら \"3\")".into(),
+                message: crate::lang::Text::new("範囲の両端を書いてください (例 \"1-4\" または単ピンなら \"3\")", "Write both ends of the range (e.g. \"1-4\", or \"3\" for a single pin)"),
             });
             continue;
         }
@@ -212,7 +212,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
                 issues.push(PinGroupIssue {
                     text: text.to_string(),
                     code: PIN_GROUP_UNKNOWN_PIN.into(),
-                    message: format!("存在しないピン {} を指しています", unknown.join(", ")),
+                    message: crate::t!("存在しないピン {} を指しています", "It points to pins that do not exist: {}"; unknown.join(", ")),
                 });
                 continue;
             }
@@ -221,7 +221,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
             issues.push(PinGroupIssue {
                 text: text.to_string(),
                 code: PIN_GROUP_INVALID.into(),
-                message: "範囲の始点は終点よりチャート順で前にしてください".into(),
+                message: crate::lang::Text::new("範囲の始点は終点よりチャート順で前にしてください", "The start of the range must come before the end in chart order"),
             });
             continue;
         }
@@ -246,7 +246,7 @@ pub fn parse_pin_groups(spec: &str, order: &[String]) -> ParsedPinGroups {
         issues.push(PinGroupIssue {
             text: format!("{}:{}", candidates[i].0.range_text, candidates[i].0.caption),
             code: PIN_GROUP_OVERLAP.into(),
-            message: "他のピングループと範囲が重なっています".into(),
+            message: crate::lang::Text::new("他のピングループと範囲が重なっています", "The range overlaps another pin group"),
         });
     }
     let groups = candidates
@@ -433,7 +433,7 @@ pub fn undrawable_group_issues(
         .map(|g| PinGroupIssue {
             text: format!("{}:{}", g.range_text, g.caption),
             code: PIN_GROUP_INVALID.into(),
-            message: "範囲がピンの向きをまたいでいます (多段端子台の段をまたぐ範囲や、シンボルの2辺にまたがる範囲には括弧を描けません)".into(),
+            message: crate::lang::Text::new("範囲がピンの向きをまたいでいます (多段端子台の段をまたぐ範囲や、シンボルの2辺にまたがる範囲には括弧を描けません)", "The range crosses pin directions (a bracket cannot be drawn across levels of a multi-level terminal block or across two sides of a symbol)"),
         })
         .collect()
 }

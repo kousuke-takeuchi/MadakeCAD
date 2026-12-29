@@ -18,7 +18,13 @@ pub struct Diagnostic {
     pub severity: Severity,
     /// 安定ID (例: "erc.unconnected_pin")。
     pub code: String,
-    pub message: String,
+    pub message: crate::lang::Text,
     pub sheet_id: SheetId,
     pub entity_ids: Vec<EntityId>,
+}
+
+impl crate::lang::Localize for Diagnostic {
+    fn localize(&mut self, lang: crate::lang::Lang) {
+        self.message.localize(lang);
+    }
 }

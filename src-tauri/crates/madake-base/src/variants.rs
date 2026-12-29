@@ -11,6 +11,7 @@
 //! 元シートにも各案にも存在しない住所 (`/2.B3`) が生える ([`crate::xref::device_sites`])。
 //! 整え指標 ([`crate::tidy`]) はシート内しか見ないので比較そのものは元から汚れない。
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -60,10 +61,10 @@ pub fn sheet_digest(sheet: &Sheet) -> String {
     format!("{hash:016x}")
 }
 
-/// 案のラベル ("案A", "案B", …)。
-pub fn variant_label(index: usize) -> String {
+/// 案のラベル (日本語は "案A"、英語は "Variant A")。作るときの表示言語で名前を決め、照合はidで行う。
+pub fn variant_label(index: usize, lang: Lang) -> String {
     let letter = (b'A' + (index % 26) as u8) as char;
-    format!("案{letter}")
+    lang.pick(&format!("案{letter}"), &format!("Variant {letter}")).to_string()
 }
 
 /// ケーブルの芯の行き先のうち、`sheet` に無い部品 (ほかのシートの部品)。
@@ -130,13 +131,23 @@ pub fn start_commands(
     count: usize,
     base_index: usize,
 ) -> Result<(Vec<Command>, VariantRun), String> {
+    start_commands_in(original, count, base_index, Lang::Ja)
+}
+
+/// [`start_commands`] の、案の名前の言語を指定する版。
+pub fn start_commands_in(
+    original: &Sheet,
+    count: usize,
+    base_index: usize,
+    lang: Lang,
+) -> Result<(Vec<Command>, VariantRun), String> {
     if !(1..=VARIANT_MAX).contains(&count) {
         return Err(format!("案の数は1〜{VARIANT_MAX}です (指定: {count})"));
     }
     let mut commands = Vec::with_capacity(count);
     let mut variants = Vec::with_capacity(count);
     for i in 0..count {
-        let label = variant_label(i);
+        let label = variant_label(i, lang);
         let (sheet, id_map) = duplicate_sheet(original, &label);
         variants.push(VariantInfo {
             sheet_id: sheet.id,
@@ -611,6 +622,19 @@ mod tests {
             );
         }
         assert!(crate::xref::device_xref_addresses(&project, original.id, "R1").is_empty());
+    }
+
+    /// A run started in English names its sheets "Variant A", "Variant B", and the same run in Japanese names them 案A, 案B.
+    /// 英語で開始した案のシートは「Variant A」「Variant B」という名前になり、日本語では「案A」「案B」になります。
+    #[test]
+    fn variant_sheets_are_named_in_the_language_of_the_start() {
+        let original = sheet_with_entities();
+        let names = |lang| {
+            let (_, run) = start_commands_in(&original, 2, 1, lang).unwrap();
+            run.variants.into_iter().map(|v| v.label).collect::<Vec<_>>()
+        };
+        assert_eq!(names(Lang::En), ["Variant A", "Variant B"]);
+        assert_eq!(names(Lang::Ja), ["案A", "案B"]);
     }
 
     /// Starting a run with N variants yields N RestoreSheet commands appended after the existing sheets, each with its own label and id map; N outside 1..=4 is rejected.

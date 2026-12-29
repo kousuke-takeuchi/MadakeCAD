@@ -865,9 +865,7 @@ pub fn panel_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: ORPHAN_FOOTPRINT.into(),
-                message: format!(
-                    "盤に置かれている {reference} が回路図にありません (参照記号を直すか、盤から取り除いてください)"
-                ),
+                message: crate::t!("盤に置かれている {reference} が回路図にありません (参照記号を直すか、盤から取り除いてください)", "{reference} placed on the panel is not on the schematic (fix the reference or remove it from the panel)"),
                 sheet_id: sheet.id,
                 entity_ids: vec![fp.id],
             });
@@ -883,11 +881,8 @@ pub fn panel_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 diags.push(Diagnostic {
                     severity: Severity::Warning,
                     code: OVERLAP.into(),
-                    message: format!(
-                        "{} と {} が盤面で重なっています (どちらかをずらしてください)",
-                        label_of(a),
-                        label_of(b)
-                    ),
+                    message: crate::t!("{} と {} が盤面で重なっています (どちらかをずらしてください)", "{} and {} overlap on the panel (move one of them)"; label_of(a),
+                        label_of(b)),
                     sheet_id: sheet.id,
                     entity_ids: vec![a.id, b.id],
                 });
@@ -903,10 +898,7 @@ pub fn panel_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 diags.push(Diagnostic {
                     severity: Severity::Info,
                     code: OFF_RAIL.into(),
-                    message: format!(
-                        "{} はDINレールに乗っていません (取付板へ直付けするなら問題ありません)",
-                        label_of(fp)
-                    ),
+                    message: crate::t!("{} はDINレールに乗っていません (取付板へ直付けするなら問題ありません)", "{} is not on a DIN rail (no problem if it is mounted directly on the mounting plate)"; label_of(fp)),
                     sheet_id: sheet.id,
                     entity_ids: vec![fp.id],
                 });
@@ -920,9 +912,9 @@ pub fn panel_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 severity: if over { Severity::Warning } else { Severity::Info },
                 code: RAIL_FILL.into(),
                 message: if over {
-                    format!("レール{index}: 充填率 {percent}% (部品を足す余地がほとんどありません)")
+                    crate::t!("レール{index}: 充填率 {percent}% (部品を足す余地がほとんどありません)", "Rail {index}: {percent}% filled (there is almost no room for more parts)")
                 } else {
-                    format!("レール{index}: 充填率 {percent}%")
+                    crate::t!("レール{index}: 充填率 {percent}%", "Rail {index}: {percent}% filled")
                 },
                 sheet_id: sheet.id,
                 entity_ids: vec![rail.id],

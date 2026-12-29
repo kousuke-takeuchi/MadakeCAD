@@ -21,7 +21,7 @@ pub const PORT_LABEL_UNSPLIT: &str = "erc.port_label_unsplit";
 pub fn check_ports(sheet: &Sheet) -> Vec<Diagnostic> {
     let defs = sheet_symbol_defs(sheet);
     let report = crate::netlist::port_report(sheet, &defs);
-    let diag = |severity: Severity, code: &str, message: String, ids: Vec<crate::model::EntityId>| Diagnostic {
+    let diag = |severity: Severity, code: &str, message: crate::lang::Text, ids: Vec<crate::model::EntityId>| Diagnostic {
         severity,
         code: code.into(),
         message,
@@ -33,12 +33,9 @@ pub fn check_ports(sheet: &Sheet) -> Vec<Diagnostic> {
         out.push(diag(
             Severity::Warning,
             PORT_TO_PLAIN_PIN,
-            format!(
-                "{} は {} ({}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く",
-                p.pin,
+            crate::t!("{} は {} ({}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く", "{} is connected to {} ({}), but the contact cannot be determined. Use a contact name as the pin name, or route each core with connect_cable"; p.pin,
                 p.ports.join(", "),
-                p.contacts.join(", ")
-            ),
+                p.contacts.join(", ")),
             vec![p.entity_id],
         ));
     }
@@ -46,7 +43,7 @@ pub fn check_ports(sheet: &Sheet) -> Vec<Diagnostic> {
         out.push(diag(
             Severity::Info,
             PORT_CONTACT_UNMATCHED,
-            format!("接点 {} は {} にしかありません (同じネットのほかのポートには無い)", l.contact, l.port),
+            crate::t!("接点 {} は {} にしかありません (同じネットのほかのポートには無い)", "Contact {} exists only on {} (other ports on the same net do not have it)"; l.contact, l.port),
             l.entity_ids.clone(),
         ));
     }
@@ -54,7 +51,7 @@ pub fn check_ports(sheet: &Sheet) -> Vec<Diagnostic> {
         out.push(diag(
             Severity::Error,
             crate::cable::CABLE_CORE_UNASSIGNED,
-            format!("ケーブル {} の芯 {}: {}", s.reference, s.core, s.why),
+            crate::lang::Text::new(format!("ケーブル {} の芯 {}: {}", s.reference, s.core, s.why), format!("Cable {} core {}: {}", s.reference, s.core, s.why.get(crate::lang::Lang::En))),
             vec![s.cable_id],
         ));
     }
@@ -85,9 +82,7 @@ pub fn port_label_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 out.push(Diagnostic {
                     severity: Severity::Info,
                     code: PORT_CONTACT_BY_LABEL.into(),
-                    message: format!(
-                        "ラベル {name} は、別のシートのポート {port} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください"
-                    ),
+                    message: crate::t!("ラベル {name} は、別のシートのポート {port} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください", "Label {name} connects to the contact of port {port} on another sheet. If you mean a different signal name, rename the label"),
                     sheet_id: sheet.id,
                     entity_ids: vec![l.id],
                 });
@@ -115,9 +110,7 @@ pub fn port_label_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 out.push(Diagnostic {
                     severity: Severity::Warning,
                     code: PORT_LABEL_UNSPLIT.into(),
-                    message: format!(
-                        "ラベル {name} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {name}.<接点> を使う"
-                    ),
+                    message: crate::t!("ラベル {name} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {name}.<接点> を使う", "Label {name} is a port net on another sheet, but the net on this sheet has no port. The sheets are not connected. Place a port here too, or use label {name}.<contact>"),
                     sheet_id: sheet.id,
                     entity_ids: ids,
                 });

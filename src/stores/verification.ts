@@ -114,6 +114,13 @@ export const useVerificationStore = defineStore("verification", {
       this.panelOpen = true;
       return true;
     },
+    /** 表示言語が変わったときに、出ている結果を同じ範囲で受け取り直す。パネルの開閉は変えない。 */
+    async relocalize() {
+      if (this.solve === null && this.error === null) return;
+      const open = this.panelOpen;
+      await this.run(this.sheetId);
+      this.panelOpen = open;
+    },
     /** 一覧に出すシートを選ぶ。検証していないシートを選んだときは、全シートを検証し直す。 */
     async filterSheet(sheetId: string | null) {
       if (this.sheetId !== null && this.sheetId !== sheetId && !(await this.run(null))) return;

@@ -468,7 +468,7 @@ pub struct MigrationNote {
     /// 知らせを出した変換の版 ([`MigrationStep::to`])。
     pub step: u32,
     pub kind: NoteKind,
-    pub message: String,
+    pub message: crate::lang::Text,
 }
 
 /// [`load_project_with_notes`]の結果。
@@ -580,7 +580,7 @@ fn finish_migration(
         notes.push(MigrationNote {
             kind: crate::conversion::NoteKind::NeedsCheck,
             step: crate::numbering_rule::NUMBERING_RULE_FORMAT,
-            message: format!("線番の書式が正しくないため、「連番」に戻しました ({reason})。付いている線番は変わりません"),
+            message: crate::t!("線番の書式が正しくないため、「連番」に戻しました ({reason})。付いている線番は変わりません", "The wire number format is not valid, so it was reset to \"Sequential\" ({reason}). Assigned wire numbers do not change"),
         });
     }
     // 表の値を配線へ写す。表を指さない線番 (手で書き換えたファイル) も表へ移す

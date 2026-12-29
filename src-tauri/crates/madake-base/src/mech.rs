@@ -106,8 +106,9 @@ pub(crate) fn rekey(project: &mut Project) -> Vec<String> {
 pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<Note>) -> Result<()> {
     let dropped = rekey(project);
     if !dropped.is_empty() {
-        notes.push(Note::changed(format!(
+        notes.push(Note::changed(crate::t!(
             "FreeCADとの対応付けを、部品ごとに1つにまとめました。外した対応付けのオブジェクト: {}",
+            "FreeCAD links were combined into one per part. Objects whose link was removed: {}";
             dropped.join(", ")
         )));
     }

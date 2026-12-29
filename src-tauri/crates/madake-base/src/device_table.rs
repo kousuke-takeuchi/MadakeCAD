@@ -988,20 +988,22 @@ pub(crate) fn migrate_functions(project: &mut Project, notes: &mut Vec<crate::co
     let listed = |names: Vec<&String>| {
         let head = names.iter().take(NOTED_RELAYS).map(|n| n.as_str()).collect::<Vec<_>>().join(", ");
         match names.len().saturating_sub(NOTED_RELAYS) {
-            0 => head,
-            rest => format!("{head} ほか{rest}台"),
+            0 => crate::lang::Text::from(head),
+            rest => crate::t!("{head} ほか{rest}台", "{head} and {rest} more"),
         }
     };
     if let Some((reference, (raw, label))) = changed.first_key_value() {
-        notes.push(crate::conversion::Note::check(format!(
-            "接点構成から端子番号を割り当てたリレー: {}。電線リスト、端子台の帳票、盤内配線図、書き出したファイルでは、接点の番号が接点表と同じ端子番号に変わります (例: {reference}:{raw} は {reference}:{label})。部品の端子番号と異なる場合があるため、部品の仕様書で確認してください",
-            listed(changed.keys().collect())
+        let list = listed(changed.keys().collect());
+        notes.push(crate::conversion::Note::check(crate::lang::Text::new(
+            format!("接点構成から端子番号を割り当てたリレー: {}。電線リスト、端子台の帳票、盤内配線図、書き出したファイルでは、接点の番号が接点表と同じ端子番号に変わります (例: {reference}:{raw} は {reference}:{label})。部品の端子番号と異なる場合があるため、部品の仕様書で確認してください", list.get(crate::lang::Lang::Ja)),
+            format!("Relays given terminal numbers from their contact configuration: {}. In the wire list, terminal block reports, panel wiring diagram and exported files, contact numbers change to the same terminal numbers as in the contact table (e.g. {reference}:{raw} becomes {reference}:{label}). They may differ from the terminal numbers of the part, so check the part data sheet", list.get(crate::lang::Lang::En)),
         )));
     }
     if !beyond.is_empty() {
-        notes.push(crate::conversion::Note::check(format!(
-            "接点構成の数を超えた接点があるリレー: {}。超えた接点には端子番号を割り当てず、接点表に「—」と表示します",
-            listed(beyond.iter().collect())
+        let list = listed(beyond.iter().collect());
+        notes.push(crate::conversion::Note::check(crate::lang::Text::new(
+            format!("接点構成の数を超えた接点があるリレー: {}。超えた接点には端子番号を割り当てず、接点表に「—」と表示します", list.get(crate::lang::Lang::Ja)),
+            format!("Relays with more contacts than their configuration: {}. The extra contacts get no terminal number and show \"—\" in the contact table", list.get(crate::lang::Lang::En)),
         )));
     }
     Ok(())
