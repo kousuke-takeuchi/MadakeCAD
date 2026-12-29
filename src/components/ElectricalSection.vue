@@ -43,39 +43,68 @@ watch(selectionKey, () => {
   void load();
 }, { immediate: true });
 
-// 図面が変わったら読み直す。読めずに適用していない文字は、直せるように残す
-watch(() => store.revision, () => {
-  const errors = new Set(view.value?.fields.filter((f) => f.error).map((f) => f.field));
-  drafts.value = Object.fromEntries(Object.entries(drafts.value).filter(([k]) => errors.has(k)));
-  void load();
-});
+// 図面が変わったら読み直す。適用していない入力は、同じ選択の間は残す
+watch(() => store.revision, () => void load());
 
 function edit(field: ElectricalField, event: Event) {
   drafts.value = { ...drafts.value, [field.field]: (event.target as HTMLInputElement).value };
   void load();
 }
 
-/** 入力中の値を反映するコマンド (パネルの「適用」が、ほかの変更と1回の操作にまとめる)。 */
-async function commands(): Promise<Command[]> {
-  if (Object.keys(drafts.value).length === 0) return [];
-  const fresh = await load();
-  return fresh ? deviceCommands(fresh.devices, changedValues(fresh, drafts.value)) : [];
+/**
+ * 入力中の値を控える。`commands`は順番が来たときの図面に反映するコマンドを作る (パネルの「適用」が、
+ * ほかの変更と1回の操作にまとめる)。反映できたら`applied`で、控えた入力を消す。
+ */
+function pending() {
+  const typed = { ...drafts.value };
+  const sheetId = props.sheetId;
+  const ids = [...props.entityIds];
+  const key = selectionKey.value;
+  let unreadable = new Set<string>();
+  return {
+    async commands(): Promise<Command[]> {
+      if (Object.keys(typed).length === 0) return [];
+      const fresh = await ipc.electricalView(sheetId, ids, typed).catch(() => null);
+      if (!fresh) return [];
+      unreadable = new Set(fresh.fields.filter((f) => f.error).map((f) => f.field));
+      return deviceCommands(fresh.devices, changedValues(fresh, typed));
+    },
+    applied() {
+      if (selectionKey.value !== key) return;
+      // 読めなかった欄と、反映を待つ間に入力し直した欄は残す
+      drafts.value = Object.fromEntries(
+        Object.entries(drafts.value).filter(([k, v]) => unreadable.has(k) || typed[k] !== v),
+      );
+      void load();
+    },
+  };
 }
 
-async function run(list: Command[]) {
+async function run(list: Command[]): Promise<boolean> {
   try {
     await store.executeBatch(list);
+    return true;
   } catch (e) {
     ui.log(t("electrical.applyFailedLog", { message: String(e) }), "error");
+    return false;
   }
 }
 
 async function apply() {
-  await run(await commands());
+  const typed = pending();
+  await store.inOrder(async () => {
+    if (await run(await typed.commands())) typed.applied();
+  });
 }
 
 async function revert(field: ElectricalField) {
-  if (view.value) await run(deviceCommands(view.value.devices, { [field.field]: null }));
+  if (!view.value) return;
+  const list = deviceCommands(view.value.devices, { [field.field]: null });
+  await store.inOrder(async () => {
+    if (!(await run(list))) return;
+    const { [field.field]: _, ...rest } = drafts.value;
+    drafts.value = rest;
+  });
 }
 
 const main = computed(() => view.value?.fields.filter((f) => !f.detail) ?? []);
@@ -85,7 +114,7 @@ const rows = computed(() => (open.value ? [...main.value, ...detail.value] : mai
 /** 適用していない入力があるか。 */
 const dirty = computed(() => Object.keys(drafts.value).length > 0);
 
-defineExpose({ commands, dirty });
+defineExpose({ pending, dirty });
 </script>
 
 <template>

@@ -30,7 +30,8 @@ function message(m: { key: string; values: Record<string, unknown> }): string {
 async function setFixed(event: Event) {
   if (!device.value) return;
   const tag_fixed = (event.target as HTMLInputElement).checked;
-  await store.execute({ type: "update_device", id: device.value.id, tag_fixed });
+  const id = device.value.id;
+  await store.inOrder(() => store.execute({ type: "update_device", id, tag_fixed }));
 }
 
 const input = ref<HTMLInputElement | null>(null);

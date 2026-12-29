@@ -75,6 +75,12 @@ export const useTextEntryStore = defineStore("textEntry", {
       this.cancel();
       if (!value.trim() || (session.entityId && raw === session.original)) return;
       const doc = useDocumentStore();
+      // 前の編集が図面に反映されてから、そのときの図面を見て内容を決める
+      await doc.inOrder(() => this.write(session, value));
+    },
+    /** 入力した内容を図面へ書く。`inOrder`の中で呼ぶ。 */
+    async write(session: TextEntrySession, value: string) {
+      const doc = useDocumentStore();
       const sheet = doc.project?.sheets.find((s) => s.id === session.sheetId);
       const gone = () => useUiStore().log(i18n.global.t("placeTools.goneLog", { text: value }), "warning");
       if (!sheet) return gone();

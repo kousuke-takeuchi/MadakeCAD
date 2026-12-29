@@ -233,6 +233,8 @@ const harnessWires = computed(() => {
   return sheet && e?.kind === "harness" ? harnessWireCount(sheet, e.id) : 0;
 });
 
+/** 「適用」を押した時点の入力欄の内容。 */
+type Buffer = typeof buf;
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
 watch(
   selected,
@@ -321,15 +323,19 @@ const sheetAnnotationText = computed(() => annotationTextMm(store.activeSheet));
  * 配線注記・線番・ネットタグがまとめて新しい高さで描き直される。
  */
 async function applyAnnotationText() {
-  const sheet = store.activeSheet;
-  if (!sheet) return;
-  const command = annotationTextCommand(sheet, buf.annotationText);
-  if (!command) {
-    buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
-    return;
-  }
-  await store.execute(command);
-  ui.log(t("annotationText.changedLog", { height: annotationTextMm(store.activeSheet) }));
+  const sheetId = store.activeSheet?.id;
+  const typed = buf.annotationText;
+  await store.inOrder(async () => {
+    const sheet = store.project?.sheets.find((s) => s.id === sheetId);
+    if (!sheet) return;
+    const command = annotationTextCommand(sheet, typed);
+    if (!command) {
+      buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
+      return;
+    }
+    await store.execute(command);
+    ui.log(t("annotationText.changedLog", { height: annotationTextMm(store.project?.sheets.find((s) => s.id === sheetId)) }));
+  });
 }
 
 /** 入力欄の文字を数値へ (空欄・文字はundefined = その欄は変えない)。 */
@@ -339,16 +345,16 @@ function num(text: string): number | undefined {
 }
 
 /** 盤の要素の編集内容 (種別ごとに使う欄だけが効く)。 */
-function panelPatch(e: Entity): PanelPatch {
+function panelPatch(e: Entity, typed: Buffer): PanelPatch {
   switch (e.kind) {
     case "footprint":
-      return { part_no: buf.part_no, w: num(buf.w), h: num(buf.h), rotation: buf.rotation };
+      return { part_no: typed.part_no, w: num(typed.w), h: num(typed.h), rotation: typed.rotation };
     case "panel_outline":
-      return { name: buf.name, w: num(buf.w), h: num(buf.h) };
+      return { name: typed.name, w: num(typed.w), h: num(typed.h) };
     case "duct":
-      return { w: num(buf.w), h: num(buf.h) };
+      return { w: num(typed.w), h: num(typed.h) };
     case "din_rail":
-      return { y: num(buf.railY), x1: num(buf.railX1), x2: num(buf.railX2) };
+      return { y: num(typed.railY), x1: num(typed.railX1), x2: num(typed.railX2) };
     default:
       return {};
   }
@@ -414,50 +420,68 @@ const applyBlocked = computed(() => {
 async function apply() {
   if (applyBlocked.value) return;
   const sheet = store.activeSheet;
-  const e = selected.value;
+  const picked = selected.value;
+  if (!sheet || !picked) return;
+  // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
+  if (picked.kind === "net_label" && !buf.name.trim()) {
+    buf.name = picked.name;
+    ui.log(t("placeTools.blank.net_label"), "warning");
+    return;
+  }
+  // 入力した内容は押した時点で控え、図面の内容は順番が来たときに読む (前の編集を打ち消さない)
+  const typed: Buffer = { ...buf };
+  const set = potential.value?.command() ?? null;
+  const electric = picked.kind === "symbol" ? electrical.value?.pending() : undefined;
+  const applied = store.inOrder(() => applyTo(sheet.id, picked.id, typed, set, electric));
+  // 線番はネット単位の属性なので、線番の欄が書く (同じ列で、この編集の次に送る)
+  const numbered = picked.kind === "wire" ? numberPanel.value?.apply() : undefined;
+  await applied;
+  await numbered;
+}
+
+/** 控えた入力を図面へ書く。`inOrder`の中で呼ぶ。 */
+async function applyTo(
+  sheetId: string,
+  entityId: string,
+  typed: Buffer,
+  set: Command | null,
+  electric: ReturnType<InstanceType<typeof ElectricalSection>["pending"]> | undefined,
+) {
+  const sheet = store.project?.sheets.find((s) => s.id === sheetId);
+  const e = sheet?.entities[entityId];
   if (!sheet || !e) return;
   let entity: Entity;
   if (e.kind === "wire") {
     // 色・線径・品番・長さ (長さの出所つき。FreeCAD計測値の手上書きは警告する)
-    const wireEdit = wireUpdateCommand(sheet.id, e, buf);
+    const wireEdit = wireUpdateCommand(sheet.id, e, typed);
     if (wireEdit.command) await store.execute(wireEdit.command);
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
-    // 線番はネット単位の属性なので、線番の欄が書く
-    await numberPanel.value?.apply();
     return;
   } else if (e.kind === "symbol") {
-    // 部品DBを調べる間に図面や選択が変わっても混ざらないよう、先に入力を控えて渡す
-    const edited = { ...buf };
-    const set = potential.value?.command();
-    await applySymbol(sheet.id, e.id, edited, [...((await electrical.value?.commands()) ?? []), ...(set ? [set] : [])]);
+    const extra = [...((await electric?.commands()) ?? []), ...(set ? [set] : [])];
+    await applySymbol(sheet.id, e.id, typed, extra, () => electric?.applied());
     return;
   } else if (e.kind === "text") {
     // 文字の欄は TextProperties が変更した時点で反映する
     return;
   } else if (e.kind === "net_label") {
-    // 空白だけの名前は名前のないラベルになり、つながりが切れるので反映しない
-    if (!buf.name.trim()) {
-      buf.name = e.name;
-      ui.log(t("placeTools.blank.net_label"), "warning");
-      return;
-    }
     // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
     const attrs = { ...(e.attrs ?? {}) };
-    if (buf.tag) attrs.tag = buf.tag;
+    if (typed.tag) attrs.tag = typed.tag;
     else delete attrs.tag;
-    entity = { ...e, name: buf.name, attrs };
-    if ((e.attrs?.tag ?? "") !== buf.tag) {
-      const tag = tagDirs.find(([v]) => v === buf.tag)?.[1] ?? "netLabel.tagNone";
-      ui.log(t("netLabel.tagChangedLog", { name: buf.name.trim(), tag: t(tag) }));
+    entity = { ...e, name: typed.name, attrs };
+    if ((e.attrs?.tag ?? "") !== typed.tag) {
+      const tag = tagDirs.find(([v]) => v === typed.tag)?.[1] ?? "netLabel.tagNone";
+      ui.log(t("netLabel.tagChangedLog", { name: typed.name.trim(), tag: t(tag) }));
     }
   } else if (e.kind === "nameplate") {
     const command = nameplateUpdateCommand(sheet.id, e, {
-      line1: buf.npLine1,
-      line2: buf.npLine2,
-      text_mm: String(buf.npText),
-      position: buf.npPosition,
-      follow: buf.npFollow,
-      part_no: buf.part_no,
+      line1: typed.npLine1,
+      line2: typed.npLine2,
+      text_mm: String(typed.npText),
+      position: typed.npPosition,
+      follow: typed.npFollow,
+      part_no: typed.part_no,
     });
     if (command) {
       await store.execute(command);
@@ -467,36 +491,36 @@ async function apply() {
   } else if (isCable(e)) {
     // ケーブルは型番・芯数・線径・シールド・長さを書き換える (芯線割当は定義線が決めたまま)
     const command = cableUpdateCommand(sheet.id, e, {
-      reference: buf.reference,
-      part_no: buf.part_no,
-      core_count: String(buf.cableCores),
-      sq: String(buf.cableSq),
-      shield: buf.cableShield,
-      grounded: buf.cableGrounded,
-      length_m: String(buf.cableLength),
+      reference: typed.reference,
+      part_no: typed.part_no,
+      core_count: String(typed.cableCores),
+      sq: String(typed.cableSq),
+      shield: typed.cableShield,
+      grounded: typed.cableGrounded,
+      length_m: String(typed.cableLength),
     });
     if (command) {
       await applyCableEdit(store, e, command);
-      ui.log(t("cable.updatedLog", { reference: buf.reference.trim() }));
+      ui.log(t("cable.updatedLog", { reference: typed.reference.trim() }));
     } else {
       ui.log(t("cable.invalidLog"), "warning");
     }
     return;
   } else if (e.kind === "harness") {
     // ハーネスは名前・備考だけを書き換える (囲みの形はキャンバス側の操作で変える)
-    const command = harnessUpdateCommand(sheet.id, e, buf.name, buf.note);
+    const command = harnessUpdateCommand(sheet.id, e, typed.name, typed.note);
     if (command) {
       await store.execute(command);
-      ui.log(t("harness.renamedLog", { name: buf.name.trim() }));
+      ui.log(t("harness.renamedLog", { name: typed.name.trim() }));
     }
     return;
   } else if (e.kind === "shape") {
     // 図形 (G10) は見た目だけを書き換える (形はキャンバス側の操作で変える)
     const patch: ShapePatch = {
-      stroke: buf.shapeStroke,
-      stroke_width_mm: buf.shapeWidth,
-      fill: buf.shapeFill === "" ? null : buf.shapeFill,
-      dashed: buf.shapeDashed,
+      stroke: typed.shapeStroke,
+      stroke_width_mm: typed.shapeWidth,
+      fill: typed.shapeFill === "" ? null : typed.shapeFill,
+      dashed: typed.shapeDashed,
     };
     const command = shapeUpdateCommand(sheet.id, e, patch);
     if (command) {
@@ -511,7 +535,7 @@ async function apply() {
     e.kind === "din_rail"
   ) {
     // 盤の要素 (M4 §8): 寸法・向き・型番の編集。変わっていなければ何も送らない
-    const command = panelUpdateCommand(sheet.id, e, panelPatch(e));
+    const command = panelUpdateCommand(sheet.id, e, panelPatch(e, typed));
     if (command) await store.execute(command);
     return;
   } else {
@@ -519,8 +543,7 @@ async function apply() {
   }
   const update: Command = { type: "update_entity", sheet_id: sheet.id, entity };
   // 電位の指定は、名前とタグの変更と1回の操作にまとめる
-  const set = e.kind === "net_label" ? potential.value?.command() : null;
-  if (set) await store.executeBatch([update, set]);
+  if (e.kind === "net_label" && set) await store.executeBatch([update, set]);
   else await store.execute(update);
 }
 

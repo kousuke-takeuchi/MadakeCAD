@@ -24,11 +24,20 @@ const blocked = computed(() => !commands.value.length || invalidAspect(fn.value)
 
 async function apply() {
   if (blocked.value) return;
-  try {
-    await store.executeBatch(commands.value);
-  } catch (e) {
-    ui.log(t("deviceAspects.applyFailedLog", { message: String(e) }), "error");
-  }
+  const ids = picked.value.devices.map((d) => d.id);
+  const typed = {
+    function: fn.value.trim() === common("function") ? "" : fn.value,
+    location: location.value.trim() === common("location") ? "" : location.value,
+  };
+  // タグは前の編集が反映されたあとの機器から作る
+  await store.inOrder(async () => {
+    const devices = ids.flatMap((id) => store.project?.devices?.[id] ?? []);
+    try {
+      await store.executeBatch(aspectCommands(devices, typed));
+    } catch (e) {
+      ui.log(t("deviceAspects.applyFailedLog", { message: String(e) }), "error");
+    }
+  });
 }
 </script>
 

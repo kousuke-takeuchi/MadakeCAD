@@ -5,7 +5,7 @@ import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { shownReference } from "../canvas/deviceTag";
 import { autoWirePartNo, WIRE_COLORS } from "../canvas/wireParts";
-import { ipc, type Command } from "../ipc";
+import { ipc } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { useWireNumberLabelsStore } from "../stores/wireNumberLabels";
@@ -96,22 +96,30 @@ function failed(e: unknown) {
   ui.log(t("editTools.applyFailedLog", { message: String(e) }), "error");
 }
 
-async function send(commands: Command[]) {
-  if (!commands.length) return;
-  try {
-    await store.executeBatch(commands);
-  } catch (e) {
-    failed(e);
-  }
+/** 選んだ配線を書き換える。前の編集が反映されてから、そのときの配線に書く。 */
+function setWires(patch: Parameters<typeof wireCommands>[2]) {
+  const sheet = store.activeSheet;
+  if (!sheet) return;
+  const sheetId = sheet.id;
+  const ids = wires.value.map((w) => w.id);
+  void store.inOrder(async () => {
+    const entities = store.project?.sheets.find((s) => s.id === sheetId)?.entities ?? {};
+    const fresh = ids.map((id) => entities[id]).filter((e): e is (typeof wires.value)[number] => e?.kind === "wire");
+    const commands = wireCommands(sheetId, fresh, patch);
+    if (!commands.length) return;
+    try {
+      await store.executeBatch(commands);
+    } catch (e) {
+      failed(e);
+    }
+  });
 }
 
 function setColor(value: string) {
-  const sheet = store.activeSheet;
-  if (sheet) void send(wireCommands(sheet.id, wires.value, { color: value }));
+  setWires({ color: value });
 }
 function setSq(value: string) {
-  const sheet = store.activeSheet;
-  if (sheet) void send(wireCommands(sheet.id, wires.value, { sq: Number(value) }));
+  setWires({ sq: Number(value) });
 }
 function setRotation(value: string) {
   void controller.setRotation(turning.value.map((e) => e.id), Number(value)).catch(failed);
@@ -122,6 +130,10 @@ async function setPartNo(value: string) {
   if (!sheet) return;
   // 部品DBを調べる間に選び直しても、入力したときの対象に設定する
   const picked = parts.value;
+  await store.inOrder(() => writePartNo(sheet.id, picked, value));
+}
+
+async function writePartNo(sheetId: string, picked: typeof parts.value, value: string) {
   const { commands, flush } = await partNoCommands(
     {
       find: (sheetId, entityId) => {
@@ -134,7 +146,7 @@ async function setPartNo(value: string) {
       inputs: (deviceId) => store.project?.devices?.[deviceId]?.electrical,
       t: (key, values) => t(key, values ?? {}),
     },
-    sheet.id,
+    sheetId,
     picked,
     value,
   );
