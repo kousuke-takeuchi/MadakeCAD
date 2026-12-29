@@ -462,8 +462,8 @@ describe("file menu: シートの書き出し", () => {
     expect(lastRecord()).toContain("permission denied");
   });
 
-  // ja: DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す
-  it("a DXF or KiCad export logs what it wrote per kind and what it could not write", async () => {
+  // ja: DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」を、画面と同じ言語でコマンドログに出す
+  it("a DXF or KiCad export logs what it wrote per kind and what it could not write, in the language of the screen", async () => {
     vi.spyOn(ipc, "exportKicad").mockResolvedValue({
       counts: { wire: 3, symbol: 2 },
       skipped: ["panel_outline x1: no equivalent in a KiCad schematic"],
@@ -472,8 +472,8 @@ describe("file menu: シートの書き出し", () => {
       true,
     );
     const log = useMessagesStore().items.map((m) => m.text).join("\n");
-    expect(log).toContain("配線 3");
-    expect(log).toContain("シンボル 2");
+    expect(log).toContain("Wire 3");
+    expect(log).toContain("Symbol 2");
     expect(log).toContain("no equivalent in a KiCad schematic");
   });
 

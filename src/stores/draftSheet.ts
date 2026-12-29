@@ -19,6 +19,7 @@ import {
 import { parseNets } from "../components/autoTools";
 import { errorKindOf } from "../composables/errorText";
 import { i18n } from "../i18n";
+import { joinSentences } from "../i18n/sentences";
 import { ipc, type DraftReply, type DraftSourceInfo } from "../ipc";
 import { errorBody, shownReason, undoAction } from "./autoTools";
 import { useDocumentStore } from "./document";
@@ -187,10 +188,10 @@ export const useDraftSheetStore = defineStore("draftSheet", {
     async report(path: string, name: string, reply: DraftReply) {
       const toasts = useToastsStore();
       const doc = useDocumentStore();
-      const notes = [
+      const notes = joinSentences([
         reply.labelled.length ? t("result.draftLabelled", { count: reply.labelled.length }) : "",
         reply.skipped_pins.length ? t("result.draftSkipped", { count: reply.skipped_pins.length }) : "",
-      ].join("");
+      ]);
       const detail = reply.skipped_pins.map((p) => `${p.reference}:${p.pin}`).join(", ") || undefined;
       const created = { title: t("result.draftTitle", { name }), detail };
       const undo = undoAction(reply.revision);

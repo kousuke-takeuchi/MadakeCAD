@@ -5,6 +5,7 @@ import { defineStore } from "pinia";
 import { arrangeOutcome, parseNets, parseWidth, rerouteOutcome, unknownNets, widthError, type Outcome } from "../components/autoTools";
 import { isPanelSheet } from "../canvas/sheets";
 import { i18n } from "../i18n";
+import { joinSentences } from "../i18n/sentences";
 import { ipc, type Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useToastsStore, type ToastAction } from "./toasts";
@@ -34,7 +35,7 @@ function push(outcome: Outcome, actions: ToastAction[]) {
   useToastsStore().push({
     kind: outcome.kind,
     title: t(`result.${outcome.title}`),
-    body: outcome.body.map((b) => t(`result.${b.key}`, { count: b.count, total: b.total })).join(""),
+    body: joinSentences(outcome.body.map((b) => t(`result.${b.key}`, { count: b.count, total: b.total }))),
     actions,
   });
 }

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7297仕様項目**。
+全6領域・**7303仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5997,6 +5997,7 @@
 
 - 図面に置ける全てのエンティティ種別に「種類」行のラベルがある (電線品番凡例ブロックも盤の凡例表も含む)。 <sub>`entity kind labels`</sub>
 - ラベルが引くi18nキーは英語・日本語の両方に実体があり、空文字にならない。 <sub>`entity kind labels`</sub>
+- 配線を選ぶと、英語の画面では「Wire」、日本語の画面では「配線」と、画面の言語で種類を表示する <sub>`entity kind labels`</sub>
 - 電線品番凡例ブロックを選ぶと、種別の名前が出る (英語・日本語それぞれの短い名前)。 <sub>`entity kind labels`</sub>
 
 ### layoutFit
@@ -6531,6 +6532,12 @@
 - 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す <sub>`right click on the drawing area`</sub>
 - メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない <sub>`right click on the drawing area`</sub>
 
+### useSimProbe
+
+- 部品の上にマウスを置いたまま計算をやり直すと、吹き出しの値も新しい結果に変わる。 <sub>`simulation value callout`</sub>
+- 何もない場所へマウスを動かすか、シミュレーションのパネルを閉じると、吹き出しは表示されない。 <sub>`simulation value callout`</sub>
+- マウスを置いたまま部品を削除すると、吹き出しは表示されない。 <sub>`simulation value callout`</sub>
+
 ### wireCellText
 
 - 標準の線色のキーは、表示言語の色名で表示する <sub>`wire cell of the terminal editor`</sub>
@@ -6670,7 +6677,7 @@
 - 保存ダイアログをキャンセルすると何も書き出さない <sub>`file menu: シートの書き出し`</sub>
 - シートが無ければダイアログを出さずにログで案内する <sub>`file menu: シートの書き出し`</sub>
 - 書き出しに失敗したら理由をログに出す <sub>`file menu: シートの書き出し`</sub>
-- DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
+- DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」を、画面と同じ言語でコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
 - 書き出せなかった要素は、トーストと同じ内容の行を重ねて追加せず、警告の行として一覧に残す <sub>`file menu: シートの書き出し`</sub>
 - DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する <sub>`file menu: シートの書き出し`</sub>
 - すべて書き出せたときは、トーストを表示しない <sub>`file menu: シートの書き出し`</sub>
@@ -6846,6 +6853,11 @@
 - 地域や文字の指定が付いた言語は、言語の部分だけで選ぶ <sub>`system language`</sub>
 - 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
 - 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
+
+### sentences
+
+- 英語の画面では、結果のメッセージの文と文の間に空白を1つ入れる。空の文は飛ばす。 <sub>`joined sentences`</sub>
+- 日本語の画面では、文と文の間に空白を入れない。 <sub>`joined sentences`</sub>
 
 ### autoTools
 

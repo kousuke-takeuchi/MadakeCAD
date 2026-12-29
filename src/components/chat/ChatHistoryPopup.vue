@@ -70,7 +70,6 @@ function onDelete(id: string) {
     <div class="body">
       <div class="head-row">
         <span class="head">{{ t("chat.history.head") }}</span>
-        <span class="spacer" />
         <button class="new" @click="onNew">
           <Plus :size="11" />
           <span>{{ t("chat.history.new") }}</span>
@@ -158,16 +157,17 @@ function onDelete(id: string) {
   padding: 0 2px;
 }
 .head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 1px;
   color: var(--ui-placeholder);
   white-space: nowrap;
 }
-.spacer {
-  flex: 1;
-}
 .new {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 4px;

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7297 specification clauses** across 6 areas.
+**7303 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5997,6 +5997,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - has a label for every entity kind that can be placed on a sheet <sub>`entity kind labels`</sub>
 - resolves every label through keys that exist in both languages <sub>`entity kind labels`</sub>
+- names a selected wire in the language of the screen <sub>`entity kind labels`</sub>
 - names the wire legend block in both languages <sub>`entity kind labels`</sub>
 
 ### layoutFit
@@ -6531,6 +6532,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
 - ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
 
+### useSimProbe
+
+- shows the values of the new result when the simulation runs again under a resting pointer <sub>`simulation value callout`</sub>
+- hides the callout away from parts and when the simulation panel closes <sub>`simulation value callout`</sub>
+- hides the callout when the part under a resting pointer is deleted <sub>`simulation value callout`</sub>
+
 ### wireCellText
 
 - shows a standard colour key as the colour name of the UI language <sub>`wire cell of the terminal editor`</sub>
@@ -6670,7 +6677,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cancelling the save dialog exports nothing <sub>`file menu: シートの書き出し`</sub>
 - without an open sheet the export logs a hint and shows no dialog <sub>`file menu: シートの書き出し`</sub>
 - a failed export is logged with its reason <sub>`file menu: シートの書き出し`</sub>
-- a DXF or KiCad export logs what it wrote per kind and what it could not write <sub>`file menu: シートの書き出し`</sub>
+- a DXF or KiCad export logs what it wrote per kind and what it could not write, in the language of the screen <sub>`file menu: シートの書き出し`</sub>
 - lists what an export could not write once, as warning rows <sub>`file menu: シートの書き出し`</sub>
 - an export that could not write everything shows what was left out in a warning toast <sub>`file menu: シートの書き出し`</sub>
 - an export that wrote everything shows no toast <sub>`file menu: シートの書き出し`</sub>
@@ -6846,6 +6853,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - matches on the language part of a regional tag <sub>`system language`</sub>
 - falls through to the next preferred language that is supported <sub>`system language`</sub>
 - starts in English when no system language is supported <sub>`system language`</sub>
+
+### sentences
+
+- puts one space between the sentences of a message in English and skips empty ones <sub>`joined sentences`</sub>
+- puts no space between the sentences of a message in Japanese <sub>`joined sentences`</sub>
 
 ### autoTools
 

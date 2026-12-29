@@ -4,6 +4,7 @@
 import { defineStore } from "pinia";
 import { isComposingKey } from "../composables/composingKey";
 import { i18n } from "../i18n";
+import { joinSentences } from "../i18n/sentences";
 import type { Command, Sheet } from "../ipc";
 import { useDocumentStore } from "./document";
 import { useToastsStore } from "./toasts";
@@ -163,7 +164,7 @@ export const useSheetOpsStore = defineStore("sheetOps", {
       useDocumentStore().activeSheetId = copy.id;
       const parts = renamedParts(source, copy);
       const { wires } = sheetCounts(copy);
-      const body = [parts ? t("duplicatedRefs", { count: parts }) : "", wires ? t("duplicatedUnnumbered") : ""].join("");
+      const body = joinSentences([parts ? t("duplicatedRefs", { count: parts }) : "", wires ? t("duplicatedUnnumbered") : ""]);
       useToastsStore().push({
         kind: "ok",
         title: t("duplicatedTitle", { name: copy.name }),

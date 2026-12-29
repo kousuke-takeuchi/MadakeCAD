@@ -23,11 +23,10 @@ import CanvasContextMenu from "./CanvasContextMenu.vue";
 import { useCanvasMenu } from "./useCanvasMenu";
 import CanvasTextEntry from "./CanvasTextEntry.vue";
 import SimContextMenu from "./SimContextMenu.vue";
-import { shownReference } from "../canvas/deviceTag";
 import { simMenuItems, type SimMenuItem } from "../canvas/simMenu";
 import { useSurferStore } from "../stores/surfer";
 import { useSimulationStore } from "../stores/simulation";
-import { formatProbe } from "../canvas/simOverlay";
+import { useSimProbe } from "./useSimProbe";
 import { useI18n } from "vue-i18n";
 
 const store = useDocumentStore();
@@ -41,23 +40,7 @@ const sim = useSimulationStore();
 const { t } = useI18n();
 
 // シミュレーション結果のプローブ (マウスを乗せた電線・部品の値)。
-const probe = ref<{ x: number; y: number; text: ReturnType<typeof formatProbe>; name: string; unknown: boolean } | null>(null);
-
-function updateProbe(p: { x: number; y: number }) {
-  if (!sim.overlay) {
-    probe.value = null;
-    return;
-  }
-  const id = controller.hitTest(controller.vp.toWorld(p));
-  const load = id ? sim.loadOf(id) : null;
-  if (!id || !load) {
-    probe.value = null;
-    return;
-  }
-  const e = store.activeSheet?.entities[id];
-  const name = e && e.kind === "symbol" ? shownReference(store.project, e) || e.symbol_id : t("simulation.wire");
-  probe.value = { x: p.x + 14, y: p.y + 14, text: formatProbe(load, t("simulation.none")), name, unknown: sim.currentUnknown(id) };
-}
+const { probe, updateProbe, clearProbe } = useSimProbe((p) => controller.hitTest(controller.vp.toWorld(p)));
 
 // シミュレーションの右クリックメニュー (パネルが開いているときだけ)。それ以外は画面01のメニュー。
 const simMenu = ref<{ x: number; y: number; items: SimMenuItem[] } | null>(null);
@@ -434,7 +417,7 @@ watch([() => wireNumbers.groups, () => printedLengths.lengths], () => scheduleDr
       @pointerdown="onPointerDown"
       @pointermove="onCanvasPointerMove"
       @pointerup="onPointerUp"
-      @pointerleave="() => { controller.cursorScreen = null; probe = null; controller.requestRedraw(); }"
+      @pointerleave="() => { controller.cursorScreen = null; clearProbe(); controller.requestRedraw(); }"
       @wheel.prevent="(e) => controller.onWheel(toLocal(e), wheelInput(e))"
       @gesturestart.prevent="(e: Event) => onGesture(e, 'start')"
       @gesturechange.prevent="(e: Event) => onGesture(e, 'change')"

@@ -12,11 +12,11 @@ export type EntityKind = Entity["kind"];
 /** 種別ラベルの一覧。`t`はvue-i18nの翻訳関数。 */
 export function entityKindLabels(t: (key: string) => string): Record<EntityKind, string> {
   return {
-    wire: "配線",
-    symbol: "シンボル",
-    junction: "接続点",
-    net_label: "ネットラベル",
-    text: "文字",
+    wire: t("properties.kind.wire"),
+    symbol: t("properties.kind.symbol"),
+    junction: t("properties.kind.junction"),
+    net_label: t("properties.kind.net_label"),
+    text: t("properties.kind.text"),
     harness: t("harness.kindLabel"),
     shape: t("shapes.kindLabel"),
     panel_outline: t("panel.prop.kind.panel_outline"),
