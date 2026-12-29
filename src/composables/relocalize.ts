@@ -2,29 +2,26 @@
 import { watch } from "vue";
 import type { Pinia } from "pinia";
 import { drawingLang } from "../canvas/drawingLang";
-import { i18n } from "../i18n";
 import { useSimulationStore } from "../stores/simulation";
 import { useTerminalsStore } from "../stores/terminals";
 import { useVerificationStore } from "../stores/verification";
+import { rustLanguage } from "./rustLanguage";
 
-/** 表示言語の変化を見て、出ている結果を図面を編集せずに更新する。止める関数を返す。 */
+/** Rust の文章の言語の変化 (日本語とほかの言語の間) を見て、出ている結果を図面を編集せずに更新する。止める関数を返す。 */
 export function installRelocalize(pinia: Pinia): () => void {
   // 図面の見出しと線色の名前は、起動した時点の言語にも合わせる
   const stopDrawing = watch(
-    () => i18n.global.locale.value,
-    (locale) => {
-      drawingLang.value = locale === "ja" ? "ja" : "en";
+    rustLanguage,
+    (lang) => {
+      drawingLang.value = lang === "ja" ? "ja" : "en";
     },
     { immediate: true, flush: "sync" },
   );
-  const stopResults = watch(
-    () => i18n.global.locale.value,
-    () => {
-      void useVerificationStore(pinia).relocalize();
-      void useSimulationStore(pinia).relocalize();
-      void useTerminalsStore(pinia).relocalize();
-    },
-  );
+  const stopResults = watch(rustLanguage, () => {
+    void useVerificationStore(pinia).relocalize();
+    void useSimulationStore(pinia).relocalize();
+    void useTerminalsStore(pinia).relocalize();
+  });
   return () => {
     stopDrawing();
     stopResults();

@@ -91,6 +91,20 @@ macro_rules! t {
     };
 }
 
+/// 英語の文の、数と名詞 ("1 wire"、"3 wires")。
+pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// 英語の文の、芯の並びの主語 ("Core 1 of cable W1 is"、"Cores 1, 2 of cable W1 are")。
+pub(crate) fn cores_of(cores: &str, count: usize, cable: &str) -> String {
+    if count == 1 {
+        format!("Core {cores} of cable {cable} is")
+    } else {
+        format!("Cores {cores} of cable {cable} are")
+    }
+}
+
 /// 持っている [`Text`] を、この言語の文章にする。
 pub trait Localize {
     fn localize(&mut self, lang: Lang);
@@ -254,3 +268,7 @@ mod tests {
         assert_eq!(serde_json::to_string(&list).unwrap(), r#"["Net 1","主電源"]"#);
     }
 }
+
+#[cfg(test)]
+#[path = "english_text_tests.rs"]
+mod english_text_tests;

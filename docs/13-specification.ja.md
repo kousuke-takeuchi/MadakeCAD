@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7385仕様項目**。
+全6領域・**7413仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -707,6 +707,13 @@
 - 既にある機器の参照記号に変えたコイルは、その機器の値を上書きせず、ない項目だけを足します。 <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
 - 電気の設定の画面が読む値は、検証が使う許容電流の表と、既定の設定と同じになる。 <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
+### english_text_tests
+
+- 英語の指摘は、つながっていない端が1つなら "1 end"、2つなら "2 ends" と書きます。 <sub>`loose_wire_ends_are_counted_in_singular_and_plural`</sub>
+- 英語のケーブルの芯の指摘は、1本なら "Core ... is"、複数なら "Cores ... are" と書きます。 <sub>`cable_cores_are_named_in_singular_and_plural`</sub>
+- 接続順を使えない理由の英語は、端子が1つか複数かに合った動詞で書きます。 <sub>`order_reasons_agree_with_the_number_of_terminals`</sub>
+- 英語の文章は、"Electrical ratings"、"power mark"、"color" など、英語の画面と同じ用語を使います。 <sub>`english_messages_use_the_words_of_the_screen`</sub>
+
 ### 図枠テンプレート (プロットフレーム)
 
 - ロゴが隣のPNGを指すテンプレートは、画像がdata URIとして読み込まれた状態で一覧に出る。 <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
@@ -796,6 +803,7 @@
 - 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
 - 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
 - 増分0など使えない線番の書式が書かれたファイルは、書式を既定に戻して知らせます。付いている線番はそのままで、採番も終わります。 <sub>`a_file_with_an_unusable_wire_number_format_opens_with_the_default`</sub>
+- 使えない線番の書式の知らせは、英語で求めると、どの理由でも全文が英語になります。 <sub>`the_reason_for_resetting_the_number_format_is_in_english`</sub>
 - すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
 - 変換に失敗したら、途中まで変換した図面を返さず、エラーにして開かない。 <sub>`a_failing_step_refuses_to_open_the_file`</sub>
 - アプリより新しい形式のファイルは、両方の版番号を示して断る。 <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
@@ -1497,6 +1505,7 @@
 - 消費電力から求めた電流は計算電流に載せ、入力していない定格電流は空欄にする。 <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
 - 値の欄が型番だけなら定格電圧は空欄にし、電圧が書かれていればその文字を載せる。名称は日本語で載せる。 <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
 - 定格がなく下流の電線もたどれない保護機器は、保護機器一覧に両方の理由を載せる。 <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
+- 判定していない電線の英語の知らせは、1本なら "1 wire"、複数なら "2 wires" と書きます。 <sub>`unjudged_wires_are_counted_in_singular_and_plural_in_english`</sub>
 
 ### rating
 
@@ -1852,6 +1861,7 @@
 - 計算ケースを当てると、その開路・置き換え・故障が足される。同じ依頼で直接指定した値はケースより優先する。 <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - 計算ケースの操作する機器は、依頼で指定した機器に重複なく足されます。 <sub>`a_study_case_adds_its_operated_devices`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
+- 無い計算ケースを指定したときのエラーは、英語でも受け取れます。 <sub>`an_unknown_study_case_is_reported_in_english`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
 - 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。 <sub>`devices_on_other_sheets_are_left_out`</sub>
 - ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。 <sub>`a_partial_solution_fails_the_simulation`</sub>
@@ -2792,6 +2802,7 @@
 - 主スイッチとヒューズの先にあるHブリッジは、リレーだけを分けて計算し、主スイッチは常に閉じたままです。 <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
 - 2つのスイッチの先に正転・逆転のモータが3台または5台ある回路では、部品を置いた順によらず、細い正転側の電線を必ず指摘します。 <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
 - 計算しきれない数の正転・逆転のモータがあると、計算していない接触器の名前を警告と計算の前提に示します。 <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
+- 計算していない接触器が複数あるとき、日本語の文章は名前を「、」で、英語の文章はコンマで区切ります。 <sub>`several_left_out_contactors_are_listed_in_each_language`</sub>
 - 短絡させる接点を区別できないときは、すべて閉じた状態で計算していることを警告します。 <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
 - 接点を閉じても電源が短絡しないシートには通知を出さず、これまでどおり判定します。 <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
 - ネットラベルでつないだ2枚のシートに描いた正転と逆転の回路も、プロジェクトの検証で分けて計算します。 <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
@@ -4569,17 +4580,22 @@
 - madake potentialsはネットごとの電位と供給元を並べ、続けて電位の食い違いを出す。 <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-setはset_potentialコマンドを1つ送り、--clearは指定を消す内容を送る。 <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numberingは、型を指定すると保存済みの書式に型を反映して送り、指定が無ければ表示だけにする。 <sub>`wire_numbering_sends_the_rule`</sub>
+- --jsonでは、表示する内容がないときもJSONで返す。接続のない配線はnull、既定の線番の書式は{}になる。 <sub>`json_output_stays_json_when_there_is_nothing_to_show`</sub>
 - madake wire-numbersは、接続が持つ番号の接続の件数も表示する。 <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumberは、付いていた番号のうち変えたものと、番号を書いたほかのシートを表示する。番号を追加しただけなら、どちらも表示しない。 <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumberは、接続ごとに採番したとき、線番を書いた配線を0本とは表示しない。 <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-stateは、選んだ件数ではなく、状態が変わった線番の件数を表示する。 <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- --lang を省くと日本語で、--lang en はサブコマンドの前にも後にも書ける。 <sub>`lang_is_a_global_option`</sub>
+- --json では、どちらの言語でもアプリへの依頼は同じで、--lang を指定してもJSONは変わらない。 <sub>`json_output_does_not_depend_on_the_language`</sub>
+- --lang en では、madakeコマンド自身が出すエラーと返事が英語になる。 <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link APIクライアント
 
 - 並べ直しの本文は通り道の幅があるときだけ設定を送り、幅が既定の20mmを超えれば空きの上限もその幅に広げる。 <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - CLIは http://127.0.0.1:<ポート>/api/v1(ループバックのみ)へ接続する。 <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- 言語は英語のときだけリクエストに付き、日本語ではこれまでと同じ内容を送る。 <sub>`language_is_sent_only_for_english`</sub>
 - endpoint()はベースURLに相対パスを連結する。 <sub>`endpoint_appends_path`</sub>
 - シート未指定のときnetlist URLにクエリは付かない。 <sub>`netlist_url_omits_query_without_sheet`</sub>
 - シート指定はサーバー側と同じsheet_idクエリ名を使う。 <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4633,6 +4649,19 @@
 - 食い違いのあるネットは、不明ではなく不一致と表示します。 <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - 交流の結果は交流の計算として表示し、部品ごとの電流、電圧、電圧降下を並べます。 <sub>`an_ac_result_lists_the_parts`</sub>
 - 計算できた負荷がない交流の結果は、未評価と理由を表示します。 <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- --lang en ではすべての要約・表・注意が英語になり、日本語は利用者が入力した名前だけになる。 <sub>`every_summary_is_in_english`</sub>
+- --lang を指定しないと、要約は日本語のまま。 <sub>`every_summary_is_japanese_by_default`</sub>
+- 英語の出力は、アプリと同じ用語 (Electrical check) を使い、数と単位の間を空ける。 <sub>`english_output_uses_the_terms_of_the_app`</sub>
+- 英語の文の数え方は、1件は単数形、それ以外は複数形にする。 <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- --lang en では、コマンド全体とすべてのサブコマンドのヘルプに日本語が出ない。 <sub>`every_help_screen_has_english_text`</sub>
+- 英語のコマンド定義は日本語と同じ引数を受け付け、違うのは説明の文だけになる。 <sub>`english_help_keeps_the_arguments`</sub>
+- 日本語の説明があるサブコマンドとオプションには、必ず英語の説明がある。オプションを追加して訳を忘れると分かる。 <sub>`every_option_has_its_own_english_help`</sub>
+- 英語の説明の文に選べる値を書くオプションでは、受け付ける値がすべて文に書いてある。 <sub>`english_help_names_every_accepted_value`</sub>
+- 英語の説明も日本語と同じく、一括PDFの帳票は並べた順に付くと書く。 <sub>`english_help_says_reports_follow_the_given_order`</sub>
+- --lang en か --lang=en と指定したときだけ、ヘルプが英語になる。 <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## フロントエンド (エディタUI)
@@ -6868,6 +6897,11 @@
 ### relocalize
 
 - 表示言語を変えると、出ている検証結果とシミュレーション結果を図面の編集なしで受け取り直す <sub>`installRelocalize`</sub>
+- 検証の実行中に表示言語を変えると、始めた範囲のまま新しい言語の結果を表示する <sub>`installRelocalize`</sub>
+- 言語の変更による受け取り直しの間に閉じたパネルは、閉じたままにする <sub>`installRelocalize`</sub>
+- 実行中の回路計算は1回だけ新しい言語で受け取り直し、重ねて始めない <sub>`installRelocalize`</sub>
+- 文章が同じ英語のままの言語どうし (英語から中国語など) の変更では、受け取り直さない <sub>`installRelocalize`</sub>
+- 端子台のチャートを受け取り直せないときは、理由をエディタに表示する <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

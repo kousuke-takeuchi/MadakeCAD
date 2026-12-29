@@ -10,6 +10,7 @@ import { addPath, buildOverlay, type OverlayItem } from "../canvas/simOverlay";
 import { isPanelSheet } from "../canvas/sheets";
 import { faultPoints } from "../canvas/simCaseView";
 import { parseSimCondition } from "./simConditions";
+import { inRustLanguage } from "../composables/rustLanguage";
 import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
 import { i18n } from "../i18n";
@@ -192,7 +193,8 @@ export const useSimulationStore = defineStore("simulation", {
     },
   },
   actions: {
-    async run(sheetId: string | null) {
+    /** 計算して結果のパネルを開く。openPanel=false では、パネルの開閉と表示中の一覧を変えない。 */
+    async run(sheetId: string | null, openPanel = true) {
       const no = (this.runNo += 1);
       this.running = true;
       // 計算を始めたときの図面の revision (計算中に編集されたら、結果は最初から古い)
@@ -202,7 +204,7 @@ export const useSimulationStore = defineStore("simulation", {
       const sheets = useDocumentStore().project?.sheets ?? [];
       const variant = sheets.find((s) => s.id === sheetId)?.variant_of ? sheetId : null;
       try {
-        const result = await ipc.simulateOp(variant, this.openSwitches, this.caseId ? { caseId: this.caseId } : {});
+        const result = await inRustLanguage(() => ipc.simulateOp(variant, this.openSwitches, this.caseId ? { caseId: this.caseId } : {}));
         // 続けてケースを切り替えたときに、前のケースの結果を今のケースの結果として見せない
         if (no !== this.runNo) return;
         // 計算できるようになったら、理由の一覧から定格の一覧に戻す
@@ -217,7 +219,7 @@ export const useSimulationStore = defineStore("simulation", {
         if (variant) this.viewSheet = variant;
         else if (!sheets.some((s) => s.id === this.viewSheet && !s.variant_of)) this.viewSheet = null;
         // 計算できる電源がないときは、理由の一覧を表示する
-        if (hasNoSource(result)) this.tab = "skipped";
+        if (openPanel && hasNoSource(result)) this.tab = "skipped";
         this.drops = null;
         this.dropsError = null;
         if (this.tab === "drops") void this.loadDrops();
@@ -231,7 +233,7 @@ export const useSimulationStore = defineStore("simulation", {
         this.error = e instanceof Error ? e.message : String(e);
       }
       this.running = false;
-      this.panelOpen = true;
+      if (openPanel) this.panelOpen = true;
     },
     /** 一覧を切り替える。電圧降下は計算に時間がかかるので、表示したときに受け取る。 */
     showTab(tab: SimTab) {
@@ -272,12 +274,10 @@ export const useSimulationStore = defineStore("simulation", {
     rerunAfterChange() {
       if (this.result || this.error) void this.run(this.sheetId);
     },
-    /** 表示言語が変わったときに、出ている結果を同じシートで計算し直す。パネルの開閉は変えない。 */
+    /** 表示言語が変わったときに、出ている結果を同じシートで受け取り直す。実行中の計算は、自分で新しい言語の結果を受け取る。 */
     async relocalize() {
-      if (!this.result && !this.error) return;
-      const open = this.panelOpen;
-      await this.run(this.sheetId);
-      this.panelOpen = open;
+      if (this.running || (!this.result && !this.error)) return;
+      await this.run(this.sheetId, false);
     },
     /** ケースを選ぶ (null = 通常) と、結果が出ていれば計算し直す。 */
     selectCase(id: string | null) {

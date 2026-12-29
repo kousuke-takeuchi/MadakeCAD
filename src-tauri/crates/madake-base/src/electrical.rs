@@ -851,7 +851,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
     let more = review.len().saturating_sub(NOTED_VALUES);
     notes.extend(review.into_iter().take(NOTED_VALUES).map(Note::changed));
     if more > 0 {
-        notes.push(Note::check(crate::t!("電気特性の確認が必要な値が、ほかに {more} 件あります。図面の検証で確認してください", "{more} more electrical rating values need checking. Check them with drawing verification")));
+        notes.push(Note::check(crate::t!("電気特性の確認が必要な値が、ほかに {more} 件あります。図面の検証で確認してください", "Electrical rating values that also need checking: {more}. Check them with drawing verification")));
     }
     Ok(())
 }

@@ -102,10 +102,13 @@ impl<'a> CableIndex<'a> {
                 .map(|(name, _)| *name)
                 .collect();
             if !shared.is_empty() {
+                let count = shared.len();
+                let list = listed(shared);
+                let are = crate::lang::cores_of(&list, count, reference);
                 out.push(diag(
                     Severity::Warning,
                     CABLE_CORE_DUPLICATE,
-                    crate::t!("ケーブル {reference} の芯 {} を、2か所以上で使っています", "Cores {} of cable {reference} are used in two or more places"; listed(shared.clone())),
+                    crate::t!("ケーブル {reference} の芯 {list} を、2か所以上で使っています", "{are} used in two or more places"),
                 ));
             }
             let Some(d) = c.device.and_then(|d| self.project.devices.get(&d)).and_then(|d| d.content.cable()) else { continue };
@@ -116,10 +119,13 @@ impl<'a> CableIndex<'a> {
                 let table: BTreeSet<&str> = d.cores.iter().map(|x| x.key.as_str()).collect();
                 let unknown: BTreeSet<&str> = own.keys().copied().filter(|n| !table.contains(n)).collect();
                 if !unknown.is_empty() {
+                    let count = unknown.len();
+                    let list = listed(unknown);
+                    let are = crate::lang::cores_of(&list, count, reference);
                     out.push(diag(
                         Severity::Warning,
                         CABLE_CORE_UNKNOWN,
-                        crate::t!("ケーブル {reference} の芯 {} は、芯の表にありません", "Cores {} of cable {reference} are not in the core table"; listed(unknown.clone())),
+                        crate::t!("ケーブル {reference} の芯 {list} は、芯の表にありません", "{are} not in the core table"),
                     ));
                 }
             }
@@ -131,10 +137,13 @@ impl<'a> CableIndex<'a> {
             if d.defined {
                 let free: BTreeSet<&str> = d.cores.iter().map(|x| x.key.as_str()).filter(|n| !used.contains(n)).collect();
                 if !free.is_empty() {
+                    let count = free.len();
+                    let list = listed(free);
+                    let are = crate::lang::cores_of(&list, count, reference);
                     out.push(diag(
                         Severity::Info,
                         CABLE_CORE_FREE,
-                        crate::t!("ケーブル {reference} の芯 {} は使っていません", "Cores {} of cable {reference} are not used"; listed(free.clone())),
+                        crate::t!("ケーブル {reference} の芯 {list} は使っていません", "{are} not used"),
                     ));
                 }
             }

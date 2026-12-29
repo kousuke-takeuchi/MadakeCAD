@@ -485,11 +485,12 @@ fn check_sheet(sheet: &Sheet, index: Option<&CableIndex>) -> Vec<Diagnostic> {
             }
         }
         if !missing.is_empty() {
+            let (reference, list) = (&c.reference, missing.join(", "));
+            let are = crate::lang::cores_of(&list, missing.len(), reference);
             out.push(diag(
                 Severity::Error,
                 CABLE_CORE_UNASSIGNED,
-                crate::t!("ケーブル {} の芯 {} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています)", "Cable {} core {}: the destination is missing (an end is not set, or the part, pin or wire it points to has been removed)"; c.reference,
-                    missing.join(", ")),
+                crate::t!("ケーブル {reference} の芯 {list} の行き先がありません (端が未設定か、指す部品・ピン・配線が消えています)", "{are} missing a destination (an end is not set, or the part, pin or wire it points to has been removed)"),
             ));
         }
         for end in RunEnd::BOTH {

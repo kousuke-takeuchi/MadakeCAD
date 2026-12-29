@@ -123,28 +123,29 @@ impl NumberingRule {
     }
 
     /// 使えない書式なら理由を返す。
-    pub fn validate(&self) -> Result<(), &'static str> {
+    pub fn validate(&self) -> Result<(), crate::lang::Text> {
+        use crate::lang::Text;
         let digits = |d: u8| (1..=10).contains(&d);
         let mut counters = 0;
         for token in &self.format {
             match token {
                 Token::Counter { digits: d } if digits(*d) => counters += 1,
                 Token::Sheet { digits: d } if digits(*d) => {}
-                Token::Counter { .. } | Token::Sheet { .. } => return Err("桁数は1から10で指定してください"),
+                Token::Counter { .. } | Token::Sheet { .. } => return Err(Text::new("桁数は1から10で指定してください", "enter 1 to 10 digits")),
                 Token::Text { text } if text.trim().is_empty() || text.trim() != text => {
-                    return Err("固定の文字は、前後に空白を付けずに指定してください")
+                    return Err(Text::new("固定の文字は、前後に空白を付けずに指定してください", "enter fixed text without spaces before or after it"))
                 }
                 _ => {}
             }
         }
         if counters != 1 {
-            return Err("線番の書式には連番を1つ指定してください");
+            return Err(Text::new("線番の書式には連番を1つ指定してください", "the wire number format needs exactly one counter"));
         }
         if self.start == 0 || self.step == 0 {
-            return Err("開始番号と増分は1以上で指定してください");
+            return Err(Text::new("開始番号と増分は1以上で指定してください", "the start number and the step must be 1 or more"));
         }
         if self.exclude.iter().any(|r| r.from > r.to) {
-            return Err("除外する番号の範囲が正しくありません");
+            return Err(Text::new("除外する番号の範囲が正しくありません", "the range of excluded numbers is not valid"));
         }
         Ok(())
     }

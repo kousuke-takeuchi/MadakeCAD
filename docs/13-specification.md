@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7385 specification clauses** across 6 areas.
+**7413 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -707,6 +707,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A coil that joins an existing device never overwrites a value of that device; it only adds the missing ones. <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
 - The reference for the settings dialog holds the same ampacity table the verification uses, and the default settings. <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
+### english_text_tests
+
+- English findings write one loose wire end as "1 end" and two as "2 ends". <sub>`loose_wire_ends_are_counted_in_singular_and_plural`</sub>
+- English findings about cable cores use "Core ... is" for one core and "Cores ... are" for several. <sub>`cable_cores_are_named_in_singular_and_plural`</sub>
+- The English reason for a broken connection order names one terminal or several with the right verb. <sub>`order_reasons_agree_with_the_number_of_terminals`</sub>
+- English messages use the words of the English screen, such as "Electrical ratings", "power mark" and "color". <sub>`english_messages_use_the_words_of_the_screen`</sub>
+
 ### Frame templates (plot frames)
 
 - A template whose logo names a PNG next to it is listed with the image loaded as a data URI. <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
@@ -796,6 +803,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Every file format version from 2 to the current one has exactly one entry in the table of format changes, in order, with a description. <sub>`every_format_version_has_one_migration_step`</sub>
 - Opening an older file runs the steps after its version, first on the file's raw contents and then on the loaded drawing, and reports what could not be placed and which version was opened. <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
 - A file edited by hand to a wire number format that cannot work (step 0) opens with the default format and a message, its numbers stay, and numbering then finishes. <sub>`a_file_with_an_unusable_wire_number_format_opens_with_the_default`</sub>
+- The message about an unusable wire number format is entirely in English when English is asked for, whatever is wrong with the format. <sub>`the_reason_for_resetting_the_number_format_is_in_english`</sub>
 - A file already at the current version runs no conversion and has nothing to report. <sub>`a_current_file_runs_no_step`</sub>
 - A conversion that fails stops the opening with its error instead of giving a half converted drawing. <sub>`a_failing_step_refuses_to_open_the_file`</sub>
 - A file saved in a newer format is refused and the message names both versions. <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
@@ -1497,6 +1505,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A current worked out from the power is shown as calculated; the rated current stays blank when it was not entered. <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
 - A part number in the value field is not listed as a rated voltage, while a written voltage is. <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
 - A device without a rating and without wires says both in the protection table. <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
+- English notes about wires that are not judged write one wire as "1 wire" and several as "2 wires". <sub>`unjudged_wires_are_counted_in_singular_and_plural_in_english`</sub>
 
 ### rating
 
@@ -1852,6 +1861,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Applying a study case adds its switches, overrides and faults; values given explicitly in the same request win over the case. <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - A study case's operated devices are added to the ones given in the request, without duplicates. <sub>`a_study_case_adds_its_operated_devices`</sub>
 - A simulation request naming a study case uses that case's conditions, and an unknown case id is an error. <sub>`options_for_case_applies_the_named_case`</sub>
+- The error for a study case that does not exist is available in English. <sub>`an_unknown_study_case_is_reported_in_english`</sub>
 - A study case's faults that sit on another sheet of the project are left out when simulating this sheet (no "not found" warning); faults whose target is on no sheet are kept so the simulation can warn about them. <sub>`faults_on_other_sheets_are_left_out`</sub>
 - Devices of a study case that are on another sheet are left out for this sheet; a device on no sheet is kept so a warning can be given. <sub>`devices_on_other_sheets_are_left_out`</sub>
 - A solver that returns only part of the circuit makes the simulation fail instead of showing 0 V. <sub>`a_partial_solution_fails_the_simulation`</sub>
@@ -2792,6 +2802,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - An H-bridge behind a main switch and a fuse is split by its relays, and the main switch stays closed throughout. <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
 - Three or five reversing motors behind two switches always report a thin forward feed, whatever order the parts were placed in. <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
 - With more reversing motors than can be calculated, a warning and the assumptions name the contactors that were left out. <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
+- When several contactors are left out, the Japanese message separates their names with 「、」 and the English message with a comma. <sub>`several_left_out_contactors_are_listed_in_each_language`</sub>
 - When the contacts that short the supply cannot be told apart, a warning says everything was calculated closed. <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
 - A sheet whose contacts never short the supply gets no note and is checked as before. <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
 - The project check also separates a forward and reverse circuit drawn on two sheets joined by net labels. <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
@@ -4569,17 +4580,22 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake potentials lists each net with its potential and supply, followed by the potential conflicts. <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-set sends one set_potential command, and --clear sends a null potential. <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numbering with a preset sends the saved rule with that preset, and without options it only shows the rule. <sub>`wire_numbering_sends_the_rule`</sub>
+- With --json, an answer that has nothing to show is still JSON: null for a wire without a connection, {} for the default wire number format. <sub>`json_output_stays_json_when_there_is_nothing_to_show`</sub>
 - madake wire-numbers counts the connections that hold a number of their own. <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
 - madake renumber lists the existing numbers it changed and the other sheets it wrote on, and says nothing about either when it only added numbers. <sub>`renumber_lists_the_changed_numbers`</sub>
 - madake renumber does not claim zero wires when it numbered connections instead of whole nets. <sub>`renumber_does_not_report_zero_wires_for_connections`</sub>
 - madake wire-number-state reports how many numbers changed state, not how many were chosen. <sub>`wire_number_state_counts_only_the_changed_numbers`</sub>
+- Without --lang the output is Japanese, and --lang en is accepted before or after the subcommand. <sub>`lang_is_a_global_option`</sub>
+- With --json the app is asked for the same texts in both languages, so --lang does not change the JSON. <sub>`json_output_does_not_depend_on_the_language`</sub>
+- With --lang en the errors the command raises itself, and its own replies, are in English. <sub>`own_errors_and_replies_are_in_english`</sub>
 
 ### Link API client
 
 - The arrange body sends options only with a channel width, and widens the maximum gap to the channel when the channel is above the default 20 mm. <sub>`arrange_body_widens_the_maximum_gap_for_wide_channels`</sub>
 - The CLI talks to http://127.0.0.1:<port>/api/v1 (loopback only). <sub>`base_url_uses_loopback_and_api_v1`</sub>
+- Requests carry the language only for English, so a Japanese run sends what it sent before. <sub>`language_is_sent_only_for_english`</sub>
 - endpoint() joins the base URL with a relative path. <sub>`endpoint_appends_path`</sub>
 - The netlist URL has no query string when no sheet is specified. <sub>`netlist_url_omits_query_without_sheet`</sub>
 - Sheet selection uses the sheet_id query parameter, matching the server. <sub>`netlist_url_uses_sheet_id_query_name`</sub>
@@ -4633,6 +4649,19 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net in conflict is shown as 不一致, not as 不明. <sub>`a_conflicted_net_reads_as_mismatch`</sub>
 - An AC result is headed as an AC calculation and lists the current, voltage and drop of each part. <sub>`an_ac_result_lists_the_parts`</sub>
 - An AC result without any calculated load is shown as not evaluated. <sub>`an_ac_result_without_a_load_reads_as_not_evaluated`</sub>
+- With --lang en every summary, table and note is in English; only names the user entered may be Japanese. <sub>`every_summary_is_in_english`</sub>
+- Without --lang every summary stays Japanese. <sub>`every_summary_is_japanese_by_default`</sub>
+- English output uses the same words as the app: electrical check, and a space between a number and its unit. <sub>`english_output_uses_the_terms_of_the_app`</sub>
+- Counts in English sentences use the singular for one and the plural otherwise. <sub>`english_counts_use_singular_and_plural`</sub>
+
+### help
+
+- With --lang en, the help of the command and of every subcommand has no Japanese text. <sub>`every_help_screen_has_english_text`</sub>
+- The English command reads the same arguments as the Japanese one: only the descriptions differ. <sub>`english_help_keeps_the_arguments`</sub>
+- Every subcommand and option with Japanese help has its own English help, so a new option without a translation is noticed. <sub>`every_option_has_its_own_english_help`</sub>
+- Where the English help writes the accepted values in its sentence, it names every value the option accepts. <sub>`english_help_names_every_accepted_value`</sub>
+- The English help says that the reports of a PDF book follow the order they are listed in, as the Japanese help does. <sub>`english_help_says_reports_follow_the_given_order`</sub>
+- The help stays Japanese unless English is asked for, with either spelling of the option. <sub>`help_language_is_read_before_parsing`</sub>
 
 
 ## Frontend (editor UI)
@@ -6868,6 +6897,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### relocalize
 
 - asks again for the shown verification and simulation results when the display language changes <sub>`installRelocalize`</sub>
+- shows a verification that was running when the language changed in the new language, for the range it was started for <sub>`installRelocalize`</sub>
+- keeps panels closed that were closed while the results were being asked for again <sub>`installRelocalize`</sub>
+- asks once more for a running simulation instead of starting another run beside it <sub>`installRelocalize`</sub>
+- does not ask again between two languages that both show the English text <sub>`installRelocalize`</sub>
+- shows the reason in the terminal strip editor when its chart cannot be read again <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

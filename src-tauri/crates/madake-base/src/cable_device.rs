@@ -339,7 +339,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<Note>) -> crate::Re
         for (_, n) in devices.iter().filter(|d| d.1 > 1) {
             notes.push(Note::changed(crate::t!(
                 "参照記号 {reference} のケーブルの図 {n} 個を、1本のケーブルにまとめました。ケーブル一覧は1行になり、長さは1回だけ数えます",
-                "The {n} cable figures with reference {reference} were combined into one cable. The cable list has one row and the length is counted once"
+                "The {n} drawings of the cable with reference {reference} were combined into one cable. The cable list has one row and the length is counted once"
             )));
         }
         if devices.len() > 1 {

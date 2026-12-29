@@ -11,6 +11,7 @@ use crate::client::{
     ReportFormat, ReportKind, DEFAULT_PORT,
 };
 use crate::format;
+use crate::lang::{tr, Lang};
 
 /// `madake --version` が表示するバージョン。インストーラーに同梱するビルドでは、リリースの
 /// ワークフローが環境変数`MADAKE_VERSION`でアプリと同じ版 (リリースのタグ) を渡す。
@@ -34,6 +35,10 @@ pub struct Cli {
     /// 整形せず生のJSONを出力する
     #[arg(long, global = true)]
     pub json: bool,
+
+    /// 出力する言語
+    #[arg(long, global = true, value_enum, default_value_t = Lang::Ja)]
+    pub lang: Lang,
 
     #[command(subcommand)]
     pub command: Commands,
@@ -263,6 +268,13 @@ pub enum Commands {
     Redo,
 }
 
+impl Cli {
+    /// アプリに頼む文章の言語。JSONは `--lang` で変えないため、`--json` では既定 (日本語) のまま。
+    pub fn request_lang(&self) -> Lang {
+        if self.json { Lang::Ja } else { self.lang }
+    }
+}
+
 /// `madake wire-number-state` の状態。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum WireNumberStateArg {
@@ -280,11 +292,11 @@ impl WireNumberStateArg {
         }
     }
 
-    fn label(self) -> &'static str {
+    fn label(self, lang: Lang) -> &'static str {
         match self {
-            Self::Auto => "自動",
-            Self::Manual => "手動",
-            Self::Issued => "確定",
+            Self::Auto => lang.pick("自動", "auto"),
+            Self::Manual => lang.pick("手動", "manual"),
+            Self::Issued => lang.pick("確定", "issued"),
         }
     }
 }
@@ -368,6 +380,7 @@ fn resolve_terminal(
     api: &dyn LinkApi,
     value: &str,
     sheet_id: Option<&str>,
+    lang: Lang,
 ) -> Result<String, CliError> {
     if looks_like_uuid(value) {
         return Ok(value.to_string());
@@ -393,25 +406,27 @@ fn resolve_terminal(
         [one] => Ok(one["entity_id"].as_str().unwrap_or_default().to_string()),
         [] => {
             let names: Vec<String> = blocks.iter().map(label).collect();
-            Err(CliError::Usage(format!(
-                "端子台 {value} が見つかりません。図面にある端子台: {}",
-                if names.is_empty() {
-                    "(なし)".to_string()
-                } else {
-                    names.join(", ")
-                }
+            let names = if names.is_empty() { lang.pick("(なし)", "(none)").to_string() } else { names.join(", ") };
+            Err(CliError::Usage(tr!(
+                lang,
+                "端子台 {value} が見つかりません。図面にある端子台: {names}",
+                "Terminal block {value} was not found. Terminal blocks in the drawing: {names}"
             )))
         }
-        many => Err(CliError::Usage(format!(
-            "端子台 {value} が複数のシートにあります ({})。--sheet <ID> でシートを指定してください",
-            many.iter().map(|b| label(b)).collect::<Vec<_>>().join(", ")
-        ))),
+        many => {
+            let found = many.iter().map(|b| label(b)).collect::<Vec<_>>().join(", ");
+            Err(CliError::Usage(tr!(
+                lang,
+                "端子台 {value} が複数のシートにあります ({found})。--sheet <ID> でシートを指定してください",
+                "Terminal block {value} is on more than one sheet ({found}). Specify the sheet with --sheet <ID>."
+            )))
+        }
     }
 }
 
 /// `--reports` を一括PDFに付ける帳票にする。省略は選んだときだけ付ける帳票を除く全部 (アプリのダイアログの初期状態と同じ)、
 /// `none` は帳票なし。
-fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError> {
+fn pdf_book_reports(chosen: &[ReportChoice], lang: Lang) -> Result<Vec<ReportKind>, CliError> {
     if chosen == [ReportChoice::None] {
         return Ok(Vec::new());
     }
@@ -431,7 +446,7 @@ fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError
         .map(|c| match c {
             ReportChoice::Kind(kind) => Ok(kind),
             ReportChoice::None => Err(CliError::Usage(
-                "--reports の none は、ほかの帳票と一緒に指定できません".into(),
+                lang.pick("--reports の none は、ほかの帳票と一緒に指定できません", "none in --reports cannot be used together with other reports.").into(),
             )),
         })
         .collect()
@@ -439,6 +454,7 @@ fn pdf_book_reports(chosen: &[ReportChoice]) -> Result<Vec<ReportKind>, CliError
 
 /// サブコマンドを実行し、標準出力に出す文字列を返す。
 pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
+    let lang = cli.lang;
     match &cli.command {
         Commands::Status => {
             let health = api.health()?;
@@ -450,21 +466,21 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                     "project": snapshot,
                 })));
             }
-            Ok(format::status(&health, &snapshot, cli.port))
+            Ok(format::status_in(lang, &health, &snapshot, cli.port))
         }
         Commands::Project => {
             let snapshot = api.project()?;
             if cli.json {
                 return Ok(pretty(&snapshot));
             }
-            Ok(format::project(&snapshot))
+            Ok(format::project_in(lang, &snapshot))
         }
         Commands::Netlist { sheet } => {
             let nets = api.netlist(sheet.as_deref())?;
             if cli.json {
                 return Ok(pretty(&nets));
             }
-            Ok(format::netlist(&nets))
+            Ok(format::netlist_in(lang, &nets))
         }
         Commands::Connections { device, strip, cable, net } => {
             let filter: Vec<(&str, &str)> = [("device", device), ("strip", strip), ("cable", cable), ("net", net)]
@@ -475,16 +491,19 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&list));
             }
-            Ok(format::connections(&list))
+            Ok(format::connections_in(lang, &list))
         }
         Commands::NetOrder { sheet, wire, order, reset } => {
             let request = serde_json::json!({ "sheet_id": sheet, "wire_id": wire });
             let view = api.net_order(request.clone())?;
+            if view.is_null() && cli.json {
+                return Ok(pretty(&view));
+            }
             if view.is_null() {
-                return Ok("この配線はどの接続にもつながっていません。".to_string());
+                return Ok(lang.pick("この配線はどの接続にもつながっていません。", "This wire is not part of any connection.").to_string());
             }
             if order.is_empty() && !reset {
-                return Ok(if cli.json { pretty(&view) } else { format::net_order(&view) });
+                return Ok(if cli.json { pretty(&view) } else { format::net_order_in(lang, &view) });
             }
             let terminals = view["terminals"].as_array().cloned().unwrap_or_default();
             let command = if *reset {
@@ -494,46 +513,47 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 let ends: Option<Vec<_>> =
                     order.iter().map(|n| terminals.get(n.checked_sub(1)?).map(|t| t["end"].clone())).collect();
                 let Some(ends) = ends else {
-                    return Err(CliError::Usage(format!("順の番号は1から{}の間で指定してください", terminals.len())));
+                    let n = terminals.len();
+                    return Err(CliError::Usage(tr!(lang, "順の番号は1から{n}の間で指定してください", "Specify order numbers from 1 to {n}.")));
                 };
                 serde_json::json!({ "type": "set_net_sequence", "ends": ends })
             };
             api.exec(serde_json::json!([command]))?;
             let view = api.net_order(request)?;
-            Ok(if cli.json { pretty(&view) } else { format::net_order(&view) })
+            Ok(if cli.json { pretty(&view) } else { format::net_order_in(lang, &view) })
         }
         Commands::Parts { query, category } => {
             let parts = api.parts(query.as_deref(), category.as_deref())?;
             if cli.json {
                 return Ok(pretty(&parts));
             }
-            Ok(format::parts(&parts))
+            Ok(format::parts_in(lang, &parts))
         }
         Commands::Sim { sheet, open, operate, set, short, case } => {
-            let mut options = sim_options(open, operate, set, short)?;
+            let mut options = sim_options_in(lang, open, operate, set, short)?;
             if let Some(case) = case {
-                let id = resolve_sim_case(&api.project()?, case)?;
+                let id = resolve_sim_case_in(lang, &api.project()?, case)?;
                 options["case_id"] = json!(id);
             }
             let result = api.simulate_op(sheet.as_deref(), options)?;
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::sim_op(&result))
+            Ok(format::sim_op_in(lang, &result))
         }
         Commands::Reroute { sheet, net } => {
             let result = api.reroute(sheet.as_deref(), net)?;
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::reroute(&result))
+            Ok(format::reroute_in(lang, &result))
         }
         Commands::Arrange { sheet, channel } => {
             let result = api.arrange(sheet.as_deref(), *channel)?;
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::arrange(&result))
+            Ok(format::arrange_in(lang, &result))
         }
         Commands::Draft { file } => {
             let text = std::fs::read_to_string(file)
@@ -541,7 +561,8 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             let mut request: Value = serde_json::from_str(&text)
                 .map_err(|e| CliError::Json(format!("{}: {e}", file.display())))?;
             let source = request["source_path"].as_str().ok_or_else(|| {
-                CliError::Json(format!("{}: source_path (元の図の場所) が必要です", file.display()))
+                let file = file.display();
+                CliError::Json(tr!(lang, "{file}: source_path (元の図の場所) が必要です", "{file}: source_path (the location of the source drawing) is required."))
             })?;
             // 相対パスは依頼のファイルの場所から探す (アプリは別の場所で動いているため、絶対パスにして送る)
             let source = PathBuf::from(source);
@@ -555,12 +576,12 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::draft(&result))
+            Ok(format::draft_in(lang, &result))
         }
         Commands::DraftCheck { source, ignore } => {
             let path = absolute(source)?.display().to_string();
             let result = api.draft_check(&path, ignore)?;
-            let out = if cli.json { pretty(&result) } else { format::draft_check(&result) };
+            let out = if cli.json { pretty(&result) } else { format::draft_check_in(lang, &result) };
             // 検算の失敗: つながりが違う (ok) か、札の旗が図枠からはみ出している (layout_ok)。layout_ok の無い古い返り値は問題なしとみなす
             if result["ok"].as_bool() == Some(true) && result["layout_ok"].as_bool() != Some(false) {
                 Ok(out)
@@ -573,7 +594,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&report));
             }
-            Ok(format::verification(&report))
+            Ok(format::verification_in(lang, &report))
         }
         Commands::Export {
             kind,
@@ -585,40 +606,48 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             no_cover,
         } => {
             if terminal.is_some() && !kind.takes_terminal() {
-                return Err(CliError::Usage(format!(
-                    "--terminal は terminal-chart / terminal-diagram でのみ使えます ({} には指定できません)",
-                    kind.label()
+                let what = kind.label_in(lang);
+                return Err(CliError::Usage(tr!(
+                    lang,
+                    "--terminal は terminal-chart / terminal-diagram でのみ使えます ({what} には指定できません)",
+                    "--terminal works only with terminal-chart and terminal-diagram (not with: {what})."
                 )));
             }
             let path = &absolute_string(path)?;
             let Some(report) = kind.report_kind() else {
                 // 回路図の出力 (svg / pdf / pdf-book)
                 if format.is_some() {
-                    return Err(CliError::Usage(format!(
-                        "--format は帳票の出力形式です ({} には指定できません)",
-                        kind.label()
+                    let what = kind.label_in(lang);
+                    return Err(CliError::Usage(tr!(
+                        lang,
+                        "--format は帳票の出力形式です ({what} には指定できません)",
+                        "--format is the output format of reports (not available for: {what})."
                     )));
                 }
                 let result = match kind {
                     ExportKind::PdfBook => {
-                        api.export_pdf_book(path, &pdf_book_reports(reports)?, !no_cover)?
+                        api.export_pdf_book(path, &pdf_book_reports(reports, lang)?, !no_cover)?
                     }
                     _ => api.export(*kind, path, sheet.as_deref())?,
                 };
                 return Ok(if cli.json {
                     pretty(&result)
                 } else {
-                    format::exported(*kind, &result)
+                    format::exported_in(lang, *kind, &result)
                 });
             };
             // 帳票はプロジェクト全体が対象。絞り込めるのは端子台単位だけ
             if sheet.is_some() && terminal.is_none() {
                 return Err(CliError::Usage(
-                    "帳票はプロジェクト全体が対象です。対象を絞るには --terminal <参照記号> を指定してください (--sheet はその探索範囲)".into(),
+                    lang.pick(
+                        "帳票はプロジェクト全体が対象です。対象を絞るには --terminal <参照記号> を指定してください (--sheet はその探索範囲)",
+                        "Reports cover the whole project. To narrow a report, specify --terminal <reference> (--sheet limits where it is searched).",
+                    )
+                    .into(),
                 ));
             }
             let entity_id = match terminal {
-                Some(t) => Some(resolve_terminal(api, t, sheet.as_deref())?),
+                Some(t) => Some(resolve_terminal(api, t, sheet.as_deref(), lang)?),
                 None => None,
             };
             let fmt = format.unwrap_or_else(|| ReportFormat::for_path(path));
@@ -626,14 +655,14 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::exported_report(*kind, fmt, &result))
+            Ok(format::exported_report_in(lang, *kind, fmt, &result))
         }
         Commands::Terminals { sheet } => {
             let list = api.terminals(sheet.as_deref())?;
             if cli.json {
                 return Ok(pretty(&list));
             }
-            Ok(format::terminals(&list))
+            Ok(format::terminals_in(lang, &list))
         }
         Commands::Save { path } => {
             let path = &absolute_string(path)?;
@@ -641,7 +670,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&result));
             }
-            Ok(format::saved(&result))
+            Ok(format::saved_in(lang, &result))
         }
         Commands::Open { path, wire_layer } => {
             let path = &absolute_string(path)?;
@@ -650,25 +679,25 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 if cli.json {
                     return Ok(pretty(&result));
                 }
-                return Ok(format::imported("KiCad回路図", &result, path));
+                return Ok(format::imported_in(lang, lang.pick("KiCad回路図", "KiCad schematic"), &result, path));
             }
             if path.to_lowercase().ends_with(".dxf") {
                 let result = api.import_dxf(path, wire_layer)?;
                 if cli.json {
                     return Ok(pretty(&result));
                 }
-                return Ok(format::imported("DXF", &result, path));
+                return Ok(format::imported_in(lang, "DXF", &result, path));
             }
             if !wire_layer.is_empty() {
                 return Err(CliError::Usage(
-                    "--wire-layer は .dxf の読み込みでのみ使えます".into(),
+                    lang.pick("--wire-layer は .dxf の読み込みでのみ使えます", "--wire-layer works only when opening a .dxf file.").into(),
                 ));
             }
             let patch = api.open(path)?;
             if cli.json {
                 return Ok(pretty(&patch));
             }
-            Ok(format::opened(&patch, path))
+            Ok(format::opened_in(lang, &patch, path))
         }
         Commands::Renumber { sheet, mode, start, fixed } => {
             // 薄いクライアント: 採番ロジックはコア側。ここはCommandを組み立てて送るだけ
@@ -689,14 +718,14 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&patches));
             }
-            Ok(format::renumbered(&patches))
+            Ok(format::renumbered_in(lang, &patches))
         }
         Commands::Potentials => {
             let potentials = api.potentials()?;
             if cli.json {
                 return Ok(pretty(&potentials));
             }
-            Ok(format::potentials(&potentials))
+            Ok(format::potentials_in(lang, &potentials))
         }
         Commands::PotentialSet { sheet, id, kind, volts, pole, clear } => {
             let potential = (!clear).then(|| {
@@ -715,7 +744,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&patches));
             }
-            Ok(format::exec_result(1, &patches))
+            Ok(format::exec_result_in(lang, 1, &patches))
         }
         Commands::WireNumbering { preset, scope, through_terminal } => {
             // 省いた項目は、アプリの側の既定値になる
@@ -736,28 +765,28 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
             if preset.is_none() && scope.is_none() && through_terminal.is_none() {
                 return Ok(match rule.as_object() {
-                    Some(o) if !o.is_empty() => pretty(&rule),
-                    _ => "線番の書式は既定 (連番) です。".into(),
+                    Some(o) if !o.is_empty() || cli.json => pretty(&rule),
+                    _ => lang.pick("線番の書式は既定 (連番) です。", "The wire number format is the default (sequential).").into(),
                 });
             }
             let patches = api.exec(serde_json::json!([{ "type": "set_wire_numbering", "rule": rule }]))?;
             if cli.json {
                 return Ok(pretty(&patches));
             }
-            Ok(format::exec_result(1, &patches))
+            Ok(format::exec_result_in(lang, 1, &patches))
         }
         Commands::WireNumbers { duplicates } => {
             let list = wire_number_list(&api.project()?["project"], *duplicates);
             if cli.json {
                 return Ok(pretty(&list));
             }
-            Ok(format::wire_numbers(&list))
+            Ok(format::wire_numbers_in(lang, &list))
         }
         Commands::WireNumberState { state, numbers, all } => {
             let list = wire_number_list(&api.project()?["project"], false);
             let rows = list.as_array().cloned().unwrap_or_default();
             if let Some(missing) = numbers.iter().find(|n| !rows.iter().any(|r| r["text"] == n.as_str())) {
-                return Err(CliError::Usage(format!("線番 {missing} はありません (madake wire-numbers で確認できます)")));
+                return Err(CliError::Usage(tr!(lang, "線番 {missing} はありません (madake wire-numbers で確認できます)", "Wire number {missing} does not exist (check with madake wire-numbers).")));
             }
             let ids: Vec<Value> = rows
                 .iter()
@@ -765,7 +794,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
                 .map(|r| r["id"].clone())
                 .collect();
             if ids.is_empty() {
-                return Err(CliError::Usage("線番がありません".into()));
+                return Err(CliError::Usage(lang.pick("線番がありません", "There are no wire numbers.").into()));
             }
             let count = ids.len();
             let patches = api.exec(serde_json::json!([
@@ -774,7 +803,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&patches));
             }
-            Ok(format::wire_number_state(&patches, count, state.label()))
+            Ok(format::wire_number_state_in(lang, &patches, count, state.label(lang)))
         }
         Commands::Exec { file } => {
             let text = std::fs::read_to_string(file)
@@ -784,9 +813,11 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             let count = match commands.as_array() {
                 Some(a) => a.len(),
                 None => {
-                    return Err(CliError::Json(format!(
-                        "{}: Commandの配列 (JSON array) である必要があります",
-                        file.display()
+                    let file = file.display();
+                    return Err(CliError::Json(tr!(
+                        lang,
+                        "{file}: Commandの配列 (JSON array) である必要があります",
+                        "{file}: the file must contain an array of commands (JSON array)."
                     )))
                 }
             };
@@ -794,17 +825,18 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&patches));
             }
-            Ok(format::exec_result(count, &patches))
+            Ok(format::exec_result_in(lang, count, &patches))
         }
         Commands::Undo => {
             let patch = api.undo()?;
             if cli.json {
                 return Ok(pretty(&patch));
             }
-            Ok(format::history_result(
+            Ok(format::history_result_in(
+                lang,
                 &patch,
-                "元に戻しました",
-                "元に戻せる操作がありません。",
+                lang.pick("元に戻しました", "Undid the last edit"),
+                lang.pick("元に戻せる操作がありません。", "There is nothing to undo."),
             ))
         }
         Commands::Redo => {
@@ -812,10 +844,11 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             if cli.json {
                 return Ok(pretty(&patch));
             }
-            Ok(format::history_result(
+            Ok(format::history_result_in(
+                lang,
                 &patch,
-                "やり直しました",
-                "やり直せる操作がありません。",
+                lang.pick("やり直しました", "Redid the edit"),
+                lang.pick("やり直せる操作がありません。", "There is nothing to redo."),
             ))
         }
     }
@@ -823,6 +856,10 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
 
 /// `--case` の名前か id から計算ケースの id を引く (プロジェクトのスナップショットの `sim_cases`)。
 pub fn resolve_sim_case(snapshot: &Value, wanted: &str) -> Result<String, CliError> {
+    resolve_sim_case_in(Lang::Ja, snapshot, wanted)
+}
+
+fn resolve_sim_case_in(lang: Lang, snapshot: &Value, wanted: &str) -> Result<String, CliError> {
     let cases = snapshot["project"]["sim_cases"].as_array().cloned().unwrap_or_default();
     let wanted = wanted.trim();
     for c in &cases {
@@ -831,14 +868,20 @@ pub fn resolve_sim_case(snapshot: &Value, wanted: &str) -> Result<String, CliErr
         }
     }
     let names: Vec<&str> = cases.iter().filter_map(|c| c["name"].as_str()).collect();
-    Err(CliError::Usage(format!(
-        "計算ケース「{wanted}」がありません (あるケース: {})",
-        if names.is_empty() { "なし".to_string() } else { names.join(", ") }
+    let names = if names.is_empty() { lang.pick("なし", "none").to_string() } else { names.join(", ") };
+    Err(CliError::Usage(tr!(
+        lang,
+        "計算ケース「{wanted}」がありません (あるケース: {names})",
+        "Study case \"{wanted}\" does not exist (available cases: {names})."
     )))
 }
 
 /// `madake sim` の条件 (Link API の本文): 開路・操作・`--set REF.ATTR=VALUE`・`--short NET`。
 pub fn sim_options(open: &[String], operate: &[String], set: &[String], short: &[String]) -> Result<Value, CliError> {
+    sim_options_in(Lang::Ja, open, operate, set, short)
+}
+
+fn sim_options_in(lang: Lang, open: &[String], operate: &[String], set: &[String], short: &[String]) -> Result<Value, CliError> {
     let mut overrides = serde_json::Map::new();
     for item in set {
         let parsed = item.split_once('=').and_then(|(lhs, value)| {
@@ -847,8 +890,10 @@ pub fn sim_options(open: &[String], operate: &[String], set: &[String], short: &
             (!reference.is_empty() && !attr.is_empty()).then(|| (reference.to_string(), attr.to_string(), value.trim().to_string()))
         });
         let Some((reference, attr, value)) = parsed else {
-            return Err(CliError::Usage(format!(
-                "--set は 参照記号.属性=値 の形で書いてください (例: --set M1.current_a=40): {item}"
+            return Err(CliError::Usage(tr!(
+                lang,
+                "--set は 参照記号.属性=値 の形で書いてください (例: --set M1.current_a=40): {item}",
+                "Write --set as REF.ATTR=VALUE (example: --set M1.current_a=40): {item}"
             )));
         };
         overrides
@@ -2150,6 +2195,16 @@ mod tests {
         );
     }
 
+    /// With --json, an answer that has nothing to show is still JSON: null for a wire without a connection, {} for the default wire number format.
+    /// --jsonでは、表示する内容がないときもJSONで返す。接続のない配線はnull、既定の線番の書式は{}になる。
+    #[test]
+    fn json_output_stays_json_when_there_is_nothing_to_show() {
+        let api = FakeApi { project: json!({ "project": { "sheets": [] } }), result: Value::Null, ..Default::default() };
+        assert_eq!(run(&parse(&["madake", "--json", "net-order", "s", "w"]), &api).unwrap().trim(), "null");
+        assert_eq!(run(&parse(&["madake", "--json", "wire-numbering"]), &api).unwrap().trim(), "{}");
+        assert!(run(&parse(&["madake", "net-order", "s", "w"]), &api).unwrap().contains("つながっていません"));
+    }
+
     /// madake wire-numbers counts the connections that hold a number of their own.
     /// madake wire-numbersは、接続が持つ番号の接続の件数も表示する。
     #[test]
@@ -2228,5 +2283,77 @@ mod tests {
         let api = FakeApi { project: numbered_project(), result: json!([{ "revision": 5, "ops": [] }]), ..Default::default() };
         let out = run(&parse(&["madake", "wire-number-state", "issued", "--all"]), &api).unwrap();
         assert!(out.contains("線番 3 件の状態はすでに確定です"), "{out}");
+    }
+
+    /// Without --lang the output is Japanese, and --lang en is accepted before or after the subcommand.
+    /// --lang を省くと日本語で、--lang en はサブコマンドの前にも後にも書ける。
+    #[test]
+    fn lang_is_a_global_option() {
+        assert_eq!(parse(&["madake", "status"]).lang, Lang::Ja);
+        assert_eq!(parse(&["madake", "--lang", "en", "status"]).lang, Lang::En);
+        assert_eq!(parse(&["madake", "status", "--lang", "en"]).lang, Lang::En);
+        assert!(Cli::try_parse_from(["madake", "--lang", "fr", "status"]).is_err());
+    }
+
+    /// With --json the app is asked for the same texts in both languages, so --lang does not change the JSON.
+    /// --json では、どちらの言語でもアプリへの依頼は同じで、--lang を指定してもJSONは変わらない。
+    #[test]
+    fn json_output_does_not_depend_on_the_language() {
+        assert_eq!(parse(&["madake", "verify", "--lang", "en"]).request_lang(), Lang::En);
+        assert_eq!(parse(&["madake", "verify", "--lang", "en", "--json"]).request_lang(), Lang::Ja);
+        assert_eq!(parse(&["madake", "verify"]).request_lang(), Lang::Ja);
+    }
+
+    /// With --lang en the errors the command raises itself, and its own replies, are in English.
+    /// --lang en では、madakeコマンド自身が出すエラーと返事が英語になる。
+    #[test]
+    fn own_errors_and_replies_are_in_english() {
+        let dir = std::env::temp_dir().join(format!("madake-cli-lang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, body: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            path.display().to_string()
+        };
+        let not_array = file("object.json", "{}");
+        let no_source = file("draft.json", "{}");
+        let japanese = |s: &str| s.chars().any(|c| matches!(c as u32, 0x3000..=0x30FF | 0x3400..=0x9FFF | 0xFF00..=0xFFEF));
+        let cases: Vec<Vec<&str>> = vec![
+            vec!["export", "bom", "a.csv", "--terminal", "TB1"],
+            vec!["export", "svg", "a.svg", "--format", "csv"],
+            vec!["export", "bom", "a.csv", "--sheet", "s"],
+            vec!["export", "pdf-book", "a.pdf", "--reports", "none,bom"],
+            vec!["export", "terminal-chart", "a.csv", "--terminal", "TB9"],
+            vec!["open", "a.mdkproj", "--wire-layer", "W"],
+            vec!["sim", "--set", "bad"],
+            vec!["sim", "--case", "x"],
+            vec!["wire-number-state", "issued", "9"],
+            vec!["wire-number-state", "issued", "--all"],
+            vec!["exec", &not_array],
+            vec!["draft", &no_source],
+            vec!["net-order", "s", "w"],
+            vec!["wire-numbering"],
+            vec!["undo"],
+            vec!["redo"],
+        ];
+        for args in cases {
+            let api = FakeApi { project: json!({"project": {}}), ..Default::default() };
+            let argv: Vec<&str> = ["madake", "--lang", "en"].into_iter().chain(args.clone()).collect();
+            let out = match run(&parse(&argv), &api) {
+                Ok(out) => out,
+                Err(e) => e.message(Lang::En),
+            };
+            assert!(!japanese(&out), "{args:?}: {out}");
+        }
+        for error in [
+            CliError::NotRunning { port: 9310 },
+            CliError::Transport("x".into()),
+            CliError::Api { status: 400, body: "x".into() },
+            CliError::Io("x".into()),
+            CliError::Json("x".into()),
+        ] {
+            assert!(!japanese(&error.message(Lang::En)), "{error:?}");
+            assert!(japanese(&error.message(Lang::Ja)), "{error:?}");
+        }
     }
 }
