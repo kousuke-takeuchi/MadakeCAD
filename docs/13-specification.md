@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7327 specification clauses** across 6 areas.
+**7350 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5821,6 +5821,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - treats a missing message as empty and an unknown severity as info <sub>`check result shapes`</sub>
 - treats an unreadable result as no findings <sub>`check result shapes`</sub>
 
+### attributeNames
+
+- names the fields of a macro the way the properties panel does <sub>`names of attributes on screen`</sub>
+- shows a changed value of a study case with the display name of the attribute <sub>`names of attributes on screen`</sub>
+
 ### autoDialogs
 
 - shows the sheet and its title block <sub>`sheet properties dialog`</sub>
@@ -5890,6 +5895,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names the wire number and tells what to do when the wire has no connection <sub>`connection dialog`</sub>
 - closes without recording when Escape closes the front dialog <sub>`connection dialog`</sub>
 - lists the ends and the recorded data before deleting data without a connection <sub>`connection dialog`</sub>
+- keeps room for the notice before it appears, so the rows do not move under the pointer <sub>`the notice above the terminal table`</sub>
 
 ### connectionText
 
@@ -6091,6 +6097,25 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - reports each invalid field <sub>`ruleOf`</sub>
 - warns when numbers restart and repeat per sheet without a sheet element <sub>`repeatsAcrossSheets`</sub>
 - keeps scope, terminal handling, per-potential reset and the potential name element <sub>`ruleOf with settings that have no control on the screen`</sub>
+
+### panelDrafts
+
+- keeps a typed value when the drawing changes from outside while the same part stays selected <sub>`typed electrical values`</sub>
+- drops a typed value when the selection changes <sub>`typed electrical values`</sub>
+- forgets the values that were applied <sub>`typed electrical values`</sub>
+- is disabled until something of the cable is changed <sub>`apply button of a cable`</sub>
+
+### panelEditOrder
+
+- sends the text typed on the drawing after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a change of the text properties after the edit before it <sub>`panel edits keep their turn`</sub>
+- applies the panel after the edit before it, without undoing what that edit moved <sub>`panel edits keep their turn`</sub>
+- sends the note text height after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a change to several wires after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the fixed reference switch after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the function and location of several parts after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends a wire number state after the edit before it <sub>`panel edits keep their turn`</sub>
+- sends the electrical values after the edit before it <sub>`panel edits keep their turn`</sub>
 
 ### panelReveal
 
@@ -6449,6 +6474,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not say calculated when no AC load could be calculated <sub>`simulationBand with AC`</sub>
 - says the whole project for a project wide run <sub>`simulationBand with AC`</sub>
 - says not calculated when there is no usable supply <sub>`simulationBand with AC`</sub>
+
+### solverFailure
+
+- is described with a readable sentence, keeping a sentence that already says what to fix <sub>`a failed calculation`</sub>
+- shows the readable sentence in the voltage drop list, with the raw text only behind the detail button <sub>`a failed calculation`</sub>
 
 ### stripScreens
 
@@ -6890,6 +6920,13 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - puts one space between the sentences of a message in English and skips empty ones <sub>`joined sentences`</sub>
 - puts no space between the sentences of a message in Japanese <sub>`joined sentences`</sub>
+
+### wording
+
+- calls the color and the size of a wire the same everywhere in English <sub>`wording of the screens`</sub>
+- uses the singular for one item <sub>`wording of the screens`</sub>
+- shows a cancelled turn in the language of the screen <sub>`wording of the screens`</sub>
+- names a new study case in the language of the screen <sub>`wording of the screens`</sub>
 
 ### autoTools
 
@@ -8405,6 +8442,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When MadakeCAD does not answer with its connections, no length is written and the reason is shown. <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
 - The other lengths are written, and the status names every route whose connection is not in MadakeCAD. <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
 - With a MadakeCAD that has no connection list, routes tagged with a wire are written and the others are named. <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
+- The result of an action stays in the status line when the panel reloads the overview, until the next action or Refresh. <sub>`test_result_survives_the_live_refresh`</sub>
 
 ### Route sync, net highlight & placements
 

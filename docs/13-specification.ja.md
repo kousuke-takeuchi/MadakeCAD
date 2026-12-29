@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7327仕様項目**。
+全6領域・**7350仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5821,6 +5821,11 @@
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
 
+### attributeNames
+
+- 回路マクロの保存では、欄の名前をプロパティと同じ表示名で出し、表示名のない属性はそのまま出す <sub>`names of attributes on screen`</sub>
+- 計算ケースの条件は、属性の内部の名前ではなく表示名で示す <sub>`names of attributes on screen`</sub>
+
 ### autoDialogs
 
 - シート名、種別、用紙、図枠、このシートの表題欄を表示し、追加の欄のない図枠ではその枠を出さない <sub>`sheet properties dialog`</sub>
@@ -5890,6 +5895,7 @@
 - 接続がない配線では、配線の線番と、配線の端を端子に接続する案内を表示し、［適用］を押せない <sub>`connection dialog`</sub>
 - Escキーを押すと、変更を記録せずに閉じる <sub>`connection dialog`</sub>
 - 接続がなくなったデータの削除では、件数と、元の両端と記録した内容を表示してから確認する <sub>`connection dialog`</sub>
+- 順を変更できるネットでは、知らせが無くても場所を空けておき、知らせはその中に表示する (表の行がずれない) <sub>`the notice above the terminal table`</sub>
 
 ### connectionText
 
@@ -6091,6 +6097,25 @@
 - 開始番号と増分は1以上の整数、除外する番号は例の形式だけを受け付ける <sub>`ruleOf`</sub>
 - 番号も重複の禁止もシートごとで、シート番号が無い書式は、シートが違うと同じ線番になる <sub>`repeatsAcrossSheets`</sub>
 - ダイアログで変えられない設定 (番号の単位、端子台の扱い、電位ごと、電位名) は、保存しても残る <sub>`ruleOf with settings that have no control on the screen`</sub>
+
+### panelDrafts
+
+- 外から図面が変わっても、同じ部品を選んでいる間は適用していない入力が残る <sub>`typed electrical values`</sub>
+- 選択を変えると、適用していない入力は捨てる <sub>`typed electrical values`</sub>
+- 適用できた入力は消し、次の適用で同じ値を送り直さない <sub>`typed electrical values`</sub>
+- ケーブルは何も変えていないと［適用］を押せず、変えると押せて、戻すとまた押せない <sub>`apply button of a cable`</sub>
+
+### panelEditOrder
+
+- 作図領域の入力欄の確定は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 文字のプロパティの変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- プロパティの［適用］は前の編集が終わってから送り、その間に動いた配線の位置は戻さない <sub>`panel edits keep their turn`</sub>
+- シートの注記文字高の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 複数の配線の線色の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 参照記号の確定の切り替えは、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 複数の部品の機能と位置の適用は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 線番の状態の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 電気特性の適用は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 
 ### panelReveal
 
@@ -6449,6 +6474,11 @@
 - 計算できた交流の負荷がないときは、「計算済み」と表示しない <sub>`simulationBand with AC`</sub>
 - プロジェクト全体を計算した結果は、シートの名前ではなく「プロジェクト全体」と表示する <sub>`simulationBand with AC`</sub>
 - 計算できる電源がないときは、「計算していません」と表示する <sub>`simulationBand with AC`</sub>
+
+### solverFailure
+
+- ログに使う文は読める文にし、電源がないなど図面の直し方を述べている文はそのまま使う <sub>`a failed calculation`</sub>
+- 電圧降下の一覧には読める文を出し、計算プログラムの出力は［詳細］を押すまで出さない <sub>`a failed calculation`</sub>
 
 ### stripScreens
 
@@ -6890,6 +6920,13 @@
 
 - 英語の画面では、結果のメッセージの文と文の間に空白を1つ入れる。空の文は飛ばす。 <sub>`joined sentences`</sub>
 - 日本語の画面では、文と文の間に空白を入れない。 <sub>`joined sentences`</sub>
+
+### wording
+
+- 英語では配線の色と太さを、どの画面でも「Wire color」「Wire size」と呼ぶ <sub>`wording of the screens`</sub>
+- 対象が1個のときは、英語では単数形で知らせる <sub>`wording of the screens`</sub>
+- 中断した応答の表示は、表示言語で出す <sub>`wording of the screens`</sub>
+- 新しい計算ケースの名前は、表示言語の言葉で作る <sub>`wording of the screens`</sub>
 
 ### autoTools
 
@@ -8405,6 +8442,7 @@
 - MadakeCADから接続の一覧を読めないときは、長さを1つも書き込まず、理由を表示する。 <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
 - ほかの長さは書き込み、MadakeCADに接続がない経路の名前を表示する。 <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
 - 接続の一覧がない以前のMadakeCADには、配線の経路の長さを書き込み、接続の経路の名前を表示する。 <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
+- 操作の結果は、パネルが概要を読み直してもステータス行に残り、次の操作か［Refresh］で消える。 <sub>`test_result_survives_the_live_refresh`</sub>
 
 ### 経路同期・ネットハイライト・配置
 
