@@ -4940,7 +4940,7 @@ msgstr "**Text height mm** (size of text such as wire notes and wire numbers on 
 
 #: how-to/editing/properties
 msgid "［線色］、［線径］。配線だけを対象にした場合は線番の状態も変更できます"
-msgstr "**Wire color**, **Gauge**. When only wires are targeted, you can also change the wire number state"
+msgstr "**Wire color**, **Wire size**. When only wires are targeted, you can also change the wire number state"
 
 #: how-to/editing/properties how-to/editing/reference
 #: how-to/simulation/conditions tutorials/forward-reverse
@@ -5564,7 +5564,7 @@ msgstr "Click an item on the drawing."
 
 #: how-to/editing/select-move-delete
 msgid "変更されない要素がある場合は、ステータスバーに「選択した要素のうち1個は変更していません。DINレールは回転できません。部品に結び付けた銘板は部品に合わせて移動します」のように表示されます。"
-msgstr "When there are items that are not changed, the status bar shows a message such as \"1 selected items were left as they are: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part\"."
+msgstr "When there are items that are not changed, the status bar shows a message such as \"1 selected item was left as it is: a DIN rail cannot be rotated, and a nameplate attached to a part follows the part\"."
 
 #: how-to/editing/select-move-delete
 msgid "変更されません。部品に合わせて移動します"
@@ -5902,6 +5902,10 @@ msgstr "Places text on the drawing. Text has no electrical connection."
 #: how-to/editing/text
 msgid "図面の下の位置に文字「運転表示回路」を入力している画面。手順4の位置に番号があります。"
 msgstr "The text \"Run indication circuit\" being entered near the bottom of the drawing. The number marks step 4."
+
+#: how-to/editing/text
+msgid "文字の入力中に新規作成やファイルを開く操作をすると、入力した文字を図面に確定してから、未保存の変更を確認します。"
+msgstr "If you create or open a file while you are typing text, the typed text is committed to the drawing before the unsaved changes are checked."
 
 #: how-to/editing/text
 msgid "文字の内容"
@@ -8512,8 +8516,8 @@ msgid "手作業で入力した長さは、計測した値に置き換わりま�
 msgstr "Manually entered lengths are replaced by the measured values. The lengths of routes created per connection are recorded on the connection and output to the from-to wire list. One **Undo** in MadakeCAD reverts the whole write-back."
 
 #: how-to/freecad/write-back-lengths
-msgid "測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトと、`madake_connection`で接続を指すオブジェクトすべてです。 接続がMadakeCADにない経路の長さは、書き込まれません。経路の名前は、パネルに表示されます。 ［Wires］タブで［Unlink］した経路は、`madake_id`と`madake_connection`のプロパティが削除されるため、測定の対象から外れます。 ［Unlink］したときに閉じていたFreeCADのドキュメントの経路には、`madake_id`が残ります。対象から外す場合は、そのオブジェクトを削除するか、`madake_id`プロパティを空にします。"
-msgstr "The measurement covers all objects in the displayed FreeCAD document whose `madake_id` points to a wire or whose `madake_connection` points to a connection. The length of a route whose connection is not in MadakeCAD is not written. The route name is shown on the panel. A route removed with **Unlink** on the **Wires** tab has its `madake_id` and `madake_connection` properties deleted, so it is no longer measured. A route in a FreeCAD document that was closed at the time of **Unlink** keeps its `madake_id`. To exclude it, delete the object or clear its `madake_id` property."
+msgid "測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトと、`madake_connection`で接続を指すオブジェクトすべてです。 接続がMadakeCADにない経路の長さは、書き込まれません。経路の名前は、パネルに表示されます。操作の結果は、次の操作をするまでパネルに表示されます。 ［Wires］タブで［Unlink］した経路は、`madake_id`と`madake_connection`のプロパティが削除されるため、測定の対象から外れます。 ［Unlink］したときに閉じていたFreeCADのドキュメントの経路には、`madake_id`が残ります。対象から外す場合は、そのオブジェクトを削除するか、`madake_id`プロパティを空にします。"
+msgstr "The measurement covers all objects in the displayed FreeCAD document whose `madake_id` points to a wire or whose `madake_connection` points to a connection. The length of a route whose connection is not in MadakeCAD is not written. The route name is shown on the panel. The result of an action stays on the panel until the next action. A route removed with **Unlink** on the **Wires** tab has its `madake_id` and `madake_connection` properties deleted, so it is no longer measured. A route in a FreeCAD document that was closed at the time of **Unlink** keeps its `madake_id`. To exclude it, delete the object or clear its `madake_id` property."
 
 #: how-to/freecad/write-back-lengths
 msgid "確認の画面で［はい］をクリックします。FreeCADの表示言語が英語の場合は［Yes］です。"
@@ -11105,7 +11109,7 @@ msgstr "**In drawing**"
 
 #: how-to/parts/wire-parts
 msgid "［線色］を一覧から選択し、［線径 (sq)］と［電線品番］を入力します。必要に応じて［備考］を入力します。"
-msgstr "Select **Color** from the list and enter **Gauge (sq)** and **Wire part no.**. Enter a **Note** if necessary."
+msgstr "Select **Wire color** from the list and enter **Wire size (sq)** and **Wire part no.**. Enter a **Note** if necessary."
 
 #: how-to/parts/wire-parts
 msgid "［電線品番表］の画面で、［CSVに書き出す...］をクリックします。"
@@ -11138,7 +11142,7 @@ msgstr "Click **Add row**."
 
 #: how-to/parts/wire-parts how-to/wiring/draw-wire
 msgid "［線色］"
-msgstr "**Color**"
+msgstr "**Wire color**"
 
 #: how-to/parts/wire-parts reference/glossary
 msgid "線径"
@@ -15699,6 +15703,10 @@ msgid "属性の値やネットの短絡を入力する"
 msgstr "Enter attribute values and net shorts"
 
 #: how-to/simulation/conditions
+msgid "属性の条件は、属性の名前を「M1.定格電流=40」のように表示名で表示します。"
+msgstr "An attribute condition is shown with the display name of the attribute, such as \"M1.Rated current=40\"."
+
+#: how-to/simulation/conditions
 msgid "指定済みの電線、部品"
 msgstr "A wire or part that already has a condition"
 
@@ -16118,6 +16126,10 @@ msgstr "A rating in the **Part no. / value** field. For example, \"24V 5W\" or \
 #: how-to/simulation/electrical
 msgid "［条件］の欄で指定した値"
 msgstr "A value specified in the **Conditions** field"
+
+#: how-to/simulation/electrical
+msgid "［適用］していない入力は、同じ部品を選択している間は残ります。別の部品を選択すると破棄します。"
+msgstr "Values that you have not saved with **Apply** are kept while the same part stays selected. They are discarded when you select another part."
 
 #: how-to/simulation/electrical
 msgid "［適用］をクリック"
@@ -17527,6 +17539,10 @@ msgstr "Check the breakdown by segment"
 #: how-to/simulation/voltage-drop
 msgid "同じ理由の未評価が4件以上あるときは、理由と件数の1行にまとめて表示します。"
 msgstr "When 4 or more loads are not evaluated for the same reason, they are grouped into one row with the reason and the count."
+
+#: how-to/simulation/voltage-drop
+msgid "回路の計算に失敗した場合は、一覧に理由を表示します。［詳細］をクリックすると、計算プログラムの出力が表示されます。"
+msgstr "If the circuit calculation fails, the list shows the reason. Click **Details** to see the output of the calculation program."
 
 #: how-to/simulation/voltage-drop
 msgid "回路計算ができない場合は、近似計算の値を表示し、「判定」に「(近似計算)」と表示します。"
@@ -20222,6 +20238,10 @@ msgid "ケーブルの線は、選択してドラッグで移動できます。`
 msgstr "You can select the cable line and drag it to move it. You can also rotate it with the `R` key and flip it with the `X` or `Y` key. The core assignment does not change. If you move only the wires, the cable line does not follow."
 
 #: how-to/wiring/cable
+msgid "ケーブルの［適用］は、入力欄の内容を変更すると使用できます。"
+msgstr "**Apply** for a cable is available after you change the contents of a field."
+
+#: how-to/wiring/cable
 msgid "ケーブルを指定する"
 msgstr "Specify a cable"
 
@@ -20840,7 +20860,7 @@ msgstr "**Recently used**"
 
 #: how-to/wiring/draw-wire
 msgid "［線径 (sq)］"
-msgstr "**Size (sq)**"
+msgstr "**Wire size (sq)**"
 
 #: how-to/wiring/draw-wire
 msgid "［配線から取得］"
@@ -21457,11 +21477,11 @@ msgstr "**Part no. (auto)**"
 
 #: how-to/wiring/wire-attributes
 msgid "［線径］"
-msgstr "**Gauge**"
+msgstr "**Wire size**"
 
 #: how-to/wiring/wire-attributes
 msgid "［色］と［線径］を選択します。"
-msgstr "Select **Color** and **Gauge**."
+msgstr "Select **Wire color** and **Wire size**."
 
 #: how-to/wiring/wire-attributes
 msgid "［長さ m］"
@@ -24813,7 +24833,7 @@ msgstr "The supply that feeds the load cannot be narrowed to one."
 
 #: reference/verification-messages
 msgid "線径 (sq)"
-msgstr "Size (sq)"
+msgstr "Wire size (sq)"
 
 #: reference/verification-messages
 msgid "線径が表の範囲外です。"
@@ -25932,7 +25952,7 @@ msgstr "Click one of the wires to change."
 #: tutorials/control-power tutorials/emergency-stop tutorials/forward-reverse
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
 msgid "選択したすべての配線が変更されます。［適用］は必要ありません。配線を1本だけ選択した場合は、［色］と［線径］を選択して、［適用］をクリックします。"
-msgstr "All the selected wires are changed. You do not need to click **Apply**. If you selected only one wire, select **Color** and **Gauge**, then click **Apply**."
+msgstr "All the selected wires are changed. You do not need to click **Apply**. If you selected only one wire, select **Wire color** and **Wire size**, then click **Apply**."
 
 #: tutorials/control-power tutorials/emergency-stop tutorials/forward-reverse
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
@@ -25942,7 +25962,7 @@ msgstr "In **Properties**, select the wires in **Apply to**."
 #: tutorials/control-power tutorials/emergency-stop tutorials/forward-reverse
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
 msgid "［線色］と［線径］を選択します。"
-msgstr "Select **Wire color** and **Gauge**."
+msgstr "Select **Wire color** and **Wire size**."
 
 #: tutorials/control-power tutorials/emergency-stop tutorials/forward-reverse
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
@@ -26002,7 +26022,7 @@ msgstr "Click the placed symbol."
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
 #: tutorials/star-delta tutorials/timer-flicker
 msgid "［回路図］タブの［配線］グループの1行目をクリックし、表の前に書いてある［線色］と［線径 (sq)］を選択します。"
-msgstr "On the **Schematic** tab, click the first row of the **Wiring** group, and select the **Color** and **Size (sq)** given before the table."
+msgstr "On the **Schematic** tab, click the first row of the **Wiring** group, and select the **Wire color** and **Wire size (sq)** given before the table."
 
 #: tutorials/control-power tutorials/emergency-stop tutorials/forward-reverse
 #: tutorials/motor-starter tutorials/push-button-lamp tutorials/self-holding
@@ -26952,7 +26972,7 @@ msgstr "Click **Cable** on the **Schematic** tab."
 
 #: tutorials/conveyor-panel tutorials/forward-reverse tutorials/motor-starter
 msgid "［型番］に「SAMPLE-CV4C」、［線径sq］に2を入力します。"
-msgstr "Enter \"SAMPLE-CV4C\" in **Part no.** and 2 in **Gauge sq**."
+msgstr "Enter \"SAMPLE-CV4C\" in **Part no.** and 2 in **Wire size (sq)**."
 
 #: tutorials/conveyor-panel tutorials/forward-reverse tutorials/motor-starter
 msgid "［定格電流］は15"

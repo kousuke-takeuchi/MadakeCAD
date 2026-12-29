@@ -354,7 +354,7 @@
   "wireLegend": {
     "ribbonButton": "Wire legend",
     "kindLabel": "Wire legend",
-    "ribbonHint": "Places a wire part-number legend block: colour, gauge, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
+    "ribbonHint": "Places a wire part-number legend block: color, wire size, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
     "startLog": "Wire legend: click on the schematic sheet to place the block (Esc to cancel)",
     "placedLog": "Wire legend: placed the legend block (undo with Cmd+Z)",
     "prop": {
@@ -1303,6 +1303,7 @@
     "jumpLog": "Navigateur de renvois : saut vers {address} de {title}"
   },
   "chat": {
+    "turnCancelled": "Annulé",
     "editingChip": "L'agent modifie le schéma...",
     "tidy": {
       "button": "Ranger",
@@ -1517,7 +1518,7 @@
     "texts": "Notes",
     "frame": "Drawing frame",
     "grid": "Grid",
-    "wireNotesHint": "Gauge, colour and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
+    "wireNotesHint": "Wire size, color and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
     "shapesHint": "Rectangles, lines, circles and polylines drawn as pure graphics. They carry no electrical meaning."
   },
   "annotationText": {
@@ -1545,8 +1546,8 @@
       "middle": "Centre",
       "end": "Right"
     },
-    "colorRow": "Colour",
-    "colorHint": "Pick the note colour from a fixed set of names. Screen and paper each get a colour that reads well there, so raw colour codes are not accepted.",
+    "colorRow": "Color",
+    "colorHint": "Pick the note color from a fixed set of names. Screen and paper each get a color that reads well there, so raw color codes are not accepted.",
     "color": {
       "default": "Default (black)",
       "accent": "Accent (blue)",
@@ -1703,7 +1704,7 @@
   "wireParts": {
     "section": "Wire part number",
     "autoRow": "Part no. (auto)",
-    "autoHint": "The part number looked up from the wire-part table by colour and gauge. A wire with an empty part number is listed with this one.",
+    "autoHint": "The part number looked up from the wire-part table by color and wire size. A wire with an empty part number is listed with this one.",
     "autoNone": "Not in the table",
     "manualHint": "A part number written here wins over the wire-part table. Leave it empty to take the number from the table.",
     "ribbonButton": "Table des références de fil...",
@@ -1768,8 +1769,8 @@
       "polyline": "Graphics: added a polyline (undo with Cmd+Z)"
     },
     "polylineHint": "Click each corner in turn, then double-click or press Enter to finish.",
-    "strokeRow": "Line colour",
-    "strokeHint": "Pick the colour from a fixed set of names, the same ones the notes use. Screen and paper each get a colour that reads well there, so raw colour codes are not accepted.",
+    "strokeRow": "Line color",
+    "strokeHint": "Pick the color from a fixed set of names, the same ones the notes use. Screen and paper each get a color that reads well there, so raw color codes are not accepted.",
     "widthRow": "Line width",
     "fillRow": "Fill",
     "fillNone": "None",
@@ -2447,7 +2448,7 @@
   "ui": {
     "welcome": "W : fil / Suppr : supprimer / Cmd+Z : annuler / F : ajuster la feuille",
     "wireHint": "Fil : cliquez pour ajouter des points. Entrée termine, clic droit ouvre le menu, Échap annule, / inverse le sens du coude",
-    "transformSkippedLog": "{count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
+    "transformSkippedLog": "{count} élément sélectionné n'a pas été modifié : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant | {count} éléments sélectionnés n'ont pas été modifiés : un rail DIN ne peut pas être tourné et une plaque liée à un composant suit ce composant"
   },
   "cable": {
     "kindLabel": "Cable",
@@ -2456,18 +2457,18 @@
     "startLog": "Cable: drag across the wires (cores 1, 2, 3… from the wire nearest the start)",
     "createdLog": "Cable: placed {reference} ({cores} cores assigned; Cmd+Z to undo)",
     "updatedLog": "Cable: updated the properties of {reference}",
-    "invalidLog": "Cable: the core count must be a whole number of at least 1, and gauge and length non-negative numbers (nothing is sent when nothing changed)",
+    "invalidLog": "Cable: the core count must be a whole number of at least 1, and wire size and length non-negative numbers (nothing is sent when nothing changed)",
     "referenceRow": "Designator",
     "partRow": "Part no.",
     "coresRow": "Cores",
-    "sqRow": "Gauge sq",
+    "sqRow": "Wire size (sq)",
     "shieldRow": "Shield",
     "shieldOn": "yes",
     "grounded": "grounded",
     "lengthRow": "Length m",
     "coresSection": "Core assignment",
     "colCore": "Core",
-    "colColor": "Colour",
+    "colColor": "Color",
     "colWire": "Wire",
     "colEndA": "End A",
     "colEndB": "End B",
@@ -3247,7 +3248,7 @@
       "junction": "Junction: click a wire crossing or a wire. Esc to finish",
       "net_label": "Net label: click a wire or a point and enter the net name. Enter confirms, Esc finishes",
       "text": "Text: click a point and enter the text. Enter confirms, Esc finishes",
-      "wire_pick": "Pick from wire: click the wire whose colour and size you want. Esc to finish"
+      "wire_pick": "Pick from wire: click the wire whose color and size you want. Esc to finish"
     },
     "placeholder": {
       "net_label": "Net name",
@@ -3268,8 +3269,8 @@
     "wireType": {
       "title": "Current wire type",
       "recent": "Recently used",
-      "color": "Colour",
-      "sq": "Size (sq)",
+      "color": "Wire color",
+      "sq": "Wire size (sq)",
       "pick": "Pick from wire"
     }
   },

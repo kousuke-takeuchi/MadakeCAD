@@ -4,13 +4,15 @@
 // 安定しない接点の注意。「表示」(一覧に表示するシート) と一覧の切り替え (画面41)。
 // 本体: 部品ごとの結果の表 (行クリックで選択+ズーム) と選択中の詳細。下端: すべての値 (ネット電圧・部品電流) の折りたたみ。
 import { ChevronDown, ChevronRight, CircleDashed, CircleX, Copy, Info, Layers, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
-import { computed, inject, nextTick, ref, toRaw, watch, watchEffect } from "vue";
+import { computed, inject, nextTick, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorController } from "../tools/controller";
 import { useDocumentStore } from "../stores/document";
 import { hasNoSource, useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { shownReference } from "../canvas/deviceTag";
+import { parseSimCondition } from "../stores/simConditions";
+import type { Entity } from "../ipc";
 import { drawingValue, roleAttributes, attributeLabelKey } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
@@ -25,7 +27,7 @@ import { inSheet, ratingRows, sheetOfEntity, viewSheets } from "./simPanel";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
 const draft = ref("");
@@ -197,21 +199,27 @@ function setValue(attr: string, ev: Event) {
   void sim.setOverride(reference, attr, v);
 }
 
+/** 値の変更の条件。属性は、値の欄と同じ表示名で示す。 */
+function setText(label: string): string {
+  const c = parseSimCondition(label);
+  if (c?.kind !== "set") return label;
+  const symbol = store.project?.sheets
+    .flatMap((s) => Object.values(s.entities))
+    .find((e): e is Extract<Entity, { kind: "symbol" }> => e.kind === "symbol" && shownReference(store.project, e) === c.reference);
+  const key = attributeLabelKey(symbol && store.resolveInstance(symbol), c.attr);
+  return `${c.reference}.${te(key) ? t(key) : c.attr}=${c.value}`;
+}
+
 /** 条件のチップの文字。 */
 function chipLabel(c: SimConditionChip): string {
   const target = c.wire ? t("simulation.wire") : t("simulation.pinTarget", { reference: c.reference ?? "", pin: c.pin ?? "" });
-  let text = c.label;
+  let text = c.kind === "set" ? setText(c.label) : c.label;
   if (c.kind === "short") text = t("simulation.shortChip", { net: target });
   else if (c.kind === "open") text = t("simulation.openChip", { label: target });
   else if (c.kind === "operate") text = t("simulation.operateChip", { reference: c.label });
   else if (c.kind === "open_switch") text = t("simulation.openSwitchChip", { reference: c.label });
   return c.missing ? `${text} (${t("simulation.missing")})` : text;
 }
-
-// 新しいケースの名前の頭を画面の言語に合わせる
-watchEffect(() => {
-  sim.caseNameBase = t("simulation.caseBase");
-});
 
 /** すべての値 (ネット電圧・部品電流) を開いているか。 */
 const showAll = ref(false);

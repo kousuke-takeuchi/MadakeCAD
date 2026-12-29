@@ -30,6 +30,8 @@ Registration with the FreeCAD Addon Manager is planned for the open-source relea
 3. Set the port (default 9310) and press **Connect**. The status line shows the project name,
    revision and entity counts; the table lists the nets of the selected sheet
    (net name, wire number, label, pins as `K1:A1, TB1:3`, wire count).
+   The result of an action appears under that overview and stays until the next action,
+   **Refresh** or **Connect**.
 4. **Follow live** (on by default) subscribes to MadakeCAD's event stream and reloads the view
    when the shown sheet changes. **Refresh** reloads on demand.
 5. **Parts** tab (M5-2): select a part and press **Insert 3D model** (STEP/IGES/BREP or FCStd from

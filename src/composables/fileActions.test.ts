@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import { ipc, type Patch, type Project } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useProjectFileStore, type RecentStorage } from "../stores/projectFile";
+import { useTextEntryStore } from "../stores/textEntry";
 import { useConversionStore } from "../stores/conversion";
 import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
@@ -756,4 +757,31 @@ describe("file menu: 失敗のトースト", () => {
     await useFileActions(fakeDialogs({ save: "/out/bom.csv" })).exportBom();
     expect(useToastsStore().items.map((t) => t.kind)).toEqual(["err"]);
   });
+});
+
+describe("file menu: 図面に文字を入力している間", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setActivePinia(createPinia());
+    useDocumentStore().project = { ...project(), sheets: [{ id: "s1", entities: {} } as unknown as Project["sheets"][number]] };
+    useDocumentStore().revision = 1;
+    useProjectFileStore().attach(memory);
+    vi.spyOn(ipc, "executeCommand").mockResolvedValue({ revision: 2, ops: [] });
+    vi.spyOn(ipc, "newProject").mockResolvedValue(replaced(3));
+  });
+
+  for (const action of ["openProject", "newProject"] as const) {
+    // ja: 文字の入力中に開く・新規を実行すると、先に入力を図面に確定してから、未保存の確認を出す
+    it(`commits the typed text and asks about unsaved changes before ${action}`, async () => {
+      const entry = useTextEntryStore();
+      entry.openNew("text", "s1", { x: 0, y: 0 });
+      entry.value = "運転";
+      const dialogs = fakeDialogs({ unsaved: "cancel" });
+      expect(await useFileActions(dialogs)[action]()).toBe(false);
+      expect(ipc.executeCommand).toHaveBeenCalledWith(expect.objectContaining({ type: "add_entity" }));
+      expect(dialogs.confirmUnsaved).toHaveBeenCalled();
+      expect(dialogs.pickOpen).not.toHaveBeenCalled();
+      expect(ipc.newProject).not.toHaveBeenCalled();
+    });
+  }
 });

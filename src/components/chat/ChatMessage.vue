@@ -6,6 +6,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { displayItems, isOpen } from "../../chat/blocks";
 import { appliedCommandCount, type ChatMessage } from "../../stores/chat";
+import { CANCELLED_MESSAGE } from "../../stores/chat";
 import AttachmentChip from "./AttachmentChip.vue";
 import ChatMarkdown from "./ChatMarkdown.vue";
 import ThinkingRow from "./ThinkingRow.vue";
@@ -73,7 +74,8 @@ const showProgress = computed(() => {
 
     <div v-if="message.error" class="error">
       <CircleX :size="12" />
-      <span>{{ message.error }}</span>
+      <!-- 中断の定型文は識別子として保存されるので、表示するときに言葉を選ぶ -->
+      <span>{{ message.error === CANCELLED_MESSAGE ? t("chat.turnCancelled") : message.error }}</span>
     </div>
 
     <div v-if="applied || message.undone" class="action-row">

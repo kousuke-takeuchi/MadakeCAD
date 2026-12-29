@@ -183,5 +183,29 @@ class PanelTest(unittest.TestCase):
         self.assertIn("Route_1", self.message())
 
 
+class StatusLineTest(PanelTest):
+    """The status line keeps the result of the last action."""
+
+    def test_result_survives_the_live_refresh(self):
+        """The result of an action stays in the status line when the panel reloads the overview, until the next action or Refresh.
+        操作の結果は、パネルが概要を読み直してもステータス行に残り、次の操作か［Refresh］で消える。"""
+        del self.widget.refresh
+        self.widget._client.project.return_value = {"revision": 1, "project": {"sheets": []}}
+        self.widget._follower = mock.Mock()
+        self.widget._sheets = mock.Mock(**{"currentData.return_value": None, "findData.return_value": -1})
+        self.widget._table = mock.Mock()
+        self.widget.load_links = lambda: None
+        self.widget._report("Synced 2 placement(s)")
+        self.widget.refresh()
+        self.assertIn("Synced 2 placement(s)", self.message())
+        self.assertIn("\n", self.message())
+        self.widget._report("Select a part first")
+        self.widget.refresh()
+        self.assertNotIn("Synced", self.message())
+        self.widget.refresh_clicked()
+        self.assertNotIn("Select a part first", self.message())
+
+
+
 if __name__ == "__main__":
     unittest.main()

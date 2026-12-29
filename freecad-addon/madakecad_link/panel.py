@@ -85,6 +85,10 @@ class EventThread(QtCore.QThread):
 
 
 class LinkDockWidget(QtWidgets.QDockWidget):
+    #: The result of the last action; it stays in the status line under the overview.
+    _message = ""
+    _summary = None
+
     def __init__(self, parent=None):
         super().__init__("MadakeCAD Link", parent)
         self.setObjectName("MadakeCADLinkPanel")
@@ -127,7 +131,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         self._sheets.currentIndexChanged.connect(lambda _i: self.load_netlist())
         sheet_row.addWidget(self._sheets, 1)
         refresh = QtWidgets.QPushButton("Refresh")
-        refresh.clicked.connect(self.refresh)
+        refresh.clicked.connect(self.refresh_clicked)
         sheet_row.addWidget(refresh)
         layout.addLayout(sheet_row)
 
@@ -215,9 +219,26 @@ class LinkDockWidget(QtWidgets.QDockWidget):
     def attach_to_main_window(self):
         FreeCADGui.getMainWindow().addDockWidget(QtCore.Qt.RightDockWidgetArea, self)
 
+    # ---- status line -----------------------------------------------------
+
+    def _report(self, message: str):
+        """Show the result of an action; it stays until the next action."""
+        self._message = message
+        self._show_status()
+
+    def _show_status(self):
+        """The project overview and, under it, the result of the last action."""
+        overview = summary_text(self._summary) if self._summary else ""
+        self._status.setText("\n".join(text for text in (overview, self._message) if text))
+
     # ---- actions ---------------------------------------------------------
 
+    def refresh_clicked(self):
+        self._message = ""
+        self.refresh()
+
     def connect_now(self):
+        self._message = ""
         port = self._settings.set_port(self._port.value())
         self._port.setValue(port)
         self._client = LinkClient(port)
@@ -242,7 +263,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         self._summary = summarize_project(snapshot)
         self._follower.accept({"revision": self._summary.revision})
         self.load_links()
-        self._status.setText(summary_text(self._summary))
+        self._show_status()
         current = self.current_sheet_id()
         self._sheets.blockSignals(True)
         self._sheets.clear()
@@ -334,7 +355,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         try:
             self._client.post_commands(commands, batch=True)
         except LinkError as e:
-            self._status.setText(str(e))
+            self._report(str(e))
             return False
         return True
 
@@ -342,11 +363,11 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         """Insert the selected part's 3D model into the active document, tag it and register the link."""
         row = self._selected_row(self._parts, self._part_rows)
         if row is None:
-            self._status.setText("Select a part first")
+            self._report("Select a part first")
             return
         kind = model_kind(row.model_3d)
         if not kind:
-            self._status.setText(f"{row.reference}: no insertable 3D model ({row.model_3d or 'no model_3d in the parts database'})")
+            self._report(f"{row.reference}: no insertable 3D model ({row.model_3d or 'no model_3d in the parts database'})")
             return
         doc = self._active_document()
         if kind == "shape":
@@ -361,7 +382,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             doc.mergeProject(row.model_3d)
             added = [o for o in doc.Objects if o.Name not in before]
             if not added:
-                self._status.setText(f"{row.reference}: nothing was imported from {row.model_3d}")
+                self._report(f"{row.reference}: nothing was imported from {row.model_3d}")
                 return
             obj = added[0]
         self._tag(obj, row.entity_id)
@@ -373,14 +394,14 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             placement=placement_of(self._snapshot or {}, row.entity_id),
         )
         if self._send([command]):
-            self._status.setText(f"Inserted {obj.Label} and linked it to {row.reference}")
+            self._report(f"Inserted {obj.Label} and linked it to {row.reference}")
 
     def link_selected(self, table, rows):
         """Link the FreeCAD object selected in the 3D view to the selected table row."""
         row = self._selected_row(table, rows)
         selection = FreeCADGui.Selection.getSelection()
         if row is None or not selection:
-            self._status.setText("Select a row and one FreeCAD object")
+            self._report("Select a row and one FreeCAD object")
             return
         obj = selection[0]
         self._tag(obj, row.entity_id)
@@ -395,12 +416,12 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             placement=placement_of(self._snapshot or {}, row.entity_id),
         )
         if self._send([command]):
-            self._status.setText(f"Linked {obj.Label} to {getattr(row, 'reference', None) or row.entity_id}")
+            self._report(f"Linked {obj.Label} to {getattr(row, 'reference', None) or row.entity_id}")
 
     def unlink_selected(self, table, rows):
         row = self._selected_row(table, rows)
         if row is None or not row.linked_object:
-            self._status.setText("Select a linked row")
+            self._report("Select a linked row")
             return
         if self._send([remove_mech_link_command(row.entity_id)]):
             # The id comes off the FreeCAD objects too; otherwise the next
@@ -409,14 +430,14 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             link = links_by_entity(self._snapshot or {}).get(row.entity_id) or {}
             for obj in linked_routes(self._open_objects(), row.linked_object, link.get("fcstd_path", ""), MADAKE_CONNECTION_PROPERTY):
                 failed += untag_objects([obj], getattr(obj, MADAKE_CONNECTION_PROPERTY), MADAKE_CONNECTION_PROPERTY)[1]
-            self.refresh()  # the table follows at once, also with "Follow live" off (refresh rewrites the status line, so it goes first)
+            self.refresh()  # the table follows at once, also with "Follow live" off
             if failed:
-                self._status.setText(
+                self._report(
                     f"Unlinked {row.linked_object}, but madake_id could not be removed from: {', '.join(failed)}. "
                     "Clear that property by hand, or the next length write-back links it again"
                 )
             else:
-                self._status.setText(f"Unlinked {row.linked_object}")
+                self._report(f"Unlinked {row.linked_object}")
 
     @staticmethod
     def _open_objects() -> list:
@@ -428,7 +449,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
     def write_back_lengths(self):
         """Measure every route object of a connection or a wire and write the lengths to MadakeCAD."""
         if self._snapshot is None:
-            self._status.setText("Connect first")
+            self._report("Connect first")
             return
         doc = self._active_document()
         objects, tagged = [], []
@@ -448,7 +469,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             try:
                 connections = self._client.connections()
             except LinkError as e:
-                self._status.setText(f"No length was written: {e}")
+                self._report(f"No length was written: {e}")
                 return
             by_key = connection_measurements(tagged, connections or [])
         written = {name for _key, _length, name in by_key}
@@ -456,10 +477,10 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         note = f" · {len(skipped)} skipped, their connection is not in MadakeCAD: {', '.join(skipped)}" if skipped else ""
         count = len(measurements) + len(by_key)
         if not count and skipped:
-            self._status.setText(f"No length was written{note}")
+            self._report(f"No length was written{note}")
             return
         if not count:
-            self._status.setText("No route objects linked to wires (tag Draft Wires with a wire's madake_id via 'Link selected route')")
+            self._report("No route objects linked to wires (tag Draft Wires with a wire's madake_id via 'Link selected route')")
             return
         answer = QtWidgets.QMessageBox.question(
             self,
@@ -470,8 +491,8 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             return
         commands = link_commands_for_routes(measurements, doc.FileName or "", self._snapshot) + wire_length_commands(measurements) + connection_length_commands(by_key)
         if self._send(commands):
-            self.refresh()  # 先に読み直す (refreshはステータス行を概要で上書きする)
-            self._status.setText(f"Wrote {count} length(s) back to MadakeCAD (one undo step){note}")
+            self.refresh()
+            self._report(f"Wrote {count} length(s) back to MadakeCAD (one undo step){note}")
 
     # ---- M5-3: route stubs / net highlight / placements -------------------
 
@@ -488,7 +509,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
     def create_route_stubs(self):
         """Create a straight route line for every connection between two linked parts (by wire with an older MadakeCAD), register it as the link of its wire, and report the ones that could not be drawn."""
         if self._snapshot is None:
-            self._status.setText("Connect first")
+            self._report("Connect first")
             return
         import FreeCAD  # type: ignore
         import Part  # type: ignore
@@ -506,14 +527,14 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             else:
                 found = connection_route_stubs(self._snapshot, connections, placements, existing)
         except LinkError as e:
-            self._status.setText(str(e))
+            self._report(str(e))
             return
         # the wire that stands for each connection in the link list (the Wires tab and the net highlight)
         wires = {key_tag(c["key"]): [wire for _sheet, wire in c.get("wires") or []] for c in connections or []}
         linked = wires_with_route(self._snapshot, doc.FileName or "", {o.Name for o in doc.Objects})
         stubs, degenerate = split_route_stubs(found)
         if not stubs and not degenerate:
-            self._status.setText("No new route stubs: every wire between linked parts already has a route, or the parts are not linked/placed")
+            self._report("No new route stubs: every wire between linked parts already has a route, or the parts are not linked/placed")
             return
         # 退化区間 (両端が同じ位置 = 挿入直後の既定配置) は線にできないので作らず報告する。
         notes = [
@@ -559,10 +580,10 @@ class LinkDockWidget(QtWidgets.QDockWidget):
                 message += " and linked them to their wires; edit them into real routes, then 'Measure routes → write back lengths'"
                 self.refresh()
             else:
-                message += f", but registering them in MadakeCAD failed: {self._status.text()}"
+                message += f", but registering them in MadakeCAD failed: {self._message}"
         if notes:
             message += f" · {len(notes)} skipped: " + "; ".join(notes)
-        self._status.setText(message)
+        self._report(message)
 
     def highlight_net(self):
         """Select the linked parts and routes of the selected net in the 3D view."""
@@ -581,7 +602,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
     def sync_placements(self):
         """Write the placement of every linked object in the document to MadakeCAD as one edit."""
         if self._snapshot is None:
-            self._status.setText("Connect first")
+            self._report("Connect first")
             return
         doc = self._active_document()
         placements = {}
@@ -601,11 +622,11 @@ class LinkDockWidget(QtWidgets.QDockWidget):
         commands = placement_commands(self._snapshot, placements)
         warning = f" · {len(tilted)} object(s) are rotated about an axis other than Z; stored as 0°: " + ", ".join(tilted) if tilted else ""
         if not commands:
-            self._status.setText("Placements are already in sync (or no linked object is in this document)" + warning)
+            self._report("Placements are already in sync (or no linked object is in this document)" + warning)
             return
         if self._send(commands):
-            self.refresh()  # 先に読み直す (refreshはステータス行を概要で上書きする)
-            self._status.setText(f"Synced {len(commands)} placement(s) to MadakeCAD (one undo step)" + warning)
+            self.refresh()
+            self._report(f"Synced {len(commands)} placement(s) to MadakeCAD (one undo step)" + warning)
 
     # ---- live follow -----------------------------------------------------
 
@@ -644,7 +665,7 @@ class LinkDockWidget(QtWidgets.QDockWidget):
             self.refresh()
         elif self._summary is not None:
             self._summary.revision = self._follower.revision
-            self._status.setText(summary_text(self._summary))
+            self._show_status()
 
     def _on_follow_ended(self, error: str):
         self._thread = None
