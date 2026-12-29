@@ -6646,6 +6646,28 @@ mod tests {
         assert_eq!(serde_json::to_value(engine.project()).unwrap(), before);
     }
 
+    /// Reverting the agent's cable keeps the cable's device while a cable the user drew afterwards still uses it.
+    /// エージェントが置いたケーブルを巻き戻しても、利用者があとから同じ参照記号で置いたケーブルが使っている機器は残る。
+    #[test]
+    fn reverting_a_cable_keeps_a_device_another_cable_uses() {
+        let mut engine = Engine::new(Project::new("t"));
+        let sheet_id = engine.project().sheets[0].id;
+        let cable = |x: f64| -> crate::model::Cable {
+            serde_json::from_value(serde_json::json!({"id": Uuid::new_v4(), "reference": "W1", "core_count": 2,
+                "points": [{"x": x, "y": 10.0}, {"x": x + 10.0, "y": 20.0}]}))
+            .unwrap()
+        };
+        let depth = engine.undo_depth();
+        engine.execute_as(Command::AddCable { sheet_id, cable: cable(10.0) }, EditOrigin::Agent).unwrap();
+        let mine = cable(50.0);
+        let id = mine.id;
+        engine.execute(Command::AddCable { sheet_id, cable: mine }).unwrap();
+        engine.revert_range(depth, engine.undo_depth(), EditOrigin::Agent).unwrap().unwrap();
+        let Entity::Cable(c) = &engine.project().sheets[0].entities[&id] else { panic!() };
+        let device = c.device.expect("device");
+        assert!(engine.project().devices.contains_key(&device), "機器が残る");
+    }
+
     /// When the user already deleted an object the agent had linked to FreeCAD, the agent's turn can still be reverted: the link is already gone and the rest of the turn is rolled back.
     /// エージェントがFreeCADに対応付けた要素をユーザーが先に消していても、そのターンは巻き戻せる。対応付けはすでに無く、残りの編集が元に戻る。
     #[test]

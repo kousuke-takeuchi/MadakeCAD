@@ -812,6 +812,43 @@ fn deleting_the_last_symbol_keeps_a_device_only_when_it_has_a_part() {
     assert_eq!(part(e.project(), kept), Some("1k"));
 }
 
+/// A newly placed part that reuses the reference of a deleted one does not take over the ratings typed for the old part, and undo brings them back exactly.
+/// 削除した部品の参照記号を使って新しく置いた部品は、前の部品に入力した定格を引き継がない。元に戻すと、前の定格がそのまま戻る。
+#[test]
+fn a_new_part_does_not_take_over_the_ratings_of_a_deleted_one() {
+    for value in ["", "DEMO-L2"] {
+        let (mut e, sheet) = engine();
+        let old = add(&mut e, sheet, sym("inductor", "L1", "DEMO-L1"));
+        let device = get(&e, old).device.unwrap();
+        let values = serde_json::from_value(json!({ "rated_a": 2.0 })).unwrap();
+        e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+        delete(&mut e, sheet, &[old]);
+        assert!(!e.project().devices[&device].electrical.is_empty(), "部品だけの機器はそのまま");
+        let before = text(&e);
+        let new = add(&mut e, sheet, sym("inductor", "L1", value));
+        let now = get(&e, new).device.unwrap();
+        assert!(e.project().devices[&now].electrical.is_empty(), "{:?}", e.project().devices[&now].electrical);
+        undo_redo_is_exact(&mut e, &before);
+    }
+}
+
+/// A symbol put back with the device id of the deleted one (cut and paste) keeps the ratings typed for it.
+/// 削除した部品を、同じ機器の指し先のまま置き直す (切り取りと貼り付け) と、入力した定格は残る。
+#[test]
+fn a_part_pasted_back_on_its_device_keeps_the_ratings() {
+    let (mut e, sheet) = engine();
+    let old = add(&mut e, sheet, sym("inductor", "L1", "DEMO-L1"));
+    let device = get(&e, old).device.unwrap();
+    let values = serde_json::from_value(json!({ "rated_a": 2.0 })).unwrap();
+    e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+    let kept = e.project().devices[&device].electrical.clone();
+    let pasted = get(&e, old);
+    delete(&mut e, sheet, &[old]);
+    let again = add(&mut e, sheet, Entity::Symbol(pasted));
+    assert_eq!(get(&e, again).device, Some(device));
+    assert_eq!(e.project().devices[&device].electrical, kept);
+}
+
 /// A copy of a contact joins the relay, while a copy of a resistor with the same reference is refused.
 /// 接点の写しは同じリレーに入り、同じ参照記号の抵抗の写しは断られる。
 #[test]

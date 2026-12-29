@@ -516,6 +516,21 @@ impl<'a> Table<'a> {
         }
     }
 
+    /// 配置の無い機器 (削除した部品の型番だけを残した機器) へ、新しく置くシンボルが入る前に、前の部品に
+    /// 入力した電気特性を消す。新しい部品は自分の値で始まる (元に戻すと、機器ごと元の内容が戻る)。
+    fn forget_inputs(&mut self, id: DeviceId, members: &[Loc]) {
+        if self.has_real(id) || members.iter().all(|l| self.is_variant(*l)) {
+            return;
+        }
+        if self.project.devices.get(&id).is_none_or(|d| d.electrical.is_empty()) {
+            return;
+        }
+        self.touch(id);
+        if let Some(device) = self.project.devices.get_mut(&id) {
+            device.electrical.clear();
+        }
+    }
+
     /// 機器`id`が`members`を受け入れられるか (整え案のシンボルは数えない)。
     fn accepts(&mut self, id: DeviceId, members: &[Loc]) -> bool {
         let new: Vec<Loc> = members.iter().copied().filter(|loc| !self.is_variant(*loc)).collect();
@@ -1217,6 +1232,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
         let joined = table.find(&tag, &members, &[], near.as_ref()).filter(|id| own.is_none() || table.has_real(*id));
         let inputs = from.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone()).unwrap_or_default();
         if let Some(id) = joined {
+            table.forget_inputs(id, &members);
             members.iter().for_each(|loc| table.link(*loc, Some(id)));
             // 接点は、入った先の機器の値を使う
             let owners: Vec<Loc> =
@@ -1238,7 +1254,14 @@ fn relink(table: &mut Table, changes: &[Change]) {
     for ((incoming, tag, near), members) in arriving {
         let carried = incoming
             .filter(|d| table.tag_matches(*d, &tag) && !table.vacated.contains(d) && table.accepts(*d, &members));
-        match carried.or_else(|| table.find(&tag, &members, &[], near.as_ref())) {
+        let found = carried.or_else(|| {
+            let found = table.find(&tag, &members, &[], near.as_ref());
+            if let Some(id) = found {
+                table.forget_inputs(id, &members);
+            }
+            found
+        });
+        match found {
             Some(id) => members.iter().for_each(|loc| table.link(*loc, Some(id))),
             None => {
                 let source = incoming.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone());
@@ -1394,8 +1417,17 @@ pub(crate) fn reconcile(
             continue;
         }
         table.touch(id);
+        // ケーブルの図が指す機器は、シンボルが無くても残す ([`crate::cable_device`] が合わせる)
+        let cable = table
+            .project
+            .sheets
+            .iter()
+            .flat_map(|s| s.entities.values())
+            .any(|e| matches!(e, Entity::Cable(c) if c.device == Some(id)));
         if table.occupants.get(&id).is_some_and(|l| !l.is_empty()) {
             table.refresh(id, value_removed.contains(&id));
+        } else if cable {
+            continue;
         } else if removals.contains(&id)
             || !deleted_from.contains(&id)
             || table.project.devices[&id].parts.is_empty()
