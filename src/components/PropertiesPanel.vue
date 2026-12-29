@@ -57,6 +57,7 @@ import {
 import { createSymbolApply } from "./symbolApply";
 import ElectricalSection from "./ElectricalSection.vue";
 import PotentialSection from "./PotentialSection.vue";
+import { sameDef, storedDef } from "./potential";
 import ConnectionSection from "./ConnectionSection.vue";
 import { applyCableEdit, coresOverflow, spareCores } from "./cableCores";
 import {
@@ -248,67 +249,77 @@ function cableFields(e: Extract<Entity, { kind: "cable" | "run_cable" }>) {
   };
 }
 const numberPanel = ref<InstanceType<typeof WireNumberPanel> | null>(null);
+/** 要素の種類ごとの、入力欄に出す図面の値。 */
+function drawnFields(e: Entity): Partial<Buffer> {
+  if (e.kind === "wire") {
+    return { color: e.color, sq: e.sq, part_no: e.part_no ?? "", length_m: e.length_m?.toString() ?? "" };
+  } else if (e.kind === "symbol") {
+    const device = e.device ? store.project?.devices?.[e.device] : undefined;
+    return {
+      reference: productOf(store.project, e),
+      function: device?.tag.function ?? "",
+      location: device?.tag.location ?? "",
+      scope: "all",
+      value: e.value,
+      functionLabel: e.attrs?.[FUNCTION_LABEL_ATTR] ?? "",
+      deviceBlock: isDeviceBlock(e),
+      mate: e.attrs?.[MATES_WITH_ATTR] ?? "",
+    };
+  } else if (e.kind === "net_label") {
+    return { name: e.name, tag: e.attrs?.tag === "left" || e.attrs?.tag === "right" ? e.attrs.tag : "" };
+  } else if (e.kind === "harness") {
+    return { name: e.name ?? "", note: e.note ?? "" };
+  } else if (e.kind === "nameplate") {
+    // 説明に追従する銘板は、図面に描いている文字 (回路図の説明) をそのまま見せる
+    const shown = store.activeSheet ? nameplateLines(store.activeSheet, e, deviceDescriptions(store.project)) : e.lines;
+    return {
+      npLine1: shown[0] ?? "",
+      npLine2: shown[1] ?? "",
+      npText: String(e.text_mm),
+      npPosition: e.position,
+      npFollow: e.follow_description,
+      part_no: e.part_no,
+    };
+  } else if (isCable(e)) {
+    return cableFields(e);
+  } else if (e.kind === "shape") {
+    return { shapeStroke: e.stroke, shapeWidth: e.stroke_width_mm, shapeFill: e.fill ?? "", shapeDashed: e.dashed };
+  } else if (e.kind === "footprint") {
+    return { reference: e.reference, part_no: e.part_no, w: String(e.w), h: String(e.h), rotation: e.rotation };
+  } else if (e.kind === "panel_outline") {
+    return { name: e.name ?? "", w: String(e.w), h: String(e.h) };
+  } else if (e.kind === "duct") {
+    return { w: String(e.w), h: String(e.h) };
+  } else if (e.kind === "din_rail") {
+    return { railY: String(e.y), railX1: String(e.x1), railX2: String(e.x2) };
+  }
+  return {};
+}
+
+/** 入力欄に最後に出した図面の値。これと違う欄だけが、利用者の入力した欄。 */
+let drawn: Partial<Buffer> = {};
+/** `now`のうち、`shown`から変えていない欄を`fresh`の値にする (数値の欄は数値を返すので、文字で比べる)。 */
+function keepTyped<T extends Partial<Buffer>>(now: T, shown: Partial<Buffer>, fresh: Partial<Buffer>): T {
+  const untouched = Object.entries(fresh).filter(([k]) => String(now[k as keyof Buffer]) === String(shown[k as keyof Buffer]));
+  return { ...now, ...Object.fromEntries(untouched) };
+}
 watch(
   selected,
   (e) => {
-    if (!e) return;
-    if (e.kind === "wire") {
-      buf.color = e.color;
-      buf.sq = e.sq;
-      buf.part_no = e.part_no ?? "";
-      buf.length_m = e.length_m?.toString() ?? "";
-    } else if (e.kind === "symbol") {
-      buf.reference = productOf(store.project, e);
-      const device = e.device ? store.project?.devices?.[e.device] : undefined;
-      buf.function = device?.tag.function ?? "";
-      buf.location = device?.tag.location ?? "";
-      buf.scope = "all";
-      buf.value = e.value;
-      buf.functionLabel = e.attrs?.[FUNCTION_LABEL_ATTR] ?? "";
-      buf.deviceBlock = isDeviceBlock(e);
-      buf.mate = e.attrs?.[MATES_WITH_ATTR] ?? "";
-    } else if (e.kind === "net_label") {
-      buf.name = e.name;
-      buf.tag = e.attrs?.tag === "left" || e.attrs?.tag === "right" ? e.attrs.tag : "";
-    } else if (e.kind === "harness") {
-      buf.name = e.name ?? "";
-      buf.note = e.note ?? "";
-    } else if (e.kind === "nameplate") {
-      // 説明に追従する銘板は、図面に描いている文字 (回路図の説明) をそのまま見せる
-      const shown = store.activeSheet ? nameplateLines(store.activeSheet, e, deviceDescriptions(store.project)) : e.lines;
-      buf.npLine1 = shown[0] ?? "";
-      buf.npLine2 = shown[1] ?? "";
-      buf.npText = String(e.text_mm);
-      buf.npPosition = e.position;
-      buf.npFollow = e.follow_description;
-      buf.part_no = e.part_no;
-    } else if (isCable(e)) {
-      Object.assign(buf, cableFields(e));
-    } else if (e.kind === "shape") {
-      buf.shapeStroke = e.stroke;
-      buf.shapeWidth = e.stroke_width_mm;
-      buf.shapeFill = e.fill ?? "";
-      buf.shapeDashed = e.dashed;
-    } else if (e.kind === "footprint") {
-      buf.reference = e.reference;
-      buf.part_no = e.part_no;
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-      buf.rotation = e.rotation;
-    } else if (e.kind === "panel_outline") {
-      buf.name = e.name ?? "";
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-    } else if (e.kind === "duct") {
-      buf.w = String(e.w);
-      buf.h = String(e.h);
-    } else if (e.kind === "din_rail") {
-      buf.railY = String(e.y);
-      buf.railX1 = String(e.x1);
-      buf.railX2 = String(e.x2);
-    }
+    if (e) Object.assign(buf, (drawn = drawnFields(e)));
   },
   { immediate: true },
+);
+// 参照記号、機能、位置はデバイスが持つので、シンボルが変わらなくても変わる。入力した欄は残す
+watch(
+  () => (selected.value?.kind === "symbol" ? JSON.stringify(drawnFields(selected.value)) : ""),
+  () => {
+    const e = selected.value;
+    if (e?.kind !== "symbol") return;
+    const fresh = drawnFields(e);
+    Object.assign(buf, keepTyped(buf, drawn, fresh));
+    drawn = fresh;
+  },
 );
 
 // 選択が無いときはシートのプロパティを出す。シートを切り替えたときも、undoや他の
@@ -336,7 +347,8 @@ async function applyAnnotationText() {
     if (!sheet) return;
     const command = annotationTextCommand(sheet, typed);
     if (!command) {
-      buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
+      // 待つ間に別のシートへ移っていたら、欄はそのシートのもの
+      if (store.activeSheet?.id === sheetId) buf.annotationText = sheet.annotation_text_mm != null ? String(sheet.annotation_text_mm) : "";
       return;
     }
     await store.execute(command);
@@ -407,8 +419,9 @@ const applyBlocked = computed(() => {
   // 誤りがある間は、欄の Enter やタグの向きの変更でも適用しない
   if (potential.value?.invalid) return true;
   if (isCable(e)) {
-    // 数値の欄は数値を返すので、文字にして比べる
-    return Object.entries(cableFields(e)).every(([key, value]) => String(buf[key as keyof typeof buf]) === String(value));
+    // 数値の欄は数値を返すので、文字にして比べる。シールドがなければ、接地の欄は使わない
+    const now = { ...buf, cableGrounded: buf.cableShield && buf.cableGrounded };
+    return Object.entries(cableFields(e)).every(([key, value]) => String(now[key as keyof Buffer]) === String(value));
   }
   if (e?.kind !== "symbol" || !store.project) return false;
   const device = e.device ? store.project.devices?.[e.device] : undefined;
@@ -440,9 +453,10 @@ async function apply() {
   }
   // 入力した内容は押した時点で控え、図面の内容は順番が来たときに読む (前の編集を打ち消さない)
   const typed: Buffer = { ...buf };
+  const shown = drawn;
   const set = potential.value?.command() ?? null;
   const electric = picked.kind === "symbol" ? electrical.value?.pending() : undefined;
-  const applied = store.inOrder(() => applyTo(sheet.id, picked.id, typed, set, electric));
+  const applied = store.inOrder(() => applyTo(sheet.id, picked.id, typed, shown, set, electric));
   // 線番はネット単位の属性なので、線番の欄が書く (同じ列で、この編集の次に送る)
   const numbered = picked.kind === "wire" ? numberPanel.value?.apply() : undefined;
   await applied;
@@ -453,13 +467,22 @@ async function apply() {
 async function applyTo(
   sheetId: string,
   entityId: string,
-  typed: Buffer,
-  set: Command | null,
+  input: Buffer,
+  shown: Partial<Buffer>,
+  potentialSet: Command | null,
   electric: ReturnType<InstanceType<typeof ElectricalSection>["pending"]> | undefined,
 ) {
+  const electricCommands = (await electric?.commands()) ?? [];
   const sheet = store.project?.sheets.find((s) => s.id === sheetId);
   const e = sheet?.entities[entityId];
   if (!sheet || !e) return;
+  // 入力していない欄は、待つ間に変わった図面の値のままにする
+  const typed = keepTyped(input, shown, drawnFields(e));
+  // 続けて押した2回目は、もう反映されている指定を送り直さない
+  const attrsNow = "attrs" in e ? (e.attrs as Record<string, string> | undefined) : undefined;
+  const stored = storedDef(attrsNow?.potential);
+  const same = potentialSet?.type === "set_potential" && stored !== undefined && sameDef(stored, potentialSet.potential);
+  const set = same ? null : potentialSet;
   let entity: Entity;
   if (e.kind === "wire") {
     // 色・線径・品番・長さ (長さの出所つき。FreeCAD計測値の手上書きは警告する)
@@ -468,7 +491,7 @@ async function applyTo(
     if (wireEdit.overwroteMeasured) ui.log(t("mech.overwroteLog"), "warning");
     return;
   } else if (e.kind === "symbol") {
-    const extra = [...((await electric?.commands()) ?? []), ...(set ? [set] : [])];
+    const extra = [...electricCommands, ...(set ? [set] : [])];
     await applySymbol(sheet.id, e.id, typed, extra, () => electric?.applied());
     return;
   } else if (e.kind === "text") {
@@ -476,6 +499,10 @@ async function applyTo(
     return;
   } else if (e.kind === "net_label") {
     // タグ向きはattrsに入れる。「なし」はキーごと消して従来の図面と同じ形に戻す
+    if (e.name === typed.name && (e.attrs?.tag ?? "") === typed.tag) {
+      if (set) await store.execute(set);
+      return;
+    }
     const attrs = { ...(e.attrs ?? {}) };
     if (typed.tag) attrs.tag = typed.tag;
     else delete attrs.tag;

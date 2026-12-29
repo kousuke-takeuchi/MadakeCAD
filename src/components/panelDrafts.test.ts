@@ -49,7 +49,8 @@ afterEach(() => unmounts.forEach((f) => f()));
 
 interface Electrical {
   drafts: Record<string, string>;
-  edit(field: { field: string }, event: unknown): void;
+  edit(field: { field: string; text?: string }, event: unknown): void;
+  revert(field: { field: string }): Promise<void>;
   apply(): Promise<void>;
 }
 
@@ -98,6 +99,38 @@ describe("typed electrical values", () => {
     expect(state.drafts).toEqual({});
     expect(sent).toEqual([{ type: "set_device_electrical", id: "d1", values: { rated_a: "2" } }]);
   });
+
+  // ja: 続けて2回適用しても、同じ値は1回だけ送る
+  it("sends the values once when Apply is pressed twice in a row", async () => {
+    const { state } = await open();
+    await Promise.all([state.apply(), state.apply()]);
+    expect(sent).toHaveLength(1);
+  });
+
+  // ja: 図面の値を読めずに適用できなかった入力は、消さずに残す
+  it("keeps a typed value when the values of the drawing could not be read", async () => {
+    const { state } = await open();
+    vi.mocked(ipc.electricalView).mockRejectedValue(new Error("offline"));
+    await state.apply();
+    expect(sent).toEqual([]);
+    expect(state.drafts).toEqual({ rated_a: "2" });
+  });
+
+  // ja: 図面の値に戻した欄は入力していない欄になり、後から変わった図面の値を上書きしない
+  it("treats a field typed back to the value of the drawing as not typed", async () => {
+    const { state } = await open();
+    state.edit({ field: "rated_a", text: "" }, { target: { value: "" } });
+    expect(state.drafts).toEqual({});
+  });
+
+  // ja: 部品の値に戻したあとは、破棄した入力ではなく図面の値で表示を読み直す
+  it("reads the section again without the dropped value after going back to the part's value", async () => {
+    const { state } = await open();
+    await state.revert({ field: "rated_a" });
+    await settle();
+    expect(state.drafts).toEqual({});
+    expect(vi.mocked(ipc.electricalView).mock.lastCall?.[2]).toEqual({});
+  });
 });
 
 describe("apply button of a cable", () => {
@@ -112,7 +145,7 @@ describe("apply button of a cable", () => {
     doc.project = { sheets: [{ id: "s1", entities: { c1: cable } } as unknown as Sheet] } as unknown as Project;
     doc.activeSheetId = "s1";
     doc.selection = new Set(["c1"]);
-    const { state } = mount<{ applyBlocked: boolean; buf: { length_m: string; cableLength: string | number; cableShield: boolean } }>(PropertiesPanel);
+    const { state } = mount<{ applyBlocked: boolean; buf: { length_m: string; cableLength: string | number; cableShield: boolean; cableGrounded: boolean } }>(PropertiesPanel);
     await nextTick();
     expect(state.applyBlocked).toBe(true);
     state.buf.cableLength = 1.5;
@@ -121,5 +154,9 @@ describe("apply button of a cable", () => {
     expect(state.applyBlocked).toBe(true);
     state.buf.cableShield = true;
     expect(state.applyBlocked).toBe(false);
+    // シールドを外せば、接地の欄に残った値は変更ではない
+    state.buf.cableGrounded = true;
+    state.buf.cableShield = false;
+    expect(state.applyBlocked).toBe(true);
   });
 });

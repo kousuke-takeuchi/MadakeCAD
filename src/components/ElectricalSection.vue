@@ -29,6 +29,8 @@ const drafts = ref<Drafts>({});
 const open = ref(false);
 const selectionKey = computed(() => `${props.sheetId}:${props.entityIds.join(",")}`);
 let request = 0;
+/** 反映し終えた入力。続けて2回押したとき、2回目に同じ値を送り直さない。 */
+const sent = new WeakSet<object>();
 
 async function load(): Promise<ElectricalView | null> {
   const current = ++request;
@@ -47,7 +49,10 @@ watch(selectionKey, () => {
 watch(() => store.revision, () => void load());
 
 function edit(field: ElectricalField, event: Event) {
-  drafts.value = { ...drafts.value, [field.field]: (event.target as HTMLInputElement).value };
+  const { [field.field]: _, ...rest } = drafts.value;
+  const typed = (event.target as HTMLInputElement).value;
+  // 図面の値に戻した欄は、入力していない欄として扱う (後から変わった図面の値を上書きしない)
+  drafts.value = typed === field.text ? rest : { ...rest, [field.field]: typed };
   void load();
 }
 
@@ -56,20 +61,28 @@ function edit(field: ElectricalField, event: Event) {
  * ほかの変更と1回の操作にまとめる)。反映できたら`applied`で、控えた入力を消す。
  */
 function pending() {
-  const typed = { ...drafts.value };
+  const source = drafts.value;
+  const typed = { ...source };
   const sheetId = props.sheetId;
   const ids = [...props.entityIds];
   const key = selectionKey.value;
   let unreadable = new Set<string>();
+  let read = false;
   return {
     async commands(): Promise<Command[]> {
-      if (Object.keys(typed).length === 0) return [];
+      if (Object.keys(typed).length === 0 || sent.has(source)) return [];
       const fresh = await ipc.electricalView(sheetId, ids, typed).catch(() => null);
-      if (!fresh) return [];
+      if (!fresh) {
+        // 図面の値を読めず何も送れないので、入力は残す
+        unreadable = new Set(Object.keys(typed));
+        return [];
+      }
+      read = true;
       unreadable = new Set(fresh.fields.filter((f) => f.error).map((f) => f.field));
       return deviceCommands(fresh.devices, changedValues(fresh, typed));
     },
     applied() {
+      if (read) sent.add(source);
       if (selectionKey.value !== key) return;
       // 読めなかった欄と、反映を待つ間に入力し直した欄は残す
       drafts.value = Object.fromEntries(
@@ -104,6 +117,7 @@ async function revert(field: ElectricalField) {
     if (!(await run(list))) return;
     const { [field.field]: _, ...rest } = drafts.value;
     drafts.value = rest;
+    void load();
   });
 }
 

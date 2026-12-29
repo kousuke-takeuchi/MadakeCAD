@@ -36,6 +36,14 @@ describe("planNumberApply", () => {
     });
   });
 
+  // ja: 続けて押した2回目の適用は、もう図面がその番号か状態になっていれば何も送らない
+  it("sends nothing when the drawing already has the number or the state, as on a second press", () => {
+    const set = info({ numbers: [entry("n1", "110", "manual")] });
+    expect(planNumberApply(draft({ text: "110" }), set)).toEqual({ kind: "none" });
+    expect(planNumberApply(draft({ text: "" }), info({ numbers: [] }))).toEqual({ kind: "none" });
+    expect(planNumberApply(draft({ state: "manual" }), info({ numbers: [entry("n1", "101", "manual")] }))).toEqual({ kind: "none" });
+  });
+
   // ja: 番号と状態を一緒に変えると、選んだ状態で付ける
   it("uses the chosen state when the number and the state both change", () => {
     const plan = planNumberApply(draft({ text: "110", state: "issued" }), info());

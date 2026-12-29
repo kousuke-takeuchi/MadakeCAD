@@ -125,6 +125,69 @@ describe("panel edits keep their turn", () => {
     expect(sent[0]).toMatchObject({ entity: { color: "blue", points: moved } });
   });
 
+  // ja: 入力していない欄は、待つ間に前の編集やエージェントが変えた値のまま残す
+  it("sends only the fields that were typed, keeping what changed in the others meanwhile", async () => {
+    const doc = useDocumentStore();
+    doc.selection = new Set(["w1"]);
+    const state = mount<{ buf: { color: string }; apply(): Promise<void> }>(PropertiesPanel);
+    state.buf.color = "blue";
+    const release = hold();
+    const done = state.apply();
+    doc.project!.sheets[0].entities.w1 = { ...wire, sq: 2, part_no: "SAMPLE-1" } as Entity;
+    await release();
+    await done;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ entity: { color: "blue", sq: 2, part_no: "SAMPLE-1" } });
+  });
+
+  // ja: ほかの操作で変わったデバイスの位置を欄に反映し、型番だけを変えた適用で元に戻さない
+  it("shows a location changed elsewhere and does not put the old one back", async () => {
+    const doc = useDocumentStore();
+    doc.selection = new Set(["k1"]);
+    vi.spyOn(ipc, "electricalView").mockResolvedValue(null as never);
+    vi.spyOn(ipc, "searchParts").mockResolvedValue([]);
+    const state = mount<{ buf: { value: string; location: string }; apply(): Promise<void> }>(PropertiesPanel);
+    state.buf.value = "SAMPLE-2";
+    doc.project!.devices!.d1 = { ...doc.project!.devices!.d1, tag: { product: "K1", location: "B2" } };
+    await settle();
+    expect(state.buf).toMatchObject({ value: "SAMPLE-2", location: "B2" });
+    const release = hold();
+    const done = state.apply();
+    doc.project!.devices!.d1 = { ...doc.project!.devices!.d1, tag: { product: "K1", location: "C3" } };
+    await release();
+    await done;
+    expect(sent.map((c) => c.type)).toEqual(["update_entity"]);
+    expect(sent[0]).toMatchObject({ entity: { value: "SAMPLE-2" } });
+  });
+
+  // ja: ネットラベルの［適用］を続けて2回押しても、変更は1回だけ送る
+  it("sends a net label change once when Apply is pressed twice in a row", async () => {
+    const doc = useDocumentStore();
+    const label = { kind: "net_label", id: "n1", at: { x: 0, y: 0 }, name: "A", rotation: 0, attrs: {} } as Entity;
+    doc.project!.sheets[0].entities.n1 = label;
+    doc.selection = new Set(["n1"]);
+    vi.mocked(ipc.executeCommand).mockImplementation(async (c) => {
+      sent.push(c);
+      return { revision: doc.revision + 1, ops: [{ op: "entity_upserted", sheet_id: "s1", entity: (c as { entity: Entity }).entity }] } as Patch;
+    });
+    const state = mount<{ buf: { name: string }; apply(): Promise<void> }>(PropertiesPanel);
+    state.buf.name = "B";
+    await Promise.all([state.apply(), state.apply()]);
+    expect(sent).toHaveLength(1);
+  });
+
+  // ja: 前の編集が失敗しても、待っていた適用は送る
+  it("still applies the panel when the edit before it fails", async () => {
+    const doc = useDocumentStore();
+    doc.selection = new Set(["w1"]);
+    const state = mount<{ buf: { color: string }; apply(): Promise<void> }>(PropertiesPanel);
+    state.buf.color = "blue";
+    const failed = doc.inOrder(() => Promise.reject(new Error("refused"))).catch(() => undefined);
+    await state.apply();
+    await failed;
+    expect(sent).toHaveLength(1);
+  });
+
   // ja: シートの注記文字高の変更は、前の編集が終わってから送る
   it("sends the note text height after the edit before it", async () => {
     const state = mount<{ buf: { annotationText: string }; applyAnnotationText(): Promise<void> }>(PropertiesPanel);
