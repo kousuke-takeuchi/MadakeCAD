@@ -4,7 +4,7 @@
 
 :::{admonition} 前提
 :class: prereq
-1. この端末でファイルを1回以上、開くか保存していること。
+1. このパソコンでファイルを1回以上、開くか保存していること。
 :::
 
 画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。

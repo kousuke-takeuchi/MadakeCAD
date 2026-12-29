@@ -1,18 +1,18 @@
 # tools/manual
 
 Sphinx で利用者向けの取扱説明書（`manual/`）と、説明書付きのテスト実施画面（testkit）を作るツール。
-説明書は日本語だけで書く（`docs/` の「英語を正本」の規則は、説明書には適用しない）。
+説明書の原文は日本語で書く（`docs/` の「英語を正本」の規則は、説明書には適用しない）。英語版は原文の訳で、ページの構成と URL は同じである（「英語版」を参照）。
 
 ## ビルド
 
 ```bash
 python3.12 -m venv manual/.venv
 manual/.venv/bin/pip install -r manual/requirements-dev.txt
-manual/.venv/bin/python tools/manual/build.py            # manual と testkit の両方
+manual/.venv/bin/python tools/manual/build.py            # manual、testkit、manual-en のすべて
 manual/.venv/bin/python tools/manual/build.py --only manual
 ```
 
-- 出力: `manual/dist/madakecad-{manual,testkit}-<release>/` と同名の `.zip`。`release` は `package.json` の `version`。
+- 出力: `manual/dist/madakecad-{manual,testkit,manual-en}-<release>/` と同名の `.zip`。`release` は `package.json` の `version`。
 - リポジトリ直下の `dist/` はフロントエンドのビルドが使うので、説明書の出力は `manual/dist/` に置く。
 - 作業用の doctrees は `manual/build/`。`manual/.venv/`、`manual/build/`、`manual/dist/` はコミットしない（`manual/.gitignore`）。
 - 警告が1つでもあるとビルドは失敗する。外部 URL の script と stylesheet を読む出力もエラーにする（オフラインで開けること）。
@@ -23,7 +23,7 @@ manual/.venv/bin/python tools/manual/build.py --only manual
 manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 ```
 
-`scripts/check-all.sh` は、`manual/.venv` があるときだけ、このテスト（`manual-tools`）とビルド（`manual-build`）を実行する。無いときは理由を付けて SKIP にする。
+`scripts/check-all.sh` は、`manual/.venv` があるときだけ、このテスト（`manual-tools`）、ビルド（`manual-build`）、英語の訳の検査（`manual-english`）を実行する。無いときは理由を付けて SKIP にする。
 
 ## テストケース
 
@@ -148,6 +148,30 @@ python3 tools/manual/freecad_shots.py --port 9316
 ````
 
 `manual/.venv/bin/python tools/manual/build.py` で確認し、画像とページを一緒にコミットします。
+
+## 英語版
+
+| もの | 場所 |
+|---|---|
+| 訳 | `manual/locales/en/LC_MESSAGES/manual.po`（日本語の文がキー。同じ文は1回だけ訳す） |
+| 文章の決まりと用語 | `manual/locales/en/GUIDE.md` |
+| 画像 | `manual/_images/en/`（日本語の画像と同じファイル名） |
+| 見本ファイル | `manual/samples/en/`（`strings.json` の語で日本語の見本から作る） |
+
+日本語のページを変更したら、同じコミットで訳も更新します。
+
+```bash
+manual/.venv/bin/python tools/manual/translate.py --todo <フォルダ>   # 訳のない文を分野ごとに書き出す
+manual/.venv/bin/python tools/manual/translate.py --fill <ファイル>   # {"ja": 日本語の文, "en": 訳} の行を取り込む
+manual/.venv/bin/python tools/manual/translate.py --check            # 訳の抜けと、古い manual.po を検出する
+manual/.venv/bin/python tools/manual/english_samples.py              # 見本ファイルを変更したとき
+```
+
+- 画面の文字は、アプリの英語表示（`src/locales/en.json`）と同じにします。`--check` は、［］で囲んだ画面の文字が `en.json` と違う訳と、日本語が残った訳も検出します。わざと残す日本語は `translate.py` の `KEPT` に追加します。
+- 手動テストケースは日本語だけです。英語版のページには、テストケースの一覧を表示しません。
+- 画面写真は、手順4に `--lang en` を付けて撮ります。操作の対象は `en.json` などの対応から英語に置き換わります。対応がない文字は `manual/locales/en/shots.yaml` に追加します。FreeCADアドオンの画面は、`freecad_shots.py` に `--lang en` を付けて撮ります。
+- 帳票の画像（`reports-*-output.png`）は、`manual/samples/en/` の見本から、`manual/shots/reports.yaml` の手順で作ります。
+- 帳票の見出し、検証メッセージの詳細、`madake` の出力は、アプリの表示言語に関係なく日本語です。
 
 ## 由来
 

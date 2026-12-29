@@ -159,6 +159,7 @@
   - click: {role: button, name: 適用, within: .dialog}
   - click:
       paper: [335, 90]
+  - {script: "await new Promise((r) => setTimeout(r, 300))"}
   - {press: Delete}
   - click: {role: button, name: 検証, within: .ribbon-body}
   - click: {text: 接続がないデータがあります。}

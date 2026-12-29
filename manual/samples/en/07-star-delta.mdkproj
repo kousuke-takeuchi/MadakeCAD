@@ -1,0 +1,2242 @@
+{
+  "format_version": 46,
+  "name": "Star-Delta Starting",
+  "sheets": [
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006acfc1",
+      "name": "Starter Circuit",
+      "kind": "schematic",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {
+        "company": "Sample Electric",
+        "title": "Star-Delta Starter for a Three-Phase Motor",
+        "drawing_no": "SMP-007",
+        "scale": "",
+        "date": "",
+        "designed": "",
+        "drawn": "",
+        "checked": "",
+        "approved": "",
+        "rev": ""
+      },
+      "revisions": [],
+      "annotation_text_mm": null,
+      "entities": {
+        "5a3c0000-0000-4000-8000-0000006ad025": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad025",
+          "symbol_id": "ac3_source",
+          "at": {
+            "x": 85.0,
+            "y": 35.0
+          },
+          "rotation": 270,
+          "mirror": true,
+          "reference": "G1",
+          "value": "SAMPLE-AC200",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad024"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad026": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad026",
+          "symbol_id": "breaker_3p",
+          "at": {
+            "x": 80.0,
+            "y": 70.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "CB1",
+          "value": "SAMPLE-CB3P",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad027"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad027": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad027",
+          "symbol_id": "contactor_3p",
+          "at": {
+            "x": 80.0,
+            "y": 105.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad026",
+          "function": "t1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad028": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad028",
+          "symbol_id": "thermal_overload_3p",
+          "at": {
+            "x": 80.0,
+            "y": 135.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "F1",
+          "value": "SAMPLE-THR",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad029"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad029": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad029",
+          "symbol_id": "motor_3ph_6t",
+          "at": {
+            "x": 80.0,
+            "y": 200.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "M1",
+          "value": "SAMPLE-MT550",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad028"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02a": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02a",
+          "symbol_id": "contactor_3p",
+          "at": {
+            "x": 130.0,
+            "y": 180.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K2",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad02b",
+          "function": "t1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02b": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02b",
+          "symbol_id": "contactor_3p",
+          "at": {
+            "x": 130.0,
+            "y": 250.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad02a",
+          "function": "t1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02c": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02c",
+          "symbol_id": "earth_protective",
+          "at": {
+            "x": 160.0,
+            "y": 220.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "PE1",
+          "value": "",
+          "attrs": {
+            "function_label": "Motor earth"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad02d"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02d": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02d",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 45.0
+            },
+            {
+              "x": 75.0,
+              "y": 62.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "7897d402-a75e-45d1-ad31-3dc1efa5e5ee"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02e": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02e",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 77.5
+            },
+            {
+              "x": 75.0,
+              "y": 97.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "62b8b823-c156-43c4-9c3e-722894907115"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad02f": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad02f",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 112.5
+            },
+            {
+              "x": 75.0,
+              "y": 127.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "e0d8946a-aa0d-4e3e-bbc5-7a16469abbab"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad030": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad030",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 142.5
+            },
+            {
+              "x": 75.0,
+              "y": 190.0
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "8ec7c734-cedc-471b-8402-b526c0c7c030"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad031": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad031",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 45.0
+            },
+            {
+              "x": 80.0,
+              "y": 62.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "7aff74b4-077e-4592-9026-3d8583b61292"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad032": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad032",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 77.5
+            },
+            {
+              "x": 80.0,
+              "y": 97.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "a9dcbc92-3176-442e-b104-ec51ea436bf9"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad033": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad033",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 112.5
+            },
+            {
+              "x": 80.0,
+              "y": 127.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "5f03010a-f47d-4a59-8e8a-e9fd60f0d34d"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad034": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad034",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 142.5
+            },
+            {
+              "x": 80.0,
+              "y": 190.0
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "aa6862b6-031c-467c-8f20-c7ede5e2c946"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad035": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad035",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 45.0
+            },
+            {
+              "x": 85.0,
+              "y": 62.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "98e5a3b1-079e-4f30-a0a2-3b0b653a91b6"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad036": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad036",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 77.5
+            },
+            {
+              "x": 85.0,
+              "y": 97.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "f100c100-a196-4498-85cb-667b3ff666dd"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad037": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad037",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 112.5
+            },
+            {
+              "x": 85.0,
+              "y": 127.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "24f912b2-31ef-4d3c-b87e-693a0a40ffc7"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad038": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad038",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 142.5
+            },
+            {
+              "x": 85.0,
+              "y": 190.0
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "76ce1822-563f-497d-ac52-abf54c00573c"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad039": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad039",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 152.5
+            },
+            {
+              "x": 125.0,
+              "y": 152.5
+            },
+            {
+              "x": 125.0,
+              "y": 172.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "8ec7c734-cedc-471b-8402-b526c0c7c030"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03a": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03a",
+          "at": {
+            "x": 75.0,
+            "y": 152.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03b": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03b",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 157.5
+            },
+            {
+              "x": 130.0,
+              "y": 157.5
+            },
+            {
+              "x": 130.0,
+              "y": 172.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "aa6862b6-031c-467c-8f20-c7ede5e2c946"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03c": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03c",
+          "at": {
+            "x": 80.0,
+            "y": 157.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03d": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03d",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 162.5
+            },
+            {
+              "x": 135.0,
+              "y": 162.5
+            },
+            {
+              "x": 135.0,
+              "y": 172.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "76ce1822-563f-497d-ac52-abf54c00573c"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03e": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03e",
+          "at": {
+            "x": 85.0,
+            "y": 162.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad03f": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad03f",
+          "points": [
+            {
+              "x": 125.0,
+              "y": 187.5
+            },
+            {
+              "x": 125.0,
+              "y": 242.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "00201c66-1df1-4f61-ba51-96731c0ffe52"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad040": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad040",
+          "points": [
+            {
+              "x": 130.0,
+              "y": 187.5
+            },
+            {
+              "x": 130.0,
+              "y": 242.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "88473f05-3d3d-4edf-b4a7-f5eb9af31cb1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad041": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad041",
+          "points": [
+            {
+              "x": 135.0,
+              "y": 187.5
+            },
+            {
+              "x": 135.0,
+              "y": 242.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "39e19885-5f2b-4f87-975a-512de06e65fc"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad042": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad042",
+          "points": [
+            {
+              "x": 85.0,
+              "y": 210.0
+            },
+            {
+              "x": 85.0,
+              "y": 217.5
+            },
+            {
+              "x": 125.0,
+              "y": 217.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "00201c66-1df1-4f61-ba51-96731c0ffe52"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad043": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad043",
+          "at": {
+            "x": 125.0,
+            "y": 217.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad044": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad044",
+          "points": [
+            {
+              "x": 80.0,
+              "y": 210.0
+            },
+            {
+              "x": 80.0,
+              "y": 222.5
+            },
+            {
+              "x": 135.0,
+              "y": 222.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "39e19885-5f2b-4f87-975a-512de06e65fc"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad045": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad045",
+          "at": {
+            "x": 135.0,
+            "y": 222.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad046": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad046",
+          "points": [
+            {
+              "x": 75.0,
+              "y": 210.0
+            },
+            {
+              "x": 75.0,
+              "y": 227.5
+            },
+            {
+              "x": 130.0,
+              "y": 227.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "88473f05-3d3d-4edf-b4a7-f5eb9af31cb1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad047": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad047",
+          "at": {
+            "x": 130.0,
+            "y": 227.5
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad048": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad048",
+          "points": [
+            {
+              "x": 125.0,
+              "y": 257.5
+            },
+            {
+              "x": 125.0,
+              "y": 265.0
+            },
+            {
+              "x": 135.0,
+              "y": 265.0
+            },
+            {
+              "x": 135.0,
+              "y": 257.5
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "816446d9-8f46-4f06-a093-a3547181791f"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad049": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad049",
+          "points": [
+            {
+              "x": 130.0,
+              "y": 257.5
+            },
+            {
+              "x": 130.0,
+              "y": 265.0
+            }
+          ],
+          "color": "black",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "816446d9-8f46-4f06-a093-a3547181791f"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04a": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04a",
+          "at": {
+            "x": 130.0,
+            "y": 265.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04b": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04b",
+          "points": [
+            {
+              "x": 95.0,
+              "y": 45.0
+            },
+            {
+              "x": 95.0,
+              "y": 50.0
+            },
+            {
+              "x": 160.0,
+              "y": 50.0
+            },
+            {
+              "x": 160.0,
+              "y": 220.0
+            }
+          ],
+          "color": "green",
+          "sq": 5.5,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "d349ff91-0e2a-4825-8224-f0f308372798"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04c": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04c",
+          "symbol_id": "battery",
+          "at": {
+            "x": 290.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "PS1",
+          "value": "SAMPLE-PS24",
+          "attrs": {
+            "function_label": "Control supply"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad04d"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04d": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04d",
+          "symbol_id": "fuse",
+          "at": {
+            "x": 240.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "F2",
+          "value": "SAMPLE-FU1A",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad04c"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04e": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04e",
+          "symbol_id": "thermal_overload_contact_nc",
+          "at": {
+            "x": 220.0,
+            "y": 90.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "F1",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad029"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad04f": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad04f",
+          "symbol_id": "pushbutton_nc",
+          "at": {
+            "x": 250.0,
+            "y": 90.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "PB1",
+          "value": "SAMPLE-PB-B",
+          "attrs": {
+            "function_label": "Stop"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad04e"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad050": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad050",
+          "symbol_id": "pushbutton_no",
+          "at": {
+            "x": 290.0,
+            "y": 90.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "PB2",
+          "value": "SAMPLE-PB-A",
+          "attrs": {
+            "function_label": "Start"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad051"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad051": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad051",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 377.5,
+            "y": 90.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "SAMPLE-MC-24",
+          "attrs": {
+            "function_label": "Main"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad026",
+          "function": "tA1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad052": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad052",
+          "symbol_id": "relay_contact_no",
+          "at": {
+            "x": 290.0,
+            "y": 115.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K1",
+          "value": "",
+          "attrs": {
+            "function_label": "Self-hold"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad026",
+          "function": "t13"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad053": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad053",
+          "symbol_id": "timer_on_coil",
+          "at": {
+            "x": 377.5,
+            "y": 145.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K4",
+          "value": "SAMPLE-TM-24",
+          "attrs": {
+            "function_label": "10 s"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad052",
+          "function": "tA1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad054": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad054",
+          "symbol_id": "timer_on_contact_nc",
+          "at": {
+            "x": 322.5,
+            "y": 175.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K4",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad052",
+          "function": "t15"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad055": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad055",
+          "symbol_id": "relay_contact_nc",
+          "at": {
+            "x": 350.0,
+            "y": 175.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K2",
+          "value": "",
+          "attrs": {
+            "function_label": "Interlock"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad02b",
+          "function": "t21"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad056": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad056",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 377.5,
+            "y": 175.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "SAMPLE-MC-24",
+          "attrs": {
+            "function_label": "Star"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad02a",
+          "function": "tA1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad057": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad057",
+          "symbol_id": "timer_on_contact_no",
+          "at": {
+            "x": 322.5,
+            "y": 205.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K4",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad052",
+          "function": "t17"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad058": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad058",
+          "symbol_id": "relay_contact_nc",
+          "at": {
+            "x": 350.0,
+            "y": 205.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K3",
+          "value": "",
+          "attrs": {
+            "function_label": "Interlock"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad02a",
+          "function": "t21"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad059": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad059",
+          "symbol_id": "relay_coil",
+          "at": {
+            "x": 377.5,
+            "y": 205.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "K2",
+          "value": "SAMPLE-MC-24",
+          "attrs": {
+            "function_label": "Delta"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad02b",
+          "function": "tA1"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05a": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05a",
+          "symbol_id": "thermal_overload_contact_no",
+          "at": {
+            "x": 220.0,
+            "y": 235.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "F1",
+          "value": "",
+          "attrs": {},
+          "device": "37586b64-6576-2963-e500-0000006ad029"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05b": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05b",
+          "symbol_id": "lamp",
+          "at": {
+            "x": 377.5,
+            "y": 235.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "L1",
+          "value": "SAMPLE-PL-24",
+          "attrs": {
+            "function_label": "Overload"
+          },
+          "device": "37586b64-6576-2963-e500-0000006ad05a"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05c": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05c",
+          "points": [
+            {
+              "x": 282.5,
+              "y": 50.0
+            },
+            {
+              "x": 247.5,
+              "y": 50.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "39d2e10a-08e1-4c13-b90c-1af85b556af7"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05d": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05d",
+          "points": [
+            {
+              "x": 232.5,
+              "y": 50.0
+            },
+            {
+              "x": 200.0,
+              "y": 50.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05e": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05e",
+          "points": [
+            {
+              "x": 200.0,
+              "y": 50.0
+            },
+            {
+              "x": 200.0,
+              "y": 235.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad05f": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad05f",
+          "points": [
+            {
+              "x": 297.5,
+              "y": 50.0
+            },
+            {
+              "x": 400.0,
+              "y": 50.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad060": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad060",
+          "points": [
+            {
+              "x": 400.0,
+              "y": 50.0
+            },
+            {
+              "x": 400.0,
+              "y": 235.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad061": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad061",
+          "symbol_id": "power_rail",
+          "at": {
+            "x": 200.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "",
+          "value": "P24",
+          "attrs": {
+            "potential": "{\"kind\":\"dc\",\"nominal_v\":24.0,\"pole\":\"plus\"}"
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad062": {
+          "kind": "symbol",
+          "id": "5a3c0000-0000-4000-8000-0000006ad062",
+          "symbol_id": "power_rail",
+          "at": {
+            "x": 400.0,
+            "y": 50.0
+          },
+          "rotation": 0,
+          "mirror": false,
+          "reference": "",
+          "value": "N24",
+          "attrs": {
+            "potential": "{\"kind\":\"dc\",\"nominal_v\":0.0,\"pole\":\"minus\"}"
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad063": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad063",
+          "points": [
+            {
+              "x": 200.0,
+              "y": 90.0
+            },
+            {
+              "x": 212.5,
+              "y": 90.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad064": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad064",
+          "points": [
+            {
+              "x": 227.5,
+              "y": 90.0
+            },
+            {
+              "x": 242.5,
+              "y": 90.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "dbf8b2ef-3723-4614-8415-b80bc7b6f69f"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad065": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad065",
+          "points": [
+            {
+              "x": 257.5,
+              "y": 90.0
+            },
+            {
+              "x": 282.5,
+              "y": 90.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "f28d80ea-4dec-4e81-8809-4640d84d6301"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad066": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad066",
+          "points": [
+            {
+              "x": 270.0,
+              "y": 90.0
+            },
+            {
+              "x": 270.0,
+              "y": 115.0
+            },
+            {
+              "x": 282.5,
+              "y": 115.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "f28d80ea-4dec-4e81-8809-4640d84d6301"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad067": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad067",
+          "points": [
+            {
+              "x": 297.5,
+              "y": 90.0
+            },
+            {
+              "x": 370.0,
+              "y": 90.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "1e0da87b-ef01-4154-965b-e96aac65ba31"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad068": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad068",
+          "points": [
+            {
+              "x": 297.5,
+              "y": 115.0
+            },
+            {
+              "x": 305.0,
+              "y": 115.0
+            },
+            {
+              "x": 305.0,
+              "y": 90.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "1e0da87b-ef01-4154-965b-e96aac65ba31"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad069": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad069",
+          "points": [
+            {
+              "x": 305.0,
+              "y": 115.0
+            },
+            {
+              "x": 305.0,
+              "y": 205.0
+            },
+            {
+              "x": 315.0,
+              "y": 205.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "1e0da87b-ef01-4154-965b-e96aac65ba31"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06a": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06a",
+          "points": [
+            {
+              "x": 305.0,
+              "y": 145.0
+            },
+            {
+              "x": 370.0,
+              "y": 145.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "1e0da87b-ef01-4154-965b-e96aac65ba31"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06b": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06b",
+          "points": [
+            {
+              "x": 305.0,
+              "y": 175.0
+            },
+            {
+              "x": 315.0,
+              "y": 175.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "1e0da87b-ef01-4154-965b-e96aac65ba31"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06c": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06c",
+          "points": [
+            {
+              "x": 330.0,
+              "y": 175.0
+            },
+            {
+              "x": 342.5,
+              "y": 175.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "8ebb1bca-9469-4505-8eed-715271f2244e"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06d": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06d",
+          "points": [
+            {
+              "x": 357.5,
+              "y": 175.0
+            },
+            {
+              "x": 370.0,
+              "y": 175.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "a2df4669-be87-4267-b947-29b4aca86aeb"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06e": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06e",
+          "points": [
+            {
+              "x": 330.0,
+              "y": 205.0
+            },
+            {
+              "x": 342.5,
+              "y": 205.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "85be87e2-f58d-416c-9fcd-3386ec6473bf"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad06f": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad06f",
+          "points": [
+            {
+              "x": 357.5,
+              "y": 205.0
+            },
+            {
+              "x": 370.0,
+              "y": 205.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "79b48180-d139-4e35-89ee-f3f3783a0d1a"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad070": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad070",
+          "points": [
+            {
+              "x": 385.0,
+              "y": 90.0
+            },
+            {
+              "x": 400.0,
+              "y": 90.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad071": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad071",
+          "points": [
+            {
+              "x": 385.0,
+              "y": 145.0
+            },
+            {
+              "x": 400.0,
+              "y": 145.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad072": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad072",
+          "points": [
+            {
+              "x": 385.0,
+              "y": 175.0
+            },
+            {
+              "x": 400.0,
+              "y": 175.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad073": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad073",
+          "points": [
+            {
+              "x": 385.0,
+              "y": 205.0
+            },
+            {
+              "x": 400.0,
+              "y": 205.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad074": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad074",
+          "points": [
+            {
+              "x": 385.0,
+              "y": 235.0
+            },
+            {
+              "x": 400.0,
+              "y": 235.0
+            }
+          ],
+          "color": "blue",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad075": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad075",
+          "points": [
+            {
+              "x": 200.0,
+              "y": 235.0
+            },
+            {
+              "x": 212.5,
+              "y": 235.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null
+        },
+        "5a3c0000-0000-4000-8000-0000006ad076": {
+          "kind": "wire",
+          "id": "5a3c0000-0000-4000-8000-0000006ad076",
+          "points": [
+            {
+              "x": 227.5,
+              "y": 235.0
+            },
+            {
+              "x": 370.0,
+              "y": 235.0
+            }
+          ],
+          "color": "red",
+          "sq": 0.75,
+          "length_m": null,
+          "length_source": "manual",
+          "part_no": null,
+          "number": "eb0cd6f4-864e-467b-803d-d53fd3ab1d9b"
+        },
+        "5a3c0000-0000-4000-8000-0000006ad077": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad077",
+          "at": {
+            "x": 200.0,
+            "y": 90.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad078": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad078",
+          "at": {
+            "x": 270.0,
+            "y": 90.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad079": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad079",
+          "at": {
+            "x": 305.0,
+            "y": 90.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07a": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07a",
+          "at": {
+            "x": 305.0,
+            "y": 115.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07b": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07b",
+          "at": {
+            "x": 305.0,
+            "y": 145.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07c": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07c",
+          "at": {
+            "x": 305.0,
+            "y": 175.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07d": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07d",
+          "at": {
+            "x": 400.0,
+            "y": 90.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07e": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07e",
+          "at": {
+            "x": 400.0,
+            "y": 145.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad07f": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad07f",
+          "at": {
+            "x": 400.0,
+            "y": 175.0
+          }
+        },
+        "5a3c0000-0000-4000-8000-0000006ad080": {
+          "kind": "junction",
+          "id": "5a3c0000-0000-4000-8000-0000006ad080",
+          "at": {
+            "x": 400.0,
+            "y": 205.0
+          }
+        }
+      }
+    }
+  ],
+  "wire_parts": [],
+  "plc_assignments": [],
+  "frame_template": null,
+  "no": "SAMPLE-07",
+  "mech_links": [],
+  "plc_generate": null,
+  "sim_cases": [
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006ad344",
+      "name": "Just started (PB2 pressed)",
+      "open_switches": [],
+      "overrides": {},
+      "faults": [],
+      "operated": [
+        "PB2"
+      ]
+    },
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006ad345",
+      "name": "Running in star",
+      "open_switches": [],
+      "overrides": {},
+      "faults": [],
+      "operated": [
+        "K1"
+      ]
+    },
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006ad346",
+      "name": "Delay elapsed (running in delta)",
+      "open_switches": [],
+      "overrides": {},
+      "faults": [],
+      "operated": [
+        "K1",
+        "K4"
+      ]
+    },
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006ad347",
+      "name": "PB1 pressed while running in delta",
+      "open_switches": [],
+      "overrides": {},
+      "faults": [],
+      "operated": [
+        "PB1",
+        "K4"
+      ]
+    },
+    {
+      "id": "5a3c0000-0000-4000-8000-0000006ad348",
+      "name": "Stopped by overload",
+      "open_switches": [],
+      "overrides": {},
+      "faults": [],
+      "operated": [
+        "PB2",
+        "F1"
+      ]
+    }
+  ],
+  "wire_numbers": {
+    "00201c66-1df1-4f61-ba51-96731c0ffe52": {
+      "id": "00201c66-1df1-4f61-ba51-96731c0ffe52",
+      "text": "20",
+      "state": "auto",
+      "seq": 20
+    },
+    "1e0da87b-ef01-4154-965b-e96aac65ba31": {
+      "id": "1e0da87b-ef01-4154-965b-e96aac65ba31",
+      "text": "11",
+      "state": "auto",
+      "seq": 11
+    },
+    "24f912b2-31ef-4d3c-b87e-693a0a40ffc7": {
+      "id": "24f912b2-31ef-4d3c-b87e-693a0a40ffc7",
+      "text": "14",
+      "state": "auto",
+      "seq": 14
+    },
+    "39d2e10a-08e1-4c13-b90c-1af85b556af7": {
+      "id": "39d2e10a-08e1-4c13-b90c-1af85b556af7",
+      "text": "5",
+      "state": "auto",
+      "seq": 5
+    },
+    "39e19885-5f2b-4f87-975a-512de06e65fc": {
+      "id": "39e19885-5f2b-4f87-975a-512de06e65fc",
+      "text": "22",
+      "state": "auto",
+      "seq": 22
+    },
+    "5f03010a-f47d-4a59-8e8a-e9fd60f0d34d": {
+      "id": "5f03010a-f47d-4a59-8e8a-e9fd60f0d34d",
+      "text": "13",
+      "state": "auto",
+      "seq": 13
+    },
+    "62b8b823-c156-43c4-9c3e-722894907115": {
+      "id": "62b8b823-c156-43c4-9c3e-722894907115",
+      "text": "6",
+      "state": "auto",
+      "seq": 6
+    },
+    "76ce1822-563f-497d-ac52-abf54c00573c": {
+      "id": "76ce1822-563f-497d-ac52-abf54c00573c",
+      "text": "17",
+      "state": "auto",
+      "seq": 17
+    },
+    "7897d402-a75e-45d1-ad31-3dc1efa5e5ee": {
+      "id": "7897d402-a75e-45d1-ad31-3dc1efa5e5ee",
+      "text": "1",
+      "state": "auto",
+      "seq": 1
+    },
+    "79b48180-d139-4e35-89ee-f3f3783a0d1a": {
+      "id": "79b48180-d139-4e35-89ee-f3f3783a0d1a",
+      "text": "24",
+      "state": "auto",
+      "seq": 24
+    },
+    "7aff74b4-077e-4592-9026-3d8583b61292": {
+      "id": "7aff74b4-077e-4592-9026-3d8583b61292",
+      "text": "2",
+      "state": "auto",
+      "seq": 2
+    },
+    "816446d9-8f46-4f06-a093-a3547181791f": {
+      "id": "816446d9-8f46-4f06-a093-a3547181791f",
+      "text": "26",
+      "state": "auto",
+      "seq": 26
+    },
+    "85be87e2-f58d-416c-9fcd-3386ec6473bf": {
+      "id": "85be87e2-f58d-416c-9fcd-3386ec6473bf",
+      "text": "23",
+      "state": "auto",
+      "seq": 23
+    },
+    "88473f05-3d3d-4edf-b4a7-f5eb9af31cb1": {
+      "id": "88473f05-3d3d-4edf-b4a7-f5eb9af31cb1",
+      "text": "21",
+      "state": "auto",
+      "seq": 21
+    },
+    "8ebb1bca-9469-4505-8eed-715271f2244e": {
+      "id": "8ebb1bca-9469-4505-8eed-715271f2244e",
+      "text": "18",
+      "state": "auto",
+      "seq": 18
+    },
+    "8ec7c734-cedc-471b-8402-b526c0c7c030": {
+      "id": "8ec7c734-cedc-471b-8402-b526c0c7c030",
+      "text": "15",
+      "state": "auto",
+      "seq": 15
+    },
+    "98e5a3b1-079e-4f30-a0a2-3b0b653a91b6": {
+      "id": "98e5a3b1-079e-4f30-a0a2-3b0b653a91b6",
+      "text": "3",
+      "state": "auto",
+      "seq": 3
+    },
+    "a2df4669-be87-4267-b947-29b4aca86aeb": {
+      "id": "a2df4669-be87-4267-b947-29b4aca86aeb",
+      "text": "19",
+      "state": "auto",
+      "seq": 19
+    },
+    "a9dcbc92-3176-442e-b104-ec51ea436bf9": {
+      "id": "a9dcbc92-3176-442e-b104-ec51ea436bf9",
+      "text": "7",
+      "state": "auto",
+      "seq": 7
+    },
+    "aa6862b6-031c-467c-8f20-c7ede5e2c946": {
+      "id": "aa6862b6-031c-467c-8f20-c7ede5e2c946",
+      "text": "16",
+      "state": "auto",
+      "seq": 16
+    },
+    "d349ff91-0e2a-4825-8224-f0f308372798": {
+      "id": "d349ff91-0e2a-4825-8224-f0f308372798",
+      "text": "4",
+      "state": "auto",
+      "seq": 4
+    },
+    "dbf8b2ef-3723-4614-8415-b80bc7b6f69f": {
+      "id": "dbf8b2ef-3723-4614-8415-b80bc7b6f69f",
+      "text": "9",
+      "state": "auto",
+      "seq": 9
+    },
+    "e0d8946a-aa0d-4e3e-bbc5-7a16469abbab": {
+      "id": "e0d8946a-aa0d-4e3e-bbc5-7a16469abbab",
+      "text": "12",
+      "state": "auto",
+      "seq": 12
+    },
+    "eb0cd6f4-864e-467b-803d-d53fd3ab1d9b": {
+      "id": "eb0cd6f4-864e-467b-803d-d53fd3ab1d9b",
+      "text": "25",
+      "state": "auto",
+      "seq": 25
+    },
+    "f100c100-a196-4498-85cb-667b3ff666dd": {
+      "id": "f100c100-a196-4498-85cb-667b3ff666dd",
+      "text": "8",
+      "state": "auto",
+      "seq": 8
+    },
+    "f28d80ea-4dec-4e81-8809-4640d84d6301": {
+      "id": "f28d80ea-4dec-4e81-8809-4640d84d6301",
+      "text": "10",
+      "state": "auto",
+      "seq": 10
+    }
+  },
+  "devices": {
+    "37586b64-6576-2963-e500-0000006ad024": {
+      "id": "37586b64-6576-2963-e500-0000006ad024",
+      "tag": {
+        "product": "G1"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-AC200",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "system": "ac3",
+        "nominal_v": 200.0,
+        "frequency_hz": 50.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad026": {
+      "id": "37586b64-6576-2963-e500-0000006ad026",
+      "tag": {
+        "product": "K1"
+      },
+      "kind": "contactor",
+      "parts": [
+        {
+          "part_no": "SAMPLE-MC-24",
+          "quantity": 1
+        }
+      ],
+      "functions": [
+        {
+          "key": "tA1",
+          "kind": "coil",
+          "terminals": [
+            "A1",
+            "A2"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t1",
+          "kind": "main_pole",
+          "terminals": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t13",
+          "kind": "contact_no",
+          "terminals": [
+            "13",
+            "14"
+          ],
+          "origin": "manual"
+        }
+      ],
+      "electrical": {
+        "coil_v": 24.0,
+        "coil_system": "dc",
+        "coil_a": 0.04
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad027": {
+      "id": "37586b64-6576-2963-e500-0000006ad027",
+      "tag": {
+        "product": "CB1"
+      },
+      "kind": "breaker",
+      "parts": [
+        {
+          "part_no": "SAMPLE-CB3P",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "rated_a": 40.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad028": {
+      "id": "37586b64-6576-2963-e500-0000006ad028",
+      "tag": {
+        "product": "M1"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-MT550",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "system": "ac3",
+        "rated_v": 200.0,
+        "rated_a": 22.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad029": {
+      "id": "37586b64-6576-2963-e500-0000006ad029",
+      "tag": {
+        "product": "F1"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-THR",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "rated_a": 22.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad02a": {
+      "id": "37586b64-6576-2963-e500-0000006ad02a",
+      "tag": {
+        "product": "K3"
+      },
+      "kind": "contactor",
+      "parts": [
+        {
+          "part_no": "SAMPLE-MC-24",
+          "quantity": 1
+        }
+      ],
+      "functions": [
+        {
+          "key": "tA1",
+          "kind": "coil",
+          "terminals": [
+            "A1",
+            "A2"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t1",
+          "kind": "main_pole",
+          "terminals": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t21",
+          "kind": "contact_nc",
+          "terminals": [
+            "21",
+            "22"
+          ],
+          "origin": "manual"
+        }
+      ],
+      "electrical": {
+        "coil_v": 24.0,
+        "coil_system": "dc",
+        "coil_a": 0.04
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad02b": {
+      "id": "37586b64-6576-2963-e500-0000006ad02b",
+      "tag": {
+        "product": "K2"
+      },
+      "kind": "contactor",
+      "parts": [
+        {
+          "part_no": "SAMPLE-MC-24",
+          "quantity": 1
+        }
+      ],
+      "functions": [
+        {
+          "key": "tA1",
+          "kind": "coil",
+          "terminals": [
+            "A1",
+            "A2"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t1",
+          "kind": "main_pole",
+          "terminals": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "origin": "manual"
+        },
+        {
+          "key": "t21",
+          "kind": "contact_nc",
+          "terminals": [
+            "21",
+            "22"
+          ],
+          "origin": "manual"
+        }
+      ],
+      "electrical": {
+        "coil_v": 24.0,
+        "coil_system": "dc",
+        "coil_a": 0.04
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad02d": {
+      "id": "37586b64-6576-2963-e500-0000006ad02d",
+      "tag": {
+        "product": "PE1"
+      },
+      "kind": "general"
+    },
+    "37586b64-6576-2963-e500-0000006ad04c": {
+      "id": "37586b64-6576-2963-e500-0000006ad04c",
+      "tag": {
+        "product": "F2"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-FU1A",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "rated_a": 1.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad04d": {
+      "id": "37586b64-6576-2963-e500-0000006ad04d",
+      "tag": {
+        "product": "PS1"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-PS24",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "system": "dc",
+        "nominal_v": 24.0
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad04e": {
+      "id": "37586b64-6576-2963-e500-0000006ad04e",
+      "tag": {
+        "product": "PB1"
+      },
+      "kind": "switch",
+      "parts": [
+        {
+          "part_no": "SAMPLE-PB-B",
+          "quantity": 1
+        }
+      ]
+    },
+    "37586b64-6576-2963-e500-0000006ad051": {
+      "id": "37586b64-6576-2963-e500-0000006ad051",
+      "tag": {
+        "product": "PB2"
+      },
+      "kind": "switch",
+      "parts": [
+        {
+          "part_no": "SAMPLE-PB-A",
+          "quantity": 1
+        }
+      ]
+    },
+    "37586b64-6576-2963-e500-0000006ad052": {
+      "id": "37586b64-6576-2963-e500-0000006ad052",
+      "tag": {
+        "product": "K4"
+      },
+      "kind": "relay",
+      "parts": [
+        {
+          "part_no": "SAMPLE-TM-24",
+          "quantity": 1
+        }
+      ],
+      "functions": [
+        {
+          "key": "tA1",
+          "kind": "coil",
+          "terminals": [
+            "A1",
+            "A2"
+          ],
+          "origin": "manual",
+          "delay": "on"
+        },
+        {
+          "key": "t15",
+          "kind": "contact_nc",
+          "terminals": [
+            "15",
+            "16"
+          ],
+          "origin": "manual",
+          "delay": "on"
+        },
+        {
+          "key": "t17",
+          "kind": "contact_no",
+          "terminals": [
+            "17",
+            "18"
+          ],
+          "origin": "manual",
+          "delay": "on"
+        }
+      ],
+      "electrical": {
+        "coil_v": 24.0,
+        "coil_system": "dc",
+        "coil_a": 0.04
+      }
+    },
+    "37586b64-6576-2963-e500-0000006ad05a": {
+      "id": "37586b64-6576-2963-e500-0000006ad05a",
+      "tag": {
+        "product": "L1"
+      },
+      "kind": "general",
+      "parts": [
+        {
+          "part_no": "SAMPLE-PL-24",
+          "quantity": 1
+        }
+      ],
+      "electrical": {
+        "system": "dc",
+        "rated_v": 24.0,
+        "rated_a": 0.02
+      }
+    }
+  },
+  "net_sequences": [
+    {
+      "ends": [
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad02a",
+          "pin": "1"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad028",
+          "pin": "2"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad029",
+          "pin": "U1"
+        }
+      ]
+    },
+    {
+      "ends": [
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad02a",
+          "pin": "3"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad028",
+          "pin": "4"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad029",
+          "pin": "V1"
+        }
+      ]
+    },
+    {
+      "ends": [
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad02a",
+          "pin": "5"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad028",
+          "pin": "6"
+        },
+        {
+          "entity": "5a3c0000-0000-4000-8000-0000006ad029",
+          "pin": "W1"
+        }
+      ]
+    }
+  ]
+}

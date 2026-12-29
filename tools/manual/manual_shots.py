@@ -108,6 +108,7 @@ DRAWING_JS = Path(__file__).resolve().parent / "drawing.js"
 DEFAULT_VIEWPORT = {"width": 1280, "height": 800}
 DEFAULT_LOCALE = "ja-JP"
 DEFAULT_API_URL = "http://127.0.0.1:9310/api/v1"
+JAPANESE = re.compile("[ぁ-んァ-ヶ一-龠々]")
 BADGE_SIZE = 26
 FRAME_OUTSET = 6  # outline 3 px + outline offset 3 px
 FIND_TIMEOUT_MS = 5000
@@ -895,6 +896,126 @@ def _login(browser: Any, settings: Settings, base: str, role: str, clock: dateti
     return context
 
 
+def english_texts(root: Path) -> dict[str, list[str]]:
+    """Read the English text of every Japanese text that a shot can name.
+
+    The app's message files come first, then the sample drawings, then ``manual/locales/en/shots.yaml``,
+    whose entry is the only one used when a text has it.
+
+    Args:
+        root: The repository.
+
+    Returns:
+        Japanese text to its English texts.
+    """
+    texts: dict[str, list[str]] = {}
+
+    def collect(japanese: dict[str, Any], english: dict[str, Any]) -> None:
+        """Add the pairs of two message trees of the same shape."""
+        for key, value in japanese.items():
+            if isinstance(value, dict):
+                collect(value, english[key])
+            elif english[key] not in texts.setdefault(value, []):
+                texts[value].append(english[key])
+
+    messages = root / "src" / "locales"
+    collect(*(json.loads((messages / name).read_text(encoding="utf-8")) for name in ("ja.json", "en.json")))
+    words = json.loads((root / "manual" / "samples" / "en" / "strings.json").read_text(encoding="utf-8"))
+    for japanese, english in words.items():
+        if english not in texts.setdefault(japanese, []):
+            texts[japanese].append(english)
+    own = yaml.safe_load((root / "manual" / "locales" / "en" / "shots.yaml").read_text(encoding="utf-8"))
+    return texts | {japanese: [english] for japanese, english in own.items()}
+
+
+def in_english(settings: Settings, shots: list[Shot], texts: dict[str, list[str]]) -> tuple[Settings, list[Shot]]:
+    """Turn the shot list into the one for the English manual.
+
+    The app is shown in English, the English copy of a sample drawing is opened, and the pictures go to
+    ``en/`` below the images folder. A text with several English forms matches any of them.
+
+    Args:
+        settings: The settings of the Japanese list.
+        shots: The Japanese shots.
+        texts: The result of ``english_texts``.
+
+    Returns:
+        The settings and shots.
+
+    Raises:
+        ShotFormatError: If a text has no English form.
+    """
+    parts = sorted((text for text in texts if len(texts[text]) == 1), key=len, reverse=True)
+
+    def replaced(value: str, where: str) -> str:
+        """Replace every known text inside a selector or script."""
+        for part in parts:
+            if JAPANESE.search(value) is None:
+                break
+            if part and part in value:
+                value = value.replace(part, texts[part][0])
+        if JAPANESE.search(value):
+            raise ShotFormatError(f"{where}: no English text for part of {value[:80]!r}")
+        return value
+
+    def whole(value: str, where: str) -> Any:
+        """Look a text up; a pattern when it has several English forms."""
+        if not JAPANESE.search(value):
+            return value
+        found = texts.get(value)
+        if not found:
+            raise ShotFormatError(f"{where}: no English text for {value!r}")
+        return found[0] if len(found) == 1 else re.compile(
+            r"^\s*(?:" + "|".join(re.escape(text).replace("/", r"\/") for text in found) + r")\s*$"
+        )
+
+    def locator(raw: dict[str, Any] | None, where: str) -> dict[str, Any] | None:
+        """Translate the texts of a locator or drawing target."""
+        if not raw:
+            return raw
+        out = dict(raw)
+        for key, value in raw.items():
+            if not isinstance(value, str):
+                continue
+            if key in ("css", "within"):
+                out[key] = replaced(value, where)
+            elif key in LOCATOR_KEYS and key != "role":
+                found = whole(value, where)
+                # has_text looks for a part of the text, so its pattern must not be anchored.
+                out[key] = re.compile(found.pattern[4:-4]) if key == "has_text" and isinstance(found, re.Pattern) else found
+        return out
+
+    def step(one: Step, where: str) -> Step:
+        """Translate a step."""
+        value = one.value
+        if value and one.action == "script":
+            value = replaced(value.replace("/manual/samples/", "/manual/samples/en/"), where)
+        elif value and JAPANESE.search(value):
+            found = texts.get(value)
+            if not found or len(found) != 1:
+                raise ShotFormatError(f"{where}: {len(found or [])} English texts for the value {value!r}")
+            value = found[0]
+        elif value and one.action == "upload":
+            value = value.replace("samples/", "samples/en/")
+        return replace(one, locator=locator(one.locator, where) or {}, value=value, to=locator(one.to, where))
+
+    english = [
+        replace(
+            shot,
+            steps=[step(one, shot.id) for one in shot.steps],
+            marks=[replace(m, locator=locator(m.locator, shot.id) or {}, to=locator(m.to, shot.id)) for m in shot.marks],
+            project=shot.project and shot.project.replace("samples/", "samples/en/"),
+            clip=shot.clip and replaced(shot.clip, shot.id),
+        )
+        for shot in shots
+    ]
+    return replace(
+        settings, images_dir=settings.images_dir / "en", locale="en-US",
+        app_settings={**settings.app_settings, "language": "en"},
+        ready=[locator(one, "settings.ready") or {} for one in settings.ready],
+    ), english
+
+
 def _drawing_box(page: Any, target: dict[str, Any]) -> dict[str, float] | None:
     """Measure a place on the drawing.
 
@@ -1168,6 +1289,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clock", metavar="ISO", help="the time every page sees, with a UTC offset (default: now, UTC)")
     parser.add_argument("--interactive", action="store_true", help="show the browser and wait on manual shots")
     parser.add_argument("--channel", default="chromium", help="the browser: chromium (default) or chrome")
+    parser.add_argument("--lang", choices=("ja", "en"), default="ja", help="the language of the pictures")
     parser.add_argument("--check", action="store_true", help="validate the shot list and its pages, then exit")
     parser.add_argument("--list", action="store_true", help="list the shots, then exit")
     args = parser.parse_args(argv)
@@ -1178,6 +1300,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         settings, shots = load_shots(args.shots)
+        if args.lang == "en":
+            settings, shots = in_english(settings, shots, english_texts(args.shots.resolve().parents[1]))
     except ShotFormatError as error:
         print(f"{args.shots}: {error}", file=sys.stderr)
         return 2

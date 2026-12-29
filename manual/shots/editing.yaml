@@ -69,7 +69,7 @@
     to:
       paper: [280, 175]
   - {press: Meta+c}
-  - wait: {css: .statusbar, has_text: コピー}
+  - wait: {css: .statusbar, has_text: 個の要素をコピーしました}
   - {press: Meta+v}
   - wait: {css: .statusbar, has_text: 貼り付ける位置}
   - hover:
@@ -162,8 +162,9 @@
   - click: {role: button, name: 回路図, within: .ribbon-tabs}
   - click: {role: button, name: 参照記号の振り直し, within: .ribbon-body}
   - wait: {css: .dialog table}
+  - {script: "document.querySelector('.dialog table').parentElement.id = 'renumber-list'"}
   marks:
-  - {css: .dialog table, n: 3, badge: left}
+  - {css: "#renumber-list", n: 3, badge: left}
   - {role: button, name: 振り直す, within: .dialog, n: 4, badge: left}
 - id: editing-reference-format
   role: none

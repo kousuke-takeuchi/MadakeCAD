@@ -26,7 +26,9 @@ from pathlib import Path
 
 #: Paths that are shown in the pictures, so they must not contain a user name.
 DEMO = Path("/tmp/madakecad-demo")
-SAMPLE = "manual/samples/10-conveyor-panel.mdkproj"
+SAMPLE = "10-conveyor-panel.mdkproj"
+#: Japanese sheet names, as the English copy of the sample has them.
+ENGLISH = {"主回路": "Main Circuit", "制御回路": "Control Circuit"}
 FREECAD = "/Applications/FreeCAD.app/Contents/Resources/bin/freecad"
 
 #: part number -> (model file, box size in mm)
@@ -48,7 +50,9 @@ def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, required=True, help="port of the MadakeCAD started for the pictures")
     parser.add_argument("--freecad", default=FREECAD, help="FreeCAD executable")
+    parser.add_argument("--lang", choices=("ja", "en"), default="ja", help="the manual the pictures are for")
     args = parser.parse_args(argv)
+    folder = "en" if args.lang == "en" else "."
     if args.port == 9310:
         parser.error("9310 is the port of the app in daily use; start another one for the pictures")
 
@@ -61,9 +65,10 @@ def launch(argv):
 
     DEMO.mkdir(parents=True, exist_ok=True)
     for part_no, model in [(p, m[0]) for p, m in MODELS.items()] + [(p, "") for p in OTHER_PARTS]:
-        post("/parts", {"part_no": part_no, "maker": "サンプル", "name": "見本の部品",
+        post("/parts", {"part_no": part_no, "maker": "Sample" if args.lang == "en" else "サンプル",
+                        "name": "Sample part" if args.lang == "en" else "見本の部品",
                         "model_3d": str(DEMO / "models" / model) if model else ""})
-    shutil.copy(root / SAMPLE, DEMO / "conveyor-panel.mdkproj")
+    shutil.copy(root / "manual" / "samples" / folder / SAMPLE, DEMO / "conveyor-panel.mdkproj")
     post("/load", {"path": str(DEMO / "conveyor-panel.mdkproj")})
 
     with tempfile.TemporaryDirectory(prefix="freecad-shots-") as home:
@@ -71,11 +76,18 @@ def launch(argv):
         mod.mkdir()
         (mod / "MadakeCADLink").symlink_to(root / "freecad-addon")
         env = dict(os.environ, HOME=home, FREECAD_USER_HOME=home, PYTHONDONTWRITEBYTECODE="1",
-                   MADAKE_SHOTS=str(root / "manual" / "_images"), MADAKE_SHOTS_PORT=str(args.port))
+                   MADAKE_SHOTS=str(root / "manual" / "_images" / folder), MADAKE_SHOTS_LANG=args.lang,
+                   MADAKE_SHOTS_PORT=str(args.port))
         log = Path(home, "freecad.log")
         report = DEMO / "shots-report.txt"
         report.unlink(missing_ok=True)
         with log.open("w") as out:
+            language = "English" if args.lang == "en" else "Japanese"
+            Path(home, "user.cfg").write_text(
+                '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<FCParameters><FCParamGroup Name="Root">'
+                '<FCParamGroup Name="BaseApp"><FCParamGroup Name="Preferences"><FCParamGroup Name="General">'
+                f'<FCText Name="Language">{language}</FCText>'
+                "</FCParamGroup></FCParamGroup></FCParamGroup></FCParamGroup></FCParameters>\n", encoding="utf-8")
             subprocess.run([args.freecad, "--user-cfg", f"{home}/user.cfg", "--system-cfg", f"{home}/system.cfg",
                             str(Path(__file__).resolve())], env=env, cwd=home, stdin=subprocess.DEVNULL,
                            stdout=out, stderr=subprocess.STDOUT, timeout=240, check=False)
@@ -91,6 +103,7 @@ def take_shots():
     from PySide import QtCore, QtGui, QtWidgets
 
     images = Path(os.environ["MADAKE_SHOTS"])
+    sheet = ENGLISH if os.environ["MADAKE_SHOTS_LANG"] == "en" else {name: name for name in ENGLISH}
     port = int(os.environ["MADAKE_SHOTS_PORT"])
     report = DEMO / "shots-report.txt"
     report.write_text("")
@@ -255,7 +268,7 @@ def take_shots():
     button["Connect"].click()
     wait(1500)
     note(f"status: {status()}")
-    sheets.setCurrentIndex(sheets.findText("主回路", QtCore.Qt.MatchStartsWith))
+    sheets.setCurrentIndex(sheets.findText(sheet["主回路"], QtCore.Qt.MatchStartsWith))
     wait()
     # The pictures show the default port of the app; the connection stays on the port used here.
     port_box.setValue(9310)
@@ -269,11 +282,11 @@ def take_shots():
     # ---- link-parts: insert a 3D model -----------------------------------
     tabs.setCurrentIndex(1)
     wait()
-    select(parts, row_of(parts, "主回路", "CB1"))
+    select(parts, row_of(parts, sheet["主回路"], "CB1"))
     button["Insert 3D model"].click()
     wait(1500)
     note(f"status: {status()}")
-    row = row_of(parts, "主回路", "CB1")
+    row = row_of(parts, sheet["主回路"], "CB1")
     select(parts, row)
     fit(parts, 3)
     wait()
@@ -293,7 +306,7 @@ def take_shots():
     view3d.viewFront()
     view3d.viewAxonometric()
     zoom(view3d)
-    row = row_of(parts, "制御回路", "K1")
+    row = row_of(parts, sheet["制御回路"], "K1")
     select(parts, row)
     FreeCADGui.Selection.clearSelection()
     FreeCADGui.Selection.addSelection(box)
@@ -301,7 +314,7 @@ def take_shots():
     button["Link selected object"].click()
     wait(1500)
     note(f"status: {status()}")
-    row = row_of(parts, "制御回路", "K1")
+    row = row_of(parts, sheet["制御回路"], "K1")
     select(parts, row)
     fit(parts, 3)
     wait()
@@ -328,7 +341,7 @@ def take_shots():
 
     # ---- the other parts of the main circuit ------------------------------
     for reference, position in (("F1", (150, 0, -60)), ("X1", (0, 0, -60)), ("M1", (300, 0, -100))):
-        select(parts, row_of(parts, "主回路", reference))
+        select(parts, row_of(parts, sheet["主回路"], reference))
         button["Insert 3D model"].click()
         wait(1500)
         note(f"status: {status()}")
@@ -399,7 +412,7 @@ def take_shots():
     wait(1500)
     note(f"status: {status()}")
     parts.clearSelection()
-    parts.scrollToItem(parts.item(row_of(parts, "主回路", "CB1"), 0), QtWidgets.QAbstractItemView.PositionAtTop)
+    parts.scrollToItem(parts.item(row_of(parts, sheet["主回路"], "CB1"), 0), QtWidgets.QAbstractItemView.PositionAtTop)
     fit(parts, 3)
     wait()
     save("freecad-placement-sync", grab(dock), [
