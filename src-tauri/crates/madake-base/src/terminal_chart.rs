@@ -24,11 +24,33 @@ use crate::symbol::{parse_terminal_no, resolve_symbol, SymbolDef};
 pub const TERMINAL_CHART_COLUMNS: [&str; 7] =
     ["端子", "Lv", "内部側", "線番", "電線", "外部側", "ジャンパ"];
 
+/// [`TERMINAL_CHART_COLUMNS`] の英語。
+const TERMINAL_CHART_COLUMNS_EN: [&str; 7] = ["Terminal", "Lv", "Internal side", "Wire number", "Wire", "External side", "Jumper"];
+
+/// `lang` の列見出し ([`TERMINAL_CHART_COLUMNS`] と同じ並び)。
+pub fn terminal_chart_columns(lang: Lang) -> &'static [&'static str; 7] {
+    match lang {
+        Lang::Ja => &TERMINAL_CHART_COLUMNS,
+        Lang::En => &TERMINAL_CHART_COLUMNS_EN,
+    }
+}
+
 /// プロジェクト全体の端子台チャート (全端子台を1つのCSVにまとめる) の列見出し。
 /// [`TERMINAL_CHART_COLUMNS`] の先頭に端子台の参照記号列を足したもの。
 pub const TERMINAL_CHART_PROJECT_COLUMNS: [&str; 8] = [
     "端子台", "端子", "Lv", "内部側", "線番", "電線", "外部側", "ジャンパ",
 ];
+
+/// [`TERMINAL_CHART_PROJECT_COLUMNS`] の英語。
+const TERMINAL_CHART_PROJECT_COLUMNS_EN: [&str; 8] = ["Terminal block", "Terminal", "Lv", "Internal side", "Wire number", "Wire", "External side", "Jumper"];
+
+/// `lang` の列見出し ([`TERMINAL_CHART_PROJECT_COLUMNS`] と同じ並び)。
+pub fn terminal_chart_project_columns(lang: Lang) -> &'static [&'static str; 8] {
+    match lang {
+        Lang::Ja => &TERMINAL_CHART_PROJECT_COLUMNS,
+        Lang::En => &TERMINAL_CHART_PROJECT_COLUMNS_EN,
+    }
+}
 
 /// ジャンパバー (G5) の線幅 (mm)。シンボルの線 (0.3mm) の2倍以上にして、
 /// 印刷してもショートバーだと分かる太さにする。
@@ -1502,7 +1524,7 @@ fn join_unique(values: impl IntoIterator<Item = String>, sep: &str) -> String {
 }
 
 /// 内部側と外部側の電線の欄を作る。`color`は保存した線色から書く線色を作る。
-fn wire_cells(inside: &Side, outside: &Side, color: fn(&str) -> String) -> WireCells {
+fn wire_cells(inside: &Side, outside: &Side, color: impl Fn(&str) -> String) -> WireCells {
     let desc = |c: &PinConnection| wire_desc(c, color(&c.color));
     WireCells {
         all: join_unique(inside.conns.iter().chain(&outside.conns).map(desc), " / "),
@@ -1594,10 +1616,10 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
         let stored = wire_cells(&inside, &outside, str::to_string);
         swapped_cells.insert(
             terminal.clone(),
-            [wire_cells(&outside, &inside, str::to_string), wire_cells(&outside, &inside, crate::wire_note::color_report)],
+            [wire_cells(&outside, &inside, str::to_string), wire_cells(&outside, &inside, |c| crate::wire_note::color_report_in(c, sheet.lang))],
         );
         rows.push(TerminalRow {
-            printed: wire_cells(&inside, &outside, crate::wire_note::color_report),
+            printed: wire_cells(&inside, &outside, |c| crate::wire_note::color_report_in(c, sheet.lang)),
             terminal,
             level: level.map(String::from).unwrap_or_default(),
             internal: inside.labels.join(", "),
@@ -1670,16 +1692,16 @@ fn chart_from(table: &ConnectionTable, sheet: &Sheet, tb_id: EntityId) -> Option
 
 /// 端子台チャートのCSV。見出しは [`TERMINAL_CHART_COLUMNS`]。端子台以外を指すと空文字。
 pub fn terminal_chart_csv(sheet: &Sheet, tb_id: EntityId) -> String {
-    terminal_chart(sheet, tb_id).map(chart_csv).unwrap_or_default()
+    terminal_chart(sheet, tb_id).map(|c| chart_csv(c, sheet.lang)).unwrap_or_default()
 }
 
 /// [`terminal_chart_csv`] を、プロジェクト全体の接続の表で作る (他のシートのラベルの先も出る)。
 pub fn terminal_chart_csv_in_project(project: &Project, tb_id: EntityId) -> String {
-    terminal_chart_in_project(project, tb_id).map(chart_csv).unwrap_or_default()
+    terminal_chart_in_project(project, tb_id).map(|c| chart_csv(c, project.lang)).unwrap_or_default()
 }
 
-fn chart_csv(chart: TerminalChart) -> String {
-    let mut out = TERMINAL_CHART_COLUMNS.join(",");
+fn chart_csv(chart: TerminalChart, lang: Lang) -> String {
+    let mut out = terminal_chart_columns(lang).join(",");
     out.push('\n');
     for row in chart.cells() {
         out.push_str(&csv_row(&row));
@@ -1693,7 +1715,7 @@ fn chart_csv(chart: TerminalChart) -> String {
 /// 端子台1つ分のCSV ([`terminal_chart_csv`]) の先頭に「端子台」列 (参照記号) を足したもので、
 /// 全端子台の行が シート順→参照記号順→端子番号順 に並ぶ。
 pub fn terminal_charts_csv(project: &Project) -> String {
-    let mut out = TERMINAL_CHART_PROJECT_COLUMNS.join(",");
+    let mut out = terminal_chart_project_columns(project.lang).join(",");
     out.push('\n');
     let charts = ProjectCharts::new(project);
     for id in terminal_block_ids(project) {

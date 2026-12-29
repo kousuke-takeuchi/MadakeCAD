@@ -2,7 +2,7 @@
 
 use madake_base::model::Project;
 use madake_base::protection_report::{
-    load_table_rows, protection_table_rows, LOAD_TABLE_COLUMNS, PROTECTION_TABLE_COLUMNS,
+    load_table_columns, load_table_rows, protection_table_columns, protection_table_rows,
 };
 
 use crate::report_sheet::{report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
@@ -15,21 +15,22 @@ const PROTECTION_RATIOS: [f64; 12] = [16.0, 16.0, 22.0, 20.0, 22.0, 22.0, 22.0, 
 pub fn load_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&LOAD_RATIOS);
-    report_sheet_svg(ReportKind::LoadTable.title(), &LOAD_TABLE_COLUMNS, &wrap_last_column(load_table_rows(project), &LOAD_RATIOS), &meta)
+    report_sheet_svg(ReportKind::LoadTable.title_in(project.lang), load_table_columns(project.lang), &wrap_last_column(load_table_rows(project), &LOAD_RATIOS), &meta)
 }
 
 /// 保護機器一覧の図面ページ。
 pub fn protection_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&PROTECTION_RATIOS);
-    report_sheet_svg(ReportKind::ProtectionTable.title(), &PROTECTION_TABLE_COLUMNS, &wrap_last_column(protection_table_rows(project), &PROTECTION_RATIOS), &meta)
+    report_sheet_svg(ReportKind::ProtectionTable.title_in(project.lang), protection_table_columns(project.lang), &wrap_last_column(protection_table_rows(project), &PROTECTION_RATIOS), &meta)
 }
 
 #[cfg(test)]
 mod tests {
     use madake_base::model::Project;
 
-    use super::{LOAD_RATIOS, LOAD_TABLE_COLUMNS, PROTECTION_RATIOS, PROTECTION_TABLE_COLUMNS};
+    use super::{LOAD_RATIOS, PROTECTION_RATIOS};
+    use madake_base::protection_report::{LOAD_TABLE_COLUMNS, PROTECTION_TABLE_COLUMNS};
     use crate::report_sheet::{report_csv, report_pages, report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
 
     /// The load table and the protection table are written as CSV and as framed pages, even with nothing to list.

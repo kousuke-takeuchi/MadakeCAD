@@ -1,5 +1,6 @@
 //! 帳票生成: BOM(部品表)とFrom-To電線リストのCSV出力。
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::connection::{Conductor, ConnectionTable, End, WireData};
@@ -124,6 +125,17 @@ pub const BOM_COLUMNS: [&str; 11] = [
     "購入先",
 ];
 
+/// [`BOM_COLUMNS`] の英語。
+const BOM_COLUMNS_EN: [&str; 11] = ["Item number", "Reference designation", "Part number/value", "Symbol", "Quantity", "Manufacturer", "Product name", "Unit price", "Currency", "Amount", "Supplier"];
+
+/// `lang` の列見出し ([`BOM_COLUMNS`] と同じ並び)。
+pub fn bom_columns(lang: Lang) -> &'static [&'static str; 11] {
+    match lang {
+        Lang::Ja => &BOM_COLUMNS,
+        Lang::En => &BOM_COLUMNS_EN,
+    }
+}
+
 /// 部品表の末尾に足す通貨ごとの合計行で、「型番/値」欄に立てる印。
 pub const BOM_TOTAL: &str = "合計";
 
@@ -162,7 +174,7 @@ pub fn bom_part_numbers(project: &Project) -> Vec<String> {
     let mut out: Vec<String> = base_bom_rows(project)
         .into_iter()
         .map(|r| r[2].trim().to_string())
-        .filter(|p| !p.is_empty() && p != BOM_WIRE_UNASSIGNED)
+        .filter(|p| !p.is_empty() && p != BOM_WIRE_UNASSIGNED && p != BOM_WIRE_UNASSIGNED_EN)
         .collect();
     out.sort();
     out.dedup();
@@ -191,7 +203,7 @@ pub fn bom_rows_with(project: &Project, catalog: &BomCatalog) -> Vec<Vec<String>
     let mut rows: Vec<Vec<String>> = base_bom_rows(project)
         .into_iter()
         .map(|mut row| {
-            let hit = catalog.get(row[2].trim()).filter(|_| row[2] != BOM_WIRE_UNASSIGNED);
+            let hit = catalog.get(row[2].trim()).filter(|_| row[2] != BOM_WIRE_UNASSIGNED && row[2] != BOM_WIRE_UNASSIGNED_EN);
             let qty = row[4].split_whitespace().next().and_then(|q| q.parse::<f64>().ok());
             let price = hit.and_then(|e| e.unit_price);
             let amount = price.zip(qty).map(|(p, q)| p * q);
@@ -211,10 +223,17 @@ pub fn bom_rows_with(project: &Project, catalog: &BomCatalog) -> Vec<Vec<String>
             row
         })
         .collect();
-    let note = if unpriced > 0 { format!("単価未登録 {unpriced} 行を除く") } else { String::new() };
+    let note = if unpriced > 0 {
+        match project.lang {
+            Lang::Ja => format!("単価未登録 {unpriced} 行を除く"),
+            Lang::En => format!("Excludes {unpriced} rows without a unit price"),
+        }
+    } else {
+        String::new()
+    };
     for (currency, sum) in totals {
         let mut total = vec![String::new(); BOM_COLUMNS.len()];
-        total[2] = BOM_TOTAL.into();
+        total[2] = project.lang.pick(BOM_TOTAL, "Total").into();
         total[6] = note.clone();
         total[8] = currency;
         total[9] = fmt_money(sum);
@@ -332,7 +351,7 @@ fn base_bom_rows_with(
     for sheet in project.real_sheets() {
         let defs = defs_for(sheet);
         for d in &defs {
-            if let Some(name) = [&d.name_ja, &d.name].into_iter().find(|n| !n.trim().is_empty()) {
+            if let Some(name) = match project.lang { Lang::Ja => [&d.name_ja, &d.name], Lang::En => [&d.name, &d.name_ja] }.into_iter().find(|n| !n.trim().is_empty()) {
                 names.entry(d.id.clone()).or_insert_with(|| name.clone());
             }
         }
@@ -536,7 +555,7 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
                 String::new(),
                 join_references(&refs),
                 part_no,
-                BOM_ACCESSORY_KIND.into(),
+                project.lang.pick(BOM_ACCESSORY_KIND, "Terminal block accessory").into(),
                 count.to_string(),
             ]
         })
@@ -545,6 +564,7 @@ fn accessory_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// 電線集約行のうち、電線品番が引けなかった配線をまとめる行の「型番/値」欄。
 pub const BOM_WIRE_UNASSIGNED: &str = "(未割当)";
+const BOM_WIRE_UNASSIGNED_EN: &str = "(unassigned)";
 
 /// 電線集約行の「シンボル」欄に立てる印。回路のシンボルではなく配線の集約行であることを表す。
 pub const BOM_WIRE_KIND: &str = "電線";
@@ -582,7 +602,7 @@ fn wire_rollup_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = totals
         .into_iter()
         .map(|(part_no, total)| {
-            vec![String::new(), String::new(), part_no, BOM_WIRE_KIND.into(), format!("{total:.2} m")]
+            vec![String::new(), String::new(), part_no, project.lang.pick(BOM_WIRE_KIND, "Wire").into(), format!("{total:.2} m")]
         })
         .collect();
     // 使用長の入っていない配線しか無いとき「(未割当) 0.00 m」は何も伝えないので出さない
@@ -590,8 +610,8 @@ fn wire_rollup_rows(project: &Project) -> Vec<Vec<String>> {
         rows.push(vec![
             String::new(),
             String::new(),
-            BOM_WIRE_UNASSIGNED.into(),
-            BOM_WIRE_KIND.into(),
+            project.lang.pick(BOM_WIRE_UNASSIGNED, BOM_WIRE_UNASSIGNED_EN).into(),
+            project.lang.pick(BOM_WIRE_KIND, "Wire").into(),
             format!("{unassigned:.2} m"),
         ]);
     }
@@ -605,7 +625,7 @@ pub fn bom_csv(project: &Project) -> String {
 
 /// 部品表CSV。見出しは [`BOM_COLUMNS`]、行は [`bom_rows_with`]。
 pub fn bom_csv_with(project: &Project, catalog: &BomCatalog) -> String {
-    let mut out = BOM_COLUMNS.join(",");
+    let mut out = bom_columns(project.lang).join(",");
     out.push('\n');
     for row in bom_rows_with(project, catalog) {
         out.push_str(&csv_row(&row));
@@ -636,14 +656,36 @@ pub const WIRE_LIST_COLUMNS: [&str; 12] = [
     "ケーブル芯",
 ];
 
+/// [`WIRE_LIST_COLUMNS`] の英語。
+const WIRE_LIST_COLUMNS_EN: [&str; 12] = ["Sheet", "From", "To", "Mate", "Note", "Wire number", "Wire color", "Size (sq)", "Length (m)", "Wire part number", "Harness", "Cable core"];
+
+/// `lang` の列見出し ([`WIRE_LIST_COLUMNS`] と同じ並び)。
+pub fn wire_list_columns_of(lang: Lang) -> &'static [&'static str; 12] {
+    match lang {
+        Lang::Ja => &WIRE_LIST_COLUMNS,
+        Lang::En => &WIRE_LIST_COLUMNS_EN,
+    }
+}
+
 /// 端末処理がある図面の電線リストで、[`WIRE_LIST_COLUMNS`] の後ろに足す列。
 pub const WIRE_LIST_TREATMENT_COLUMNS: [&str; 2] = ["From端末処理", "To端末処理"];
 
+/// [`WIRE_LIST_TREATMENT_COLUMNS`] の英語。
+const WIRE_LIST_TREATMENT_COLUMNS_EN: [&str; 2] = ["From end treatment", "To end treatment"];
+
+/// `lang` の列見出し ([`WIRE_LIST_TREATMENT_COLUMNS`] と同じ並び)。
+pub fn wire_list_treatment_columns(lang: Lang) -> &'static [&'static str; 2] {
+    match lang {
+        Lang::Ja => &WIRE_LIST_TREATMENT_COLUMNS,
+        Lang::En => &WIRE_LIST_TREATMENT_COLUMNS_EN,
+    }
+}
+
 /// `rows` ([`wire_list_rows`]) の列見出し。端末処理が無ければ [`WIRE_LIST_COLUMNS`] のまま。
-pub fn wire_list_columns(rows: &[Vec<String>]) -> Vec<&'static str> {
-    let mut columns = WIRE_LIST_COLUMNS.to_vec();
+pub fn wire_list_columns(rows: &[Vec<String>], lang: Lang) -> Vec<&'static str> {
+    let mut columns = wire_list_columns_of(lang).to_vec();
     if rows.first().is_some_and(|r| r.len() > columns.len()) {
-        columns.extend(WIRE_LIST_TREATMENT_COLUMNS);
+        columns.extend(wire_list_treatment_columns(lang));
     }
     columns
 }
@@ -685,9 +727,9 @@ pub(crate) fn connection_part(project: &Project, sheets: &[&Sheet], data: &WireD
 }
 
 /// 接続の線色の表記 (帳票の日本語名)。
-pub(crate) fn color_text(data: &WireData) -> String {
+pub(crate) fn color_text(data: &WireData, lang: Lang) -> String {
     let mut colors: Vec<String> = Vec::new();
-    for c in data.colors.iter().map(|c| crate::wire_note::color_report(c)) {
+    for c in data.colors.iter().map(|c| crate::wire_note::color_report_in(c, lang)) {
         if !colors.contains(&c) {
             colors.push(c);
         }
@@ -729,7 +771,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
             }
         }
         let part = connection_part(project, sheets, data, core);
-        let color = color_text(data);
+        let color = color_text(data, project.lang);
         let number = number_text(data);
         let sheet = data.sheet.min(sheets.len().saturating_sub(1));
         let extra = match treatments.is_empty() {
@@ -806,7 +848,7 @@ fn rows_from(project: &Project, sheets: &[&Sheet], table: &ConnectionTable) -> V
 /// ([`crate::wire_parts`]) を引いた品番で埋まる。
 pub fn wire_list_csv(project: &Project) -> String {
     let rows = wire_list_rows(project);
-    let mut out = wire_list_columns(&rows).join(",");
+    let mut out = wire_list_columns(&rows, project.lang).join(",");
     out.push('\n');
     for row in rows {
         out.push_str(&csv_row(&row));

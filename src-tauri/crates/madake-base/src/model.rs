@@ -184,6 +184,9 @@ pub const MAX_ANNOTATION_TEXT_MM: f64 = 3.5;
 /// プロジェクト全体。保存形式(.mdkproj)のルート。
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Project {
+    /// 帳票と図面に描く文字の言語。出力するときに [`Project::shown_in`] が入れる (保存しない)。
+    #[serde(skip)]
+    pub lang: crate::lang::Lang,
     pub format_version: u32,
     pub name: String,
     pub sheets: Vec<Sheet>,
@@ -337,8 +340,20 @@ pub enum LengthSource {
 }
 
 impl Project {
+    /// `lang` で帳票と図面を出力するための写し (シートにも同じ言語を入れる)。日本語なら写しを作らない。
+    pub fn shown_in(&self, lang: crate::lang::Lang) -> std::borrow::Cow<'_, Project> {
+        if lang == self.lang {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut project = self.clone();
+        project.lang = lang;
+        project.sheets.iter_mut().for_each(|s| s.lang = lang);
+        std::borrow::Cow::Owned(project)
+    }
+
     pub fn new(name: &str) -> Self {
         Self {
+            lang: Default::default(),
             format_version: FORMAT_VERSION,
             connection_data: Vec::new(),
             termination_rules: Vec::new(),
@@ -473,6 +488,9 @@ pub struct Sheet {
     /// 計算に使うプロジェクトの電気の設定。`electrical::resolved_sheet`が入れる (保存しない)。
     #[serde(skip)]
     pub electrical: crate::electrical_data::ElectricalSettings,
+    /// 帳票と図面に描く文字の言語。出力するときに [`Sheet::shown_in`] が入れる (保存しない)。
+    #[serde(skip)]
+    pub lang: crate::lang::Lang,
     pub id: SheetId,
     pub name: String,
     /// シート種別 (回路図 / 盤レイアウト)。旧ファイルは回路図。
@@ -542,6 +560,16 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    /// `lang` で出力するための写し。日本語なら写しを作らずにそのまま使う。
+    pub fn shown_in(&self, lang: crate::lang::Lang) -> std::borrow::Cow<'_, Sheet> {
+        if lang == self.lang {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut sheet = self.clone();
+        sheet.lang = lang;
+        std::borrow::Cow::Owned(sheet)
+    }
+
     /// 回路図シートを1枚作る。
     pub fn new(name: &str, size: PaperSize, orientation: Orientation) -> Self {
         Self::new_kind(name, size, orientation, SheetKind::Schematic)
@@ -556,6 +584,7 @@ impl Sheet {
     ) -> Self {
         Self {
             electrical: Default::default(),
+            lang: Default::default(),
             id: Uuid::new_v4(),
             name: name.to_string(),
             kind,

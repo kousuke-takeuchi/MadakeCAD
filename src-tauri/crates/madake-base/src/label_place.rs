@@ -720,7 +720,7 @@ fn note_inputs(sheet: &Sheet) -> Vec<WireTextInput> {
         .values()
         .filter_map(|e| {
             let Entity::Wire(w) = e else { return None };
-            let text = crate::wire_note::wire_note_text(w)?;
+            let text = crate::wire_note::wire_note_text_in(w, sheet.lang)?;
             Some(WireTextInput { wire_id: Some(w.id), text, segments: segments_of(sheet, &[w.id]) })
         })
         .filter(|t| !t.segments.is_empty())

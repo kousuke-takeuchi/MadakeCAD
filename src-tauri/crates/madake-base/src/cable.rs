@@ -9,6 +9,7 @@
 //!
 //! ベンチマーク: EPLANのケーブル定義 (ケーブル=複数の芯線をまとめた1機器、定義線とシールドで図示)。
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cable_check::{CableIndex, Far};
@@ -46,6 +47,17 @@ pub const CABLE_LIST_COLUMNS: [&str; 11] = [
     "シールド",
     "シート",
 ];
+
+/// [`CABLE_LIST_COLUMNS`] の英語。
+const CABLE_LIST_COLUMNS_EN: [&str; 11] = ["Cable", "Part number", "Cores", "Size (sq)", "Length (m)", "From device", "To device", "Used cores", "Spare cores", "Shield", "Sheet"];
+
+/// `lang` の列見出し ([`CABLE_LIST_COLUMNS`] と同じ並び)。
+pub fn cable_list_columns(lang: Lang) -> &'static [&'static str; 11] {
+    match lang {
+        Lang::Ja => &CABLE_LIST_COLUMNS,
+        Lang::En => &CABLE_LIST_COLUMNS_EN,
+    }
+}
 
 /// 部品表でケーブル行の「シンボル」欄に立てる印。
 pub const BOM_CABLE_KIND: &str = "ケーブル";
@@ -331,7 +343,7 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// ケーブル一覧CSV。見出しは [`CABLE_LIST_COLUMNS`]。
 pub fn cable_list_csv(project: &Project) -> String {
-    let mut out = CABLE_LIST_COLUMNS.join(",");
+    let mut out = cable_list_columns(project.lang).join(",");
     out.push('\n');
     for row in cable_list_rows(project) {
         out.push_str(&csv_row(&row));
@@ -363,7 +375,7 @@ pub fn cable_bom_rows(project: &Project) -> Vec<Vec<String>> {
             } else {
                 lengths.len().to_string()
             };
-            vec![String::new(), crate::reports::join_references(&refs), part, BOM_CABLE_KIND.to_string(), qty]
+            vec![String::new(), crate::reports::join_references(&refs), part, project.lang.pick(BOM_CABLE_KIND, "Cable").to_string(), qty]
         })
         .collect()
 }

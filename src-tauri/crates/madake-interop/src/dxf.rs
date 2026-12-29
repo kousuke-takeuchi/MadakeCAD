@@ -882,7 +882,7 @@ fn write_wire_legends(
             LAYER_ANNOTATION,
             min,
             max,
-            &madake_base::wire_legend::LEGEND_COLUMNS,
+            madake_base::wire_legend::legend_columns(sheet.lang),
             &col_w,
             &rows,
             madake_base::wire_legend::LEGEND_ROW_H * k,
@@ -1015,7 +1015,7 @@ fn write_panel(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut Ex
             LAYER_PANEL,
             min,
             max,
-            &madake_base::panel::LEGEND_COLUMNS,
+            madake_base::panel::legend_columns(sheet.lang),
             &col_w,
             &legend_rows,
             madake_base::panel::LEGEND_ROW_H * k,
@@ -1040,7 +1040,7 @@ pub fn sheet_to_dxf(
     sheet_to_dxf_with_frame(
         sheet,
         symbols,
-        madake_base::frame_template::default_template(),
+        &madake_base::frame_template::default_template_in(sheet.lang),
         &BindContext::for_sheet(sheet),
         wire_parts,
     )

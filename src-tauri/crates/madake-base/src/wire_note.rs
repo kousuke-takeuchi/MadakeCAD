@@ -5,6 +5,7 @@
 //! 違うため)。位置は線番と同じ「最長線分の中点」を使い、線番と重ならないよう**反対側**へ逃がす
 //! (横線=下、縦線=右。線番は横線=上、縦線=左)。
 
+use crate::lang::Lang;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Sheet, Wire};
 
@@ -87,6 +88,43 @@ pub fn color_ja(color: &str) -> &str {
     }
 }
 
+/// 日本語の色名の英語 (画面の色の一覧と同じ語で、文の先頭に置けるように大文字で始める)。色名でなければ None。
+fn color_en(ja: &str) -> Option<&'static str> {
+    Some(match ja {
+        "黒" => "Black",
+        "白" => "White",
+        "赤" => "Red",
+        "青" => "Blue",
+        "黄" => "Yellow",
+        "緑" => "Green",
+        "水色" => "Light blue",
+        "橙" => "Orange",
+        "茶" => "Brown",
+        "灰" => "Gray",
+        "紫" => "Purple",
+        "桃" => "Pink",
+        _ => return None,
+    })
+}
+
+/// [`color_display`] の、表示する言語を指定する版。比較や引き当てには [`color_display`] を使う。
+pub fn color_shown(color: &str, lang: Lang) -> String {
+    let ja = color_display(color);
+    match (lang, color_en(&ja)) {
+        (Lang::En, Some(en)) => en.to_string(),
+        _ => ja,
+    }
+}
+
+/// [`color_report`] の、表示する言語を指定する版。
+pub fn color_report_in(color: &str, lang: Lang) -> String {
+    let ja = color_report(color);
+    if lang == Lang::Ja {
+        return ja;
+    }
+    ja.split(" / ").map(|c| color_en(c).unwrap_or(c)).collect::<Vec<_>>().join(" / ")
+}
+
 /// 図面用の数値整形。小数の末尾の0を落とす (0.75 → `0.75`、1.0 → `1`)。
 fn num(v: f64) -> String {
     let s = format!("{v:.3}");
@@ -98,13 +136,18 @@ fn num(v: f64) -> String {
 /// 欠けている属性はその場ごと省き、全て欠けていれば`None` (注記を描かない)。
 /// 線径も長さも無い黒 (既定の色) の配線も`None`。
 pub fn wire_note_text(wire: &Wire) -> Option<String> {
+    wire_note_text_in(wire, Lang::Ja)
+}
+
+/// [`wire_note_text`] の、色名の言語を指定する版。
+pub fn wire_note_text_in(wire: &Wire, lang: Lang) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if wire.sq > 0.0 {
         parts.push(format!("{}sq", num(wire.sq)));
     }
     let color = wire.color.trim();
     if !color.is_empty() {
-        parts.push(color_display(color));
+        parts.push(color_shown(color, lang));
     }
     if let Some(length) = wire.length_m.filter(|l| *l > 0.0) {
         parts.push(format!("{}m", num(length)));
@@ -130,7 +173,7 @@ pub fn wire_notes(sheet: &Sheet) -> Vec<WireNote> {
     let gap = WIRE_NOTE_GAP * sheet.annotation_scale();
     for (id, entity) in &sheet.entities {
         let Entity::Wire(w) = entity else { continue };
-        let Some(text) = wire_note_text(w) else {
+        let Some(text) = wire_note_text_in(w, sheet.lang) else {
             continue;
         };
         let Some((a, b)) = crate::svg::longest_segment(sheet, &[*id]) else {

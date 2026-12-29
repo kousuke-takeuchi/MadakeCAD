@@ -7,6 +7,7 @@
 //! 中身は毎回図面から導出する派生帳票で、編集はしない (線番・行き先を直すのは回路図)。
 //! CSV ([`panel_wiring_csv`]) と図枠付きの図面ページ ([`panel_wiring_svg`]) の2様式。
 
+use madake_base::Lang;
 use std::collections::BTreeSet;
 
 use madake_base::conn::instance_pin_label;
@@ -15,13 +16,15 @@ use madake_base::model::{Entity, Project, SheetKind};
 use madake_base::netlist::pin_positions;
 use crate::report_sheet::{body_bottom, page_open, report_title_block, table_top, ReportKind, ReportMeta, REPORT_PAPER};
 use madake_base::reports::csv_row;
-use madake_base::wire_note::color_report;
+use madake_base::wire_note::color_report_in;
 use madake_base::svg::{line_el, rect_el, text_el, FRAME_MARGIN};
 use madake_base::symbol::{sheet_symbol_defs, DefIndex};
 
 /// 盤内配線図 (CSV) の列見出し。
 pub const PANEL_WIRING_COLUMNS: [&str; 8] =
     ["盤", "機器", "型番", "端子", "線番", "行き先", "線色", "線径sq"];
+const PANEL_WIRING_COLUMNS_EN: [&str; 8] =
+    ["Panel", "Device", "Part number", "Terminal", "Wire number", "Destination", "Wire color", "Size (sq)"];
 
 /// 端子1つに繋がる電線1本。
 #[derive(Debug, Clone, PartialEq)]
@@ -104,7 +107,11 @@ pub fn panel_wiring(project: &Project) -> Vec<DeviceWiring> {
 
 /// 盤内配線図のCSV (見出しは [`PANEL_WIRING_COLUMNS`]、端子1本の電線=1行)。
 pub fn panel_wiring_csv(project: &Project) -> String {
-    let mut out = PANEL_WIRING_COLUMNS.join(",");
+    let mut out = match project.lang {
+        Lang::Ja => PANEL_WIRING_COLUMNS,
+        Lang::En => PANEL_WIRING_COLUMNS_EN,
+    }
+    .join(",");
     out.push('\n');
     for d in panel_wiring(project) {
         for r in &d.rows {
@@ -115,7 +122,7 @@ pub fn panel_wiring_csv(project: &Project) -> String {
                 r.pin.clone(),
                 r.wire_no.clone(),
                 r.dest.clone(),
-                color_report(&r.color),
+                color_report_in(&r.color, project.lang),
                 r.sq.clone(),
             ]));
             out.push('\n');
@@ -143,7 +150,7 @@ const COLUMNS: usize = 2;
 /// 盤に部品が無ければ見出しだけの空のページを1枚返す。
 pub fn panel_wiring_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project);
-    let title = ReportKind::PanelWiring.title();
+    let title = ReportKind::PanelWiring.title_in(project.lang);
     let devices = panel_wiring(project);
     let (pw, _) = REPORT_PAPER.dimensions_mm();
     let col_w = (pw - 2.0 * FRAME_MARGIN) / COLUMNS as f64;
@@ -184,7 +191,7 @@ pub fn panel_wiring_svg(project: &Project) -> Vec<String> {
                     let edge = x + BOX_W;
                     text_el(&mut out, edge - 1.5, cy + FONT * 0.35, FONT, "#000", "end", &r.pin);
                     line_el(&mut out, edge, cy, edge + LEAD, cy, 0.25, "#000");
-                    let spec = [color_report(&r.color).as_str(), &r.sq].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+                    let spec = [color_report_in(&r.color, project.lang).as_str(), &r.sq].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
                     let label = [r.wire_no.as_str(), &format!("→{}", r.dest), spec.as_str()]
                         .into_iter()
                         .filter(|s| !s.is_empty() && *s != "→")

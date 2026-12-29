@@ -9,6 +9,7 @@
 //! - ゾーン = [`Sheet::zone_cols`]/[`Sheet::zone_rows`] の分割をラベル座標に当てたもの
 //!   (行=英字を上から、列=数字を左から)
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -512,6 +513,17 @@ pub(crate) use crate::netlist::extract_netlist_project_with;
 /// クロスリファレンス表 (ネット所在一覧) の列見出し。
 pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "シート", "所在"];
 
+/// [`XREF_TABLE_COLUMNS`] の英語。
+const XREF_TABLE_COLUMNS_EN: [&str; 5] = ["Net", "Wire number", "Target", "Sheet", "Location"];
+
+/// `lang` の列見出し ([`XREF_TABLE_COLUMNS`] と同じ並び)。
+pub fn xref_table_columns(lang: Lang) -> &'static [&'static str; 5] {
+    match lang {
+        Lang::Ja => &XREF_TABLE_COLUMNS,
+        Lang::En => &XREF_TABLE_COLUMNS_EN,
+    }
+}
+
 /// クロスリファレンス表の行 ([`XREF_TABLE_COLUMNS`] と同じ並び)。
 ///
 /// プロジェクト全体の統合ネット ([`extract_netlist_project`]) 1本が1行。
@@ -592,7 +604,7 @@ fn join_natural(values: BTreeSet<String>) -> String {
 
 /// クロスリファレンス表のCSV。見出しは [`XREF_TABLE_COLUMNS`]、行は [`xref_table_rows`]。
 pub fn xref_table_csv(project: &Project) -> String {
-    let mut out = XREF_TABLE_COLUMNS.join(",");
+    let mut out = xref_table_columns(project.lang).join(",");
     out.push('\n');
     for row in xref_table_rows(project) {
         out.push_str(&crate::reports::csv_row(&row));

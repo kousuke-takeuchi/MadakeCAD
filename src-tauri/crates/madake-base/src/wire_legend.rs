@@ -20,6 +20,7 @@
 //! - ネットリスト・ERC・部品表・電線リストのどれにも出てこない (図形・ハーネス境界と同じ
 //!   扱い): 電気的な意味を持たない作図要素
 
+use crate::lang::Lang;
 use std::collections::BTreeMap;
 
 use crate::geometry::Point;
@@ -27,6 +28,17 @@ use crate::model::{Entity, Sheet, Wire, WireLegend, WirePart};
 
 /// 凡例ブロックの列見出し。
 pub const LEGEND_COLUMNS: [&str; 4] = ["線色", "sq", "電線品番", "使用長 m"];
+
+/// [`LEGEND_COLUMNS`] の英語。
+const LEGEND_COLUMNS_EN: [&str; 4] = ["Wire color", "sq", "Wire part number", "Length m"];
+
+/// `lang` の列見出し ([`LEGEND_COLUMNS`] と同じ並び)。
+pub fn legend_columns(lang: Lang) -> &'static [&'static str; 4] {
+    match lang {
+        Lang::Ja => &LEGEND_COLUMNS,
+        Lang::En => &LEGEND_COLUMNS_EN,
+    }
+}
 /// 列幅 (mm)。合計が表の幅。
 pub const LEGEND_COL_W: [f64; 4] = [24.0, 14.0, 30.0, 22.0];
 /// 行の高さ (mm)。列見出しの行も同じ高さ。
@@ -84,7 +96,7 @@ pub fn legend_rows_with(sheet: &Sheet, wire_parts: &[WirePart]) -> Vec<Vec<Strin
             .then(a.3.cmp(&b.3))
     });
     rows.into_iter()
-        .map(|(color, sq_text, _sq, part_no, total_text)| vec![color, sq_text, part_no, total_text])
+        .map(|(color, sq_text, _sq, part_no, total_text)| vec![crate::wire_note::color_shown(&color, sheet.lang), sq_text, part_no, total_text])
         .collect()
 }
 

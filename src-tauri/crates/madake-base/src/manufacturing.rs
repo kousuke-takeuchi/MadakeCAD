@@ -5,6 +5,7 @@
 //! 同じ2つの端子をつなぐ2本目以降の配線・芯は、接続の表では余りになるが、電線はあるので行にする。
 //! 図面に無い値は空欄にし、足りない件数を `notes` で知らせる。
 
+use crate::lang::Lang;
 use crate::connection::{Conductor, ConnectionTable, Open, WireData};
 use crate::model::{Project, Sheet};
 use crate::natural::natural_cmp;
@@ -13,10 +14,43 @@ use crate::reports::{color_text, connection_part, csv_row, fmt_num};
 pub const HARNESS_COLUMNS: [&str; 12] = [
     "ハーネス", "シート", "From", "To", "線番", "線色", "線径sq", "長さm", "電線品番", "ケーブル芯", "From端末処理", "To端末処理",
 ];
+
+/// [`HARNESS_COLUMNS`] の英語。
+const HARNESS_COLUMNS_EN: [&str; 12] = ["Harness", "Sheet", "From", "To", "Wire number", "Wire color", "Size (sq)", "Length (m)", "Wire part number", "Cable core", "From end treatment", "To end treatment"];
+
+/// `lang` の列見出し ([`HARNESS_COLUMNS`] と同じ並び)。
+pub fn harness_columns(lang: Lang) -> &'static [&'static str; 12] {
+    match lang {
+        Lang::Ja => &HARNESS_COLUMNS,
+        Lang::En => &HARNESS_COLUMNS_EN,
+    }
+}
 /// 文字の向きの列は無い (図面に持たないため)。
 pub const MARK_TUBE_COLUMNS: [&str; 8] = ["線番", "端子", "行き先", "シート", "線色", "線径sq", "ケーブル芯", "個数"];
+
+/// [`MARK_TUBE_COLUMNS`] の英語。
+const MARK_TUBE_COLUMNS_EN: [&str; 8] = ["Wire number", "Terminal", "Destination", "Sheet", "Wire color", "Size (sq)", "Cable core", "Quantity"];
+
+/// `lang` の列見出し ([`MARK_TUBE_COLUMNS`] と同じ並び)。
+pub fn mark_tube_columns(lang: Lang) -> &'static [&'static str; 8] {
+    match lang {
+        Lang::Ja => &MARK_TUBE_COLUMNS,
+        Lang::En => &MARK_TUBE_COLUMNS_EN,
+    }
+}
 pub const WIRE_CUT_COLUMNS: [&str; 10] =
     ["線番", "From", "To", "電線品番", "線色", "線径sq", "長さm", "From端末処理", "To端末処理", "シート"];
+
+/// [`WIRE_CUT_COLUMNS`] の英語。
+const WIRE_CUT_COLUMNS_EN: [&str; 10] = ["Wire number", "From", "To", "Wire part number", "Wire color", "Size (sq)", "Length (m)", "From end treatment", "To end treatment", "Sheet"];
+
+/// `lang` の列見出し ([`WIRE_CUT_COLUMNS`] と同じ並び)。
+pub fn wire_cut_columns(lang: Lang) -> &'static [&'static str; 10] {
+    match lang {
+        Lang::Ja => &WIRE_CUT_COLUMNS,
+        Lang::En => &WIRE_CUT_COLUMNS_EN,
+    }
+}
 
 /// 名前のないハーネスの「ハーネス」欄。
 pub const HARNESS_UNNAMED: &str = "(名前なし)";
@@ -143,13 +177,25 @@ fn sort(rows: &mut [Vec<String>], columns: &[usize], last_if_blank: usize) {
     });
 }
 
-fn unused_wires(count: usize) -> String {
-    format!("接続になっていない配線: {count}本 (この表に含みません)")
+fn unused_wires(lang: Lang, count: usize) -> String {
+    match lang {
+        Lang::Ja => format!("接続になっていない配線: {count}本 (この表に含みません)"),
+        Lang::En => format!("Wires that are not connections: {count} (not included in this table)"),
+    }
+}
+
+/// 長さの入っていない行の注記。
+fn no_length(lang: Lang, count: usize) -> String {
+    match lang {
+        Lang::Ja => format!("長さ未入力: {count}件"),
+        Lang::En => format!("Rows without a length: {count}"),
+    }
 }
 
 /// ハーネス表: ハーネスの囲みに入る接続の、両端、長さ、端末処理。同じ名前の囲みは1つのハーネス。
 /// 名前のない囲みの接続は [`HARNESS_UNNAMED`] として最後に出す。1つの接続が2つのハーネスを通るときは、名前を並べた1行にする (長さを2回数えない)。
 pub fn harness_table(project: &Project) -> ManufacturingTable {
+    let lang = project.lang;
     Source::with(project, |s| {
         let mut rows = Vec::new();
         let mut outside = 0;
@@ -167,7 +213,7 @@ pub fn harness_table(project: &Project) -> ManufacturingTable {
                 s.text(c.ends[0]),
                 s.text(c.ends[1]),
                 number(c.data),
-                color_text(c.data),
+                color_text(c.data, lang),
                 sqs(c.data),
                 length(c.data),
                 s.part(&c),
@@ -178,20 +224,27 @@ pub fn harness_table(project: &Project) -> ManufacturingTable {
         }
         sort(&mut rows, &[0, 2, 3], 0);
         for row in rows.iter_mut().filter(|r| r[0].is_empty()) {
-            row[0] = HARNESS_UNNAMED.into();
+            row[0] = lang.pick(HARNESS_UNNAMED, "(unnamed)").into();
         }
         let mut notes = Vec::new();
-        note(&mut notes, missing(&rows, 7), |n| format!("長さ未入力: {n}件"));
-        note(&mut notes, outside, |n| format!("ハーネスに入っていない接続: {n}件 (この表に含みません)"));
-        note(&mut notes, s.open(|o| !o.data.boundaries.is_empty()), |n| {
-            format!("ハーネス内の接続になっていない配線: {n}本 (この表に含みません)")
+        note(&mut notes, missing(&rows, 7), |n| no_length(lang, n));
+        note(&mut notes, outside, |n| match lang {
+            Lang::Ja => format!("ハーネスに入っていない接続: {n}件 (この表に含みません)"),
+            Lang::En => format!("Connections outside a harness: {n} (not included in this table)"),
         });
-        ManufacturingTable { columns: &HARNESS_COLUMNS, rows, notes }
+        note(&mut notes, s.open(|o| !o.data.boundaries.is_empty()), |n| {
+            match lang {
+                Lang::Ja => format!("ハーネス内の接続になっていない配線: {n}本 (この表に含みません)"),
+                Lang::En => format!("Wires in a harness that are not connections: {n} (not included in this table)"),
+            }
+        });
+        ManufacturingTable { columns: harness_columns(lang), rows, notes }
     })
 }
 
 /// マークチューブデータ: 接続の端1つにつき1行 (個数1)。
 pub fn mark_tube_data(project: &Project) -> ManufacturingTable {
+    let lang = project.lang;
     Source::with(project, |s| {
         let mut rows = Vec::new();
         for c in s.strands() {
@@ -202,7 +255,7 @@ pub fn mark_tube_data(project: &Project) -> ManufacturingTable {
                     s.text(end),
                     s.text(c.ends[1 - side]),
                     s.sheet(s.table.ends[end].sheet),
-                    color_text(c.data),
+                    color_text(c.data, lang),
                     sqs(c.data),
                     c.data.cores.join(", "),
                     "1".to_string(),
@@ -211,15 +264,19 @@ pub fn mark_tube_data(project: &Project) -> ManufacturingTable {
         }
         sort(&mut rows, &[0, 1, 2], 0);
         let mut notes = Vec::new();
-        note(&mut notes, missing(&rows, 0), |n| format!("線番なし: {n}件"));
-        note(&mut notes, s.open(|_| true), unused_wires);
-        ManufacturingTable { columns: &MARK_TUBE_COLUMNS, rows, notes }
+        note(&mut notes, missing(&rows, 0), |n| match lang {
+            Lang::Ja => format!("線番なし: {n}件"),
+            Lang::En => format!("Rows without a wire number: {n}"),
+        });
+        note(&mut notes, s.open(|_| true), |n| unused_wires(lang, n));
+        ManufacturingTable { columns: mark_tube_columns(lang), rows, notes }
     })
 }
 
 /// 電線切断リスト: 配線の接続1件につき1行。ケーブルの芯は、描いた配線に割り当てたものも含めて、
 /// 単独の電線として切断しないので出さない。
 pub fn wire_cut_list(project: &Project) -> ManufacturingTable {
+    let lang = project.lang;
     Source::with(project, |s| {
         let mut rows: Vec<Vec<String>> = s
             .strands()
@@ -233,7 +290,7 @@ pub fn wire_cut_list(project: &Project) -> ManufacturingTable {
                     s.text(c.ends[0]),
                     s.text(c.ends[1]),
                     part,
-                    color_text(c.data),
+                    color_text(c.data, lang),
                     sqs(c.data),
                     length(c.data),
                     from_end,
@@ -244,9 +301,9 @@ pub fn wire_cut_list(project: &Project) -> ManufacturingTable {
             .collect();
         sort(&mut rows, &[0, 1, 2], 0);
         let mut notes = Vec::new();
-        note(&mut notes, missing(&rows, 6), |n| format!("長さ未入力: {n}件"));
-        note(&mut notes, s.open(|o| o.conductor == Conductor::Wire), unused_wires);
-        ManufacturingTable { columns: &WIRE_CUT_COLUMNS, rows, notes }
+        note(&mut notes, missing(&rows, 6), |n| no_length(lang, n));
+        note(&mut notes, s.open(|o| o.conductor == Conductor::Wire), |n| unused_wires(lang, n));
+        ManufacturingTable { columns: wire_cut_columns(lang), rows, notes }
     })
 }
 
