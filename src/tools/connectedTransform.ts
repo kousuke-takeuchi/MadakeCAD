@@ -612,6 +612,7 @@ export function planTransform(
     plan.changedWires = changedWires.filter((w) => !bent.has(w.id));
   }
 
+  const restingBoxes = resting.map((w) => boxOf(w.points));
   /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
   const extendedFrom: Point[] = [];
   /**
@@ -623,12 +624,13 @@ export function planTransform(
     const to = transformPoint(end, by);
     if (same(to, end)) return null;
     // 元の配線に乗っていたもの
-    const onIt = [
-      ...fixedMarks,
-      ...restingEnds.filter((e) => e.owner !== w.id).map((e) => e.at),
-    ].filter((q) => onPath(q, path));
+    // 線を囲む矩形の外にあるものは、1区間ずつ調べない
+    const box = boxOf(path);
+    const onIt: Point[] = [];
+    for (const q of fixedMarks) if (inBox(q, box) && onPath(q, path)) onIt.push(q);
+    for (const e of restingEnds) if (e.owner !== w.id && inBox(e.at, box) && onPath(e.at, path)) onIt.push(e.at);
     // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
-    const through = resting.filter((o) => o.id !== w.id && onPath(end, o.points));
+    const through = resting.filter((o, k) => o.id !== w.id && inBox(end, restingBoxes[k]) && onPath(end, o.points));
     const shared = !isDot(w) && (through.length > 0 || onIt.some((q) => same(q, end)));
     if (shared) {
       // ピンが、ここでつながっている配線 (形の変わらないもの) の上を滑っただけなら、線を足さなくてもつながっている
