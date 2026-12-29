@@ -276,6 +276,23 @@ def test_api_route_sends_requests_to_the_chosen_app():
     assert seen == ["http://127.0.0.1:9312/api/v1/parts?q=a"]
 
 
+def test_a_mark_can_reach_to_a_second_element():
+    mark = ms.validate_marks([{"css": ".a", "n": 1, "to": {"css": ".b", "nth": 2}}], "a")[0]
+    assert mark.to == {"css": ".b", "nth": 2}
+    with pytest.raises(ms.ShotFormatError):
+        ms.validate_marks([{"css": ".a", "n": 1, "to": {"n": 2}}], "a")
+
+
+def test_the_app_in_daily_use_is_refused_unless_allowed(tmp_path, capsys):
+    path = tmp_path / "shots.yaml"
+    path.write_text("settings: {base_url: http://localhost:1}\nshots: [{id: a, url: /}]\n", encoding="utf-8")
+    assert ms.main(["--shots", str(path)]) == 2
+    assert "daily use" in capsys.readouterr().err
+    for allowed in (["--allow-daily-app"], ["--api", "http://127.0.0.1:9311/api/v1"]):
+        assert ms.main(["--shots", str(path), *allowed, "--only", "missing"]) == 2
+        assert "unknown shot id" in capsys.readouterr().err
+
+
 def test_padded_clip_grows_and_stays_inside_the_viewport():
     assert ms.padded_clip({"x": 100, "y": 10, "width": 50, "height": 60}, 40, VIEWPORT) == {
         "x": 60, "y": 0, "width": 130, "height": 110
@@ -286,3 +303,10 @@ def test_padded_clip_grows_and_stays_inside_the_viewport():
     for bad in ({"clip_pad": 4}, {"clip": ".x", "clip_pad": -1}):
         with pytest.raises(ms.ShotFormatError):
             ms.build_shot({"id": "a", "url": "/", **bad}, settings)
+
+
+def test_clip_marks_covers_every_mark_and_needs_one():
+    rects = [{"left": 10, "top": 20, "width": 30, "height": 10}, {"left": 100, "top": 5, "width": 20, "height": 10}]
+    assert ms.around(rects) == {"x": 10, "y": 5, "width": 110, "height": 25}
+    with pytest.raises(ms.ShotFormatError):
+        ms.build_shot({"id": "a", "url": "/", "clip": "marks"}, ms.Settings())

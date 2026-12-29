@@ -1,12 +1,11 @@
 # 画面写真の一覧。tools/manual/manual_shots.py の書式 (manual-kit の manual-screenshots を取り込んで拡張)。
-# 撮ったのは tutorials の20枚。撮る手順と前提は tools/manual/README.md の「画面写真」を参照。
+# 撮る手順と前提は tools/manual/README.md の「画面写真」を参照。
 # 各項目: id（画像は manual/_images/<id>.png）、role（ログインは無いので none）、url、page、steps、marks。
 #   project は、撮る前に自動で開く図面（manual/ からのパス）。wire_numbers: false は線番の無い写しを開く。
 #   clip は、画像にする範囲。
 #   page は、その画像を載せる説明のページ（manual/ からの docname）。
 #   marks の n は、説明のページの手順の番号。
-#   manual があるものは、手での操作が必要か、図面を書き換えるため、通常の実行では撮らない。
-# 位置の指定（locator）は Vue のコンポーネントから導いたもの。tutorials の項目のほかは、実機では未確認。
+#   manual（理由の文）がある項目は、手での操作が必要なため、通常の実行では撮らない。今は1件も無い。
 settings:
   base_url: http://localhost:1420
   images_dir: _images

@@ -254,3 +254,304 @@
     - {click: {role: "button", name: "パネルを折りたたむ"}}
     - {click: {role: "button", name: "全体表示"}}
   marks: []
+# ---- tutorials steps (途中の手順の画面) ----
+- id: tutorials-push-button-electrical
+  role: none
+  url: /
+  page: tutorials/push-button-lamp
+  project: samples/01-push-button-lamp.mdkproj
+  clip: 'aside.panel:has(input[aria-label="定格電流"])'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {view: {paper: [220, 70, 290, 110]}}
+    - {click: {device: "L1"}}
+    - {wait: {css: 'aside.panel input[aria-label="定格電流"]'}}
+  marks:
+    - {css: 'aside.panel input[aria-label="定格電流"]', n: 2, badge: left}
+    - {role: "button", name: "適用", n: 3, badge: left}
+- id: tutorials-push-button-sim
+  role: none
+  url: /
+  page: tutorials/push-button-lamp
+  project: samples/01-push-button-lamp.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.center-col'
+  clip_pad: 0
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [75, 35, 305, 170]}}
+    - {right_click: {device: "PB1"}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {right_click: {device: "PB2"}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {click: {device: "L1"}}
+  marks:
+    - {device: "PB1", n: 2}
+    - {device: "PB2", n: 4}
+    - {device: "L1", n: 5}
+- id: tutorials-self-holding-condition
+  role: none
+  url: /
+  page: tutorials/self-holding
+  project: samples/02-self-holding-relay.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {fill: {placeholder: "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24"}, value: "操作 K1"}
+  marks:
+    - {placeholder: "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24", n: 5, badge: left}
+- id: tutorials-control-power-strip
+  role: none
+  url: /
+  page: tutorials/control-power
+  project: samples/03-control-power-supply.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "端子台(N極)"}
+    - {click: {css: ".dialog button", has_text: "端子台(N極)"}}
+    - {fill: {css: ".dialog .pins-bar input"}, value: "2"}
+    - {press: "Tab"}
+  marks:
+    - {css: ".dialog .pins-bar .stepper", n: 4, badge: top}
+- id: tutorials-control-power-verify
+  role: none
+  url: /
+  page: tutorials/control-power
+  project: samples/03-control-power-supply.mdkproj
+  clip: '.panel.verification'
+  clip_pad: 0
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.verification"}}
+  marks: []
+- id: tutorials-motor-starter-cable
+  role: none
+  url: /
+  page: tutorials/motor-starter
+  project: samples/04-motor-starter.mdkproj
+  clip: '.main-row'
+  clip_pad: 0
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {view: {paper: [55, 165, 125, 235]}}
+    - {click: {paper: [72.5, 199]}}
+    - {wait: {css: ".main-row > aside.panel", has_text: "芯"}}
+  marks: []
+- id: tutorials-motor-starter-sim
+  role: none
+  url: /
+  page: tutorials/motor-starter
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.center-col'
+  clip_pad: 0
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [195, 40, 395, 200]}}
+    - {right_click: {device: "PB2"}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {script: "await new Promise((r) => setTimeout(r, 2500))"}
+    - {click: {device: "L1"}}
+  marks:
+    - {device: "PB2", n: 2}
+    - {device: "L1", n: 3}
+- id: tutorials-forward-reverse-macro
+  role: none
+  url: /
+  page: tutorials/forward-reverse
+  project: samples/05-forward-reverse.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {view: {paper: [195, 60, 400, 250]}}
+    - {click: {paper: [290, 90]}}
+    - {click: {paper: [290, 115]}, modifiers: ["Shift"]}
+    - {click: {paper: [360, 90]}, modifiers: ["Shift"]}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "正転の起動回路"}
+    - {script: "await new Promise((r) => setTimeout(r, 1500))"}
+    - {script: "const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) n.textContent = n.textContent.replace(/\\/(private|tmp|var)\\/\\S*?MadakeCAD\\/macros/g, '~/MadakeCAD/macros')"}
+  marks:
+    - {placeholder: "例: モータ起動回路", n: 4, badge: left}
+    - {role: "button", name: "保存", within: ".dialog", n: 6, badge: left}
+- id: tutorials-forward-reverse-renumber
+  role: none
+  url: /
+  page: tutorials/forward-reverse
+  project: samples/05-forward-reverse.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {device: "L2"}}
+    - {fill: {css: ".main-row > aside.panel .prow:has-text('参照記号') input"}, value: "L9"}
+    - {click: {role: "button", name: "適用", within: ".main-row > aside.panel"}}
+    - {script: "await new Promise((r) => setTimeout(r, 800))"}
+    - {click: {device: "L3"}}
+    - {fill: {css: ".main-row > aside.panel .prow:has-text('参照記号') input"}, value: "L2"}
+    - {click: {role: "button", name: "適用", within: ".main-row > aside.panel"}}
+    - {script: "await new Promise((r) => setTimeout(r, 800))"}
+    - {click: {device: "L9"}}
+    - {fill: {css: ".main-row > aside.panel .prow:has-text('参照記号') input"}, value: "L3"}
+    - {click: {role: "button", name: "適用", within: ".main-row > aside.panel"}}
+    - {script: "await new Promise((r) => setTimeout(r, 800))"}
+    - {click: {device: "K1", symbol: "relay_coil"}}
+    - {click: {device: "K2", symbol: "relay_coil"}}
+    - {click: {role: "button", name: "参照記号の振り直し", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog table"}}
+    - {click: {css: ".dialog label", has_text: "プロジェクト全体"}}
+    - {script: "await new Promise((r) => setTimeout(r, 800)); const t = document.querySelector('.dialog table'); t.parentElement.id = 'renumber-list'; t.parentElement.scrollTop = 9999"}
+  marks:
+    - {css: "#renumber-list", n: 6, badge: left}
+    - {role: "button", name: "振り直す", within: ".dialog", n: 7, badge: left}
+- id: tutorials-timer-flicker-sim
+  role: none
+  url: /
+  page: tutorials/timer-flicker
+  project: samples/06-timer-flicker.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.center-col'
+  clip_pad: 0
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [50, 40, 370, 175]}}
+    - {right_click: {device: "SW1"}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {right_click: {paper: [200, 160]}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+  marks:
+    - {device: "SW1", n: 3}
+    - {paper: [192, 154, 208, 166], n: 5}
+- id: tutorials-star-delta-order
+  role: none
+  url: /
+  page: tutorials/star-delta
+  project: samples/07-star-delta.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {view: {paper: [50, 130, 160, 200]}}
+    - {right_click: {paper: [110, 152.5]}}
+    - {click: {role: "menuitem", name: "接続順の編集..."}}
+    - {wait: {css: ".dialog table.tbl tr.row", nth: 0}}
+  marks:
+    - {role: "button", name: "適用", within: ".dialog", n: 3, badge: left}
+- id: tutorials-emergency-stop-revision
+  role: none
+  url: /
+  page: tutorials/emergency-stop
+  project: samples/08-emergency-stop-reset.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "改訂欄", within: ".ribbon-body"}}
+    - {click: {css: ".dialog .cell.op button", nth: 0}}
+    - {click: {role: "button", name: "+ 改訂を追加", within: ".dialog"}}
+    - {fill: {placeholder: "変更内容"}, value: "初版"}
+    - {fill: {placeholder: "氏名"}, value: "サンプル"}
+  marks:
+    - {role: "button", name: "+ 改訂を追加", within: ".dialog", n: 3}
+    - {placeholder: "変更内容", n: 4, badge: top}
+    - {placeholder: "氏名", n: 5, badge: top}
+    - {role: "button", name: "保存", within: ".dialog", n: 6}
+- id: tutorials-emergency-stop-break
+  role: none
+  url: /
+  page: tutorials/emergency-stop
+  project: samples/08-emergency-stop-reset.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.center-col'
+  clip_pad: 0
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [75, 45, 305, 210]}}
+    - {right_click: {device: "PB1"}}
+    - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {right_click: {paper: [155, 90]}}
+  marks:
+    - {paper: [152, 87, 158, 93], n: 3}
+    - {role: "button", name: "ここで断線", within: ".menu", n: 4, badge: right}
+- id: tutorials-plc-io-table
+  role: none
+  url: /
+  page: tutorials/plc-io
+  project: samples/09-plc-io.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
+    - {wait: {text: "モジュール:", exact: True, within: ".dialog"}}
+  marks:
+    - {text: "モジュール:", exact: True, within: ".dialog", n: 2}
+    - {role: "button", name: "CSV読み込み…", within: ".dialog", n: 3, badge: left}
+- id: tutorials-plc-io-generate
+  role: none
+  url: /
+  page: tutorials/plc-io
+  project: samples/09-plc-io.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "I/O図面を生成", within: ".ribbon-body"}}
+    - {wait: {text: "I/O図面の生成設定", exact: True}}
+    - {fill: {css: ".dialog .form-row input"}, value: "12.5"}
+  marks:
+    - {css: ".dialog .form-row input", n: 2, badge: left}
+    - {role: "button", name: "生成", within: ".dialog", n: 3, badge: left}
+- id: tutorials-conveyor-pdf-book
+  role: none
+  url: /
+  page: tutorials/conveyor-panel
+  project: samples/10-conveyor-panel.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "PDF一括", within: ".ribbon-body"}}
+    - {wait: {text: "図面一式をPDF1ファイルへ", exact: True, within: ".dialog"}}
+    - {fill: {css: ".dialog input.mono"}, value: "/madakecad-demo/book.pdf"}
+  marks:
+    - {role: "button", name: "出力", within: ".dialog", n: 3, badge: left}

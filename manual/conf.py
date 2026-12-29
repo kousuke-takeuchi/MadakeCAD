@@ -32,6 +32,7 @@ myst_enable_extensions = ["colon_fence"]
 html_theme = "furo"
 html_static_path = ["_static"]
 html_css_files = ["manual.css"]
+html_js_files = ["zoom.js"]
 html_search_options = {"type": "ja_bigram.BigramSplitter"}
 html_show_copyright = False
 

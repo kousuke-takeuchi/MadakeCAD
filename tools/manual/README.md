@@ -60,8 +60,8 @@ manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
 
 ## 画面写真
 
-チュートリアルの20枚（`tutorials-` で始まる項目）を撮りました。残りはまだ撮っていません。撮る画面の一覧は `manual/shots.yaml` です。撮るツールは `tools/manual/manual_shots.py`（Playwright）です。
-残りの項目の位置の指定は Vue のコンポーネントから導いたもので、実機では未確認です。
+全分野のページの画面写真を撮りました。撮る画面の一覧は、共通の設定が `manual/shots.yaml`、分野別の項目が `manual/shots/*.yaml` です。撮るツールは `tools/manual/manual_shots.py`（Playwright）です。
+帳票の出力例（`reports-*-output.png`）の作り方は `manual/shots/reports.yaml` の先頭に、FreeCAD の画面の撮り方は下の節に書いています。
 
 ブラウザを使わずに、一覧の書式、id の重複、`page` の説明のページと `project` の図面があることを確認できます（テストでも確認します）。
 
@@ -72,52 +72,32 @@ manual/.venv/bin/python tools/manual/manual_shots.py --list
 
 ### 撮る手順
 
-リポジトリのルートで、次の順に実行します。
+**撮影専用のアプリを、空の利用者フォルダと別のポートで起動して撮ります。** 撮影では、アプリで開いている図面が見本ファイルの写しに置き換わり、マクロと部品が登録されます。普段のアプリ（9310）は、既定では指定できません。
 
 ```bash
-# 1. Playwright と Chromium（最初の1回だけ。説明書のビルドには不要なので requirements には入れていない）
-#    インストール済みの Google Chrome を使う場合は、2行目は不要。手順5に --channel chrome を付ける
+# 1. Playwright（最初の1回だけ。説明書のビルドには不要なので requirements には入れていない）
+#    インストール済みの Google Chrome を使う。Chromium を使う場合は playwright install chromium を実行し、--channel を省く
 manual/.venv/bin/pip install playwright
-manual/.venv/bin/playwright install chromium
 
-# 2. デモデータを作る（出力先の既定は ~/madakecad-demo）。
-#    --app-data は、このMacの部品DBに3件、マクロのフォルダに1件を登録する（撮影に使う。内容の違う登録は上書きしない）
+# 2. アプリをビルドし、画面（Vite）を起動する（別のターミナルで起動したままにする）
+(cd src-tauri && cargo build -p madake-cad)
+npm run dev
+
+# 3. 空の利用者フォルダに撮影用のデータを入れ、アプリを起動する（別のターミナルで起動したままにする）
+export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" PATH="$HOME/.cargo/bin:$PATH"
+export HOME="$(mktemp -d)"
 scripts/seed-demo.sh --app-data
+MADAKE_MCP_PORT=9311 src-tauri/target/debug/madake-cad
 
-# 3. アプリを起動する（別のターミナルで起動したままにする）
-npm run tauri dev
-
-# 4. デモプロジェクトを開く
-cargo run --manifest-path src-tauri/Cargo.toml -p madake-cli -- open ~/madakecad-demo/demo-conveyor.mdkproj
-
-# 5. 撮る
-manual/.venv/bin/python tools/manual/manual_shots.py
+# 4. 撮る（--only で項目を指定できる）
+manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --api http://127.0.0.1:9311/api/v1 --only <id> ...
 ```
 
 - 画像は `manual/_images/<id>.png` に出力します。撮れなかった項目は、最後まで実行したあと、終了コード1と理由で分かります。
-- 表示言語は、ツールが `GET /api/v1/settings` の応答を差し替えて日本語にします。`PUT` は送らないので、利用者の設定ファイルは変わりません。
-- 撮影に使うデータ（部品DBの3件、マクロ「自己保持回路」、計算ケース）は、手順2で入ります。内容は `tests/manual_cases/_demo/README.md` のとおりです。
-- 会話履歴、部品DB、マクロには、このMacの実際のデータが表示されます。空のフォルダを利用者フォルダとして起動すると、表示されません。手順2と3を次のように実行します。コミットする前に画像を確認します。
-
-  ```bash
-  export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" PATH="$HOME/.cargo/bin:$PATH"
-  export HOME="$(mktemp -d)"
-  scripts/seed-demo.sh --app-data
-  npm run tauri dev
-  ```
-
-### チュートリアルの20枚
-
-`project` で指定した見本ファイルを、項目ごとに自動で開いて撮ります。手順2と4は不要です。
-
-```bash
-manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --only $(manual/.venv/bin/python tools/manual/manual_shots.py --list | awk '/^tutorials-/{print $1}')
-```
-
-- **アプリで開いている図面が、見本ファイルに置き換わります。** 作業中の図面は先に保存します。ほかの項目を続けて撮る場合は、手順4でデモを開き直します。
-- 開くのは一時フォルダの写しです。`manual/samples/` のファイルは変わりません。
-- 配線直後の画像（`-wired`）は、写しから線番を除いて開きます（`wire_numbers: false`）。
-- 見本ファイルを変えた場合は、撮り直します。
+- 図面は、項目の `project` で指定した見本ファイルの写しを自動で開きます。`manual/samples/` のファイルは変わりません。配線直後の画像（`-wired`）は、写しから線番を除いて開きます（`wire_numbers: false`）。
+- 表示言語は、ツールが `GET /api/v1/settings` の応答を差し替えて日本語にします。`PUT` は送りません。
+- `import-` の項目が読み込むファイルは、手順3では作成されません。作り方は `manual/shots/import.yaml` の先頭にあります。
+- 見本ファイルか画面の文言を変えた場合は、撮り直します。コミットする前に画像を1枚ずつ確認します。
 
 ### 図面上の操作と番号
 
@@ -131,31 +111,35 @@ manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --only $(m
 
 - `click`、`right_click`、`double_click`、`hover`、`drag`（`to` に終点）、`view`（範囲を拡大して表示）、`marks` で使えます。
 - `script` は、画面の操作で作れない状態だけに使います。使った理由を項目のコメントに書きます。
-- `clip` と `clip_pad` で、ダイアログやパネルだけの画像にできます。
+- `marks` の `to` に別の要素を指定すると、2つの要素を囲む1つの枠になります。1つの手順で複数の欄を入力する場合に使います。
+- `clip` と `clip_pad` で、ダイアログやパネルだけの画像にできます。リボンのボタンは、`clip: marks` で番号の周辺だけにします。
 
 ### 複数のアプリで並列に撮る
 
-アプリが開ける図面は1つです。並列に撮る場合は、利用者フォルダとポートを変えてアプリを複数起動し、`--api` で使うアプリを指定します。画面（Vite）は1つを共有します。
+アプリが開ける図面は1つです。並列に撮る場合は、利用者フォルダとポート（9311、9312…）を変えて手順3のアプリを複数起動し、`--api` で使うアプリを指定します。画面（Vite）は1つを共有します。
+
+FreeCADアドオンの画面（`freecad-` で始まる画像のうち、`freecad-mad-` 以外の7件）は、このツールでは撮れません。次の手順で撮ります。
+
+### FreeCADアドオンの画面
+
+`tools/manual/freecad_shots.py` が、専用のFreeCADを起動し、アドオンのパネルのボタンを操作して7枚を撮ります。番号の見た目は `marks.js` に合わせています。
+確認したのは macOS の FreeCAD 26.3 です。
 
 ```bash
-npm run dev
-HOME=<空のフォルダ1> MADAKE_MCP_PORT=9311 src-tauri/target/debug/madake-cad
-manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --api http://127.0.0.1:9311/api/v1 --only <id> ...
+# 空の利用者フォルダでアプリを起動する（画面は npm run dev を使う）
+HOME=<空のフォルダ> MADAKE_MCP_PORT=9316 src-tauri/target/debug/madake-cad
+python3 tools/manual/freecad_shots.py --port 9316
 ```
 
-### 通常の実行では撮らない項目
-
-`manual:` がある項目は、手での操作が必要か、開いている図面を書き換えるため、通常の実行では `skipped` と表示して飛ばします。
-理由は `--list` で確認できます。
-
-- 図面を書き換える項目（`panel-balloon`、`simulation-ratings-findings`、`import-dxf-wire-layer`）は、`--only <id>` で指定すると自動で撮れます。撮ったら手順4でデモを開き直します。`import-dxf-wire-layer` は最後に撮ります。
-- 図面上の操作が必要な項目は、`--interactive --only <id> ...` で実行します。ブラウザが表示されるので、操作してからターミナルで `Enter` を押します。図面を変えた場合は、デモを開き直します。
-- AIの応答が必要な項目（`agent-variants-panel`、`agent-stop-button`、`agent-undo-button`）は、AIプロバイダーが使える状態で、同じく `--interactive` で撮ります。
-- FreeCADアドオンの画面（説明のページの `freecad-` で始まる枠のうち、`freecad-mad-` 以外の7件）は、このツールでは撮れません。FreeCADで手で撮ります。
+- **指定したポートのアプリは、開いている図面が `manual/samples/10-conveyor-panel.mdkproj` の写しに置き換わります。** 部品DBには撮影用の部品を登録します。普段のアプリ（9310）は指定できません。
+- FreeCADは一時フォルダを利用者フォルダにして起動し、終了後に削除します。普段の設定とアドオンは使いません。画面にウィンドウは表示されません。
+- 画面に表示するパス（図面、3Dモデル）は `/tmp/madakecad-demo` です。撮影の記録は `/tmp/madakecad-demo/shots-report.txt` です。
+- 接続の画像の［Port］は、接続したあとに初期値の9310に戻して撮ります。
+- FreeCADの実行ファイルは `--freecad` で指定できます。
 
 ### 撮ったあと
 
-ページの「画面写真（準備中）」の枠を、画像に置き換えます。
+新しい画像は、ページの手順の前に置きます。
 
 ````markdown
 ```{image} /_images/<id>.png
@@ -163,7 +147,7 @@ manual/.venv/bin/python tools/manual/manual_shots.py --channel chrome --api http
 ```
 ````
 
-置き換えたら、`manual/.venv/bin/python tools/manual/build.py` で確認し、画像とページを一緒にコミットします。
+`manual/.venv/bin/python tools/manual/build.py` で確認し、画像とページを一緒にコミットします。
 
 ## 由来
 

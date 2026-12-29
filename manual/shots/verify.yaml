@@ -1,32 +1,73 @@
 # verify の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 指摘を表示するために配線の削除などをする。見本ファイルの写しを開くので、見本は変わらない。
 - id: verify-run-ribbon
   role: none
   url: /
   page: how-to/verify/run
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1, badge: left}
     - {role: "button", name: "検証", within: ".ribbon-body", n: 2}
 - id: verify-run-rerun
   role: none
   url: /
   page: how-to/verify/run
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.verification'
+  clip_pad: 30
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
-    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+    - {wait: {css: ".panel.verification .row"}}
+    - {click: {paper: [335, 90]}}
+    - {press: "Delete"}
+    - {wait: {role: "button", name: "検証を実行", within: ".panel.verification"}}
   marks:
-    - {role: "button", name: "再検証", within: ".center-col", n: 1}
+    - {role: "button", name: "検証を実行", within: ".panel.verification", n: 1, badge: left}
 - id: verify-results-panel
   role: none
   url: /
   page: how-to/verify/read-results
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.verification'
+  clip_pad: 30
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {paper: [335, 90]}}
+    - {press: "Delete"}
     - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
-    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+    - {wait: {css: ".panel.verification .row"}}
   marks:
-    - {text: "検証結果", exact: True, within: ".center-col", n: 1}
-    - {css: ".center-col button.row[data-code]", n: 2}
-
+    - {css: ".panel.verification .head .badge", nth: 0, n: 1, badge: top}
+    - {css: ".panel.verification button.row", nth: 0, n: 2, badge: left}
+- id: verify-protection-rating
+  role: none
+  url: /
+  page: how-to/verify/protection
+  project: samples/04-motor-starter.mdkproj
+  clip: 'aside.panel:has(input[aria-label="定格電流"])'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {device: "F2", symbol: "fuse"}}
+    - {fill: {css: "aside.panel input[aria-label='定格電流']"}, value: "30"}
+  marks:
+    - {css: "aside.panel input[aria-label='定格電流']", n: 1, badge: left}
+- id: verify-protection-result
+  role: none
+  url: /
+  page: how-to/verify/protection
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.verification'
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {device: "F2", symbol: "fuse"}}
+    - {fill: {css: "aside.panel input[aria-label='定格電流']"}, value: "30"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.verification .row"}}
+  marks: []

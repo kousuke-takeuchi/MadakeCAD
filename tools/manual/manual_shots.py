@@ -35,6 +35,7 @@ shots.yaml::
         project: samples/a.mdkproj           # optional: drawing the app opens first; path from the shots file
         wire_numbers: false                  # optional: open a copy of the project without wire numbers
         clip: ".canvas-wrap"                 # optional: CSS selector; the image shows only this element
+                                             # clip: marks shows only the area around the marks
         clip_pad: 40                         # optional: pixels kept around the clip, so outside badges stay visible
         manual: "why"                        # optional: skipped unless named by --only or run with --interactive
         steps:                               # optional; each has exactly one action
@@ -89,6 +90,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
@@ -112,6 +114,7 @@ FIND_TIMEOUT_MS = 5000
 LOGIN_TIMEOUT_MS = 15000
 LOCATOR_KEYS = ("role", "name", "label", "placeholder", "test_id", "text", "css", "exact", "within", "has_text", "nth")
 FINDER_KEYS = ("role", "label", "placeholder", "test_id", "text", "css")
+CLIP_MARKS = "marks"  # the clip value that shows only the area around the marks
 BADGE_PLACES = ("top", "left", "bottom", "right")
 DRAWING_KEYS = ("device", "entity", "paper")
 STEP_ACTIONS = (
@@ -163,11 +166,12 @@ class LoginFailed(Exception):
 
 @dataclass(frozen=True)
 class Mark:
-    """One numbered callout: its number, its element's locator and where its badge goes."""
+    """One numbered callout: its number, its element's locator, where its badge goes, and the last element it covers."""
 
     n: int
     locator: dict[str, Any]
     badge: str | None = None
+    to: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -353,14 +357,15 @@ def validate_marks(raw_marks: Any, shot_id: str) -> list[Mark]:
         raise ShotFormatError(f"{shot_id}: marks must be a list")
     marks = []
     for item in raw_marks:
-        locator = validate_target(item, shot_id, "a mark", extra=("n", "badge"))
+        locator = validate_target(item, shot_id, "a mark", extra=("n", "badge", "to"))
         n = item.get("n")
         if not isinstance(n, int) or isinstance(n, bool):
             raise ShotFormatError(f"{shot_id}: every mark needs an integer n")
         badge = item.get("badge")
         if badge is not None and badge not in BADGE_PLACES:
             raise ShotFormatError(f"{shot_id}: mark {n} has an unknown badge {badge!r} (allowed: {', '.join(BADGE_PLACES)})")
-        marks.append(Mark(n=n, locator=locator, badge=badge))
+        to = validate_target(item["to"], shot_id, f"the end of mark {n}") if "to" in item else None
+        marks.append(Mark(n=n, locator=locator, badge=badge, to=to))
     numbers = [mark.n for mark in marks]
     if any(n < 1 for n in numbers) or len(set(numbers)) != len(numbers):
         raise ShotFormatError(f"{shot_id}: mark numbers must be positive and used once")
@@ -508,6 +513,8 @@ def build_shot(raw: Any, settings: Settings) -> Shot:
     wire_numbers = raw.get("wire_numbers", True)
     if not isinstance(wire_numbers, bool) or (not wire_numbers and not raw.get("project")):
         raise ShotFormatError(f"{shot_id}: wire_numbers must be true or false, with a project")
+    if raw.get("clip") == CLIP_MARKS and not raw.get("marks"):
+        raise ShotFormatError(f"{shot_id}: clip marks needs marks")
     clip_pad = raw.get("clip_pad", 0)
     if not isinstance(clip_pad, int) or isinstance(clip_pad, bool) or clip_pad < 0 or (clip_pad and not raw.get("clip")):
         raise ShotFormatError(f"{shot_id}: clip_pad must be a number of pixels, with a clip")
@@ -638,6 +645,21 @@ def intersects_viewport(rect: dict, viewport: dict) -> bool:
         and rect["top"] < viewport["height"]
         and rect["top"] + rect["height"] > 0
     )
+
+
+def around(rects: list[dict]) -> dict:
+    """Give the smallest rectangle that holds all rectangles.
+
+    Args:
+        rects: At least one mapping with ``left``, ``top``, ``width`` and ``height``.
+
+    Returns:
+        The rectangle as ``x``, ``y``, ``width`` and ``height``.
+    """
+    left, top = min(rect["left"] for rect in rects), min(rect["top"] for rect in rects)
+    right = max(rect["left"] + rect["width"] for rect in rects)
+    bottom = max(rect["top"] + rect["height"] for rect in rects)
+    return {"x": left, "y": top, "width": right - left, "height": bottom - top}
 
 
 def padded_clip(rect: dict, pad: int, viewport: dict) -> dict:
@@ -813,7 +835,7 @@ def _new_context(browser: Any, settings: Settings, viewport: dict[str, int], clo
     context = browser.new_context(viewport=viewport, locale=settings.locale)
     context.clock.set_fixed_time(clock)
     if settings.api_url != DEFAULT_API_URL:
-        context.route("**/api/v1/**", api_route(settings.api_url))
+        context.route(re.compile(r"/api/v1(/|\?|$)"), api_route(settings.api_url))
     if settings.app_settings:
         context.route("**/api/v1/settings", settings_route(settings.app_settings, settings.api_url))
     if settings.local_storage:
@@ -942,7 +964,7 @@ def _pointer(page: Any, step: Step) -> None:
         page.keyboard.up(key)
 
 
-def _overlay(page: Any, shot: Shot) -> None:
+def _overlay(page: Any, shot: Shot) -> list[dict]:
     """Resolve each mark and draw its rectangle and badge on the page.
 
     Every mark is waited for and scrolled into view first; the boxes are measured after all scrolling.
@@ -950,6 +972,9 @@ def _overlay(page: Any, shot: Shot) -> None:
     Args:
         page: The Playwright page.
         shot: The shot whose marks are drawn.
+
+    Returns:
+        The marks' rectangles in page pixels.
 
     Raises:
         MarkNotFound: If a mark's element does not appear, or stays outside the viewport.
@@ -974,10 +999,18 @@ def _overlay(page: Any, shot: Shot) -> None:
         if box is None:
             raise MarkNotFound(shot.id, mark.n)
         rect = {"left": box["x"], "top": box["y"], "width": box["width"], "height": box["height"]}
+        if mark.to:
+            end = _drawing_box(page, mark.to) if is_drawing(mark.to) else find(page, mark.to).bounding_box(
+                timeout=FIND_TIMEOUT_MS)
+            if end is None:
+                raise MarkNotFound(shot.id, mark.n)
+            both = around([rect, {"left": end["x"], "top": end["y"], "width": end["width"], "height": end["height"]}])
+            rect = {"left": both["x"], "top": both["y"], "width": both["width"], "height": both["height"]}
         if not intersects_viewport(rect, shot.viewport):
             raise MarkNotFound(shot.id, mark.n, "is outside the viewport")
         drawn.append({"n": mark.n, "rect": rect, "badge": badge_position(rect, shot.viewport, mark.badge)})
     page.evaluate(MARKS_JS.read_text(encoding="utf-8"), {"marks": drawn})
+    return [mark["rect"] for mark in drawn]
 
 
 def without_wire_numbers(project: dict[str, Any]) -> dict[str, Any]:
@@ -1096,10 +1129,12 @@ def take_shot(
                 target.wait_for(state="visible", timeout=FIND_TIMEOUT_MS)
         if interactive and shot.manual:
             input(f"{shot.id}: {shot.manual} (operate the browser, then press Enter) ")
-        _overlay(page, shot)
+        rects = _overlay(page, shot)
         settings.images_dir.mkdir(parents=True, exist_ok=True)
         image = str(settings.images_dir / f"{shot.id}.png")
-        if shot.clip and shot.clip_pad:
+        if shot.clip == CLIP_MARKS:
+            page.screenshot(path=image, clip=padded_clip(around(rects), shot.clip_pad, shot.viewport))
+        elif shot.clip and shot.clip_pad:
             box = page.locator(shot.clip).first.bounding_box(timeout=FIND_TIMEOUT_MS)
             page.screenshot(path=image, clip=padded_clip(box, shot.clip_pad, shot.viewport))
         elif shot.clip:
@@ -1125,6 +1160,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shots", type=Path, default=Path("manual/shots.yaml"), help="the shot list")
     parser.add_argument("--base", help="base URL (default: settings.base_url)")
     parser.add_argument("--api", metavar="URL", help="the app's API address (default: settings.api_url)")
+    parser.add_argument(
+        "--allow-daily-app", action="store_true",
+        help="allow the default address: its open drawing is replaced and macros and parts are saved to its folders",
+    )
     parser.add_argument("--only", nargs="+", metavar="ID", help="take only these shot ids")
     parser.add_argument("--clock", metavar="ISO", help="the time every page sees, with a UTC offset (default: now, UTC)")
     parser.add_argument("--interactive", action="store_true", help="show the browser and wait on manual shots")
@@ -1155,6 +1194,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.api:
         settings = replace(settings, api_url=args.api.rstrip("/"))
+    if settings.api_url == DEFAULT_API_URL and not args.allow_daily_app:
+        print(
+            f"{DEFAULT_API_URL} is the app in daily use, and the shots replace its open drawing. "
+            "Start another app (tools/manual/README.md) and give --api, or add --allow-daily-app.",
+            file=sys.stderr,
+        )
+        return 2
     base = (args.base or settings.base_url).rstrip("/")
     if not base:
         print("give --base or settings.base_url", file=sys.stderr)

@@ -3,52 +3,72 @@
   role: none
   url: /
   page: how-to/plc/place-module
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
     - {fill: {placeholder: "検索 (名称・記号)"}, value: "MDK-PLC"}
     - {wait: {text: "MDK-PLC-DI16-MITSUBISHI", exact: True, within: ".dialog"}}
+    # 部品DBの検索は200ms後に反映される。待つ手順が無いので script で待つ
+    - {script: "await new Promise((r) => setTimeout(r, 1000))"}
   marks:
-    - {placeholder: "検索 (名称・記号)", n: 3}
+    - {placeholder: "検索 (名称・記号)", n: 3, badge: right}
     - {css: ".dialog button", has_text: "MDK-PLC-DI16-MITSUBISHI", n: 4}
 - id: plc-io-table
   role: none
   url: /
   page: how-to/plc/io-table
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
     - {wait: {text: "モジュール:", exact: True, within: ".dialog"}}
   marks:
     - {text: "モジュール:", exact: True, within: ".dialog", n: 3}
-    - {text: "信号名", exact: True, within: ".dialog", n: 4}
+    - {css: ".dialog .row.head", n: 4, badge: right}
     - {role: "button", name: "保存", within: ".dialog .footer", n: 5}
     - {role: "button", name: "閉じる", within: ".dialog .footer", n: 6}
 - id: plc-address-fill
   role: none
   url: /
   page: how-to/plc/address-fill
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
     - {wait: {text: "開始アドレス:", exact: True, within: ".dialog"}}
   marks:
+    - {text: "モジュール:", exact: True, within: ".dialog", n: 1}
     - {text: "開始アドレス:", exact: True, within: ".dialog", n: 2}
     - {role: "button", name: "自動採番で埋める", within: ".dialog", n: 3}
+    - {role: "button", name: "保存", within: ".dialog .footer", n: 4}
 - id: plc-import-csv
   role: none
   url: /
   page: how-to/plc/import-csv
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
     - {wait: {role: "button", name: "CSV読み込み…", within: ".dialog"}}
   marks:
+    - {text: "モジュール:", exact: True, within: ".dialog", n: 1}
     - {role: "button", name: "CSV読み込み…", within: ".dialog", n: 2}
 - id: plc-generate-dialog
   role: none
   url: /
   page: how-to/plc/generate-drawing
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "I/O図面を生成", within: ".ribbon-body"}}
@@ -57,4 +77,35 @@
     - {css: ".dialog label", has_text: "縦バス + 横ラング", n: 4}
     - {text: "モジュール配置", exact: True, within: ".dialog", n: 5}
     - {role: "button", name: "生成", within: ".dialog", n: 6}
-
+- id: plc-module-placed
+  role: none
+  url: /
+  page: how-to/plc/place-module
+  project: samples/09-plc-io.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {css: ".file-tabs button.tab", has_text: "PLC PLC1"}}
+    - {view: {paper: [190, 30, 330, 140]}}
+  marks:
+    - {device: "PLC1", n: 5, badge: right}
+- id: plc-generate-result
+  role: none
+  url: /
+  page: how-to/plc/generate-drawing
+  project: samples/09-plc-io.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "I/O図面を生成", within: ".ribbon-body"}}
+    - {wait: {text: "I/O図面の生成設定", exact: True}}
+    - {click: {role: "button", name: "生成", within: ".dialog"}}
+    # 生成が終わるのを待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 1500))"}
+    - {click: {role: "button", name: "閉じる", within: ".dialog .footer"}}
+    - {click: {css: ".file-tabs button.tab", has_text: "PLC PLC1 (2)"}}
+    - {view: {paper: [60, 20, 340, 240]}}
+  marks: []

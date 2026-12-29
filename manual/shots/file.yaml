@@ -1,61 +1,204 @@
 # file の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# ブラウザ表示は開いているファイルの場所を知らないため、ホームの各画面は、開いたあとと同じ状態
+# (保存先と最近使ったファイル。どちらも架空の場所) をストアに入れて表示する。画面にはファイル名だけが出る
 - id: file-home-ribbon
   role: none
   url: /
   page: how-to/file/new-project
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
     - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "新規", within: ".ribbon-body", n: 2}
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "新規", within: ".ribbon-body", n: 2, badge: right}
 - id: file-open-ribbon
   role: none
   url: /
   page: how-to/file/open-project
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
     - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "開く...", within: ".ribbon-body", n: 2}
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "開く...", within: ".ribbon-body", n: 2, badge: right}
 - id: file-save-ribbon
   role: none
   url: /
   page: how-to/file/save-project
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
     - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "保存", within: ".ribbon-body", n: 2}
-# 最近使ったファイルは settings.local_storage で用意する
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "保存", within: ".ribbon-body", n: 2, badge: bottom}
+- id: file-save-as-ribbon
+  role: none
+  url: /
+  page: how-to/file/save-project
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "名前を付けて保存...", within: ".ribbon-body", n: 2, badge: right}
+- id: file-backup-ribbon
+  role: none
+  url: /
+  page: how-to/file/restore-backup
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "バックアップから復元...", within: ".ribbon-body", n: 2, badge: bottom}
 - id: file-recent-ribbon
   role: none
   url: /
   page: how-to/file/recent-files
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
     - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1}
-    - {text: "最近使ったファイル", exact: True, within: ".ribbon-body", n: 2}
-
-# ---- freecad (アプリ側の画面。FreeCADアドオンの画面はこのスクリプトでは撮れない) ----
-- id: freecad-mad-part-link
+    - {role: "button", name: "ホーム", within: ".ribbon-tabs", n: 1, badge: top}
+    - {css: ".ribbon-body .ribbon-group", has_text: "最近使ったファイル", n: 2, badge: right}
+- id: file-unsaved-dialog
   role: none
   url: /
-  page: how-to/freecad/check-in-madakecad
+  page: how-to/file/save-project
+  project: samples/04-motor-starter.mdkproj
+  clip: "[role=alertdialog]"
+  clip_pad: 40
   steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "F1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
-  marks:
-    - {css: ".canvas-wrap", n: 1}
-    - {css: ".main-row > aside.panel .prow", has_text: "3D対応付け", n: 2}
-- id: freecad-mad-wire-length
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
+    - {drag: {device: "PB2"}, to: {paper: [305, 90]}}
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "新規", within: ".ribbon-body"}}
+    - {wait: {css: "[role=alertdialog]"}}
+  marks: []
+- id: file-save-state
   role: none
   url: /
-  page: how-to/freecad/check-in-madakecad
-  manual: "FreeCADで計測した長さを持つ配線をクリックして選択する"
+  page: how-to/file/save-project
+  project: samples/04-motor-starter.mdkproj
+  clip: ".titlebar"
+  clip_pad: 8
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const pf = stores.get("projectFile");
+        pf.path = "/madakecad-demo/04-motor-starter.mdkproj";
+        pf.recent = ["/madakecad-demo/05-forward-reverse.mdkproj", "/madakecad-demo/04-motor-starter.mdkproj", "/madakecad-demo/02-self-holding-relay.mdkproj"];
+    - {drag: {device: "PB2"}, to: {paper: [305, 90]}}
+    - {wait: {text: "未保存の変更があります"}}
+  marks: []
+# 旧形式の図面。2ファイル目はリポジトリのテスト用の図面
+# (src-tauri/crates/madake-base/tests/fixtures/before-terminal-strips.mdkproj) の写しを ~/madakecad-demo/old-drawing.mdkproj に置いて開く
+- id: file-conversion-dialog
+  role: none
+  url: /
+  page: how-to/file/open-project
+  project: samples/04-motor-starter.mdkproj
+  clip: "[role=dialog]"
+  clip_pad: 40
+  steps:
+    - {prompt: "~/madakecad-demo/old-drawing.mdkproj"}
+    - {click: {role: "button", name: "ホーム", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "開く...", within: ".ribbon-body"}}
+    - {wait: {text: "一覧をコピー"}}
   marks:
-    - {text: "FreeCAD計測", exact: True, within: ".main-row > aside.panel", n: 4}
-
+    - {css: "[role=dialog] .btn.copy", n: 3, badge: top}
+    - {css: "[role=dialog] .btn.primary", n: 4, badge: left}
+# ブラウザ表示には自動保存がないため、起動時の一覧はストアに架空の行を入れて表示する
+# (stores/recovery.ts の showEntries と同じ内容。表示する部品は実機と同じ RecoveryDialog.vue)
+- id: file-recovery-dialog
+  role: none
+  url: /
+  page: how-to/file/autosave
+  project: samples/04-motor-starter.mdkproj
+  clip: ".rc-dialog"
+  clip_pad: 40
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const s = stores.get("recovery");
+        const at = (m, d, h, min) => Math.floor(new Date(2026, m - 1, d, h, min).getTime() / 1000);
+        s.entries = [
+          { id: "a", original_path: "/madakecad-demo/04-motor-starter.mdkproj", project_name: "電動機の直入れ始動", saved_at: at(1, 15, 17, 42), summary: { sheets: 1, parts: 21, wires: 36 }, file_time: at(1, 15, 16, 10), file_summary: { sheets: 1, parts: 21, wires: 34 }, readable: true },
+          { id: "b", original_path: null, project_name: "無題", saved_at: at(1, 14, 11, 5), summary: { sheets: 1, parts: 4, wires: 3 }, file_time: null, file_summary: null, readable: true },
+        ];
+        s.atStartup = true;
+        s.checked = ["a", "b"];
+        s.selectedId = "a";
+        s.dialogOpen = true;
+    - {wait: {text: "図面の復元"}}
+  marks:
+    - {css: ".rc-table tbody tr.sel", n: 1, badge: left}
+    - {role: "button", name: "復元して開く", n: 2, badge: top}
+# ブラウザ表示にはバックアップの一覧がないため、ストアに架空の候補を入れて表示する
+# (stores/recovery.ts の openFromRibbon と同じ内容。候補の順は autosave.rs の backup_candidates と同じ)
+- id: file-backup-restore
+  role: none
+  url: /
+  page: how-to/file/restore-backup
+  project: samples/04-motor-starter.mdkproj
+  clip: ".rc-dialog"
+  clip_pad: 40
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        const at = (h, min) => Math.floor(new Date(2026, 0, 15, h, min).getTime() / 1000);
+        stores.get("recovery").backup = { path: "/madakecad-demo/04-motor-starter.mdkproj", selected: "bak", candidates: [
+          { kind: "current", id: null, time: at(16, 10), summary: { sheets: 1, parts: 21, wires: 36 }, readable: true },
+          { kind: "bak", id: null, time: at(15, 30), summary: { sheets: 1, parts: 21, wires: 34 }, readable: true },
+          { kind: "autosave", id: "a", time: at(17, 42), summary: { sheets: 1, parts: 22, wires: 37 }, readable: true },
+        ] };
+    - {wait: {css: ".rc-table"}}
+  marks:
+    - {css: ".rc-table tbody tr.sel", n: 3, badge: left}
+    - {role: "button", name: "復元して開く", n: 4, badge: top}

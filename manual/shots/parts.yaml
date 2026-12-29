@@ -3,58 +3,122 @@
   role: none
   url: /
   page: how-to/parts/place
+  project: samples/02-self-holding-relay.mdkproj
+  clip: marks
+  clip_pad: 90
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
   marks:
-    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "部品挿入", within: ".ribbon-body", n: 2}
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "部品挿入", within: ".ribbon-body", n: 2, badge: bottom}
 - id: parts-place-dialog
   role: none
   url: /
   page: how-to/parts/place
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
-    - {fill: {placeholder: "検索 (名称・記号)"}, value: "DEMO"}
-    - {wait: {text: "DEMO-FU-2A", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "MDK-RLY-24V"}
+    # 部品DBの検索は200ms後に反映される。待つ手順が無いので script で待つ
+    - {script: "await new Promise((r) => setTimeout(r, 1000))"}
   marks:
-    - {placeholder: "検索 (名称・記号)", n: 3}
-    - {css: ".dialog button", has_text: "DEMO-FU-2A", n: 4}
+    - {placeholder: "検索 (名称・記号)", n: 3, badge: right}
+    - {css: ".dialog button", has_text: "MDK-RLY-24V", n: 4}
 - id: parts-number-properties
   role: none
   url: /
   page: how-to/parts/part-number
+  project: samples/02-self-holding-relay.mdkproj
   steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "F1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
+    - {view: {paper: [200, 70, 380, 180]}}
+    - {click: {device: "L1"}}
   marks:
-    - {css: ".main-row > aside.panel .prow", has_text: "型番/値", n: 2}
-    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
+    - {device: "L1", n: 1}
+    - {css: ".main-row > aside.panel .prow", has_text: "型番/値", n: 2, badge: left}
+    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3, badge: left}
 - id: parts-wire-properties
   role: none
   url: /
   page: how-to/parts/wire-parts
+  project: samples/04-motor-starter.mdkproj
   steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "電線品番表...", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "行を追加", within: ".dialog"}}
+    - {fill: {css: ".dialog .egrid input", nth: 0}, value: "赤"}
+    - {fill: {css: ".dialog .egrid input", nth: 1}, value: "0.75"}
+    - {fill: {css: ".dialog .egrid input", nth: 2}, value: "SAMPLE0001"}
+    - {click: {role: "button", name: "保存", within: ".dialog"}}
+    # 保存が終わって画面が閉じるのを待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 1500))"}
+    - {view: {paper: [210, 60, 330, 130]}}
+    - {click: {paper: [235, 90]}}
   marks:
-    - {css: ".main-row > aside.panel .prow", has_text: "品番 (自動)", n: 2}
-
+    - {paper: [228, 88.5, 242, 91.5], n: 1}
+    - {css: ".main-row > aside.panel .prow", has_text: "品番 (自動)", n: 2, badge: left}
 - id: parts-wire-table
   role: none
   url: /
   page: how-to/parts/wire-parts
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
   steps:
     - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "電線品番表...", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "行を追加", within: ".dialog"}}
+    - {fill: {css: ".dialog .egrid input", nth: 0}, value: "赤"}
+    - {fill: {css: ".dialog .egrid input", nth: 1}, value: "0.75"}
+    - {fill: {css: ".dialog .egrid input", nth: 2}, value: "SAMPLE0001"}
   marks:
     - {role: "button", name: "行を追加", within: ".dialog", n: 2}
     - {css: ".dialog .egrid", n: 3}
     - {role: "button", name: "保存", within: ".dialog", n: 4}
-
+- id: parts-contact-terminals
+  role: none
+  url: /
+  page: how-to/parts/contact-terminals
+  project: samples/02-self-holding-relay.mdkproj
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "MDK-RLY-24V"}}
+    - {click: {paper: [330, 115]}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "リレー接点(a接点)", within: ".dialog"}}
+    # 画面を閉じる処理を待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 800))"}
+    - {click: {paper: [370, 115]}}
+    - {press: "Escape"}
+    - {script: "await new Promise((r) => setTimeout(r, 800))"}
+    - {click: {paper: [370, 115]}}
+    - {fill: {css: ".main-row > aside.panel .prow:has-text('参照記号') input"}, value: "K2"}
+    - {click: {role: "button", name: "適用", within: ".main-row > aside.panel"}}
+    - {view: {paper: [290, 85, 400, 150]}}
+  marks:
+    - {device: "K2", symbol: "relay_coil", n: 1}
+    - {device: "K2", symbol: "relay_contact_no", n: 2}
+    - {css: ".main-row > aside.panel .prow", has_text: "参照記号", n: 3, badge: left}
+    - {paper: [321.5, 120.5, 338.5, 135.5], n: 4}
+- id: parts-model-dialog
+  role: none
+  url: /
+  page: how-to/parts/model-3d
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "MDK-RLY-24V"}}
+    - {click: {paper: [330, 115]}}
+    - {press: "Escape"}
+    - {click: {paper: [330, 115]}}
+    - {click: {css: ".main-row > aside.panel .prow:has-text('3Dモデル') button"}}
+  marks:
+    - {role: "button", name: "参照...", within: ".dialog", n: 3}
+    - {role: "button", name: "保存", within: ".dialog", n: 4}

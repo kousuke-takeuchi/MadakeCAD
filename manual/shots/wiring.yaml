@@ -1,69 +1,411 @@
 # wiring の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
-- id: wiring-numbers
-  role: none
-  url: /
-  page: how-to/wiring/wire-numbers
-  steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "線番", within: ".ribbon-body"}}
-  marks:
-    - {role: "button", name: "採番", within: ".dialog", n: 5}
+# 見本ファイルを毎回開いて撮るので、図面を書き換える操作があってもほかの項目に影響しない。
 - id: wiring-draw
   role: none
   url: /
   page: how-to/wiring/draw-wire
-  manual: "始点の端子と角の点をクリックして、作図中の状態にする"
+  project: samples/04-motor-starter.mdkproj
   steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "配線", within: ".ribbon-body"}}
-- id: wiring-properties
-  role: none
-  url: /
-  page: how-to/wiring/wire-attributes
-  steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click:
+      paper: [270, 102]
+  - {press: Delete}
+  - click: {role: button, name: 配線, within: .ribbon-body}
+  - view:
+      paper: [195, 70, 395, 135]
+  - click:
+      paper: [282.5, 115]
+  - click:
+      paper: [270, 115]
+  - hover:
+      paper: [282.5, 90]
   marks:
-    - {css: ".main-row > aside.panel select", nth: 0, n: 2}
-    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 4}
-- id: wiring-cable
+  - {role: button, name: 回路図, within: .ribbon-tabs, n: 1, badge: top}
+  - {role: button, name: 配線, within: .ribbon-body, n: 2, badge: bottom}
+  - paper: [280.0, 112.5, 285.0, 117.5]
+    n: 3
+    badge: bottom
+  - paper: [267.5, 112.5, 272.5, 117.5]
+    n: 4
+    badge: left
+  - paper: [280, 87.5, 285, 92.5]
+    n: 5
+    badge: bottom
+- id: wiring-junction
   role: none
   url: /
-  page: how-to/wiring/cable
-  manual: "配線を横切ってドラッグし、できたケーブルを選択する (撮ったあと madake undo)"
+  page: how-to/wiring/draw-wire
+  project: samples/05-forward-reverse.mdkproj
+  clip: .canvas-wrap
   steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "ケーブル", within: ".ribbon-body"}}
-- id: wiring-harness
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 接続点, within: .ribbon-body}
+  - view:
+      paper: [55, 60, 160, 150]
+  - hover:
+      paper: [80, 85]
+  marks:
+  - paper: [77.5, 82.5, 82.5, 87.5]
+    n: 3
+- id: wiring-wire-type
   role: none
   url: /
-  page: how-to/wiring/harness
-  manual: "配線を囲んでドラッグし、できた境界を選択する (撮ったあと madake undo)"
+  page: how-to/wiring/draw-wire
+  project: samples/04-motor-starter.mdkproj
+  clip: .menu
+  clip_pad: 8
   steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "ハーネス", within: ".ribbon-body"}}
-- id: wiring-legend
-  role: none
-  url: /
-  page: how-to/wiring/wire-legend
-  manual: "図面をクリックして凡例を配置する (撮ったあと madake undo)"
-  steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "電線品番凡例", within: ".ribbon-body"}}
-- id: wiring-surfer
-  role: none
-  url: /
-  page: how-to/wiring/cross-reference
-  manual: "コイルを Option+クリックして所在の一覧を表示する"
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {css: .ribbon-body button, has_text: 0.75sq}
+  - wait: {css: .menu}
 - id: wiring-reroute
   role: none
   url: /
   page: how-to/wiring/reroute
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
   steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "配線の引き直し", within: ".ribbon-body"}}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click:
+      paper: [320, 115]
+  - click: {role: button, name: 配線の引き直し, within: .ribbon-body}
   marks:
-    - {role: "button", name: "引き直す", within: ".dialog", n: 4}
+  - {css: .dialog fieldset, n: 3}
+  - {role: button, name: 引き直す, within: .dialog, n: 4, badge: left}
+- id: wiring-net-label
+  role: none
+  url: /
+  page: how-to/wiring/net-label
+  project: samples/04-motor-starter.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: ネットラベル, within: .ribbon-body}
+  - view:
+      paper: [200, 120, 395, 185]
+  - click:
+      paper: [290, 150]
+  - fill: {placeholder: ネット名}
+    value: RUN
+  marks:
+  - {placeholder: ネット名, n: 4}
+- id: wiring-properties
+  role: none
+  url: /
+  page: how-to/wiring/wire-attributes
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [195, 70, 395, 190]
+  - click:
+      paper: [290, 150]
+  - wait: {css: .main-row > aside.panel .prow, has_text: 線径}
+  marks:
+  - paper: [280, 148, 300, 152]
+    n: 1
+    badge: bottom
+  - {css: .main-row > aside.panel .prow, has_text: 色, nth: 0, n: 2, badge: left}
+  - {css: .main-row > aside.panel .prow, has_text: 電線品番, nth: 0, n: 3, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 4, badge: left}
+- id: wiring-connection-dialog
+  role: none
+  url: /
+  page: how-to/wiring/connection-data
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - right_click:
+      paper: [335, 90]
+  - click: {role: menuitem, name: 接続順の編集...}
+  - wait: {css: .dialog table.tbl tr.row, nth: 0}
+  - click: {css: '.dialog table.tbl:not(.terminals) tbody tr', nth: 0}
+  - fill: {css: '#conn-length'}
+    value: '0.5'
+  - select: {css: '#conn-from-kind'}
+    value: 棒端子
+  - select: {css: '#conn-to-kind'}
+    value: 棒端子
+  marks:
+  - {css: '.dialog table.tbl:not(.terminals) tbody tr', nth: 0, n: 3, badge: left}
+  - {css: '#conn-length', to: {css: .dialog .ends}, n: 4, badge: left}
+  - {role: button, name: 適用, within: .dialog, n: 5, badge: left}
+- id: wiring-connection-orphan
+  role: none
+  url: /
+  page: how-to/wiring/connection-data
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - right_click:
+      paper: [335, 90]
+  - click: {role: menuitem, name: 接続順の編集...}
+  - wait: {css: .dialog table.tbl tr.row, nth: 0}
+  - fill: {css: '#conn-length'}
+    value: '0.5'
+  - click: {role: button, name: 適用, within: .dialog}
+  - click:
+      paper: [335, 90]
+  - {press: Delete}
+  - click: {role: button, name: 検証, within: .ribbon-body}
+  - click: {text: 接続がないデータがあります。}
+  - wait: {css: .dialog button, has_text: 削除}
+  marks:
+  - {role: button, name: 削除, within: .dialog, n: 3, badge: left}
+- id: wiring-connection-order
+  role: none
+  url: /
+  page: how-to/wiring/connection-order
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - right_click:
+      paper: [335, 90]
+  - click: {role: menuitem, name: 接続順の編集...}
+  - wait: {css: .dialog table.tbl tr.row, nth: 0}
+  - click: {css: '.dialog table.terminals tbody tr button[aria-label="下へ移動"]', nth: 0}
+  - wait: {css: .dialog .msgbox.info}
+  marks:
+  - {css: .dialog table.terminals, n: 2, badge: left}
+  - {css: .dialog table.terminals .moves, nth: 1, n: 3, badge: right}
+  - {role: button, name: 適用, within: .dialog, n: 4, badge: left}
+- id: wiring-termination-rules
+  role: none
+  url: /
+  page: how-to/wiring/termination-rules
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 端末処理のルール..., within: .ribbon-body}
+  - click: {role: button, name: 行を追加}
+  marks:
+  - {role: button, name: 行を追加, n: 2, badge: left}
+  - {css: '.dialog .egrid .er:not(.head)', nth: 0, n: 3, badge: left}
+  - {role: button, name: 保存, within: .dialog, n: 4, badge: left}
+- id: wiring-terminal-capacity
+  role: none
+  url: /
+  page: how-to/wiring/termination-rules
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {device: K1, symbol: relay_coil}
+  - fill: {css: '.main-row > aside.panel .prow:has-text("型番/値") input'}
+    value: MDK-RLY-24V
+  - click: {role: button, name: 適用, within: .main-row > aside.panel}
+  - click: {role: button, name: 設定..., within: .main-row > aside.panel}
+  - fill: {css: '#tc-wires'}
+    value: '2'
+  - fill: {css: '#tc-sq'}
+    value: '2'
+  marks:
+  - {css: .dialog .frow, has_text: sq, nth: 0, n: 3, badge: left}
+  - {role: button, name: 保存, within: .dialog, n: 5, badge: left}
+- id: wiring-numbers
+  role: none
+  url: /
+  page: how-to/wiring/wire-numbers
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 線番, within: .ribbon-body}
+  - click: {text: 手動を除くすべて}
+  marks:
+  - {css: .dialog label, has_text: 手動を除くすべて, n: 3, badge: left}
+  - {css: .dialog table, n: 4, badge: left}
+  - {role: button, name: 採番, within: .dialog, n: 5, badge: left}
+- id: wiring-number-format
+  role: none
+  url: /
+  page: how-to/wiring/wire-numbers
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 線番の書式, within: .ribbon-body}
+  - click: {text: シートと行, exact: true, within: .dialog}
+  marks:
+  - {text: シートと行, exact: true, within: .dialog, n: 2, badge: left}
+  - {css: .dialog table, n: 4, badge: right}
+  - {role: button, name: 保存, within: .dialog, n: 5, badge: left}
+- id: wiring-number-field
+  role: none
+  url: /
+  page: how-to/wiring/wire-numbers
+  project: samples/04-motor-starter.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click:
+      paper: [290, 150]
+  - {press: F2}
+  - fill: {css: '.main-row > aside.panel .prow:has-text("線番") input', nth: 0}
+    value: '101'
+  marks:
+  - {css: .main-row > aside.panel .prow, has_text: 線番, nth: 0, n: 2, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 3, badge: left}
+- id: wiring-number-state
+  role: none
+  url: /
+  page: how-to/wiring/wire-numbers
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 線番の状態の変更, within: .ribbon-body}
+  - click: {text: 自動, exact: true, within: .dialog label}
+  - select: {css: .dialog select}
+    value: 確定
+  marks:
+  - {css: .dialog select, n: 3, badge: right}
+  - {role: button, name: 変更, within: .dialog, n: 4, badge: left}
+- id: wiring-cable
+  role: none
+  url: /
+  page: how-to/wiring/cable
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [35, 130, 150, 250]
+  - click:
+      paper: [72, 199.2]
+  - wait: {css: .main-row > aside.panel, has_text: 芯線割当}
+  marks:
+  - paper: [70, 190, 95, 200]
+    n: 5
+    badge: left
+  - {css: .main-row > aside.panel .prow, has_text: 型番, nth: 0, n: 6, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 7, badge: left}
+- id: wiring-cable-core
+  role: none
+  url: /
+  page: how-to/wiring/cable
+  project: samples/04-motor-starter.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click:
+      paper: [75, 185]
+  - wait: {css: .main-row > aside.panel .prow, has_text: 芯}
+  marks:
+  - {css: .main-row > aside.panel .prow, has_text: 芯, nth: 0, n: 2, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 3, badge: left}
+- id: wiring-harness
+  role: none
+  url: /
+  page: how-to/wiring/harness
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: ハーネス, within: .ribbon-body}
+  - view:
+      paper: [30, 120, 160, 215]
+  - drag:
+      paper: [65, 145]
+    to:
+      paper: [100, 175]
+  - wait: {css: .statusbar, has_text: ハーネス}
+  - {press: Escape}
+  - click:
+      paper: [65, 160]
+  - wait: {css: .main-row > aside.panel, has_text: ハーネス境界}
+  - fill: {css: .main-row > aside.panel input, nth: 0}
+    value: HN1
+  marks:
+  - paper: [65, 145, 100, 175]
+    n: 5
+    badge: left
+  - {css: .main-row > aside.panel .prow, has_text: 名前, nth: 0, n: 6, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 7, badge: left}
+- id: wiring-legend
+  role: none
+  url: /
+  page: how-to/wiring/wire-legend
+  project: samples/04-motor-starter.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 電線品番凡例, within: .ribbon-body}
+  - click:
+      paper: [140, 200]
+  - view:
+      paper: [130, 188, 235, 235]
+- id: wiring-surfer
+  role: none
+  url: /
+  page: how-to/wiring/cross-reference
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [195, 60, 395, 200]
+  - click: {device: K1, symbol: relay_coil}
+    modifiers: [Alt]
+  - wait: {css: .popup}
+  marks:
+  - {device: K1, symbol: relay_coil, n: 1, badge: left}
+  - {css: .popup .row, nth: 1, n: 2, badge: left}
+- id: wiring-potential
+  role: none
+  url: /
+  page: how-to/wiring/potential
+  project: samples/04-motor-starter.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click:
+      paper: [200, 47.5]
+  - wait: {css: .main-row > aside.panel, has_text: 公称電圧}
+  marks:
+  - {css: .main-row > aside.panel .prow, has_text: 種類, nth: 0, n: 2, badge: left}
+  - {css: .main-row > aside.panel .prow, has_text: 公称電圧, nth: 0, n: 3, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 4, badge: left}
+- id: wiring-potential-list
+  role: none
+  url: /
+  page: how-to/wiring/potential
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 電位の一覧, within: .ribbon-body}
+  - wait: {css: .center-col .panel, has_text: ネット名}
+  marks:
+  - {role: button, name: 電位の一覧, within: .ribbon-body, n: 1, badge: right}
+  - {css: .potentials button.row, nth: 0, n: 2, badge: left}

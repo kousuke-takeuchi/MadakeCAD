@@ -1,0 +1,276 @@
+# terminals の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 見本 10-conveyor-panel の端子台 X1（4極、主回路のシート）を使う。見本ファイルの写しを開くので、見本は変わらない。
+# 付属品と予備挿入の指定の画面は、端子台エディタの端で切れるため（アプリの不具合）、ボタンの位置だけを示す。
+# ジャンパの画像は、予備端子を 2 個追加してから、端子 5 と 6 を使う。
+- id: terminals-open-ribbon
+  role: none
+  url: /
+  page: how-to/terminals/open-editor
+  project: samples/10-conveyor-panel.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "レポート", within: ".ribbon-tabs", n: 1, badge: left}
+    - {role: "button", name: "端子台エディタ", within: ".ribbon-body", n: 2, badge: bottom}
+- id: terminals-open-editor
+  role: none
+  url: /
+  page: how-to/terminals/open-editor
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {css: ".dialog .titlebar select", n: 3, badge: left}
+- id: terminals-jumpers-editor
+  role: none
+  url: /
+  page: how-to/terminals/jumpers
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .step", nth: 1}}
+    - {click: {role: "button", name: "適用", within: ".dialog .popover"}}
+    - {wait: {css: ".dialog div.row[title]", nth: 5}}
+    - {click: {css: ".dialog div.row[title]", nth: 4}}
+    - {click: {css: ".dialog div.row[title]", nth: 5}, modifiers: ["Shift"]}
+  marks:
+    - {css: ".dialog div.row[title]", nth: 4, n: 2, badge: left}
+    - {role: "button", name: "ジャンパ生成", within: ".dialog", n: 3}
+- id: terminals-jumpers-kind
+  role: none
+  url: /
+  page: how-to/terminals/jumpers
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .step", nth: 1}}
+    - {click: {role: "button", name: "適用", within: ".dialog .popover"}}
+    - {wait: {css: ".dialog div.row[title]", nth: 5}}
+    - {click: {css: ".dialog div.row[title]", nth: 4}}
+    - {click: {css: ".dialog div.row[title]", nth: 5}, modifiers: ["Shift"]}
+    - {click: {role: "button", name: "ジャンパ生成", within: ".dialog .toolbar"}}
+  marks:
+    - {css: ".dialog .popover .popover-radio", nth: 0, n: 4, badge: left}
+    - {role: "button", name: "作成", within: ".dialog .popover", n: 5}
+- id: terminals-jumpers-remove
+  role: none
+  url: /
+  page: how-to/terminals/jumpers
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .step", nth: 1}}
+    - {click: {role: "button", name: "適用", within: ".dialog .popover"}}
+    - {wait: {css: ".dialog div.row[title]", nth: 5}}
+    - {click: {css: ".dialog div.row[title]", nth: 4}}
+    - {click: {css: ".dialog div.row[title]", nth: 5}, modifiers: ["Shift"]}
+    - {click: {role: "button", name: "ジャンパ生成", within: ".dialog .toolbar"}}
+    - {click: {role: "button", name: "作成", within: ".dialog .popover"}}
+    - {wait: {text: "5-6 バー", within: ".dialog"}}
+    - {click: {css: ".dialog div.row[title]", nth: 4}}
+  marks:
+    - {css: ".dialog div.row[title]", nth: 4, n: 1, badge: left}
+    - {role: "button", name: "ジャンパ削除", within: ".dialog", n: 2}
+- id: terminals-sort-editor
+  role: none
+  url: /
+  page: how-to/terminals/sort-terminals
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {css: ".dialog .sort-picker", n: 2}
+- id: terminals-renumber-popover
+  role: none
+  url: /
+  page: how-to/terminals/renumber-terminals
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "自動採番", within: ".dialog .toolbar"}}
+    - {fill: {css: ".dialog .popover input", nth: 0}, value: "11"}
+  marks:
+    - {role: "button", name: "自動採番", within: ".dialog .toolbar", n: 2, badge: top}
+    - {css: ".dialog .popover input", nth: 0, n: 3, badge: left}
+    - {role: "button", name: "適用", within: ".dialog .popover", n: 4}
+- id: terminals-swap-editor
+  role: none
+  url: /
+  page: how-to/terminals/swap-sides
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {css: ".dialog div.row[title]", nth: 2}}
+  marks:
+    - {css: ".dialog div.row[title]", nth: 2, n: 2, badge: left}
+    - {role: "button", name: "内外スワップ", within: ".dialog", n: 3}
+- id: terminals-side-popover
+  role: none
+  url: /
+  page: how-to/terminals/swap-sides
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "内部側", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .popover-radio", nth: 1}}
+  marks:
+    - {role: "button", name: "内部側", within: ".dialog .toolbar", n: 2, badge: top}
+    - {css: ".dialog .popover .popover-radio", nth: 1, n: 3, badge: left}
+    - {role: "button", name: "適用", within: ".dialog .popover", n: 4}
+- id: terminals-spare-popover
+  role: none
+  url: /
+  page: how-to/terminals/add-spare-terminals
+  project: samples/10-conveyor-panel.mdkproj
+  clip: marks
+  clip_pad: 110
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog .toolbar"}}
+  marks:
+    - {role: "button", name: "予備挿入", within: ".dialog .toolbar", n: 2, badge: top}
+    - {css: ".dialog .popover .popover-field", nth: 0, to: {css: ".dialog .popover .popover-field", nth: 2}, n: 3, badge: left}
+    - {role: "button", name: "適用", within: ".dialog .popover", n: 4}
+- id: terminals-levels-popover
+  role: none
+  url: /
+  page: how-to/terminals/multi-level
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "多段生成", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .step", nth: 1}}
+  marks:
+    - {role: "button", name: "多段生成", within: ".dialog .toolbar", n: 2, badge: top}
+    - {css: ".dialog .popover .stepper", n: 3, badge: left}
+    - {role: "button", name: "適用", within: ".dialog .popover", n: 4}
+- id: terminals-split-dialog
+  role: none
+  url: /
+  page: how-to/terminals/split-strip
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog[role=dialog]'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "シンボルを分ける...", within: ".dialog .toolbar"}}
+    - {wait: {role: "button", name: "配置"}}
+  marks:
+    - {css: '.dialog[role=dialog] tbody tr', nth: 0, n: 3, badge: left}
+    - {css: '.dialog[role=dialog] input', n: 4, badge: right}
+    - {role: "button", name: "配置", n: 6, badge: left}
+- id: terminals-part-popover
+  role: none
+  url: /
+  page: how-to/terminals/assign-part
+  project: samples/10-conveyor-panel.mdkproj
+  clip: marks
+  clip_pad: 110
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "部品割当", within: ".dialog .toolbar"}}
+    - {wait: {placeholder: "型番・品名で検索"}}
+    - {click: {css: ".dialog .popover .part-row", nth: 0}}
+  marks:
+    - {role: "button", name: "部品割当", within: ".dialog .toolbar", n: 2, badge: top}
+    - {placeholder: "型番・品名で検索", n: 3, badge: left}
+    - {css: ".dialog .popover .part-row", nth: 0, n: 4, badge: left}
+    - {role: "button", name: "割当", within: ".dialog .popover", n: 5}
+- id: terminals-accessory-popover
+  role: none
+  url: /
+  page: how-to/terminals/accessories
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "付属品", within: ".dialog .toolbar"}}
+    - {click: {role: "button", name: "行を追加", within: ".dialog .popover"}}
+  marks:
+    - {role: "button", name: "付属品", within: ".dialog .toolbar", n: 2, badge: top}
+    - {role: "button", name: "行を追加", within: ".dialog .popover", n: 3, badge: left}
+    - {css: ".dialog .acc-table", n: 4, badge: left}
+    - {role: "button", name: "適用", within: ".dialog .popover", n: 5}
+- id: terminals-check-editor
+  role: none
+  url: /
+  page: how-to/terminals/check-terminals
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+    - {click: {role: "button", name: "予備挿入", within: ".dialog .toolbar"}}
+    - {click: {css: ".dialog .popover .step", nth: 1}}
+    - {click: {role: "button", name: "適用", within: ".dialog .popover"}}
+    - {wait: {css: ".dialog div.row[title]", nth: 5}}
+    - {click: {role: "button", name: "端子台チェック", within: ".dialog .footer"}}
+    - {wait: {css: ".dialog .check-result", has_text: "情報"}}
+  marks:
+    - {role: "button", name: "端子台チェック", within: ".dialog", n: 2, badge: left}
+- id: terminals-export-editor
+  role: none
+  url: /
+  page: how-to/terminals/export-chart
+  project: samples/10-conveyor-panel.mdkproj
+  clip: '.dialog'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "端子台エディタ", within: ".ribbon-body"}}
+    - {wait: {css: ".dialog div.row[title]"}}
+  marks:
+    - {role: "button", name: "チャートを生成", within: ".dialog", n: 2, badge: top}
+    - {role: "button", name: "端子接続図を生成", within: ".dialog", n: 3, badge: left}

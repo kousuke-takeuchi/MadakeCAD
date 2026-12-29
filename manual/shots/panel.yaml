@@ -1,0 +1,205 @@
+# panel の画面写真。見本は 10-conveyor-panel の「盤レイアウト」シート。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: panel-add-sheet
+  url: /
+  page: how-to/panel/add-sheet
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".center-col"
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
+  marks:
+    - {role: "button", name: "シートを追加", within: ".file-tabs", n: 1, badge: right}
+    - {css: ".add-menu .menu-row", has_text: "盤レイアウト", n: 2}
+- id: panel-draw-tools
+  url: /
+  page: how-to/panel/draw-enclosure
+  project: samples/10-conveyor-panel.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks:
+    - {css: ".ribbon-tab", has_text: "パネル", n: 1, badge: top}
+    - {css: ".ribbon-small", has_text: "盤筐体", n: 2, badge: right}
+- id: panel-enclosure-drawn
+  url: /
+  page: how-to/panel/draw-enclosure
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 470, 560]}}
+- id: panel-rail-properties
+  url: /
+  page: how-to/panel/draw-enclosure
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".main-row > aside.panel"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {paper: [270, 172]}}
+    - {wait: {text: "取付線"}}
+- id: panel-unplaced
+  url: /
+  page: how-to/panel/place-parts
+  project: samples/10-conveyor-panel.mdkproj
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {click: {device: "K2"}}
+    - {press: "Delete"}
+    - {click: {css: ".ribbon-big", has_text: "未配置部品"}}
+    - {click: {css: ".row", has_text: "SAMPLE-RY-24"}}
+  marks:
+    - {css: ".ribbon-big", has_text: "未配置部品", n: 1, badge: bottom}
+    - {css: ".row", has_text: "SAMPLE-RY-24", n: 2, badge: right}
+    - {paper: [260, 275, 295, 345], n: 4}
+- id: panel-align
+  url: /
+  page: how-to/panel/align
+  project: samples/10-conveyor-panel.mdkproj
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {click: {device: "CB1"}}
+    - {click: {device: "CB2"}, modifiers: [Shift]}
+    - {click: {device: "PS1"}, modifiers: [Shift]}
+    - {click: {css: ".ribbon-small", has_text: "整列"}}
+  marks:
+    - {css: ".ribbon-small", has_text: "整列", n: 3, badge: top}
+    - {css: ".pop .buttons", nth: 0, n: 4, badge: left}
+- id: panel-distribute
+  url: /
+  page: how-to/panel/align
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".pop"
+  clip_pad: 40
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {click: {device: "CB1"}}
+    - {click: {device: "CB2"}, modifiers: [Shift]}
+    - {click: {device: "PS1"}, modifiers: [Shift]}
+    - {click: {css: ".ribbon-small", has_text: "等間隔"}}
+  marks:
+    - {css: ".pop .pitch", n: 3, badge: left}
+    - {css: ".pop .buttons", nth: -1, n: 4, badge: left}
+- id: panel-balloon
+  url: /
+  page: how-to/panel/balloon
+  project: samples/10-conveyor-panel.mdkproj
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {click: {css: ".ribbon-big", has_text: "バルーン採番"}}
+  marks:
+    - {css: ".ribbon-tab", has_text: "パネル", n: 1, badge: top}
+    - {css: ".ribbon-big", has_text: "バルーン採番", n: 2, badge: bottom}
+- id: panel-legend
+  url: /
+  page: how-to/panel/balloon
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {entity: "98980a"}}
+- id: panel-clearance
+  url: /
+  page: how-to/panel/clearance-check
+  project: samples/10-conveyor-panel.mdkproj
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {drag: {device: "K2"}, to: {paper: [230, 310]}}
+    - {click: {css: ".ribbon-small", has_text: "間隔の検証"}}
+    - {wait: {css: ".verification"}}
+  marks:
+    - {css: ".ribbon-small", has_text: "間隔の検証", n: 1, badge: bottom}
+    - {css: ".verification .row", has_text: "重なって", nth: 0, n: 2, badge: left}
+    - {css: ".verification .rerun", n: 3}
+- id: panel-dimension
+  url: /
+  page: how-to/panel/dimension
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [30, 10, 490, 300]}}
+    - {click: {css: ".ribbon-small", has_text: "寸法"}}
+    - {click: {paper: [60, 50]}}
+    - {click: {paper: [460, 50]}}
+    - {press: "Escape"}
+  marks:
+    - {paper: [55, 45, 65, 55], n: 2, badge: left}
+    - {paper: [455, 45, 465, 55], n: 3, badge: right}
+- id: panel-nameplate
+  url: /
+  page: how-to/panel/nameplate
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {view: {paper: [50, 40, 630, 560]}}
+    - {click: {css: ".ribbon-small", has_text: "銘板"}}
+    - {click: {device: "PB1"}}
+    - {wait: {css: ".dialog"}}
+  marks:
+    - {css: ".dialog input", nth: 0, n: 3, badge: left}
+    - {role: "button", name: "挿入", within: ".dialog", n: 4}
+- id: panel-report
+  url: /
+  page: how-to/panel/reports
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {css: ".ribbon-big", has_text: "配置表"}}
+    - {wait: {css: ".dialog"}}
+  marks:
+    - {css: ".dialog .choices", nth: -1, n: 2, badge: left}
+    - {role: "button", name: "参照...", within: ".dialog", n: 3}
+    - {role: "button", name: "生成", within: ".dialog", n: 4}
+- id: panel-scale-dialog
+  url: /
+  page: how-to/panel/scale
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {css: ".ribbon-tab", has_text: "プロジェクト"}}
+    - {click: {css: ".ribbon-body button", has_text: "用紙"}}
+    - {wait: {css: ".dialog .scale"}}
+  marks:
+    - {css: ".dialog .scale", n: 3, badge: left}
+    - {role: "button", name: "保存", within: ".dialog", n: 4}
+- id: panel-scale-statusbar
+  url: /
+  page: how-to/panel/scale
+  project: samples/10-conveyor-panel.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {css: "button.tab", within: ".file-tabs", has_text: "盤レイアウト"}}
+    - {click: {role: "button", name: "全体表示"}}
+    - {click: {css: ".statusbar .scalebtn"}}
+  marks:
+    - {css: ".statusbar .scalebtn", n: 1, badge: left}
+    - {css: ".scale-menu", n: 2, badge: left}
+- id: panel-scale-warning
+  url: /
+  page: how-to/panel/scale
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".toast"
+  clip_pad: 20
+  steps:
+    - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
+    - {click: {css: ".add-menu .menu-row", has_text: "盤レイアウト"}}
+    - {click: {css: ".statusbar .scalebtn"}}
+    - {click: {css: ".scale-menu .scale-item", has_text: "1:1"}}
+    - {view: {paper: [-40, -40, 640, 440]}}
+    - {click: {css: ".ribbon-small", has_text: "盤筐体"}}
+    - {drag: {paper: [40, 40]}, to: {paper: [500, 340]}}
+    - {wait: {css: ".toast"}}

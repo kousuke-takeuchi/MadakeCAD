@@ -1,0 +1,27 @@
+{
+  "format_version": 46,
+  "name": "無題プロジェクト",
+  "sheets": [
+    {
+      "id": "5a3c0000-0000-4000-8000-0000000f4241",
+      "name": "Sheet1",
+      "kind": "schematic",
+      "size": "A3",
+      "orientation": "Landscape",
+      "zone_cols": 4,
+      "zone_rows": 6,
+      "title_block": {},
+      "revisions": [],
+      "annotation_text_mm": null,
+      "entities": {}
+    }
+  ],
+  "wire_parts": [],
+  "plc_assignments": [],
+  "frame_template": null,
+  "mech_links": [],
+  "plc_generate": null,
+  "sim_cases": [],
+  "wire_numbers": {},
+  "devices": {}
+}

@@ -1,82 +1,463 @@
-# editing の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# editing と reference/screen の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 見本ファイルを毎回開いて撮るので、図面を書き換える操作があってもほかの項目に影響しない。
 - id: editing-screen-overview
   role: none
   url: /
   page: reference/screen
-  marks:
-    - {css: ".editor > .titlebar", n: 1, badge: "bottom"}
-    - {css: ".ribbon", n: 2}
-    - {css: ".left-panel", n: 3}
-    - {css: ".file-tabs", n: 4}
-    - {css: ".canvas-wrap", n: 5}
-    - {css: ".main-row > aside.panel", n: 6}
-    - {css: ".statusbar", n: 7, badge: "top"}
-- id: editing-view-tab
-  role: none
-  url: /
-  page: how-to/editing/view-classes
+  project: samples/04-motor-starter.mdkproj
   steps:
-    - {click: {role: "button", name: "表示", within: ".ribbon-tabs"}}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 検証, within: .ribbon-body}
+  - wait: {css: .center-col .panel}
   marks:
-    - {role: "button", name: "表示", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "線番", within: ".ribbon-body", n: 2}
-- id: editing-shapes
-  role: none
-  url: /
-  page: how-to/editing/shapes
-  steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-  marks:
-    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1}
-    - {role: "button", name: "矩形", within: ".ribbon-body", n: 2}
-- id: editing-selected
-  role: none
-  url: /
-  page: how-to/editing/select-move-delete
-  steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "K1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "参照記号"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
-- id: editing-undo-buttons
-  role: none
-  url: /
-  page: how-to/editing/undo-redo
-  marks:
-    - {role: "button", name: "元に戻す (Cmd+Z)", n: 1}
-    - {role: "button", name: "やり直し (Cmd+Shift+Z)", n: 2}
-- id: editing-properties
-  role: none
-  url: /
-  page: how-to/editing/properties
-  steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "1"}
-    - {click: {css: ".center-col .panel button.row", has_text: "線番"}}
-    - {click: {css: ".search-bar input"}}
-    - {press: "Escape"}
-  marks:
-    - {css: ".main-row > aside.panel", n: 2}
-    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
-- id: editing-search
-  role: none
-  url: /
-  page: how-to/editing/search
-  steps:
-    - {press: "Control+f"}
-    - {fill: {css: ".search-bar input"}, value: "K1"}
-    - {wait: {css: ".center-col .panel button.row"}}
-  marks:
-    - {css: ".search-bar input", n: 2}
-    - {css: ".center-col .panel button.row", n: 4}
-
+  - {css: .titlebar, n: 1, badge: left}
+  - {css: .ribbon, n: 2, badge: right}
+  - {css: .left-panel, n: 3, badge: left}
+  - {css: .file-tabs, n: 4, badge: right}
+  - {css: .canvas-wrap, n: 5, badge: left}
+  - {css: .center-col .panel, has_text: 検証結果, n: 6, badge: top}
+  - {css: .main-row > aside.panel, n: 7, badge: right}
+  - {css: .statusbar, n: 8, badge: top}
 - id: editing-arrange
   role: none
   url: /
   page: how-to/editing/arrange
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .dialog
+  clip_pad: 40
   steps:
-    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
-    - {click: {role: "button", name: "部品の並べ直し", within: ".ribbon-body"}}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 部品の並べ直し, within: .ribbon-body}
   marks:
-    - {role: "button", name: "並べ直す", within: ".dialog", n: 4}
+  - {css: .dialog select, n: 2, badge: left}
+  - {css: .dialog input, n: 3, badge: left}
+  - {role: button, name: 並べ直す, within: .dialog, n: 4, badge: left}
+- id: editing-context-menu
+  role: none
+  url: /
+  page: how-to/editing/context-menu
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [70, 60, 320, 180]
+  - right_click:
+      paper: [220, 90]
+  - wait: {css: '.menu[role="menu"]'}
+  marks:
+  - paper: [217.5, 87.5, 222.5, 92.5]
+    n: 1
+    badge: top
+  - {css: '.menu[role="menu"]', n: 2, badge: left}
+- id: editing-copy-paste
+  role: none
+  url: /
+  page: how-to/editing/copy-paste
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [80, 60, 300, 230]
+  - drag:
+      paper: [100, 145]
+    to:
+      paper: [280, 175]
+  - {press: Meta+c}
+  - wait: {css: .statusbar, has_text: コピー}
+  - {press: Meta+v}
+  - wait: {css: .statusbar, has_text: 貼り付ける位置}
+  - hover:
+      paper: [150, 200]
+  - hover:
+      paper: [190, 205]
+  marks:
+  - paper: [120, 152, 262, 168]
+    n: 1
+    badge: left
+  - paper: [187.5, 202.5, 192.5, 207.5]
+    n: 4
+    badge: left
+- id: editing-messages
+  role: none
+  url: /
+  page: how-to/editing/messages
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 配線の引き直し, within: .ribbon-body}
+  - click: {role: button, name: 引き直す}
+  - wait: {css: .statusbar, has_text: 引き直せません}
+  - click: {role: button, name: メッセージを表示}
+  - click: {css: .messages .row, nth: 0}
+  - click: {role: button, name: 元に戻す (Cmd+Z)}
+  - hover:
+      paper: [300, 200]
+  marks:
+  - {role: button, name: メッセージを表示, n: 1, badge: left}
+  - {css: .messages .head .badge, nth: 1, n: 2, badge: top}
+  - {role: button, name: コピー, within: .messages, n: 4, badge: top}
+- id: editing-properties
+  role: none
+  url: /
+  page: how-to/editing/properties
+  project: samples/02-self-holding-relay.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [60, 60, 320, 200]
+  - click: {device: L1}
+  marks:
+  - {device: L1, n: 1, badge: left}
+  - {css: .main-row > aside.panel .prow, has_text: 機能ラベル, nth: 0, n: 2, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 3, badge: left}
+- id: editing-properties-multi
+  role: none
+  url: /
+  page: how-to/editing/properties
+  project: samples/04-motor-starter.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {device: L1}
+  - click: {device: L2}
+    modifiers: [Shift]
+  - wait: {css: .main-row > aside.panel, has_text: 対象}
+  marks:
+  - {css: .main-row > aside.panel .panel-head, n: 1}
+  - {css: .main-row > aside.panel .prow, has_text: 対象, nth: 0, n: 2, badge: left}
+  - {css: .main-row > aside.panel .prow, has_text: 型番, nth: 0, n: 3, badge: left}
+- id: editing-reference
+  role: none
+  url: /
+  page: how-to/editing/reference
+  project: samples/04-motor-starter.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {device: K1, symbol: relay_contact_no, nth: 0}
+  - wait: {css: .main-row > aside.panel, has_text: 変更の対象}
+  marks:
+  - {css: .main-row > aside.panel .prow, has_text: 参照記号, nth: 0, n: 2, badge: left}
+  - {role: button, name: 適用, within: .main-row > aside.panel, n: 3, badge: left}
+- id: editing-reference-renumber
+  role: none
+  url: /
+  page: how-to/editing/reference
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 参照記号の振り直し, within: .ribbon-body}
+  - wait: {css: .dialog table}
+  marks:
+  - {css: .dialog table, n: 3, badge: left}
+  - {role: button, name: 振り直す, within: .dialog, n: 4, badge: left}
+- id: editing-reference-format
+  role: none
+  url: /
+  page: how-to/editing/reference
+  project: samples/04-motor-starter.mdkproj
+  clip: .dialog
+  clip_pad: 40
+  steps:
+  - click: {role: button, name: プロジェクト, within: .ribbon-tabs}
+  - click: {role: button, name: 参照記号の形式, within: .ribbon-body}
+  - click: {text: 機能と位置を付ける, within: .dialog}
+  marks:
+  - {css: .dialog label, has_text: 機能と位置を付ける, n: 2, badge: left}
+  - {role: button, name: 保存, within: .dialog, n: 3, badge: left}
+- id: editing-search
+  role: none
+  url: /
+  page: how-to/editing/search
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - {press: Control+f}
+  - fill: {css: .search-bar input}
+    value: K1
+  - wait: {css: .center-col .panel button.row}
+  marks:
+  - {css: .search-bar input, n: 2, badge: left}
+  - {css: .search-bar, n: 3, badge: top}
+  - {css: .center-col .panel button.row, nth: 0, n: 4, badge: left}
+- id: editing-select
+  role: none
+  url: /
+  page: how-to/editing/select-move-delete
+  project: samples/02-self-holding-relay.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [60, 60, 320, 200]
+  - click: {device: PB2}
+  marks:
+  - {role: button, name: 回路図, within: .ribbon-tabs, n: 1}
+  - {role: button, name: 選択, within: .ribbon-body, n: 2}
+  - {device: PB2, n: 3, badge: left}
+- id: editing-selected
+  role: none
+  url: /
+  page: how-to/editing/select-move-delete
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [60, 60, 320, 200]
+  - drag: {device: L1}
+    to:
+      paper: [250, 180]
+  - wait: {css: .titlebar, has_text: 未保存の変更があります}
+  marks:
+  - {device: L1, n: 3, badge: left}
+- id: editing-rotate
+  role: none
+  url: /
+  page: how-to/editing/select-move-delete
+  project: samples/02-self-holding-relay.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {device: PB2}
+  marks:
+  - {role: button, name: 回転, within: .ribbon-body, n: 3, badge: top}
+- id: editing-shapes
+  role: none
+  url: /
+  page: how-to/editing/shapes
+  project: samples/02-self-holding-relay.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - view:
+      paper: [60, 30, 320, 210]
+  - click: {role: button, name: 矩形, within: .ribbon-body}
+  - drag:
+      paper: [105, 75]
+    to:
+      paper: [215, 130]
+  - {press: Escape}
+  marks:
+  - {role: button, name: 回路図, within: .ribbon-tabs, n: 1}
+  - {role: button, name: 矩形, within: .ribbon-body, n: 2}
+  - paper: [105, 75, 215, 130]
+    n: 3
+    badge: left
+- id: editing-shapes-properties
+  role: none
+  url: /
+  page: how-to/editing/shapes
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 矩形, within: .ribbon-body}
+  - drag:
+      paper: [105, 75]
+    to:
+      paper: [215, 130]
+  - {press: Escape}
+  - click:
+      paper: [105, 100]
+  - wait: {css: .main-row > aside.panel, has_text: 線幅}
+- id: editing-text
+  role: none
+  url: /
+  page: how-to/editing/text
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 文字, within: .ribbon-body}
+  - view:
+      paper: [60, 40, 320, 240]
+  - click:
+      paper: [130, 200]
+  - fill: {css: '.canvas-wrap input, .canvas-wrap textarea'}
+    value: 運転表示回路
+  marks:
+  - {css: '.canvas-wrap input, .canvas-wrap textarea', n: 4}
+- id: editing-text-properties
+  role: none
+  url: /
+  page: how-to/editing/text
+  project: samples/02-self-holding-relay.mdkproj
+  clip: .main-row > aside.panel
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {role: button, name: 文字, within: .ribbon-body}
+  - click:
+      paper: [130, 200]
+  - fill: {css: '.canvas-wrap input, .canvas-wrap textarea'}
+    value: 運転表示回路
+  - {press: Enter}
+  - wait: {css: .titlebar, has_text: 未保存の変更があります}
+  - {press: Escape}
+  - click:
+      paper: [134, 199.5]
+  - wait: {css: .main-row > aside.panel, has_text: 文字高}
+- id: editing-text-positions
+  role: none
+  url: /
+  page: how-to/editing/text-positions
+  project: samples/04-motor-starter.mdkproj
+  clip: .canvas-wrap
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - view:
+      paper: [40, 40, 130, 215]
+- id: editing-undo-buttons
+  role: none
+  url: /
+  page: how-to/editing/undo-redo
+  project: samples/02-self-holding-relay.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+  - click: {device: PB2}
+  - {press: ArrowUp}
+  - {press: ArrowUp}
+  - {press: Meta+z}
+  - wait: {css: '.titlebar button[title^="やり直し"]:not([disabled])'}
+  marks:
+  - {role: button, name: 元に戻す (Cmd+Z), n: 1, badge: bottom}
+  - {role: button, name: やり直し (Cmd+Shift+Z), n: 2, badge: right}
+- id: editing-view-tab
+  role: none
+  url: /
+  page: how-to/editing/view-classes
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 表示, within: .ribbon-tabs}
+  - click: {role: button, name: 線番, within: .ribbon-body}
+  marks:
+  - {role: button, name: 表示, within: .ribbon-tabs, n: 1}
+  - {role: button, name: 線番, within: .ribbon-body, n: 2, badge: top}
+- id: editing-zoom-window
+  role: none
+  url: /
+  page: how-to/editing/zoom-pan
+  project: samples/04-motor-starter.mdkproj
+  steps:
+  - click: {role: tab, name: エージェント}
+  - click: {role: button, name: パネルを折りたたむ}
+  - click: {role: button, name: 表示, within: .ribbon-tabs}
+  - click: {role: button, name: 窓ズーム, within: .ribbon-body}
+  marks:
+  - {role: button, name: 表示, within: .ribbon-tabs, n: 1}
+  - {role: button, name: 窓ズーム, within: .ribbon-body, n: 2}
+  - paper: [195, 70, 395, 135]
+    n: 3
+- id: editing-zoom-list
+  role: none
+  url: /
+  page: how-to/editing/zoom-pan
+  project: samples/04-motor-starter.mdkproj
+  clip: .zoom-menu
+  clip_pad: 8
+  steps:
+  - click: {css: .statusbar button.zval}
+- id: editing-ribbon-home
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: ホーム, within: .ribbon-tabs}
+- id: editing-ribbon-project
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: プロジェクト, within: .ribbon-tabs}
+- id: editing-ribbon-schematic
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 回路図, within: .ribbon-tabs}
+- id: editing-ribbon-panel
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {css: .file-tabs button.tab, has_text: 盤レイアウト}
+  - click: {role: button, name: パネル, within: .ribbon-tabs}
+- id: editing-ribbon-report
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: レポート, within: .ribbon-tabs}
+- id: editing-ribbon-io
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 読み込み/書き出し, within: .ribbon-tabs}
+- id: editing-ribbon-view
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 表示, within: .ribbon-tabs}
+- id: editing-ribbon-manage
+  role: none
+  url: /
+  page: reference/screen
+  project: samples/10-conveyor-panel.mdkproj
+  clip: .ribbon
+  clip_pad: 0
+  steps:
+  - click: {role: button, name: 管理, within: .ribbon-tabs}
+- {id: editing-project-panel, role: none, url: /, page: reference/screen, project: samples/10-conveyor-panel.mdkproj, clip: .left-panel, clip_pad: 0}
+- {id: editing-statusbar, role: none, url: /, page: reference/screen, project: samples/04-motor-starter.mdkproj, clip: .statusbar, clip_pad: 0}

@@ -1,62 +1,92 @@
 # agent の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 撮影用の環境にはサインイン済みのAIプロバイダーが無いので、回答中・回答後・履歴・使用量の状態は script で
+# チャットの状態 (chatストア) に架空の発言と回答を入れて作る。AIへの送信はしない。APIキーは入力しない。
+# 設定の画面の2枚は、撮影環境だけに出るキーチェーンの警告を消してから撮る。
+# 整え案の比較は、シートの複製と指標の計算だけをアプリに実行させ、案の回答は待たない (送信しない)。
 - id: agent-provider-settings
-  role: none
   url: /
   page: how-to/agent/choose-provider
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 30
   steps:
     - {click: {role: "button", name: "設定"}}
-    - {wait: {css: "#agent-provider"}}
-  marks:
-    - {role: "button", name: "エージェント", within: ".dialog", n: 2}
-    - {css: "#agent-provider", n: 3}
-# APIキーが保存されていない環境で撮る (保存済みだと入力欄と［保存］が出ない)
-- id: agent-credentials-apikey
-  role: none
-  url: /
-  page: how-to/agent/set-credentials
-  steps:
-    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "エージェント", within: ".dialog"}}
     - {select: {css: "#agent-provider"}, value: "Anthropic Claude (APIキー)"}
     - {wait: {css: "#api-key"}}
+    - {script: "await new Promise((r) => setTimeout(r, 1500)); (await load('/src/stores/settings.ts')).useSettingsStore().keychainError = null;"}
   marks:
-    - {css: "#api-key", n: 2}
+    - {role: "button", name: "エージェント", within: ".dialog", n: 2, badge: left}
+    - {css: "#agent-provider", n: 3, badge: left}
+- id: agent-credentials-apikey
+  url: /
+  page: how-to/agent/set-credentials
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "エージェント", within: ".dialog"}}
+    - {select: {css: "#agent-provider"}, value: "Anthropic Claude (APIキー)"}
+    - {wait: {css: "#api-key"}}
+    - {script: "await new Promise((r) => setTimeout(r, 1500)); (await load('/src/stores/settings.ts')).useSettingsStore().keychainError = null;"}
+  marks:
+    - {css: "#api-key", n: 2, badge: left}
     - {role: "button", name: "保存", within: ".dialog", n: 3}
 - id: agent-ask-panel
-  role: none
   url: /
   page: how-to/agent/ask
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
     - {fill: {css: ".dock textarea"}, value: "制御回路シートの24V系にヒューズを追加して"}
   marks:
-    - {role: "tab", name: "エージェント", n: 1}
+    - {role: "tab", name: "エージェント", n: 1, badge: top}
     - {css: ".dock textarea", n: 2}
     - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 3}
 - id: agent-ask-context
-  role: none
   url: /
   page: how-to/agent/ask
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {click: {device: "K1", symbol: "relay_coil"}}
     - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
   marks:
-    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 2}
-    - {role: "button", name: "図面から追加... (シート/選択範囲)", n: 3}
+    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 2, badge: bottom}
+    - {role: "button", name: "図面から追加... (シート/選択範囲)", n: 3, badge: left}
+- id: agent-ask-result
+  url: /
+  page: how-to/agent/ask
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const chat = (await load('/src/stores/chat.ts')).useChatStore(); const C = '11111111-1111-4111-8111-111111111111'; const add = (id, text) => chat.conversations.push({id, session_id: null, model: null, updated_at: Date.now(), messages: [{turn_id: '', role: 'user', text, tool_calls: [], applied_revisions: {start: 0, end: 0}, applied_undo_depth: {start: 0, end: 0}, error: null, usage: null, streaming: false, undone: false, attachments: [], blocks: [], thinking_started_at: null}]}); const ev = (event, id = C) => chat.applyAgentEvent({conversation_id: id, event}); add(C, '制御回路シートの24V系にヒューズを追加して'); chat.activeId = C; ev({type: 'tool_use_started', id: 't1', tool: 'mcp__madakecad__get_project', input: {}}); ev({type: 'tool_use_finished', id: 't1', tool: 'mcp__madakecad__get_project', is_error: false, output: '{}'}); ev({type: 'text_delta', text: '24V系の電源の直後にヒューズF1を追加しました。'}); ev({type: 'turn_completed', result: '', usage: {input_tokens: 9800, output_tokens: 2545, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, total_cost_usd: null}}); ev({type: 'turn_applied', start_revision: 1, end_revision: 3, start_undo_depth: 0, end_undo_depth: 2, live_edits: 2});"}
 - id: agent-attach-chips
-  role: none
   url: /
   page: how-to/agent/attach
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
     - {click: {role: "button", name: "コンテキストに追加", within: ".dock"}}
-    - {upload: {role: "button", name: "画像/ファイルを追加... (データシートPDF等)"}, value: "../src-tauri/icons/128x128.png"}
+    - {upload: {role: "button", name: "画像/ファイルを追加... (データシートPDF等)"}, value: "samples/09-plc-io-PLC1.csv"}
+    - {fill: {css: ".dock textarea"}, value: "添付の表の内容でI/O割付表を作成して"}
   marks:
-    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 1}
+    - {role: "button", name: "コンテキストに追加", within: ".dock", n: 1, badge: bottom}
     - {role: "button", name: "送信 (Cmd+Enter)", within: ".dock", n: 4}
 - id: agent-tidy-menu
-  role: none
   url: /
   page: how-to/agent/tidy
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
     - {click: {role: "button", name: "整える", within: ".dock"}}
@@ -64,9 +94,11 @@
     - {role: "button", name: "整える", within: ".dock", n: 2}
     - {role: "button", name: "配置整理", within: ".dock", n: 3}
 - id: agent-variants-start
-  role: none
   url: /
   page: how-to/agent/variants
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
     - {click: {role: "button", name: "整える", within: ".dock"}}
@@ -76,51 +108,62 @@
     - {role: "button", name: "3", within: ".dock", n: 2}
     - {role: "button", name: "配置整理", within: ".dock", n: 3}
 - id: agent-variants-panel
-  role: none
   url: /
   page: how-to/agent/variants
-  manual: "使えるAIプロバイダーで実行してから撮る (整え案を2件以上で実行し、比較の欄を表示する)"
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".center-col"
+  clip_pad: 20
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const v = (await load('/src/stores/variants.ts')).useVariantsStore(); const doc = (await load('/src/stores/document.ts')).useDocumentStore(); const {ipc} = await load('/src/ipc.ts'); const sheet = doc.activeSheet; const started = await ipc.startVariants(sheet.id, 3); doc.applyEdit(started.patch); v.run = {mode: 'layout', originalSheetId: sheet.id, originalDigest: started.run.original_digest ?? '', variants: started.run.variants.map((i) => ({...i, conversationId: 'done-' + i.label, metrics: null})), baseline: null}; v.panelOpen = true; await v.refreshMetrics();"}
+    - {wait: {text: "この案を採用"}}
   marks:
-    - {role: "button", name: "表示", within: ".center-col .panel", n: 1}
-    - {role: "button", name: "この案を採用", within: ".center-col .panel", n: 2}
-# 会話履歴には、このMacの実際の会話が表示される。撮った画像をコミットする前に内容を確認する
+    - {role: "button", name: "表示", within: ".center-col .panel", nth: 0, n: 1, badge: left}
+    - {role: "button", name: "この案を採用", within: ".center-col .panel", nth: 2, n: 2, badge: bottom}
 - id: agent-history-popup
-  role: none
   url: /
   page: how-to/agent/history
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const chat = (await load('/src/stores/chat.ts')).useChatStore(); const C = '11111111-1111-4111-8111-111111111111'; const add = (id, text) => chat.conversations.push({id, session_id: null, model: null, updated_at: Date.now(), messages: [{turn_id: '', role: 'user', text, tool_calls: [], applied_revisions: {start: 0, end: 0}, applied_undo_depth: {start: 0, end: 0}, error: null, usage: null, streaming: false, undone: false, attachments: [], blocks: [], thinking_started_at: null}]}); const ev = (event, id = C) => chat.applyAgentEvent({conversation_id: id, event}); add('22222222-2222-4222-8222-222222222222', 'ランプの表示名を整えて'); add('33333333-3333-4333-8333-333333333333', '自己保持回路の動作を説明して'); add(C, '制御回路シートの24V系にヒューズを追加して'); chat.activeId = C;"}
     - {click: {role: "button", name: "履歴"}}
   marks:
     - {role: "button", name: "履歴", n: 2}
-    - {role: "button", name: "新規会話", n: 3}
+    - {role: "button", name: "新規会話", n: 3, badge: left}
 - id: agent-usage-badge
-  role: none
   url: /
   page: how-to/agent/usage
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const chat = (await load('/src/stores/chat.ts')).useChatStore(); const C = '11111111-1111-4111-8111-111111111111'; const add = (id, text) => chat.conversations.push({id, session_id: null, model: null, updated_at: Date.now(), messages: [{turn_id: '', role: 'user', text, tool_calls: [], applied_revisions: {start: 0, end: 0}, applied_undo_depth: {start: 0, end: 0}, error: null, usage: null, streaming: false, undone: false, attachments: [], blocks: [], thinking_started_at: null}]}); const ev = (event, id = C) => chat.applyAgentEvent({conversation_id: id, event}); add(C, '制御回路シートの24V系にヒューズを追加して'); chat.activeId = C; ev({type: 'tool_use_started', id: 't1', tool: 'mcp__madakecad__get_project', input: {}}); ev({type: 'tool_use_finished', id: 't1', tool: 'mcp__madakecad__get_project', is_error: false, output: '{}'}); ev({type: 'text_delta', text: '24V系の電源の直後にヒューズF1を追加しました。'}); ev({type: 'turn_completed', result: '', usage: {input_tokens: 9800, output_tokens: 2545, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, total_cost_usd: null}}); ev({type: 'turn_applied', start_revision: 1, end_revision: 3, start_undo_depth: 0, end_undo_depth: 2, live_edits: 2});"}
   marks:
-    - {css: ".dock .token", n: 1}
+    - {css: ".dock .token", n: 1, badge: bottom}
 - id: agent-stop-button
-  role: none
   url: /
   page: how-to/agent/stop
-  manual: "使えるAIプロバイダーで実行してから撮る (応答の途中で撮る)"
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const chat = (await load('/src/stores/chat.ts')).useChatStore(); const C = '11111111-1111-4111-8111-111111111111'; const add = (id, text) => chat.conversations.push({id, session_id: null, model: null, updated_at: Date.now(), messages: [{turn_id: '', role: 'user', text, tool_calls: [], applied_revisions: {start: 0, end: 0}, applied_undo_depth: {start: 0, end: 0}, error: null, usage: null, streaming: false, undone: false, attachments: [], blocks: [], thinking_started_at: null}]}); const ev = (event, id = C) => chat.applyAgentEvent({conversation_id: id, event}); add(C, '制御回路シートの24V系にヒューズを追加して'); chat.activeId = C; ev({type: 'tool_use_started', id: 't1', tool: 'mcp__madakecad__get_project', input: {}}); ev({type: 'tool_use_finished', id: 't1', tool: 'mcp__madakecad__get_project', is_error: false, output: '{}'}); ev({type: 'text_delta', text: '回路のつながりを確認しています。'});"}
   marks:
     - {role: "button", name: "停止", within: ".dock", n: 1}
 - id: agent-undo-button
-  role: none
   url: /
   page: how-to/agent/undo
-  manual: "使えるAIプロバイダーで実行してから撮る (図面を編集する指示を1回実行する)"
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".left-panel"
+  clip_pad: 30
   steps:
     - {click: {role: "tab", name: "エージェント"}}
+    - {script: "const chat = (await load('/src/stores/chat.ts')).useChatStore(); const C = '11111111-1111-4111-8111-111111111111'; const add = (id, text) => chat.conversations.push({id, session_id: null, model: null, updated_at: Date.now(), messages: [{turn_id: '', role: 'user', text, tool_calls: [], applied_revisions: {start: 0, end: 0}, applied_undo_depth: {start: 0, end: 0}, error: null, usage: null, streaming: false, undone: false, attachments: [], blocks: [], thinking_started_at: null}]}); const ev = (event, id = C) => chat.applyAgentEvent({conversation_id: id, event}); add(C, '制御回路シートの24V系にヒューズを追加して'); chat.activeId = C; ev({type: 'tool_use_started', id: 't1', tool: 'mcp__madakecad__get_project', input: {}}); ev({type: 'tool_use_finished', id: 't1', tool: 'mcp__madakecad__get_project', is_error: false, output: '{}'}); ev({type: 'text_delta', text: '24V系の電源の直後にヒューズF1を追加しました。'}); ev({type: 'turn_completed', result: '', usage: {input_tokens: 9800, output_tokens: 2545, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, total_cost_usd: null}}); ev({type: 'turn_applied', start_revision: 1, end_revision: 3, start_undo_depth: 0, end_undo_depth: 2, live_edits: 2});"}
     - {wait: {text: "図面に適用済み", within: ".dock"}}
   marks:
-    - {role: "button", name: "元に戻す", within: ".dock", nth: -1, n: 1}
-
+    - {role: "button", name: "元に戻す", within: ".dock", nth: -1, n: 1, badge: right}

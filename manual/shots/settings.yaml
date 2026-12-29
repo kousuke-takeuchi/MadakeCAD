@@ -1,0 +1,112 @@
+# settings の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 設定の変更は画面の中だけで、アプリの設定ファイルは書き換えない。
+# ブラウザ表示では［アップデート］が「ブラウザ検証モードでは更新を確認しません」になるため、
+# 配布版と同じ状態をストアに入れて表示する (バージョン 0.1.0 は package.json の version)
+- id: settings-dialog
+  role: none
+  url: /
+  page: how-to/settings/general-settings
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        Object.assign(stores.get("updates"), { support: "supported", currentVersion: "0.1.0", status: "idle", available: null });
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2, badge: left}
+    - {css: ".dialog .content .group", nth: 1, n: 3, badge: left}
+    - {role: "button", name: "OK", within: ".dialog", n: 4, badge: top}
+- id: settings-language
+  role: none
+  url: /
+  page: how-to/settings/language
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        Object.assign(stores.get("updates"), { support: "supported", currentVersion: "0.1.0", status: "idle", available: null });
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2, badge: left}
+    - {css: "#ui-language", n: 3, badge: right}
+    - {role: "button", name: "OK", within: ".dialog", n: 4, badge: top}
+- id: settings-update
+  role: none
+  url: /
+  page: how-to/settings/update
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        Object.assign(stores.get("updates"), { support: "supported", currentVersion: "0.1.0", status: "idle", available: null });
+  marks:
+    - {role: "button", name: "一般", within: ".dialog", n: 2, badge: left}
+    - {role: "button", name: "今すぐ確認", within: ".dialog", n: 3, badge: left}
+# 新しいバージョン 0.2.0 は架空
+- id: settings-update-available
+  role: none
+  url: /
+  page: how-to/settings/update
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "設定"}}
+    - {click: {role: "button", name: "一般", within: ".dialog"}}
+    - {wait: {css: "#ui-language"}}
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        Object.assign(stores.get("updates"), { support: "supported", currentVersion: "0.1.0", status: "available", available: { version: "0.2.0", date: null, notes: "" } });
+  marks:
+    - {role: "button", name: "更新して再起動", within: ".dialog", n: 4, badge: bottom}
+- id: settings-update-notice
+  role: none
+  url: /
+  page: how-to/settings/update
+  project: samples/04-motor-starter.mdkproj
+  clip: ".notice"
+  clip_pad: 40
+  steps:
+    - script: |
+        const stores = document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s;
+        Object.assign(stores.get("updates"), { support: "supported", currentVersion: "0.1.0", status: "available", available: { version: "0.2.0", date: null, notes: "" }, foundAtStartup: true, dismissedVersion: null });
+    - {wait: {css: ".notice"}}
+  marks: []
+- id: settings-electrical-ribbon
+  role: none
+  url: /
+  page: how-to/settings/electrical
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "電気の設定...", within: ".ribbon-body", n: 1, badge: bottom}
+- id: settings-electrical-dialog
+  role: none
+  url: /
+  page: how-to/settings/electrical
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "電気の設定...", within: ".ribbon-body"}}
+    - {wait: {css: "#es-reduction"}}
+  marks:
+    - {css: "#es-reduction", n: 2, badge: left}
+    - {role: "button", name: "適用", within: ".dialog", n: 3, badge: top}
