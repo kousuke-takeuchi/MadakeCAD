@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7350仕様項目**。
+全6領域・**7360仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5825,6 +5825,7 @@
 
 - 回路マクロの保存では、欄の名前をプロパティと同じ表示名で出し、表示名のない属性はそのまま出す <sub>`names of attributes on screen`</sub>
 - 計算ケースの条件は、属性の内部の名前ではなく表示名で示す <sub>`names of attributes on screen`</sub>
+- 計算ケースの値の欄は表示名で示し、条件の入力欄で使う属性の名前はツールチップで示す <sub>`names of attributes on screen`</sub>
 
 ### autoDialogs
 
@@ -6103,6 +6104,10 @@
 - 外から図面が変わっても、同じ部品を選んでいる間は適用していない入力が残る <sub>`typed electrical values`</sub>
 - 選択を変えると、適用していない入力は捨てる <sub>`typed electrical values`</sub>
 - 適用できた入力は消し、次の適用で同じ値を送り直さない <sub>`typed electrical values`</sub>
+- 続けて2回適用しても、同じ値は1回だけ送る <sub>`typed electrical values`</sub>
+- 図面の値を読めずに適用できなかった入力は、消さずに残す <sub>`typed electrical values`</sub>
+- 図面の値に戻した欄は入力していない欄になり、後から変わった図面の値を上書きしない <sub>`typed electrical values`</sub>
+- 部品の値に戻したあとは、破棄した入力ではなく図面の値で表示を読み直す <sub>`typed electrical values`</sub>
 - ケーブルは何も変えていないと［適用］を押せず、変えると押せて、戻すとまた押せない <sub>`apply button of a cable`</sub>
 
 ### panelEditOrder
@@ -6110,6 +6115,10 @@
 - 作図領域の入力欄の確定は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 - 文字のプロパティの変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 - プロパティの［適用］は前の編集が終わってから送り、その間に動いた配線の位置は戻さない <sub>`panel edits keep their turn`</sub>
+- 入力していない欄は、待つ間に前の編集やエージェントが変えた値のまま残す <sub>`panel edits keep their turn`</sub>
+- ほかの操作で変わったデバイスの位置を欄に反映し、型番だけを変えた適用で元に戻さない <sub>`panel edits keep their turn`</sub>
+- ネットラベルの［適用］を続けて2回押しても、変更は1回だけ送る <sub>`panel edits keep their turn`</sub>
+- 前の編集が失敗しても、待っていた適用は送る <sub>`panel edits keep their turn`</sub>
 - シートの注記文字高の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 - 複数の配線の線色の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 - 参照記号の確定の切り替えは、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
@@ -6589,6 +6598,7 @@
 
 - 番号も状態も変えていなければ何も送らない <sub>`planNumberApply`</sub>
 - 番号を打ち替えると、手動の番号としてネットに付ける <sub>`planNumberApply`</sub>
+- 続けて押した2回目の適用は、もう図面がその番号か状態になっていれば何も送らない <sub>`planNumberApply`</sub>
 - 番号と状態を一緒に変えると、選んだ状態で付ける <sub>`planNumberApply`</sub>
 - ほかのネットで使っている番号は、重複を許可するまで送らない <sub>`planNumberApply`</sub>
 - 確定した番号の変更は確認を求め、状態は確定のまま <sub>`planNumberApply`</sub>

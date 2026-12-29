@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7350 specification clauses** across 6 areas.
+**7360 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5825,6 +5825,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - names the fields of a macro the way the properties panel does <sub>`names of attributes on screen`</sub>
 - shows a changed value of a study case with the display name of the attribute <sub>`names of attributes on screen`</sub>
+- shows the attribute name to type into the condition field as the tooltip of a value <sub>`names of attributes on screen`</sub>
 
 ### autoDialogs
 
@@ -6103,6 +6104,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps a typed value when the drawing changes from outside while the same part stays selected <sub>`typed electrical values`</sub>
 - drops a typed value when the selection changes <sub>`typed electrical values`</sub>
 - forgets the values that were applied <sub>`typed electrical values`</sub>
+- sends the values once when Apply is pressed twice in a row <sub>`typed electrical values`</sub>
+- keeps a typed value when the values of the drawing could not be read <sub>`typed electrical values`</sub>
+- treats a field typed back to the value of the drawing as not typed <sub>`typed electrical values`</sub>
+- reads the section again without the dropped value after going back to the part's value <sub>`typed electrical values`</sub>
 - is disabled until something of the cable is changed <sub>`apply button of a cable`</sub>
 
 ### panelEditOrder
@@ -6110,6 +6115,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sends the text typed on the drawing after the edit before it <sub>`panel edits keep their turn`</sub>
 - sends a change of the text properties after the edit before it <sub>`panel edits keep their turn`</sub>
 - applies the panel after the edit before it, without undoing what that edit moved <sub>`panel edits keep their turn`</sub>
+- sends only the fields that were typed, keeping what changed in the others meanwhile <sub>`panel edits keep their turn`</sub>
+- shows a location changed elsewhere and does not put the old one back <sub>`panel edits keep their turn`</sub>
+- sends a net label change once when Apply is pressed twice in a row <sub>`panel edits keep their turn`</sub>
+- still applies the panel when the edit before it fails <sub>`panel edits keep their turn`</sub>
 - sends the note text height after the edit before it <sub>`panel edits keep their turn`</sub>
 - sends a change to several wires after the edit before it <sub>`panel edits keep their turn`</sub>
 - sends the fixed reference switch after the edit before it <sub>`panel edits keep their turn`</sub>
@@ -6589,6 +6598,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - sends nothing when neither the number nor the state changes <sub>`planNumberApply`</sub>
 - sets a typed number as a manual number <sub>`planNumberApply`</sub>
+- sends nothing when the drawing already has the number or the state, as on a second press <sub>`planNumberApply`</sub>
 - uses the chosen state when the number and the state both change <sub>`planNumberApply`</sub>
 - holds a duplicate number until duplicates are allowed <sub>`planNumberApply`</sub>
 - asks before changing an issued number and keeps it issued <sub>`planNumberApply`</sub>
