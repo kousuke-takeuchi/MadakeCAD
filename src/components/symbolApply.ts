@@ -89,7 +89,7 @@ function ratingMessage(
  * 2回目は反映済みの内容と同じになり、何も送らない。
  */
 export function createSymbolApply(deps: SymbolApplyDeps) {
-  async function run(sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[]): Promise<void> {
+  async function run(sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[], applied: () => void): Promise<void> {
     let entity = deps.find(sheetId, entityId);
     if (!entity) return;
     let newPartSearch: Promise<Part | null> | undefined;
@@ -166,7 +166,7 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
       }
       commands.push(...extra);
     }
-    if (!commands.length) return;
+    if (!commands.length) return applied();
 
     // 同時に入力した項目は、いま決めた値なので知らせない
     const entering = new Set(extra.flatMap((c) => (c.type === "set_device_electrical" ? Object.keys(c.values) : [])));
@@ -193,6 +193,7 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
       const state = deps.t(edited.deviceBlock ? "relay.deviceBlockOn" : "relay.deviceBlockOff");
       deps.log(deps.t("relay.deviceBlockChangedLog", { reference: edited.reference.trim(), state }));
     }
+    applied();
     const message = ratingMessage(base, attrs, target, reference, deps.t);
     if (message) deps.log(message);
     if (keptFields.length) {
@@ -202,8 +203,9 @@ export function createSymbolApply(deps: SymbolApplyDeps) {
   }
 
   let last: Promise<void> = Promise.resolve();
-  return (sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[] = []): Promise<void> => {
-    last = last.then(() => run(sheetId, entityId, edited, extra));
+  /** `applied`は、反映できたとき (送る変更がないときを含む) に呼ぶ。 */
+  return (sheetId: string, entityId: string, edited: SymbolEdit, extra: Command[] = [], applied: () => void = () => {}): Promise<void> => {
+    last = last.then(() => run(sheetId, entityId, edited, extra, applied));
     return last;
   };
 }

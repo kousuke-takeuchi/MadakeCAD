@@ -7,6 +7,7 @@ import type { Entity } from "../ipc";
 import { useDeviceReferenceStore } from "../stores/deviceReference";
 import { useDocumentStore } from "../stores/document";
 import { productOf, referenceState, type Aspects, type ReferenceScope } from "./deviceReference";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{ entity: Extract<Entity, { kind: "symbol" }>; aspects?: Aspects }>();
 const reference = defineModel<string>({ required: true });
@@ -30,7 +31,8 @@ function message(m: { key: string; values: Record<string, unknown> }): string {
 async function setFixed(event: Event) {
   if (!device.value) return;
   const tag_fixed = (event.target as HTMLInputElement).checked;
-  await store.execute({ type: "update_device", id: device.value.id, tag_fixed });
+  const id = device.value.id;
+  await store.inOrder(() => store.execute({ type: "update_device", id, tag_fixed }));
 }
 
 const input = ref<HTMLInputElement | null>(null);
@@ -50,7 +52,7 @@ onMounted(focus);
   <div class="prow">
     <span class="plabel">{{ t("properties.reference") }}</span>
     <span class="pvalue">
-      <input ref="input" v-model="reference" class="bare" data-field="reference" @keyup.enter="emit('enter')" />
+      <input ref="input" v-model="reference" class="bare" data-field="reference" @keydown.enter="onEnter($event, () => emit('enter'))" />
       <span v-if="device?.tag_fixed" class="badge"><Lock :size="9" />{{ t("deviceRef.fixedBadge") }}</span>
     </span>
   </div>

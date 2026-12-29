@@ -19,6 +19,7 @@ use madake_base::pin_wiring::world_dir;
 use madake_base::symbol::{DefIndex, PinDir, SymbolDef};
 use madake_base::tidy::{crossing_issues, home_text_boxes, symbol_bounds, Rect, TextKind};
 
+mod defects;
 mod keep;
 
 /// 経路探索の設定。
@@ -220,6 +221,22 @@ pub struct RouteGrid {
     v_blocked: Vec<bool>,
     /// ピンとラベルの位置 (引き出し線が他のピンの上を通らないかを調べる)。
     points: Vec<Point>,
+}
+
+/// 引き直しと並べ直しで使う格子。間隔を図面の2.5mmグリッドの倍数へ切り上げる。
+/// これより細かい格子で引くと、配線の曲がりが図面のグリッドから外れる。
+pub(crate) fn on_drawing_grid(opts: &RouteOptions) -> RouteOptions {
+    let grid_mm = (opts.grid_mm / DRAWING_GRID_MM - 1e-9).ceil().max(1.0) * DRAWING_GRID_MM;
+    RouteOptions { grid_mm, ..opts.clone() }
+}
+
+/// 図面のグリッド (ピンの間隔) mm。
+const DRAWING_GRID_MM: f64 = 2.5;
+
+/// 点が図面のグリッドの上にあるか。
+pub(crate) fn on_drawing_point(p: Point) -> bool {
+    let on = |v: f64| (v / DRAWING_GRID_MM - (v / DRAWING_GRID_MM).round()).abs() * DRAWING_GRID_MM < CONNECT_EPS;
+    on(p.x) && on(p.y)
 }
 
 /// ピンから格子点までの引き出し線。
@@ -787,6 +804,9 @@ pub const SAME_ROUTE_REASON: &str = "the current route is already as good";
 /// 引き直すと配線の交差が増えるので、残したかたまりの理由。
 pub const MORE_CROSSINGS_REASON: &str = "the new route would cross more wires; the old wires are kept";
 
+/// 引き直すと曲がりが増えるので、残したかたまりの理由。
+pub const MORE_BENDS_REASON: &str = "the new route would have more bends; the old wires are kept";
+
 /// 引き直しの設定。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
@@ -797,6 +817,9 @@ pub struct RerouteOptions {
     pub wires: Vec<EntityId>,
     /// 経路探索の設定。
     pub route: RouteOptions,
+    /// かたまりごとに、今の形と新しい経路を 欠陥 ([`defects`])・交差・曲がり・長さ の順に比べ、今より悪くなる経路は使わない。
+    /// 利用者の操作はこれを立てる。
+    pub keep_simpler: bool,
 }
 
 /// 引き直しの計画。図面は書き換えず、消すものと足すものだけを返す。
@@ -1696,6 +1719,34 @@ fn crossings(sheet: &Sheet, defs: &[SymbolDef]) -> (usize, HashMap<EntityId, usi
     (spots.len(), by_wire)
 }
 
+/// 配線のかたまりの曲がり角の数。配線の分け方によらないように、全部の線を頂点で切って重ね、
+/// 線が2本だけ出ていて一直線でない点を数える。斜めの線分があればNone (直角に直すと必ず曲がりが増えるので比べない)。
+pub(crate) fn corners(lines: &[&[Point]]) -> Option<usize> {
+    let vertices: Vec<Point> = lines.iter().flat_map(|l| l.iter().copied()).collect();
+    let mut near: HashMap<(i64, i64), std::collections::BTreeSet<(i64, i64)>> = HashMap::new();
+    for s in lines.iter().flat_map(|l| l.windows(2)) {
+        let (a, b) = (s[0], s[1]);
+        if (a.x - b.x).abs() > CONNECT_EPS && (a.y - b.y).abs() > CONNECT_EPS {
+            return None;
+        }
+        let mut stops: Vec<Point> = vertices.iter().copied().filter(|q| madake_base::netlist::segment_distance(q, &a, &b) < CONNECT_EPS).collect();
+        stops.extend([a, b]);
+        stops.sort_by(|p, q| a.distance_to(p).total_cmp(&a.distance_to(q)));
+        for w in stops.windows(2) {
+            let (p, q) = (quant(w[0]), quant(w[1]));
+            if p != q {
+                near.entry(p).or_default().insert(q);
+                near.entry(q).or_default().insert(p);
+            }
+        }
+    }
+    let turns = |(p, n): (&(i64, i64), &std::collections::BTreeSet<(i64, i64)>)| {
+        let v: Vec<_> = n.iter().collect();
+        v.len() == 2 && !((v[0].0 == p.0 && v[1].0 == p.0) || (v[0].1 == p.1 && v[1].1 == p.1))
+    };
+    Some(near.iter().filter(|&e| turns(e)).count())
+}
+
 /// シートの配線を、接続を変えずに引き直す計画を作る。図面は書き換えない。
 ///
 /// ネットごと、配線で物理的につながったかたまりごとに、ピン・ネットラベル・ネット名シンボルのピンを
@@ -1707,56 +1758,198 @@ fn crossings(sheet: &Sheet, defs: &[SymbolDef]) -> (usize, HashMap<EntityId, usi
 /// 合わせて、これらを含むかたまりは消さずにそのまま残す。設定が使えない値ならエラー (日本語の理由)。
 ///
 /// 引き直した後の配線の交差が今より増えるときは、交差が増えるかたまりを残して計画し直す。
+/// [`RerouteOptions::keep_simpler`] なら、かたまりごとにも見て、交差・曲がり・長さの順に比べて今より悪くなるものは
+/// 今の形のまま残す (斜めの線があるかたまりは、直角に直すと必ず曲がりが増えるので、曲がりと長さは比べない)。
+/// どちらでも、部品を突き抜ける・別のネットの配線に重なる・別のネットに触れて見える配線 ([`defects`]) は、
+/// それが減る経路があれば、交差や曲がりが増えても引き直す。
+/// 経路の格子は、図面のグリッド (2.5mm) の倍数へ切り上げる ([`on_drawing_grid`])。
 pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected: &[EntityId]) -> Result<ReroutePlan, String> {
-    use std::collections::BTreeSet;
     opts.route.validate()?;
+    let mut plan = plan_pass(sheet, defs, opts, protected);
+    if !opts.keep_simpler {
+        return Ok(plan);
+    }
+    // 残したかたまりがあると、ほかの配線が動いた後にもう一度引くと良くなることがある。
+    // 何も変わらなくなるまで重ねて、1つの計画にまとめる (続けて実行しても何も変わらないように)
+    let mut work = sheet.clone();
+    let mut next = plan.clone();
+    let mut opts = opts.clone();
+    if !opts.nets.is_empty() {
+        // 名前の無いネットの自動の名前は、新しい配線のidで入れ替わる。2回目からは配線で選ぶ
+        let named = extract_netlist(sheet, defs).into_iter().filter(|n| opts.nets.contains(&n.name)).flat_map(|n| n.wire_ids);
+        opts.wires = named.filter(|id| opts.wires.is_empty() || opts.wires.contains(id)).collect();
+        opts.nets.clear();
+    }
+    for _ in 0..MAX_PASSES {
+        if next.remove.is_empty() && next.add.is_empty() {
+            break;
+        }
+        next.remove.iter().for_each(|id| drop(work.entities.remove(id)));
+        work.entities.extend(next.add.iter().map(|e| (e.id(), e.clone())));
+        if !opts.wires.is_empty() {
+            opts.wires.extend(next.add.iter().map(|e| e.id()));
+        }
+        next = plan_pass(&work, defs, &opts, protected);
+    }
+    plan.remove = sheet.entities.keys().filter(|id| !work.entities.contains_key(id)).copied().collect();
+    plan.add = work.entities.iter().filter(|(id, _)| !sheet.entities.contains_key(id)).map(|(_, e)| e.clone()).collect();
+    // 名前と本数は、元の図面の配線で数え直す (後の回で引き直したものは、1回目には残したと数えている)
+    let gone: std::collections::BTreeSet<EntityId> = plan.remove.iter().copied().collect();
+    let nets = extract_netlist(sheet, defs);
+    let changed = |all: bool| -> std::collections::BTreeSet<&str> {
+        let hit = |ids: &[EntityId]| if all { ids.iter().all(|id| gone.contains(id)) } else { ids.iter().any(|id| gone.contains(id)) };
+        nets.iter().filter(|n| !n.wire_ids.is_empty() && hit(&n.wire_ids)).map(|n| n.name.as_str()).collect()
+    };
+    plan.rerouted = changed(false).into_iter().map(str::to_string).collect();
+    let whole = changed(true);
+    plan.unchanged.retain(|(net, _)| !whole.contains(net.as_str()));
+    plan.kept_wires.retain(|id| !gone.contains(id));
+    plan.no_route_wires.retain(|id| !gone.contains(id));
+    let moved = |id: &&EntityId| match sheet.entities.get(id) {
+        Some(Entity::Wire(old)) => !plan.add.iter().any(|e| matches!(e, Entity::Wire(w) if same_line(&w.points, &old.points))),
+        _ => false,
+    };
+    plan.changed_wires = gone.iter().filter(moved).count();
+    Ok(plan)
+}
+
+/// [`plan_reroute`] を重ねる回数の上限。
+const MAX_PASSES: usize = 4;
+
+/// 計画1つと、当てた後の図面の交差と欠陥。
+struct Trial {
+    plan: ReroutePlan,
+    replaced: Replaced,
+    after: Sheet,
+    crossings: (usize, HashMap<EntityId, usize>),
+    defects: defects::Defects,
+}
+
+/// 配線idごとの数の合計。
+fn sum(by_wire: &HashMap<EntityId, usize>, ids: &[EntityId]) -> usize {
+    ids.iter().filter_map(|id| by_wire.get(id)).sum()
+}
+
+/// かたまりの配線の点列。
+fn lines_of<'a>(sheet: &'a Sheet, ids: &[EntityId]) -> Vec<&'a [Point]> {
+    ids.iter().filter_map(|id| if let Some(Entity::Wire(w)) = sheet.entities.get(id) { Some(w.points.as_slice()) } else { None }).collect()
+}
+
+fn length(lines: &[&[Point]]) -> f64 {
+    lines.iter().flat_map(|l| l.windows(2)).map(|s| s[0].distance_to(&s[1])).sum()
+}
+
+/// [`plan_reroute`] を1回分: 引いて、今より悪くなるかたまりを残す。
+fn plan_pass(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected: &[EntityId]) -> ReroutePlan {
+    use std::collections::BTreeSet;
+    let before = crossings(sheet, defs);
+    let faults = defects::find(sheet, defs);
     let with_plan = |held: &BTreeSet<EntityId>| {
         let mut keep = protected.to_vec();
         keep.extend(held);
-        let (plan, replaced) = plan_once(sheet, defs, opts, &keep);
+        let (plan, replaced) = plan_once(sheet, defs, opts, &keep, &faults);
         let mut after = sheet.clone();
         plan.remove.iter().for_each(|id| drop(after.entities.remove(id)));
         after.entities.extend(plan.add.iter().map(|e| (e.id(), e.clone())));
-        let now = crossings(&after, defs);
-        (plan, replaced, now)
+        let (crossings, defects) = (crossings(&after, defs), defects::find(&after, defs));
+        Trial { plan, replaced, after, crossings, defects }
     };
-    let before = crossings(sheet, defs);
     let mut held: BTreeSet<EntityId> = BTreeSet::new();
     let mut planned = with_plan(&held);
     let mut rounds = 0;
+    let mut bent: BTreeSet<EntityId> = BTreeSet::new();
+    // 残すと図面の欠陥が増えるので、残さないと決めたかたまりの配線
+    let mut loose: BTreeSet<EntityId> = BTreeSet::new();
     loop {
-        let (plan, replaced, now) = &mut planned;
+        let (now, flaws) = (&planned.crossings, &planned.defects);
+        // 欠陥が減るかたまりは、交差や曲がりが増えても引き直す
+        let may_hold = |old: &[EntityId], new: &[EntityId]| {
+            sum(&faults.by_wire, old) <= sum(&flaws.by_wire, new) && !old.iter().any(|id| loose.contains(id))
+        };
         if now.0 > before.0 {
             // 交差が最も増えるかたまりを1つ残す。同じ数なら、残したときに交差が最も少なくなるもの
             // (残すかたまりは毎回増えるので終わる)
-            let sum = |by_wire: &HashMap<EntityId, usize>, ids: &[EntityId]| -> i64 { ids.iter().filter_map(|id| by_wire.get(id)).sum::<usize>() as i64 };
-            let more: Vec<(i64, &Vec<EntityId>)> =
-                replaced.iter().map(|(old, new)| (sum(&now.1, new) - sum(&before.1, old), old)).filter(|(d, _)| *d > 0).collect();
+            let more: Vec<(usize, &Vec<EntityId>)> = planned
+                .replaced
+                .iter()
+                .filter(|(old, new)| may_hold(old, new))
+                .map(|(old, new)| (sum(&now.1, new).saturating_sub(sum(&before.1, old)), old))
+                .filter(|(d, _)| *d > 0)
+                .collect();
             let most = more.iter().map(|(d, _)| *d).max().unwrap_or(0);
-            if rounds >= MAX_SINGLE_HOLDS && !more.is_empty() {
-                held.extend(more.iter().flat_map(|(_, old)| old.iter().copied()));
-                planned = with_plan(&held);
-                continue;
-            }
+            let single = rounds < MAX_SINGLE_HOLDS;
             rounds += 1;
-            let tries = more.iter().filter(|(d, _)| *d == most).take(MAX_CROSSING_TRIES).map(|(_, old)| {
-                let held: BTreeSet<EntityId> = held.iter().chain(old.iter()).copied().collect();
+            let sets: Vec<Vec<EntityId>> = if single {
+                more.iter().filter(|(d, _)| *d == most).take(MAX_CROSSING_TRIES).map(|(_, old)| (*old).clone()).collect()
+            } else if more.is_empty() {
+                Vec::new()
+            } else {
+                vec![more.iter().flat_map(|(_, old)| old.iter().copied()).collect()]
+            };
+            let tries = sets.into_iter().map(|old| {
+                let held: BTreeSet<EntityId> = held.iter().copied().chain(old).collect();
                 (with_plan(&held), held)
             });
-            if let Some((next, more)) = tries.min_by_key(|(p, _)| p.2 .0) {
+            let best = tries.filter(|(t, _)| t.defects.total <= flaws.total).min_by_key(|(t, _)| t.crossings.0);
+            if let Some((next, more)) = best {
                 (planned, held) = (next, more);
                 continue;
             }
         }
+        // かたまりごとに、交差・曲がり・長さの順に比べて悪くなるものは、今の形を残して計画し直す
+        let mut worse: Vec<(Vec<EntityId>, bool)> = Vec::new();
+        for (old, new) in planned.replaced.iter().filter(|(old, new)| opts.keep_simpler && may_hold(old, new)) {
+            let (old_lines, new_lines) = (lines_of(sheet, old), lines_of(&planned.after, new));
+            let crossed = sum(&now.1, new);
+            let bends = corners(&old_lines).zip(corners(&new_lines));
+            // ほかの配線が動いたおかげで減った交差は、この経路の手柄に数えない
+            let as_is = || sum(&before.1, old).min(defects::crossed_by(&planned.after, new, &old_lines));
+            if sum(&faults.by_wire, old) < sum(&flaws.by_wire, new) || crossed > sum(&before.1, old) {
+                worse.push((old.clone(), false));
+            } else if bends.is_some_and(|(o, n)| n > o) && as_is() <= crossed {
+                worse.push((old.clone(), true));
+            } else if bends.is_some_and(|(o, n)| n == o)
+                && old_lines.iter().copied().flatten().all(|q| on_drawing_point(*q))
+                && length(&new_lines) > length(&old_lines) + CONNECT_EPS
+                && as_is() <= crossed
+            {
+                worse.push((old.clone(), false));
+            }
+        }
+        if !worse.is_empty() {
+            // まとめて残し、それで図面の欠陥が増えるなら1つずつ残す。1つでも増えるものは残さない
+            let all: Vec<EntityId> = worse.iter().flat_map(|(ids, _)| ids.iter().copied()).collect();
+            let mut sets = vec![all];
+            if worse.len() > 1 {
+                sets.extend(worse.iter().map(|(ids, _)| ids.clone()));
+            }
+            let mut kept: Vec<EntityId> = Vec::new();
+            for ids in sets {
+                let more: BTreeSet<EntityId> = held.iter().chain(&ids).copied().collect();
+                let next = with_plan(&more);
+                if next.defects.total <= planned.defects.total {
+                    (planned, held, kept) = (next, more, ids);
+                    break;
+                }
+                if worse.iter().any(|(w, _)| *w == ids) {
+                    loose.extend(ids);
+                }
+            }
+            bent.extend(worse.iter().filter(|w| w.1).flat_map(|w| &w.0).filter(|id| kept.contains(id)));
+            continue;
+        }
         // 残した理由を、ほかから指されているかたまりと分ける
         let nets: BTreeSet<String> =
             extract_netlist(sheet, defs).into_iter().filter(|n| n.wire_ids.iter().any(|id| held.contains(id))).map(|n| n.name).collect();
-        for (net, why) in &mut plan.unchanged {
+        let bent_nets: BTreeSet<String> =
+            extract_netlist(sheet, defs).into_iter().filter(|n| n.wire_ids.iter().any(|id| bent.contains(id))).map(|n| n.name).collect();
+        for (net, why) in &mut planned.plan.unchanged {
             if why == KeepReason::Pointed.as_str() && nets.contains(net) {
-                *why = MORE_CROSSINGS_REASON.to_string();
+                let reason = if bent_nets.contains(net) { MORE_BENDS_REASON } else { MORE_CROSSINGS_REASON };
+                *why = reason.to_string();
             }
         }
-        return Ok(planned.0);
+        return planned.plan;
     }
 }
 
@@ -1764,10 +1957,20 @@ pub fn plan_reroute(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, pr
 type Replaced = Vec<(Vec<EntityId>, Vec<EntityId>)>;
 
 /// [`plan_reroute`] の1回分の計画。
-fn plan_once(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected: &[EntityId]) -> (ReroutePlan, Replaced) {
+///
+/// 図面の格子で引けないかたまりのうち、グリッドから外れた端子があるものと、欠陥 (`faults`) があるものは、
+/// ほかの配線を決めた後に、指定の細かい格子で引く。ほかの配線は図面のグリッドの上に残る。
+/// 残りも、図面にグリッドから外れたピンがあれば細かい格子で試し、結果がグリッドの上にあれば使う。
+fn plan_once(
+    sheet: &Sheet,
+    defs: &[SymbolDef],
+    opts: &RerouteOptions,
+    protected: &[EntityId],
+    faults: &defects::Defects,
+) -> (ReroutePlan, Replaced) {
     use std::collections::{BTreeSet, HashSet};
     let mut replaced: Replaced = Vec::new();
-    let grid = RouteGrid::build(sheet, defs, &opts.route);
+    let grid = RouteGrid::build(sheet, defs, &on_drawing_grid(&opts.route));
     let mut c = collect_route_units(sheet, defs, opts, protected);
     // 集めた順は配線のidによるので、図面の形だけで決まる順に直す (同じ図面なら何度でも同じ結果にする)
     c.units.sort_by_cached_key(places);
@@ -1782,8 +1985,51 @@ fn plan_once(sheet: &Sheet, defs: &[SymbolDef], opts: &RerouteOptions, protected
         .values()
         .filter_map(|e| if let Entity::Junction(j) = e { (!moving.contains(&j.id)).then_some(j.at) } else { None })
         .collect();
-    let results = route_units(&grid, &mut c.units, fixed_lines.clone(), fixed_spots.clone());
-    let keep = keep::keep_current(&grid, &c.units, &results, &fixed_lines, &fixed_spots);
+    let mut results = route_units(&grid, &mut c.units, fixed_lines.clone(), fixed_spots.clone());
+    let mut keep = keep::keep_current(&grid, &c.units, &results, &fixed_lines, &fixed_spots);
+    let failed: Vec<usize> = (0..c.units.len()).filter(|&i| results[i].is_err()).collect();
+    if !failed.is_empty() && opts.route.grid_mm < grid.opts.grid_mm {
+        let (needs, rest): (Vec<usize>, Vec<usize>) = failed
+            .into_iter()
+            .partition(|&i| c.units[i].terms.iter().any(|t| !on_drawing_point(t.0)) || sum(&faults.by_wire, &c.units[i].wires) > 0);
+        // グリッドから外れたピンの間を通る配線は、グリッドの上の線でも細かい格子でしか引けない。
+        // 結果がグリッドの上にあるときだけ使うので、1つずつ引く
+        let dense = pin_points(sheet, defs).iter().any(|p| !on_drawing_point(p.pos));
+        let singles = rest.into_iter().filter(|_| dense).map(|i| (vec![i], true));
+        let groups: Vec<(Vec<usize>, bool)> = Some((needs, false)).filter(|g| !g.0.is_empty()).into_iter().chain(singles).collect();
+        let fine = (!groups.is_empty()).then(|| RouteGrid::build(sheet, defs, &opts.route));
+        for ((group, only_on_grid), fine) in groups.into_iter().zip(fine.iter().cycle()) {
+            let (mut lines, mut spots) = (fixed_lines.clone(), fixed_spots.clone());
+            for i in (0..c.units.len()).filter(|i| !group.contains(i)) {
+                match &results[i] {
+                    Ok(r) if !keep[i] => {
+                        for e in emit(&c.units[i], r) {
+                            match e {
+                                Entity::Wire(w) => lines.push(w.points),
+                                Entity::Junction(j) => spots.push(j.at),
+                                _ => {}
+                            }
+                        }
+                    }
+                    _ => {
+                        lines.extend(c.units[i].old_lines.iter().cloned());
+                        spots.extend(c.units[i].old_junctions.iter().copied());
+                    }
+                }
+            }
+            let mut units: Vec<RouteUnit> = group.iter().map(|&i| RouteUnit { leads: Vec::new(), ..c.units[i].clone() }).collect();
+            let found = route_units(fine, &mut units, lines.clone(), spots.clone());
+            let as_is = keep::keep_current(fine, &units, &found, &lines, &spots);
+            for (((i, u), r), k) in group.into_iter().zip(units).zip(found).zip(as_is) {
+                let on_grid = |r: &UnitRoute| {
+                    emit(&u, r).iter().all(|e| !matches!(e, Entity::Wire(w) if w.points.iter().any(|q| !on_drawing_point(*q))))
+                };
+                if !only_on_grid || r.as_ref().is_ok_and(on_grid) {
+                    (c.units[i], results[i], keep[i]) = (u, r, k);
+                }
+            }
+        }
+    }
     let mut plan = ReroutePlan { unchanged: c.unchanged, ..Default::default() };
     let mut names: BTreeSet<String> = BTreeSet::new();
     let mut kept: BTreeSet<EntityId> = c.skipped_wires.iter().copied().collect();
@@ -2724,6 +2970,227 @@ mod tests {
         assert_connectivity_kept(&sheet, &plan);
     }
 
+    /// A pin off the grid gets a short lead, and every other point of the new wire is on the 2.5 mm grid.
+    /// グリッドから外れたピンへは短い引き出し線でつなぎ、新しい配線のそれ以外の点は2.5mmグリッドの上にある。
+    #[test]
+    fn only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "freebox", (50.0, 50.0), "F1");
+        place(&mut sheet, "box2", (100.0, 80.0), "R2");
+        let pin = pin_of(&sheet, &all_defs(), "F1", "1").pos;
+        old_wire(&mut sheet, &[(pin.x, pin.y), (90.0, 80.0)]);
+        let plan = run(&sheet);
+        assert_eq!(plan.rerouted.len(), 1, "{plan:?}");
+        for w in added_wires(&plan) {
+            for q in w.points.iter().filter(|q| !same(**q, pin)) {
+                assert!((q.x / 2.5).fract().abs() < 1e-6 && (q.y / 2.5).fract().abs() < 1e-6, "{:?}", w.points);
+            }
+        }
+    }
+
+    /// The reroute a user starts: a clean wire is kept where the new route would be worse.
+    fn run_simpler(sheet: &Sheet) -> ReroutePlan {
+        let options = RerouteOptions { keep_simpler: true, ..Default::default() };
+        plan_reroute(sheet, &all_defs(), &options, &[]).expect("default options are valid")
+    }
+
+    /// True if any wire runs through the inside of a rectangle.
+    fn any_wire_hits(sheet: &Sheet, min: Point, max: Point) -> bool {
+        sheet.entities.values().any(|e| matches!(e, Entity::Wire(w) if w.points.windows(2).any(|s| hits(s[0], s[1], min, max))))
+    }
+
+    /// A straight wire drawn through a part is rerouted around the part, although the new wire has more bends.
+    /// 部品を突き抜けている真っすぐな配線は、曲がりが増えても、部品を避けて引き直される。
+    #[test]
+    fn a_wire_through_a_part_is_rerouted_although_it_gets_more_bends() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "slab", (90.0, 50.0), "");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        let old = old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        let plan = run_simpler(&sheet);
+        assert_eq!(plan.remove, vec![old], "{plan:?}");
+        assert!(!any_wire_hits(&apply(&sheet, &plan), p(80.0, 45.0), p(100.0, 55.0)));
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// A wire that runs back through the body of its own part is rerouted too.
+    /// 自分がつながる部品の本体を突き抜けている配線も、引き直される。
+    #[test]
+    fn a_wire_through_its_own_part_is_rerouted() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (100.0, 50.0), "R1");
+        place(&mut sheet, "box2", (50.0, 50.0), "R2");
+        // R1の右のピンから、R1の本体を通って左へ戻る
+        old_wire(&mut sheet, &[(110.0, 50.0), (110.0, 52.5), (75.0, 52.5), (75.0, 50.0), (60.0, 50.0)]);
+        let plan = run_simpler(&sheet);
+        assert_eq!(plan.rerouted.len(), 1, "{plan:?}");
+        assert!(!any_wire_hits(&apply(&sheet, &plan), p(95.0, 45.0), p(105.0, 55.0)));
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// Two nets drawn on top of each other are pulled apart, although one of them gets more bends.
+    /// 別のネットどうしが重なって描かれているときは、曲がりが増えても、重ならないように引き直される。
+    #[test]
+    fn wires_of_two_nets_on_top_of_each_other_are_pulled_apart() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        place(&mut sheet, "cap", (75.0, 37.5), "C1");
+        place(&mut sheet, "cap", (100.0, 62.5), "C2");
+        old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        old_wire(&mut sheet, &[(75.0, 47.5), (75.0, 50.0), (100.0, 50.0), (100.0, 52.5)]);
+        let plan = run_simpler(&sheet);
+        assert!(!plan.rerouted.is_empty(), "{plan:?}");
+        let after = apply(&sheet, &plan);
+        let segs: Vec<(EntityId, Point, Point)> = after
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Wire(w) = e { Some(w) } else { None })
+            .flat_map(|w| w.points.windows(2).map(|s| (w.id, s[0], s[1])))
+            .collect();
+        for a in &segs {
+            for b in segs.iter().filter(|b| b.0 != a.0) {
+                let level = |s: &(EntityId, Point, Point)| (s.1.y - s.2.y).abs() < 1e-9;
+                let near = seg_seg_distance(a.1, a.2, b.1, b.2) < 1e-6;
+                assert!(!near || level(a) != level(b), "{a:?} {b:?}");
+            }
+        }
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// Two nets whose corners touch look connected, so one of them is rerouted although it gets more bends.
+    /// 別のネットの曲がり角どうしが触れていると、つながって見えるので、曲がりが増えても引き直される。
+    #[test]
+    fn touching_corners_of_two_nets_are_separated() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "cap", (75.0, 30.0), "C1");
+        place(&mut sheet, "box2", (100.0, 50.0), "R2");
+        place(&mut sheet, "cap", (75.0, 70.0), "C2");
+        old_wire(&mut sheet, &[(60.0, 50.0), (75.0, 50.0), (75.0, 40.0)]);
+        old_wire(&mut sheet, &[(90.0, 50.0), (75.0, 50.0), (75.0, 60.0)]);
+        let plan = run_simpler(&sheet);
+        let after = apply(&sheet, &plan);
+        let at_corner = after.entities.values().filter(|e| matches!(e, Entity::Wire(w) if on_wire(w, &p(75.0, 50.0)))).count();
+        assert!(at_corner <= 1, "{plan:?}");
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// A wire that passes so close to a pin of another net that it looks connected is rerouted, although it gets more bends.
+    /// 別のネットのピンに触れて見えるほど近くを通る配線は、曲がりが増えても引き直される。
+    #[test]
+    fn a_wire_that_grazes_a_foreign_pin_is_rerouted() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        // ピンは配線の0.2mm上にある
+        place(&mut sheet, "cap", (90.0, 39.8), "C1");
+        old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        let plan = run_simpler(&sheet);
+        assert_eq!(plan.rerouted.len(), 1, "{plan:?}");
+        let pin = pin_of(&sheet, &all_defs(), "C1", "2").pos;
+        for w in added_wires(&plan) {
+            assert!(w.points.windows(2).all(|s| madake_base::netlist::segment_distance(&pin, &s[0], &s[1]) > 0.3), "{:?}", w.points);
+        }
+    }
+
+    /// A clean wire is kept when the new route saves no crossing and has more bends, and the reason says so.
+    /// 部品にもほかの配線にも触れていない配線は、引き直すと曲がりが増えるなら残し、その理由を返す。
+    #[test]
+    fn a_clean_wire_is_kept_when_the_new_route_has_more_bends() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        // 箱の外形から0.5mm: 引き直しのすき間 (0.6mm) より近いが、触れてはいない
+        place(&mut sheet, "slab", (90.0, 55.5), "");
+        let old = old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        let plan = run_simpler(&sheet);
+        assert!(plan.remove.is_empty() && sheet.entities.contains_key(&old), "{plan:?}");
+        assert!(plan.unchanged.iter().any(|(_, why)| why == MORE_BENDS_REASON), "{plan:?}");
+    }
+
+    /// Only the selected net is rerouted, even when nets without a name get new automatic names on the way.
+    /// 選んだネットだけを引き直す。名前の無いネットの自動の名前が途中で入れ替わっても、ほかのネットは変えない。
+    #[test]
+    fn only_the_selected_net_is_rerouted() {
+        // 自動の名前は配線のidで決まり、新しい配線のidは毎回変わるので、何回か試す
+        for _ in 0..16 {
+            let (mut sheet, a) = two_resistors_with_loop();
+            place(&mut sheet, "box2", (50.0, 150.0), "R3");
+            place(&mut sheet, "box2", (100.0, 170.0), "R4");
+            let b = old_wire(&mut sheet, &[(60.0, 150.0), (60.0, 130.0), (75.0, 130.0), (75.0, 170.0), (90.0, 170.0)]);
+            let name = net_of_pin(&sheet, "R1", "2").name;
+            for keep_simpler in [false, true] {
+                let options = RerouteOptions { nets: vec![name.clone()], keep_simpler, ..Default::default() };
+                let plan = plan_reroute(&sheet, &all_defs(), &options, &[]).expect("plan");
+                assert_eq!(plan.remove, vec![a], "{plan:?}");
+                assert_eq!(plan.rerouted, vec![name.clone()]);
+                assert!(!plan.remove.contains(&b));
+            }
+        }
+    }
+
+    /// A wall with one gap of 2.5 mm: only a line between two grid lines passes through it.
+    fn wall_with_a_narrow_gap(sheet: &mut Sheet) {
+        for y in [0.0, 40.0, 80.0, 122.5, 162.5, 202.5, 242.5, 282.5] {
+            place(sheet, "wall_v", (90.0, y), "");
+        }
+    }
+
+    /// A wire through a part leaves the 2.5 mm grid when only a finer line gets around the part.
+    /// 部品を突き抜けている配線は、2.5mmグリッドの上に通り道がないとき、細かい格子で部品を避けて引き直される。
+    #[test]
+    fn a_wire_through_a_part_uses_the_finer_grid_when_nothing_else_is_clean() {
+        let mut sheet = new_sheet();
+        place(&mut sheet, "box2", (50.0, 50.0), "R1");
+        place(&mut sheet, "box2", (130.0, 50.0), "R2");
+        wall_with_a_narrow_gap(&mut sheet);
+        old_wire(&mut sheet, &[(60.0, 50.0), (120.0, 50.0)]);
+        let plan = run_simpler(&sheet);
+        assert_eq!(plan.rerouted.len(), 1, "{plan:?}");
+        assert!(!any_wire_hits(&apply(&sheet, &plan), p(87.5, 20.0), p(92.5, 100.0)));
+        assert_connectivity_kept(&sheet, &plan);
+    }
+
+    /// A connector whose pins are 1.25 mm apart gets all its wires, and the wires of the other parts stay on the 2.5 mm grid.
+    /// ピンの間隔が1.25mmのコネクタの配線は全て引け、ほかの部品の配線は2.5mmグリッドの上に残る。
+    #[test]
+    fn a_dense_connector_is_wired_and_the_other_wires_stay_on_the_grid() {
+        let dense = |id: &str, x: f64, dir: PinDir| {
+            let pins = (0..6).map(|i| pin(&(i + 1).to_string(), x, f64::from(i) * 1.25, dir)).collect();
+            let mut d = def(id, vec![rect(-5.0, -5.0, 5.0, 12.5)], pins);
+            d.free_pins = true;
+            d
+        };
+        let mut defs = all_defs();
+        defs.extend([dense("dense_r", 7.5, PinDir::Right), dense("dense_l", -7.5, PinDir::Left)]);
+        let mut sheet = new_sheet();
+        place(&mut sheet, "dense_r", (50.0, 50.0), "J1");
+        place(&mut sheet, "dense_l", (120.0, 50.0), "J2");
+        for i in 0..6 {
+            let y = 50.0 + f64::from(i) * 1.25;
+            // 途中で1本ずつ遠回りする
+            let x = 62.5 + f64::from(i) * 2.5;
+            old_wire(&mut sheet, &[(57.5, y), (x, y), (x, y + 60.0), (x + 25.0, y + 60.0), (x + 25.0, y), (112.5, y)]);
+        }
+        place(&mut sheet, "box2", (200.0, 50.0), "R1");
+        place(&mut sheet, "box2", (250.0, 70.0), "R2");
+        let far = old_wire(&mut sheet, &[(210.0, 50.0), (210.0, 30.0), (225.0, 30.0), (225.0, 70.0), (240.0, 70.0)]);
+        let options = RerouteOptions { keep_simpler: true, ..Default::default() };
+        let plan = plan_reroute(&sheet, &defs, &options, &[]).expect("plan");
+        assert!(plan.no_route_wires.is_empty(), "{:?}", plan.unchanged);
+        assert!(plan.remove.contains(&far));
+        for w in added_wires(&plan).iter().filter(|w| w.points[0].x > 150.0) {
+            assert!(w.points.iter().all(|q| on_drawing_point(*q)), "{:?}", w.points);
+        }
+        let sets = |s: &Sheet| -> BTreeSet<Vec<String>> {
+            let nets = extract_netlist(s, &defs);
+            nets.iter().map(|n| n.pins.iter().map(|q| format!("{}:{}", q.reference, q.pin)).collect::<BTreeSet<_>>().into_iter().collect()).collect()
+        };
+        assert_eq!(sets(&sheet), sets(&apply(&sheet, &plan)));
+    }
+
     /// A net that is left unchanged stays where it is and the other nets route around it without touching it.
     /// そのまま残すネットの配線は動かさず、ほかのネットはそれにつながらないように避けて引かれる。
     #[test]
@@ -2964,25 +3431,45 @@ mod tests {
         assert!(plan.unchanged.iter().all(|(_, why)| why == SAME_ROUTE_REASON), "{plan:?}");
     }
 
-    /// A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so.
-    /// 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。
-    #[test]
-    fn a_wire_that_would_add_a_crossing_is_kept() {
+    /// The closed room with a gap of 1 mm at the top left and at the bottom left: too narrow for a new route, but an old wire may use it.
+    fn closed_room_with_old_wire(wire: &[(f64, f64)]) -> Sheet {
         let mut sheet = closed_room();
         for e in sheet.entities.values_mut() {
-            if let Entity::Wire(w) = e {
-                if same(w.points[0], p(90.0, 35.0)) {
-                    w.points = vec![p(90.0, 35.0), p(20.0, 35.0), p(20.0, 65.0), p(90.0, 65.0)];
-                }
+            match e {
+                Entity::Symbol(s) if s.symbol_id == "wall_v" && s.at.x < 90.0 => s.at.y = if s.at.y < 50.0 { 36.0 } else { 64.0 },
+                Entity::Wire(w) if same(w.points[0], p(90.0, 35.0)) => w.points = wire.iter().map(|q| p(q.0, q.1)).collect(),
+                _ => {}
             }
         }
-        let before = sheet.clone();
+        sheet
+    }
+
+    /// A clean wire whose only new route would add a crossing stays where it is, and the reason says so.
+    /// 部品を突き抜けていない配線は、新しい経路では交差が増えてしまうなら元のまま残し、理由を返す。
+    #[test]
+    fn a_wire_that_would_add_a_crossing_is_kept() {
+        let around = [(90.0, 35.0), (80.0, 35.0), (80.0, 15.5), (20.0, 15.5), (20.0, 84.5), (80.0, 84.5), (80.0, 65.0), (90.0, 65.0)];
+        let sheet = closed_room_with_old_wire(&around);
         let plan = run(&sheet);
-        assert_eq!(madake_base::tidy::wire_crossings(&apply(&sheet, &plan)), madake_base::tidy::wire_crossings(&before));
+        assert_eq!(madake_base::tidy::wire_crossings(&apply(&sheet, &plan)), 0);
         assert_eq!((plan.kept_wires.len(), plan.changed_wires), (1, 1), "{plan:?}");
         assert!(plan.unchanged.iter().any(|(_, why)| why == MORE_CROSSINGS_REASON), "{plan:?}");
         let again = run(&apply(&sheet, &plan));
         assert_eq!((again.changed_wires, again.remove.len()), (0, 0), "{again:?}");
+    }
+
+    /// A wire that runs through a part is rerouted around it, even if the only clean route crosses another wire.
+    /// 部品を突き抜けている配線は、部品を避ける経路がほかの配線と交差するときも、引き直される。
+    #[test]
+    fn a_wire_through_a_part_is_rerouted_although_it_adds_a_crossing() {
+        let sheet = closed_room_with_old_wire(&[(90.0, 35.0), (20.0, 35.0), (20.0, 65.0), (90.0, 65.0)]);
+        assert_eq!(madake_base::tidy::wire_crossings(&sheet), 0);
+        for plan in [run(&sheet), run_simpler(&sheet)] {
+            let after = apply(&sheet, &plan);
+            assert_eq!(madake_base::tidy::wire_crossings(&after), 1);
+            assert!(!any_wire_hits(&after, p(30.0, 16.0), p(35.0, 84.0)));
+            assert_connectivity_kept(&sheet, &plan);
+        }
     }
 
     /// A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is.

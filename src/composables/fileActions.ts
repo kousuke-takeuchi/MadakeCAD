@@ -12,6 +12,7 @@ import { ipc, type ExportReport, type KicadImportResult } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { fileNameOf, isDxfPath, isKicadPath, useProjectFileStore } from "../stores/projectFile";
 import { useConversionStore } from "../stores/conversion";
+import { useTextEntryStore } from "../stores/textEntry";
 import { useToastsStore, type ToastAction } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 import { useUnsavedConfirmStore, type UnsavedChoice } from "../stores/unsavedConfirm";
@@ -147,6 +148,9 @@ export function useFileActions(dialogs: FileDialogs = osDialogs) {
    * `covered`は、すでに判断を済ませたrevision。それから図面が変わっていなければ確認しない。
    */
   async function decideUnsaved(covered: number | null = null): Promise<number | null> {
+    // 図面に入力している文字は、ほかの場所をクリックしたときと同じように先に確定する
+    const typed = useTextEntryStore().settle();
+    if (typed) await typed;
     // アプリ側の編集が画面に届く前でも、判断が済んでいない編集として数える
     const latest = () => Math.max(store.revision, file.stateRevision);
     for (;;) {

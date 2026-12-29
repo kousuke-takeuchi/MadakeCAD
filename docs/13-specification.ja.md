@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7911仕様項目**。
+全6領域・**7966仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3454,6 +3454,8 @@
 - 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
 - 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
+- 元の形のまま残すと図枠からはみ出す配線は、新しく引き直して、図面を並べ直す。 <sub>`a_kept_shape_never_leaves_the_frame`</sub>
+- ピンの間隔が1.25mmのコネクタも、並べ直した後に配線でつながったままで、ラベルには置き換わらない。 <sub>`a_dense_connector_keeps_its_wires_when_arranged`</sub>
 - 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
 - ピンが重なる部品は1つの単位として動く。 <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
@@ -3855,6 +3857,16 @@
 - 部品を格子に並べてランダムに配線した多数の図面で、引き直した後もネットのピンのまとまりは元と同じになる。 <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
 - 90度回した部品は、回したあとのピンの向きに配線を出す。下向きになったピンからは、まず下へ線が出る。 <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
 - 格子の上にないピンにも、ピンの位置ぴったりから始まる配線がつく。 <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- グリッドから外れたピンへは短い引き出し線でつなぎ、新しい配線のそれ以外の点は2.5mmグリッドの上にある。 <sub>`only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid`</sub>
+- 部品を突き抜けている真っすぐな配線は、曲がりが増えても、部品を避けて引き直される。 <sub>`a_wire_through_a_part_is_rerouted_although_it_gets_more_bends`</sub>
+- 自分がつながる部品の本体を突き抜けている配線も、引き直される。 <sub>`a_wire_through_its_own_part_is_rerouted`</sub>
+- 別のネットどうしが重なって描かれているときは、曲がりが増えても、重ならないように引き直される。 <sub>`wires_of_two_nets_on_top_of_each_other_are_pulled_apart`</sub>
+- 別のネットの曲がり角どうしが触れていると、つながって見えるので、曲がりが増えても引き直される。 <sub>`touching_corners_of_two_nets_are_separated`</sub>
+- 別のネットのピンに触れて見えるほど近くを通る配線は、曲がりが増えても引き直される。 <sub>`a_wire_that_grazes_a_foreign_pin_is_rerouted`</sub>
+- 部品にもほかの配線にも触れていない配線は、引き直すと曲がりが増えるなら残し、その理由を返す。 <sub>`a_clean_wire_is_kept_when_the_new_route_has_more_bends`</sub>
+- 選んだネットだけを引き直す。名前の無いネットの自動の名前が途中で入れ替わっても、ほかのネットは変えない。 <sub>`only_the_selected_net_is_rerouted`</sub>
+- 部品を突き抜けている配線は、2.5mmグリッドの上に通り道がないとき、細かい格子で部品を避けて引き直される。 <sub>`a_wire_through_a_part_uses_the_finer_grid_when_nothing_else_is_clean`</sub>
+- ピンの間隔が1.25mmのコネクタの配線は全て引け、ほかの部品の配線は2.5mmグリッドの上に残る。 <sub>`a_dense_connector_is_wired_and_the_other_wires_stay_on_the_grid`</sub>
 - そのまま残すネットの配線は動かさず、ほかのネットはそれにつながらないように避けて引かれる。 <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
 - ピンの引き出し線が、引き直さないネットのジャンクションの上で終わってしまうときは、2つのネットはつながらず、ピンのネットはそのまま残る。 <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
 - ピンの引き出し線が、引き直さないネットの配線の端の上を通ってしまうときは、ピンのネットはそのまま残る。 <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
@@ -3868,7 +3880,8 @@
 - すでに整っている配線を引き直すと、変更した配線は0本になる。 <sub>`a_second_reroute_changes_no_wire`</sub>
 - 同じ良さの経路が2通りある対称な交差でも、引き直しを繰り返して配線とそのidは変わらない。 <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
 - 引き直した交差を上下に裏返した図も同じ良さなので、すでにその形の図面は変更しない。 <sub>`an_equally_good_drawing_is_left_alone`</sub>
-- 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- 部品を突き抜けていない配線は、新しい経路では交差が増えてしまうなら元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- 部品を突き抜けている配線は、部品を避ける経路がほかの配線と交差するときも、引き直される。 <sub>`a_wire_through_a_part_is_rerouted_although_it_adds_a_crossing`</sub>
 - かたまりの1本だけに付いたネットの名前は新しい配線に残し、違うネットの名前が付いたかたまりは引き直さない。 <sub>`a_net_name_on_one_wire_survives`</sub>
 - 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
@@ -3882,6 +3895,15 @@
 - 格子の外のピン・ネットラベル・選ばれていないネットを含む多数の生成した図面で、引き直した後もネットのピンのまとまりは元と同じで、ラベルは配線の上に残る。 <sub>`generated_sheets_with_off_grid_pins_labels_and_fixed_nets_keep_the_same_pin_groups`</sub>
 - シートの配線を集めると、単純な2つのかたまりは引き直せる単位になり、残すものは無い。 <sub>`collecting_finds_simple_clusters_as_units`</sub>
 - 端が浮いたかたまりは残され、残した記録にその配線と理由が入る。 <sub>`collecting_records_a_free_end_cluster`</sub>
+
+### samples_tidy
+
+- どの見本シートを引き直しても、配線の点と部品は2.5mmグリッドの上に残る。 <sub>`rerouting_a_sample_stays_on_the_grid`</sub>
+- どの見本シートを引き直しても、どのネットの曲がりも交差も増えず、接続は変わらない。 <sub>`rerouting_a_sample_never_makes_it_worse`</sub>
+- どの見本シートを並べ直しても、グリッドと接続は保たれ、文字の重なりは増えない。ケーブルのあるシートなどは断る。 <sub>`arranging_a_sample_keeps_the_grid_the_connections_and_readable_texts`</sub>
+- リレーの見本を並べ直しても、配線に余分な段差はできない。 <sub>`arranging_the_relay_samples_adds_no_jog`</sub>
+- 押しボタンの見本とスターデルタの見本を並べ直しても、配線の曲がりも交差も増えない。 <sub>`arranging_the_motor_and_button_samples_adds_no_bend_or_crossing`</sub>
+- 引き直しの報告は図面と合っている: 残したと報告した配線は図面にあり、配線が変わったネットの名前は全て載る。 <sub>`the_report_of_a_reroute_matches_the_drawing`</sub>
 
 ### DXF連携 (AutoCAD Electrical / EPLAN)
 
@@ -4432,6 +4454,7 @@
 ### auto_draw_samples
 
 - 同梱の見本、デモ、テンプレートのどのシートを引き直しても、ネット、ラベル、線番は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- アプリの操作の引き直しは、部品やほかのネットに触れていない配線の交差が増える所と、交差が減らずに曲がりが増える所では、今の形を残す。 <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
 - 同梱のどのシートも、2回目の引き直しでは配線が1本も変わらず、編集も発生しない。 <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - 接続に記録した長さと備考は、引き直したあとも、どれも接続に当たったままになる。 <sub>`records_of_connections_survive_a_reroute`</sub>
 - 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。ケーブルのあるシートは断り、図面は変わらない。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>
@@ -6504,6 +6527,12 @@
 - 説明文の無い指摘は空の説明として、知らない重要度の指摘は「情報」として扱う <sub>`check result shapes`</sub>
 - 読めない形の結果は、指摘なしとして扱う(画面を止めない) <sub>`check result shapes`</sub>
 
+### attributeNames
+
+- 回路マクロの保存では、欄の名前をプロパティと同じ表示名で出し、表示名のない属性はそのまま出す <sub>`names of attributes on screen`</sub>
+- 計算ケースの条件は、属性の内部の名前ではなく表示名で示す <sub>`names of attributes on screen`</sub>
+- 計算ケースの値の欄は表示名で示し、条件の入力欄で使う属性の名前はツールチップで示す <sub>`names of attributes on screen`</sub>
+
 ### autoDialogs
 
 - シート名、種別、用紙、図枠、このシートの表題欄を表示し、追加の欄のない図枠ではその枠を出さない <sub>`sheet properties dialog`</sub>
@@ -6573,6 +6602,7 @@
 - 接続がない配線では、配線の線番と、配線の端を端子に接続する案内を表示し、［適用］を押せない <sub>`connection dialog`</sub>
 - Escキーを押すと、変更を記録せずに閉じる <sub>`connection dialog`</sub>
 - 接続がなくなったデータの削除では、件数と、元の両端と記録した内容を表示してから確認する <sub>`connection dialog`</sub>
+- 順を変更できるネットでは、知らせが無くても場所を空けておき、知らせはその中に表示する (表の行がずれない) <sub>`the notice above the terminal table`</sub>
 
 ### connectionText
 
@@ -6774,6 +6804,33 @@
 - 開始番号と増分は1以上の整数、除外する番号は例の形式だけを受け付ける <sub>`ruleOf`</sub>
 - 番号も重複の禁止もシートごとで、シート番号が無い書式は、シートが違うと同じ線番になる <sub>`repeatsAcrossSheets`</sub>
 - ダイアログで変えられない設定 (番号の単位、端子台の扱い、電位ごと、電位名) は、保存しても残る <sub>`ruleOf with settings that have no control on the screen`</sub>
+
+### panelDrafts
+
+- 外から図面が変わっても、同じ部品を選んでいる間は適用していない入力が残る <sub>`typed electrical values`</sub>
+- 選択を変えると、適用していない入力は捨てる <sub>`typed electrical values`</sub>
+- 適用できた入力は消し、次の適用で同じ値を送り直さない <sub>`typed electrical values`</sub>
+- 続けて2回適用しても、同じ値は1回だけ送る <sub>`typed electrical values`</sub>
+- 図面の値を読めずに適用できなかった入力は、消さずに残す <sub>`typed electrical values`</sub>
+- 図面の値に戻した欄は入力していない欄になり、後から変わった図面の値を上書きしない <sub>`typed electrical values`</sub>
+- 部品の値に戻したあとは、破棄した入力ではなく図面の値で表示を読み直す <sub>`typed electrical values`</sub>
+- ケーブルは何も変えていないと［適用］を押せず、変えると押せて、戻すとまた押せない <sub>`apply button of a cable`</sub>
+
+### panelEditOrder
+
+- 作図領域の入力欄の確定は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 文字のプロパティの変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- プロパティの［適用］は前の編集が終わってから送り、その間に動いた配線の位置は戻さない <sub>`panel edits keep their turn`</sub>
+- 入力していない欄は、待つ間に前の編集やエージェントが変えた値のまま残す <sub>`panel edits keep their turn`</sub>
+- ほかの操作で変わったデバイスの位置を欄に反映し、型番だけを変えた適用で元に戻さない <sub>`panel edits keep their turn`</sub>
+- ネットラベルの［適用］を続けて2回押しても、変更は1回だけ送る <sub>`panel edits keep their turn`</sub>
+- 前の編集が失敗しても、待っていた適用は送る <sub>`panel edits keep their turn`</sub>
+- シートの注記文字高の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 複数の配線の線色の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 参照記号の確定の切り替えは、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 複数の部品の機能と位置の適用は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 線番の状態の変更は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
+- 電気特性の適用は、前の編集が終わってから送る <sub>`panel edits keep their turn`</sub>
 
 ### panelReveal
 
@@ -7133,6 +7190,11 @@
 - プロジェクト全体を計算した結果は、シートの名前ではなく「プロジェクト全体」と表示する <sub>`simulationBand with AC`</sub>
 - 計算できる電源がないときは、「計算していません」と表示する <sub>`simulationBand with AC`</sub>
 
+### solverFailure
+
+- ログに使う文は読める文にし、電源がないなど図面の直し方を述べている文はそのまま使う <sub>`a failed calculation`</sub>
+- 電圧降下の一覧には読める文を出し、計算プログラムの出力は［詳細］を押すまで出さない <sub>`a failed calculation`</sub>
+
 ### stripScreens
 
 - 後ろの半分を初期値にして、分けた後の2つのシンボルを表示し、「配置」を使える <sub>`split symbol dialog`</sub>
@@ -7242,6 +7304,7 @@
 
 - 番号も状態も変えていなければ何も送らない <sub>`planNumberApply`</sub>
 - 番号を打ち替えると、手動の番号としてネットに付ける <sub>`planNumberApply`</sub>
+- 続けて押した2回目の適用は、もう図面がその番号か状態になっていれば何も送らない <sub>`planNumberApply`</sub>
 - 番号と状態を一緒に変えると、選んだ状態で付ける <sub>`planNumberApply`</sub>
 - ほかのネットで使っている番号は、重複を許可するまで送らない <sub>`planNumberApply`</sub>
 - 確定した番号の変更は確認を求め、状態は確定のまま <sub>`planNumberApply`</sub>
@@ -7310,6 +7373,11 @@
 - ガードを取り外すと閉じる要求に割り込まなくなる <sub>`close guard: アプリ (Tauri)`</sub>
 - ブラウザ検証では未保存の編集があるときだけ離脱確認を出す <sub>`close guard: ブラウザ検証`</sub>
 - ブラウザ検証でもガードを取り外すと離脱確認は出なくなる <sub>`close guard: ブラウザ検証`</sub>
+
+### composingKey
+
+- 入力欄のEnterは値を適用するが、日本語の変換を確定するEnterと、押し続けたときの繰り返しでは適用しない。 <sub>`Enter in input fields`</sub>
+- どの画面の入力欄も、変換を確定するEnterを見分けられる共通の処理でEnterを受ける。 <sub>`Enter in input fields`</sub>
 
 ### deviceRemoval
 
@@ -7573,6 +7641,13 @@
 
 - 英語の画面では、結果のメッセージの文と文の間に空白を1つ入れる。空の文は飛ばす。 <sub>`joined sentences`</sub>
 - 日本語の画面では、文と文の間に空白を入れない。 <sub>`joined sentences`</sub>
+
+### wording
+
+- 英語では配線の色と太さを、どの画面でも「Wire color」「Wire size」と呼ぶ <sub>`wording of the screens`</sub>
+- 対象が1個のときは、英語では単数形で知らせる <sub>`wording of the screens`</sub>
+- 中断した応答の表示は、表示言語で出す <sub>`wording of the screens`</sub>
+- 新しい計算ケースの名前は、表示言語の言葉で作る <sub>`wording of the screens`</sub>
 
 ### autoTools
 
@@ -9088,6 +9163,7 @@
 - MadakeCADから接続の一覧を読めないときは、長さを1つも書き込まず、理由を表示する。 <sub>`test_lengths_are_not_written_when_the_connections_cannot_be_read`</sub>
 - ほかの長さは書き込み、MadakeCADに接続がない経路の名前を表示する。 <sub>`test_routes_without_a_connection_are_named_after_the_write_back`</sub>
 - 接続の一覧がない以前のMadakeCADには、配線の経路の長さを書き込み、接続の経路の名前を表示する。 <sub>`test_an_older_madakecad_still_gets_the_lengths_of_wire_routes`</sub>
+- 操作の結果は、パネルが概要を読み直してもステータス行に残り、次の操作か［Refresh］で消える。 <sub>`test_result_survives_the_live_refresh`</sub>
 
 ### 経路同期・ネットハイライト・配置
 

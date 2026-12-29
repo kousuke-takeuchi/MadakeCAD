@@ -212,3 +212,15 @@ describe("connection dialog", () => {
     }
   });
 });
+
+describe("the notice above the terminal table", () => {
+  // ja: 順を変更できるネットでは、知らせが無くても場所を空けておき、知らせはその中に表示する (表の行がずれない)
+  it("keeps room for the notice before it appears, so the rows do not move under the pointer", async () => {
+    const store = await open([connection(1)], [], { terminals: terminals(3) });
+    const slot = /<div class="reserved notice">([\s\S]*?)<table/;
+    expect((await render(ConnectionDialog)).match(slot)?.[1]).not.toContain("msgbox");
+    store.asked = [end("k2"), end("k1"), end("k3")];
+    store.view = { ...store.view!, changed: 2 };
+    expect((await render(ConnectionDialog)).match(slot)?.[1]).toContain("msgbox info");
+  });
+});
