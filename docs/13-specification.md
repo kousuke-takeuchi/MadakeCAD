@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7307 specification clauses** across 6 areas.
+**7325 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6436,6 +6436,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts only the drawing checks when there is nothing to calculate <sub>`verification status band`</sub>
 - shows no band before the first run <sub>`simulation status band`</sub>
 - shows a red band with the message when the calculation failed <sub>`simulation status band`</sub>
+- says what to check and keeps the program output as the details when the solver failed <sub>`simulation status band`</sub>
+- shows a solver failure the same way in the browser <sub>`simulation status band`</sub>
 - shows not run after the drawing changed <sub>`simulation status band`</sub>
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
@@ -6598,6 +6600,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not send when the Enter is reported as keyCode 229 by the IME <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 - does not send on keys other than Enter <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 
+### chipDrag
+
+- goes behind an element once the pointer passes its middle <sub>`where a dragged element goes in wrapped rows`</sub>
+- goes behind the whole first row at the start of the second row <sub>`where a dragged element goes in wrapped rows`</sub>
+- goes to the end below all rows <sub>`where a dragged element goes in wrapped rows`</sub>
+- keeps the order of the other elements <sub>`where a dragged element goes in wrapped rows`</sub>
+- moves the element to the marked position when released <sub>`dragging an element`</sub>
+- changes nothing when released where it was <sub>`dragging an element`</sub>
+- moves nothing after Esc <sub>`dragging an element`</sub>
+- uses Esc only to cancel the drag, so the dialog stays open <sub>`dragging an element`</sub>
+- does not swallow a later click when the button was released outside the window after Esc <sub>`dragging an element`</sub>
+- does not count the release as a click, so the dialog stays open <sub>`dragging an element`</sub>
+- keeps an ordinary click when the element was not dragged <sub>`dragging an element`</sub>
+
 ### Unsaved guard when closing or reloading
 
 - answering no to the discard confirmation keeps the window open <sub>`close guard: アプリ (Tauri)`</sub>
@@ -6645,6 +6661,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a general sentence instead of the raw error when the failed operation is unknown <sub>`settings dialog error`</sub>
 - asks for the API key when it is empty <sub>`settings dialog error`</sub>
 - shows nothing without an error <sub>`settings dialog error`</sub>
+
+### f2Key
+
+- goes to the wire number of the selected wire and leaves the sheet name alone <sub>`the F2 key`</sub>
+- renames the sheet shown when nothing is selected, without opening the properties <sub>`the F2 key`</sub>
+- renames the sheet shown when a wire and a part are selected together <sub>`the F2 key`</sub>
+- does nothing more when a device row has already taken the key <sub>`the F2 key`</sub>
+- does nothing without a drawing <sub>`the F2 key`</sub>
 
 ### File menu (new / open / save / save as)
 

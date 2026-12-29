@@ -2168,7 +2168,9 @@
       "solvedAcTextProject": "交流计算。整个项目，{time}。",
       "notEvaluatedAcProject": "没有计算出电流的交流负载。原因显示在未评估项中。整个项目，{time}。",
       "notCalculated": "未计算",
-      "noSource": "没有可计算的电源。"
+      "noSource": "没有可计算的电源。",
+      "solverFailed": "电路计算失败。请检查电源和负载的连接。",
+      "solverNotStarted": "无法启动计算程序 (ngspice)。请重新运行。"
     },
     "noResult": "没有结果。不显示电压和电流值。",
     "warnings": "注意事项 {count} 条",

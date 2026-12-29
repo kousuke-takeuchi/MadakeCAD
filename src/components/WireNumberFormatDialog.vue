@@ -4,6 +4,7 @@ import { X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ipc, type NumberingPreviewRow } from "../ipc";
+import { moved, useChipDrag } from "../composables/chipDrag";
 import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { useWireNumbersStore } from "../stores/wireNumbers";
@@ -93,6 +94,10 @@ function remove(index: number) {
   );
 }
 
+/** 要素のドラッグ。移した要素を選択したままにする。 */
+const chips = useChipDrag((from, to) => setFormat(moved(draft.value.format, from, to), to));
+const dragged = chips.drag;
+
 function change(patch: { digits?: number; text?: string }) {
   const format = draft.value.format.map((token, i) => (i === current.value ? ({ ...token, ...patch } as NumberToken) : token));
   setFormat(format, current.value);
@@ -144,11 +149,19 @@ useModal(() => wireNumbers.formatOpen, cancel);
               v-for="(token, i) in draft.format"
               :key="i"
               class="fmtel"
-              :class="{ cur: i === current, text: token.type === 'text' }"
+              data-chip
+              :class="{
+                cur: i === current,
+                text: token.type === 'text',
+                dragging: dragged?.from === i,
+                before: dragged?.gap === i,
+                after: dragged?.gap === i + 1 && i === draft.format.length - 1,
+              }"
+              @pointerdown="chips.start($event, i)"
               @click="current = i"
             >
               {{ elementLabel(token) }}
-              <button class="close" :title="t('wireNumbers.formatDialog.remove')" @click.stop="remove(i)">
+              <button class="close" :title="t('wireNumbers.formatDialog.remove')" @pointerdown.stop @click.stop="remove(i)">
                 <X :size="10" />
               </button>
             </span>
@@ -272,7 +285,11 @@ useModal(() => wireNumbers.formatOpen, cancel);
 .gtitle { font-size: 11px; font-weight: 600; }
 .fmtrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; padding: 4px; background: var(--card-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; }
 .fmtrow.bad, .field.field.bad { border-color: var(--err-fg); }
-.fmtel { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.fmtel { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: 4px; font-size: 11px; white-space: nowrap; cursor: pointer; user-select: none; touch-action: none; }
+.fmtel.dragging { opacity: 0.6; }
+.fmtel.before::before, .fmtel.after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--acad-blue); }
+.fmtel.before::before { left: -4px; }
+.fmtel.after::after { right: -4px; }
 .fmtel.cur { background: var(--sel-blue); border-color: var(--acad-blue); }
 .fmtel.text { font-family: var(--mono-font); }
 .addlist { display: flex; flex-wrap: wrap; gap: 4px; }

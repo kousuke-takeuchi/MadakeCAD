@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, provide, reactive, ref, watch, type ComponentPublicInstance } from "vue";
+import { runF2 } from "../composables/f2Key";
 import { useFileActions } from "../composables/fileActions";
 import { fileShortcutOf, historyShortcutOf, type FileShortcut } from "./editorShortcuts";
 import { EditorController } from "../tools/controller";
@@ -37,7 +38,6 @@ import ConnectionOrphanDialog from "./ConnectionOrphanDialog.vue";
 import RenumberDialog from "./RenumberDialog.vue";
 import WireNumberStateDialog from "./WireNumberStateDialog.vue";
 import WireNumberFormatDialog from "./WireNumberFormatDialog.vue";
-import { useWireNumbersStore } from "../stores/wireNumbers";
 import TerminalEditorDialog from "./TerminalEditorDialog.vue";
 import PlcIoDialog from "./PlcIoDialog.vue";
 import PlcGenerateDialog from "./PlcGenerateDialog.vue";
@@ -133,13 +133,7 @@ async function onKeyDown(ev: KeyboardEvent) {
   }
   // モーダル表示中はキャンバスのショートカットを走らせない
   if (anyModalOpen()) return;
-  // F2: 選んでいる配線の線番の欄へ移る
-  if (ev.key === "F2") {
-    ev.preventDefault();
-    ui.propertiesOpen = true;
-    useWireNumbersStore().focusRequest++;
-    return;
-  }
+  if (ev.key === "F2") return runF2(ev);
   // ブラウザ既定の動作 (Spaceのスクロール、Tabのフォーカス移動、Backspaceの「戻る」) は、
   // 動作を待つ前に止める (待ってからでは間に合わない)
   // フォーカスのあるボタンやリンクの Space / Enter は、そのボタンの操作として通す

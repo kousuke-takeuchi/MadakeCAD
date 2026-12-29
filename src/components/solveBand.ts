@@ -90,8 +90,26 @@ export interface SimulationBandState {
   project?: boolean;
 }
 
+// 計算プログラム (ngspice) の失敗。文の頭は madake-base の sim.rs (`SimError::Ngspice`) と
+// ngspice.rs (`NgspiceError::Spawn` / `Io`) に合わせる。合わなければ、受け取った文をそのまま出す。
+const SOLVER_FAILURE = /^ngspiceの実行に失敗しました: ([\s\S]+)$/;
+const SOLVER_NOT_STARTED = /^(?:ngspiceの実行に失敗しました|一時ファイルの作成に失敗しました): /;
+
+/**
+ * 計算できなかったときの帯。計算プログラムの出力は「詳細」に入れ、帯には確認することを書く。
+ * 電源がないなど、図面の直し方を述べている文はそのまま出す。
+ */
+function simulationFailure(error: string): SolveBandState {
+  const band = { kind: "err", titleKey: "simulation.band.failed" } as const;
+  // ブラウザで開いたときは、Link APIの状態の番号が頭に付く (ipc.ts の http)
+  const detail = SOLVER_FAILURE.exec(error.replace(/^Link API \d+: /, ""))?.[1];
+  if (!detail) return { ...band, text: error };
+  const textKey = SOLVER_NOT_STARTED.test(detail) ? "simulation.band.solverNotStarted" : "simulation.band.solverFailed";
+  return { ...band, textKey, detail };
+}
+
 export function simulationBand(s: SimulationBandState): SolveBandState | null {
-  if (s.error !== null) return { kind: "err", titleKey: "simulation.band.failed", text: s.error };
+  if (s.error !== null) return simulationFailure(s.error);
   if (!s.hasResult) return null;
   if (s.stale) return { kind: "off", titleKey: "simulation.band.notRun", textKey: "simulation.band.staleText" };
   const key = (name: string) => `simulation.band.${name}${s.project ? "Project" : ""}`;

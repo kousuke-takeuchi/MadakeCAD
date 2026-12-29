@@ -14732,8 +14732,8 @@ msgid "［プロジェクト マネージャー］のシートの行か、タブ
 msgstr "Drag a sheet row in **Project Manager** or a tab. The sheet moves to the position of the blue line. Press the `Esc` key while dragging to cancel."
 
 #: how-to/sheets/organize-sheets
-msgid "［プロジェクト マネージャー］のシートの行か、タブを右クリックし、［名前の変更］を選択します。表示中のシートは、`F2` キーでも開始できます。"
-msgstr "Right-click a sheet row in **Project Manager** or a tab, and select **Rename**. For the current sheet, you can also start with the `F2` key."
+msgid "［プロジェクト マネージャー］のシートの行か、タブを右クリックし、［名前の変更］を選択します。表示中のシートは、`F2` キーでも開始できます。ただし、図面で配線だけを選択しているときは、［線番］の欄へ移動します。"
+msgstr "Right-click a sheet row in **Project Manager** or a tab, and select **Rename**. For the current sheet, you can also start with the `F2` key. However, when only wires are selected in the drawing, the key moves to the **Wire no.** field."
 
 #: how-to/sheets/organize-sheets
 msgid "［プロジェクト マネージャー］のシートの行か、図面の上のタブを右クリックすると、シートの操作のメニューが表示されます。どの操作も［元に戻す］1回で取り消せます。"
@@ -16917,10 +16917,6 @@ msgid "ngspiceの公式インストーラーでインストールします。`C:
 msgstr "Install it with the official ngspice installer. It is found automatically if it is in `C:\\Program Files\\Spice64\\bin` or `C:\\Spice64\\bin`."
 
 #: how-to/simulation/run
-msgid "ngspiceの実行に失敗しました: … / ngspiceがエラー終了しました: …"
-msgstr "ngspice failed to run or exited with an error (ngspiceの実行に失敗しました: … / ngspiceがエラー終了しました: …)"
-
-#: how-to/simulation/run
 msgid "ngspiceはアプリに含まれません。別途インストールしてください。"
 msgstr "ngspice is not included in the app. Install it separately."
 
@@ -16994,6 +16990,10 @@ msgid "そのシートの部品です。"
 msgstr "The parts of that sheet."
 
 #: how-to/simulation/run
+msgid "もう一度実行します。解決しない場合は、［詳細］の内容とngspiceのインストールを確認します。"
+msgstr "Run it again. If this does not help, check the text under **Details** and the installation of ngspice."
+
+#: how-to/simulation/run
 msgid "アプリは、環境変数 `MADAKE_NGSPICE` に指定したファイル、`PATH`、OSごとの標準の場所の順に探します。"
 msgstr "The app searches, in order, the file specified in the environment variable `MADAKE_NGSPICE`, `PATH`, and the standard location of each OS."
 
@@ -17063,8 +17063,8 @@ msgid "区間ケーブルの一部の芯を計算していません。"
 msgstr "Some cores of a segment cable are not calculated."
 
 #: how-to/simulation/run
-msgid "回路の接続とngspiceの動作を確認します。"
-msgstr "Check the circuit connections and that ngspice works."
+msgid "回路の計算に失敗しました。電源と負荷の接続を確認してください。"
+msgstr "The circuit calculation failed. Check how the sources and loads are connected."
 
 #: how-to/simulation/run
 msgid "回路を計算できません。…"
@@ -17228,6 +17228,10 @@ msgid "計算ケース「運転中」の計算結果。条件、計算の状態�
 msgstr "Results of the case \"Running\". The conditions, the calculation status and the results table of each part are shown."
 
 #: how-to/simulation/run
+msgid "計算プログラム (ngspice) を起動できませんでした。もう一度実行してください。"
+msgstr "The calculation program (ngspice) could not be started. Run the simulation again."
+
+#: how-to/simulation/run
 #, python-brace-format
 msgid "負荷ごとの電圧降下（{doc}`/how-to/simulation/voltage-drop`）"
 msgstr "Voltage drop of each load ({doc}`/how-to/simulation/voltage-drop`)"
@@ -17256,6 +17260,10 @@ msgstr "A tooltip with current, voltage and limit"
 #: how-to/simulation/run
 msgid "電源から負荷までの電線の降下を合計した電圧で、部品の端子電圧を表示します。"
 msgstr "The terminal voltages of parts are shown with the total drop of the wires from the supply to the load."
+
+#: how-to/simulation/run
+msgid "電源と負荷の接続を確認します。［詳細］をクリックすると、ngspiceの出力が表示されます。"
+msgstr "Check how the sources and loads are connected. Click **Details** to see the output of ngspice."
 
 #: how-to/simulation/run
 msgid "電源につながらないネット"
@@ -21526,10 +21534,6 @@ msgid "1件の線番を変更する"
 msgstr "Change one wire number"
 
 #: how-to/wiring/wire-numbers
-msgid "`F2` キーを押すか、配線を右クリックして［線番の変更］を選択すると、［線番］の欄に移動します。"
-msgstr "Press the `F2` key, or right-click a wire and select **Change wire number**, to move to the **Wire no.** field."
-
-#: how-to/wiring/wire-numbers
 msgid "`P`、`N`、`V` に2桁以上の数字を付けた名前"
 msgstr "Names of `P`, `N` or `V` followed by two or more digits"
 
@@ -21760,8 +21764,8 @@ msgid "複数の配線の状態を変更する"
 msgstr "Change the state of several wires"
 
 #: how-to/wiring/wire-numbers
-msgid "要素は、［連番］、［シート番号］、［行］、［列］、［固定の文字］の5種類です。要素をクリックすると、桁数または文字を変更できます。桁数に満たない番号は 0 で埋めます。要素や［番号を最初に戻す］を変更すると、書式は［カスタム］になります。"
-msgstr "There are five kinds of elements: **Counter**, **Sheet number**, **Row**, **Column** and **Fixed text**. Click an element to change its number of digits or its text. Numbers shorter than the number of digits are padded with 0. If you change the elements or **Restart numbering**, the format becomes **Custom**."
+msgid "要素は、［連番］、［シート番号］、［行］、［列］、［固定の文字］の5種類です。要素をクリックすると、桁数または文字を変更できます。要素をドラッグすると、順番を変更できます。桁数に満たない番号は 0 で埋めます。要素や［番号を最初に戻す］を変更すると、書式は［カスタム］になります。"
+msgstr "There are five kinds of elements: **Counter**, **Sheet number**, **Row**, **Column** and **Fixed text**. Click an element to change its number of digits or its text. Drag an element to change the order. Numbers shorter than the number of digits are padded with 0. If you change the elements or **Restart numbering**, the format becomes **Custom**."
 
 #: how-to/wiring/wire-numbers
 msgid "要素を［追加］で足し、各要素の［×］で削除します。［連番］は1つ必要です"
@@ -21786,6 +21790,10 @@ msgstr "Click a wire."
 #: how-to/wiring/wire-numbers
 msgid "配線を右クリックして、［線番を確定］または［線番の確定を解除］を選択することもできます。確定を解除した線番の状態は［手動］になります。"
 msgstr "You can also right-click a wire and select **Issue wire number** or **Release issued number**. The state of a released wire number becomes **Manual**."
+
+#: how-to/wiring/wire-numbers
+msgid "配線を選択して `F2` キーを押すか、配線を右クリックして［線番の変更］を選択すると、［線番］の欄に移動します。複数の配線を選択して `F2` キーを押すと、［線番の状態］に移動します。"
+msgstr "Select a wire and press the `F2` key, or right-click a wire and select **Change wire number**, to move to the **Wire no.** field. If several wires are selected, the `F2` key moves to **Number state**."
 
 #: how-to/wiring/wire-numbers
 msgid "電圧"
@@ -23391,10 +23399,6 @@ msgid "縮小"
 msgstr "Zoom out"
 
 #: reference/shortcuts
-msgid "表示中のシートの名前を変更"
-msgstr "Rename the sheet shown"
-
-#: reference/shortcuts
 msgid "表示中のシートの要素をすべて選択"
 msgstr "Select all elements on the sheet shown"
 
@@ -23477,6 +23481,10 @@ msgstr "Cancel the last point of the wire or polyline"
 #: reference/shortcuts
 msgid "配線、折れ線を確定"
 msgstr "Finish the wire or polyline"
+
+#: reference/shortcuts
+msgid "配線だけを選択しているときは［線番］の欄へ移動。それ以外は表示中のシートの名前を変更"
+msgstr "Go to the **Wire no.** field when only wires are selected. Otherwise, rename the sheet shown"
 
 #: reference/shortcuts
 msgid "配線の作図中に、横の線から先に引く"

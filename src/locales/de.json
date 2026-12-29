@@ -2168,7 +2168,9 @@
       "solvedAcTextProject": "AC-Berechnung. Gesamtes Projekt, {time}.",
       "notEvaluatedAcProject": "Für keine AC-Last wurde ein Strom berechnet. Die Gründe stehen unter „nicht bewertet“. Gesamtes Projekt, {time}.",
       "notCalculated": "Nicht berechnet",
-      "noSource": "Es gibt keine berechenbare Stromversorgung."
+      "noSource": "Es gibt keine berechenbare Stromversorgung.",
+      "solverFailed": "Die Schaltungsberechnung ist fehlgeschlagen. Prüfen Sie den Anschluss der Quellen und Verbraucher.",
+      "solverNotStarted": "Das Berechnungsprogramm (ngspice) konnte nicht gestartet werden. Führen Sie die Simulation erneut aus."
     },
     "noResult": "Es liegt kein Ergebnis vor. Spannungs- und Stromwerte werden nicht angezeigt.",
     "warnings": "Hinweise ({count})",

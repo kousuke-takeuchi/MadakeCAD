@@ -226,6 +226,11 @@ body {
 .fmtrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: 34px; padding: 4px; background: var(--card-bg); border: 1px solid var(--ribbon-line); border-radius: var(--r-sm); }
 .fmtrow.bad { border-color: var(--err-fg); }
 .fmtel { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 8px; background: var(--input-bg); border: 1px solid var(--ribbon-line); border-radius: var(--r-sm); font-size: var(--fs-label); white-space: nowrap; }
+.fmtel { position: relative; }
+.fmtel.dragging { opacity: .6; }
+.fmtel.before::before, .fmtel.after::after { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--acad-blue); }
+.fmtel.before::before { left: -4px; }
+.fmtel.after::after { right: -4px; }
 .fmtel .ic { color: var(--ui-muted); }
 .fmtel.cur { background: var(--sel-blue); border-color: var(--acad-blue); }
 .fmtel.text { font-family: var(--mono-font); background: var(--card-bg); }

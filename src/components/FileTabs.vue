@@ -3,7 +3,7 @@
 // M4 §8: シートには種別 (回路図 / 盤レイアウト) があり、追加時に選ぶ。表示中のシートの
 // 種別は行の右端に出し、盤レイアウトシートを開くとリボン・左ドックも盤の面へ切り替わる。
 import { LayoutPanelTop, Plus, X } from "lucide-vue-next";
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { isPanelSheet, sheetKind, sheetKindLabelKey } from "../canvas/sheets";
 import { useAddSheet } from "../composables/addSheet";
@@ -14,7 +14,6 @@ import { useDocumentStore } from "../stores/document";
 import { useSheetOpsStore } from "../stores/sheetOps";
 import { useUiStore } from "../stores/ui";
 import AddSheetMenu from "./AddSheetMenu.vue";
-import { anyModalOpen } from "./modalRegistry";
 import SheetDeleteDialog from "./SheetDeleteDialog.vue";
 import SheetMenu from "./SheetMenu.vue";
 import SheetNameInput from "./SheetNameInput.vue";
@@ -36,19 +35,6 @@ async function addSheet(kind: SheetKind) {
 const ops = useSheetOpsStore();
 const drag = useSheetDrag("tab");
 const renaming = (id: string) => ops.renaming?.where === "tab" && ops.renaming.id === id;
-
-/** F2は表示中のシートの名前をプロジェクトツリーで変更する (左ドックを閉じていれば開く)。 */
-function onKeyDown(ev: KeyboardEvent) {
-  if (ev.key !== "F2" || anyModalOpen() || ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
-  const id = store.activeSheet?.id;
-  if (!id) return;
-  ev.preventDefault();
-  ui.closeAgentTab();
-  ui.setLeftPanelTab("project");
-  ops.startRename(id, "tree");
-}
-if (typeof window !== "undefined") window.addEventListener("keydown", onKeyDown);
-onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
 
 watch(
   () => (store.project?.sheets ?? []).map((s) => s.id).join(),

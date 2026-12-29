@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7307仕様項目**。
+全6領域・**7325仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -6436,6 +6436,8 @@
 - 計算の対象が無い合格では、図面の検査の項目数だけを出す。 <sub>`verification status band`</sub>
 - 計算していなければ帯を出さない。 <sub>`simulation status band`</sub>
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
+- 計算プログラムが失敗したときは、帯に確認することを書き、プログラムの出力は「詳細」に入れる。 <sub>`simulation status band`</sub>
+- ブラウザで開いているときも、計算プログラムの失敗を同じように表示する。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
@@ -6598,6 +6600,20 @@
 - 変換確定のEnterがkeyCode 229で届く環境 (WebKit) でも送信しない <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 - Enter以外のキーはCmd/Ctrlと一緒でも送信しない <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 
+### chipDrag
+
+- 同じ行では、要素の中央を越えると、その要素の後ろに入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- 2行目の先頭にポインタを置くと、1行目のすべての要素の後ろに入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- すべての行より下では、最後に入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- 要素を移しても、ほかの要素の順は変わらない <sub>`where a dragged element goes in wrapped rows`</sub>
+- 要素をドラッグして離すと、示した位置へ移動する <sub>`dragging an element`</sub>
+- 元の位置で離すと、書式は変わらない <sub>`dragging an element`</sub>
+- ドラッグ中にEscを押すと、移動を取り消す <sub>`dragging an element`</sub>
+- ドラッグ中のEscはドラッグだけを取り消し、ダイアログを閉じる操作としては扱わない <sub>`dragging an element`</sub>
+- Escで取り消したあとウィンドウの外でボタンを離しても、次のクリックは通常どおり使える <sub>`dragging an element`</sub>
+- ダイアログの外でドラッグを離しても、背景のクリックとして扱わず、ダイアログは閉じない <sub>`dragging an element`</sub>
+- ドラッグせずにクリックしたときは、通常のクリックとして扱う <sub>`dragging an element`</sub>
+
 ### 閉じる・リロード時の未保存ガード
 
 - 未保存の編集を捨てないと答えると、ウィンドウは閉じない <sub>`close guard: アプリ (Tauri)`</sub>
@@ -6645,6 +6661,14 @@
 - 失敗した操作が分からないときは、内部のエラー文字列ではなく「処理を完了できませんでした。」と表示する <sub>`settings dialog error`</sub>
 - APIキーが空のまま保存すると、入力を促す文を表示する <sub>`settings dialog error`</sub>
 - エラーが無いときは、設定ダイアログにエラーの文を表示しない <sub>`settings dialog error`</sub>
+
+### f2Key
+
+- 配線を選択してF2を押すと、プロパティの線番の欄へ移動し、シート名は変更しない <sub>`the F2 key`</sub>
+- 何も選択せずにF2を押すと、表示中のシートの名前を変更し、プロパティは開かない <sub>`the F2 key`</sub>
+- 配線と部品を一緒に選択しているときのF2は、表示中のシートの名前を変更する <sub>`the F2 key`</sub>
+- デバイスタブの行でF2を押したときは、参照記号の変更だけが動き、シート名や線番の操作は動かない <sub>`the F2 key`</sub>
+- 図面を開いていないときにF2を押しても、何も起こらない <sub>`the F2 key`</sub>
 
 ### ファイルメニュー (新規/開く/保存/名前を付けて保存)
 

@@ -2168,7 +2168,9 @@
       "solvedAcTextProject": "Cálculo CA. Todo el proyecto, {time}.",
       "notEvaluatedAcProject": "Ninguna carga CA tiene corriente calculada. Los motivos se indican como no evaluados. Todo el proyecto, {time}.",
       "notCalculated": "Sin calcular",
-      "noSource": "No hay ninguna fuente de alimentación que se pueda calcular."
+      "noSource": "No hay ninguna fuente de alimentación que se pueda calcular.",
+      "solverFailed": "El cálculo del circuito ha fallado. Compruebe la conexión de las fuentes y las cargas.",
+      "solverNotStarted": "No se pudo iniciar el programa de cálculo (ngspice). Ejecute la simulación de nuevo."
     },
     "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
     "warnings": "Avisos ({count})",
