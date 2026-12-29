@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**8034 specification clauses** across 6 areas.
+**8036 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4069,6 +4069,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### PDF output
 
 - PDF text is mapped to a Japanese-capable system font per OS: Hiragino Sans/Menlo on macOS, Yu Gothic UI/Consolas on Windows, Noto Sans CJK JP/DejaVu Sans Mono elsewhere. <sub>`preferred_families_follow_the_operating_system`</sub>
+- When the preferred font is not installed, another installed font is chosen: a Japanese font first, then a common Latin font, then any other. <sub>`another_installed_font_is_chosen_when_the_preferred_one_is_missing`</sub>
+- Text is still drawn on a computer without the preferred fonts; giving the missing font name as it is would drop all text. <sub>`text_is_drawn_without_the_preferred_font`</sub>
 - PDF export produces a valid PDF document (%PDF- header) of non-trivial size, including Japanese text. <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
 - The PDF page is exactly the size of the paper (A3 landscape = 420x297mm), so printing at 100% is 1:1. <sub>`pdf_page_is_the_size_of_the_paper`</sub>
 - A PDF book is ordered cover page, then every circuit sheet, then the selected report pages. <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>

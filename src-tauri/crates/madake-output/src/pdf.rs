@@ -57,7 +57,7 @@ impl Default for PdfBookOptions {
 /// 実行中のOSで日本語グリフを持つ標準書体 (sans-serif, monospace)。
 ///
 /// SVGは`font-family="sans-serif"`(本文)と`"monospace"`(線番)で描くので、PDF化の
-/// ときにOSごとの実在書体へ割り当てる。無ければfontdbの既定にフォールバックする
+/// ときにOSごとの実在書体へ割り当てる。無ければ [`pick_family`] が入っている書体から選ぶ
 /// (Linuxは`fonts-noto-cjk`の導入を推奨。`docs/02-getting-started.md`)。
 pub fn preferred_families() -> (&'static str, &'static str) {
     if cfg!(target_os = "macos") {
@@ -75,11 +75,49 @@ pub(crate) fn fontdb() -> &'static usvg::fontdb::Database {
     DB.get_or_init(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
+        let installed: Vec<(String, bool)> = db
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| (name.clone(), face.monospaced)))
+            .collect();
         let (sans, mono) = preferred_families();
+        let sans = pick_family(sans, &installed, false);
+        let mono = pick_family(mono, &installed, true);
         db.set_sans_serif_family(sans);
         db.set_monospace_family(mono);
         db
     })
+}
+
+/// 描画に使う書体名を、入っている書体 (名前, 等幅か) から選ぶ。
+///
+/// `preferred` があればそれを使う。fontdbは無い書体名を別の書体に読み替えないので、名前だけを渡すと
+/// 文字がすべて消える。無いときは、日本語の書体、一般的な欧文の書体、残りの書体の順に選ぶ。
+/// 選んだ書体に無い文字は、usvgが1文字ずつほかの書体で補う。
+fn pick_family(preferred: &str, installed: &[(String, bool)], monospaced: bool) -> String {
+    const COMMON: [&str; 9] = [
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "IPAexGothic",
+        "IPAGothic",
+        "TakaoGothic",
+        "VL Gothic",
+        "DejaVu Sans",
+        "Liberation Sans",
+        "Noto Sans",
+    ];
+    let has = |name: &str| installed.iter().any(|(family, _)| family == name);
+    if has(preferred) {
+        return preferred.to_string();
+    }
+    // 名前順で選び、書体の並び順が変わっても同じ結果にする
+    let first = |mono: bool| installed.iter().filter(|(_, m)| *m == mono).map(|(name, _)| name).min();
+    let common = || COMMON.into_iter().find(|name| has(name)).map(str::to_string);
+    let picked = if monospaced {
+        first(true).cloned().or_else(common).or_else(|| first(false).cloned())
+    } else {
+        common().or_else(|| first(false).cloned()).or_else(|| first(true).cloned())
+    };
+    picked.unwrap_or_else(|| preferred.to_string())
 }
 
 /// シート1枚をPDF文書(バイト列)として書き出す。用紙寸法はmm 1:1。
@@ -236,6 +274,43 @@ mod tests {
             ("Noto Sans CJK JP", "DejaVu Sans Mono")
         };
         assert_eq!((sans, mono), expected);
+    }
+
+    /// When the preferred font is not installed, another installed font is chosen: a Japanese font first, then a common Latin font, then any other.
+    /// 標準書体が入っていないときは、入っている書体から選ぶ。日本語の書体、一般的な欧文の書体、その他の順に選ぶ。
+    #[test]
+    fn another_installed_font_is_chosen_when_the_preferred_one_is_missing() {
+        let fonts = |list: &[(&str, bool)]| list.iter().map(|(n, m)| (n.to_string(), *m)).collect::<Vec<_>>();
+        let all = fonts(&[("Zed Mono", true), ("DejaVu Sans", false), ("IPAexGothic", false), ("Any", false)]);
+        assert_eq!(pick_family("Any", &all, false), "Any");
+        assert_eq!(pick_family("Missing", &all, false), "IPAexGothic");
+        assert_eq!(pick_family("Missing", &all, true), "Zed Mono");
+        let latin = fonts(&[("Any", false), ("DejaVu Sans", false)]);
+        assert_eq!(pick_family("Missing", &latin, false), "DejaVu Sans");
+        assert_eq!(pick_family("Missing", &latin, true), "DejaVu Sans");
+        assert_eq!(pick_family("Missing", &fonts(&[("B", false), ("A", false)]), false), "A");
+        assert_eq!(pick_family("Missing", &[], false), "Missing");
+    }
+
+    /// Text is still drawn on a computer without the preferred fonts; giving the missing font name as it is would drop all text.
+    /// 標準書体が無いパソコンでも文字を描く。無い書体名をそのまま渡すと、文字がすべて消える。
+    #[test]
+    fn text_is_drawn_without_the_preferred_font() {
+        let drawn = |family: &str| {
+            let mut options = usvg::Options::default();
+            let mut db = fontdb().clone();
+            db.set_sans_serif_family(family);
+            db.set_serif_family("no such font");
+            *options.fontdb_mut() = db;
+            let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="50" height="20"><text x="1" y="15" font-family="sans-serif">Wire</text></svg>"#;
+            usvg::Tree::from_str(svg, &options).unwrap().root().has_children()
+        };
+        let installed: Vec<(String, bool)> = fontdb()
+            .faces()
+            .flat_map(|f| f.families.iter().map(|(n, _)| (n.clone(), f.monospaced)))
+            .collect();
+        assert!(!drawn("no such font"));
+        assert!(drawn(&pick_family("no such font", &installed, false)));
     }
 
     use super::*;

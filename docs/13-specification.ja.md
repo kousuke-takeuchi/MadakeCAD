@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**8034仕様項目**。
+全6領域・**8036仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4069,6 +4069,8 @@
 ### PDF出力
 
 - PDFの文字はOSごとに日本語グリフを持つ標準書体へ割り当てる: macOS=Hiragino Sans/Menlo、Windows=Yu Gothic UI/Consolas、その他(Linux)=Noto Sans CJK JP/DejaVu Sans Mono。 <sub>`preferred_families_follow_the_operating_system`</sub>
+- 標準書体が入っていないときは、入っている書体から選ぶ。日本語の書体、一般的な欧文の書体、その他の順に選ぶ。 <sub>`another_installed_font_is_chosen_when_the_preferred_one_is_missing`</sub>
+- 標準書体が無いパソコンでも文字を描く。無い書体名をそのまま渡すと、文字がすべて消える。 <sub>`text_is_drawn_without_the_preferred_font`</sub>
 - PDF出力は日本語を含む正しいPDF文書(%PDF-ヘッダ)を非自明なサイズで生成する。 <sub>`sheet_to_pdf_produces_pdf_bytes`</sub>
 - PDFのページ寸法は用紙そのもの (A3横=420×297mm) になり、100%で印刷すると原寸になる。 <sub>`pdf_page_is_the_size_of_the_paper`</sub>
 - PDF一括出力のページは 表紙 → 回路図の全シート → 選択した帳票 の順に並ぶ。 <sub>`pdf_book_is_cover_then_sheets_then_reports`</sub>

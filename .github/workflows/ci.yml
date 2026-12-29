@@ -32,10 +32,11 @@ jobs:
           workspaces: src-tauri
       # The solver tests skip themselves when ngspice is missing, so without this step they would
       # pass without running. Ubuntu package `ngspice` (universe), binary /usr/bin/ngspice.
-      - name: Install ngspice
+      # The tests that compare drawn text need a Japanese font (the runner has none).
+      - name: Install ngspice and a Japanese font
         run: |
           sudo apt-get update
-          sudo apt-get install -y ngspice
+          sudo apt-get install -y ngspice fonts-noto-cjk
           ngspice --version
       # madake-cad (Tauri shell) is excluded here: it needs the webkit system libs. Its own tests
       # run in the macOS leg of `rust-cross`, and the `bundle` job compiles it on all three platforms
