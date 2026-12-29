@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7966仕様項目**。
+全6領域・**7968仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5694,6 +5694,7 @@
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる <sub>`harness naming`</sub>
 - 同じシートのケーブルが使っている番号は、新しいハーネスの名前に使わない <sub>`harness naming`</sub>
 - 部品の参照記号は名前の採番に影響しない <sub>`harness naming`</sub>
+- ハーネスとケーブルの次の名前は、ほかのシートのハーネスとケーブル、ケーブルの機器で使っているW番号を飛ばす <sub>`names free in the whole drawing`</sub>
 - 矩形ドラッグはadd_entityコマンド1回(kind=harness・自動採番した名前)になる <sub>`harnessAddCommand`</sub>
 - つぶれた矩形(クリックしただけ)ではハーネスを作らない <sub>`harnessAddCommand`</sub>
 
@@ -8849,6 +8850,7 @@
 - 文字を1つだけ選んだときは、回転しても見た目が変わらないので、回転と反転はできない。ほかの要素と一緒ならできる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 部品、ネットラベル、文字を一緒に選んで向きを指定すると、どれも位置を変えずにその向きになり、1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない <sub>`edit and view tools of screens 01 and 02`</sub>
+- 回転や反転で接続が変わる場合は、図面を変えずに、警告を表示する <sub>`edit and view tools of screens 01 and 02`</sub>
 - 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る <sub>`edit and view tools of screens 01 and 02`</sub>
 - 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 180度回す途中の向きでピンが重なる位置に別の部品の配線があっても、その配線はつながらず、動かない <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -9056,7 +9058,7 @@
 
 ### wireFollowCases
 
-- 画面で部品を動かしたときの配線の形は、MCPやmadakeコマンドで動かしたときと同じになる <sub>`the same wire shapes on the screen and in commands`</sub>
+- 画面で動かしたときの配線と定義線の形、接続が変わる回転・反転を断ることは、MCPやmadakeコマンドと同じになる <sub>`the same wire shapes on the screen and in commands`</sub>
 
 ### wireLegendPlacement
 

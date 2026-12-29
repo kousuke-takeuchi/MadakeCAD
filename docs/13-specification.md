@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7966 specification clauses** across 6 areas.
+**7968 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5694,6 +5694,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - suggests W1 on an empty sheet and continues the W series afterwards <sub>`harness naming`</sub>
 - skips the numbers that cables on the sheet already use <sub>`harness naming`</sub>
 - ignores the references of parts when suggesting the next name <sub>`harness naming`</sub>
+- skips W numbers used by harnesses and cables on other sheets and by cable devices <sub>`names free in the whole drawing`</sub>
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
@@ -8849,6 +8850,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers no transform for a single text <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on parts, net labels and texts together <sub>`edit and view tools of screens 01 and 02`</sub>
 - offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
+- refuses a mirror that would join two nets and leaves the drawing unchanged <sub>`edit and view tools of screens 01 and 02`</sub>
 - rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -9056,7 +9058,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### wireFollowCases
 
-- gives wires the same shape when a part is moved on the screen and through MCP or the madake command <sub>`the same wire shapes on the screen and in commands`</sub>
+- shapes wires and cable lines and refuses joining turns the same way on the screen and through MCP or the madake command <sub>`the same wire shapes on the screen and in commands`</sub>
 
 ### wireLegendPlacement
 
