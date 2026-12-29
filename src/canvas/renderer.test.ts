@@ -7,6 +7,7 @@ import {
   JUNCTION_DOT_R_MM,
   REV_COL_W,
   REV_HEADERS,
+  drawAgentOverlay,
   drawDeviceBlock,
   drawSimFaults,
   drawSimLabels,
@@ -1427,5 +1428,38 @@ describe("panel sheet with a scale", () => {
     const rail = calls.indexOf("line 300 120");
     expect(rail).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("fill 100 100 20 40")).toBeGreaterThan(rail);
+  });
+});
+
+describe("the label shown while an agent edits the drawing", () => {
+  /** エージェントが編集中の領域を1つ描き、書いた文字を返す。 */
+  function drawnTexts(active: boolean, label: string): string[] {
+    const texts: string[] = [];
+    const nothing = () => {};
+    const ctx = {
+      canvas: { width: 800, height: 600 },
+      beginPath: nothing,
+      moveTo: nothing,
+      lineTo: nothing,
+      arcTo: nothing,
+      closePath: nothing,
+      fill: nothing,
+      stroke: nothing,
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      fillText: (text: string) => texts.push(text),
+    } as unknown as CanvasRenderingContext2D;
+    const region = { key: "e1", min: { x: 20, y: 20 }, max: { x: 60, y: 60 }, opacity: 0.2, strength: 1, color: "" };
+    drawAgentOverlay(ctx, new Viewport(), { regions: [region], active, label });
+    return texts;
+  }
+
+  // ja: エージェントが編集している間は、表示言語の文でラベルを表示する
+  it("is written in the display language while the agent is editing", () => {
+    expect(drawnTexts(true, "The agent is editing...")).toEqual(["The agent is editing..."]);
+  });
+
+  // ja: エージェントの編集が終わると、ラベルを表示しない
+  it("disappears once the agent has finished", () => {
+    expect(drawnTexts(false, "The agent is editing...")).toEqual([]);
   });
 });

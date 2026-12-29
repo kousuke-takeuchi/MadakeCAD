@@ -1303,6 +1303,7 @@
     "jumpLog": "参照サーフィン: {title} の {address} へジャンプしました"
   },
   "chat": {
+    "editingChip": "エージェントが編集中...",
     "tidy": {
       "button": "整える",
       "title": "自動で整える",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "図枠テンプレートの一覧を読み込めませんでした",
     "frameTemplatesFallback": "図面は標準の図枠 (JIS A3) で表示します。",
     "macroInsertFailed": "マクロを挿入できませんでした",
+    "deviceDeleteFailed": "{reference} を削除できませんでした",
     "undoFailed": "元に戻せませんでした",
     "redoFailed": "やり直しできませんでした"
   },
@@ -2166,7 +2168,9 @@
       "solvedAcTextProject": "交流の計算。プロジェクト全体、{time}。",
       "notEvaluatedAcProject": "電流を計算できた交流の負荷がありません。理由は一覧の「未評価」に表示します。プロジェクト全体、{time}。",
       "notCalculated": "計算していません",
-      "noSource": "計算できる電源がありません。"
+      "noSource": "計算できる電源がありません。",
+      "solverFailed": "回路の計算に失敗しました。電源と負荷の接続を確認してください。",
+      "solverNotStarted": "計算プログラム (ngspice) を起動できませんでした。もう一度実行してください。"
     },
     "noResult": "結果はありません。電圧と電流の値は表示しません。",
     "warnings": "注意 {count} 件",

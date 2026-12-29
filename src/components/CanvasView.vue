@@ -138,7 +138,7 @@ function draw() {
     hidden: ui.hiddenViewClasses,
     cursor: controller.cursorScreen,
     // チップ・パルスは実際に編集領域があるときだけ出す(テキスト応答だけのターンでは出さない)
-    agent: regions.length > 0 ? { regions, active: chat.anyStreaming } : undefined,
+    agent: regions.length > 0 ? { regions, active: chat.anyStreaming, label: t("chat.editingChip") } : undefined,
     // 自動注記 (シート間XRef「/2.B3」・コイル⇔接点クロスリファレンス・実機ブロック・
     // デバイス単位XRef)。ドキュメントが変わったときだけ計算し直すストアのgetterを引く
     // (毎フレームでプロジェクト全体を走査しない)

@@ -153,6 +153,35 @@ describe("simulation status band", () => {
     });
   });
 
+  // ja: 計算プログラムが失敗したときは、帯に確認することを書き、プログラムの出力は「詳細」に入れる。
+  it("says what to check and keeps the program output as the details when the solver failed", () => {
+    const error = "ngspiceの実行に失敗しました: ngspiceがエラー終了しました: singular matrix";
+    expect(simulationBand({ ...sim, hasResult: false, error })).toEqual({
+      kind: "err",
+      titleKey: "simulation.band.failed",
+      textKey: "simulation.band.solverFailed",
+      detail: "ngspiceがエラー終了しました: singular matrix",
+    });
+  });
+
+  // ja: ブラウザで開いているときも、計算プログラムの失敗を同じように表示する。
+  it("shows a solver failure the same way in the browser", () => {
+    const error = "Link API 400: ngspiceの実行に失敗しました: ngspiceがエラー終了しました: singular matrix";
+    expect(simulationBand({ ...sim, hasResult: false, error })).toMatchObject({
+      textKey: "simulation.band.solverFailed",
+      detail: "ngspiceがエラー終了しました: singular matrix",
+    });
+  });
+
+  // ja: 計算プログラムを起動できなかったときは、図面の接続ではなく、起動できないことを伝える。
+  it.each(["ngspiceの実行に失敗しました: Permission denied", "一時ファイルの作成に失敗しました: disk full"])(
+    "says that the solver could not be started, not that the drawing is wrong: %s",
+    (detail) => {
+      const band = simulationBand({ ...sim, hasResult: false, error: `ngspiceの実行に失敗しました: ${detail}` });
+      expect(band).toMatchObject({ textKey: "simulation.band.solverNotStarted", detail });
+    },
+  );
+
   // ja: 図面を変更したあとは「未実行」にする。
   it("shows not run after the drawing changed", () => {
     expect(simulationBand({ ...sim, stale: true })).toEqual({ kind: "off", titleKey: "simulation.band.notRun", textKey: "simulation.band.staleText" });

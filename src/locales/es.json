@@ -1303,6 +1303,7 @@
     "jumpLog": "Navegador de referencias: salto a {address} de {title}"
   },
   "chat": {
+    "editingChip": "El agente está editando...",
     "tidy": {
       "button": "Ordenar",
       "title": "Ordenar automáticamente",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "No se pudieron cargar las plantillas de marco",
     "frameTemplatesFallback": "El dibujo se muestra con el marco estándar JIS A3.",
     "macroInsertFailed": "No se pudo insertar la macro",
+    "deviceDeleteFailed": "No se pudo eliminar {reference}",
     "undoFailed": "No se pudo deshacer la edición",
     "redoFailed": "No se pudo rehacer la edición"
   },
@@ -2166,7 +2168,9 @@
       "solvedAcTextProject": "Cálculo CA. Todo el proyecto, {time}.",
       "notEvaluatedAcProject": "Ninguna carga CA tiene corriente calculada. Los motivos se indican como no evaluados. Todo el proyecto, {time}.",
       "notCalculated": "Sin calcular",
-      "noSource": "No hay ninguna fuente de alimentación que se pueda calcular."
+      "noSource": "No hay ninguna fuente de alimentación que se pueda calcular.",
+      "solverFailed": "El cálculo del circuito ha fallado. Compruebe la conexión de las fuentes y las cargas.",
+      "solverNotStarted": "No se pudo iniciar el programa de cálculo (ngspice). Ejecute la simulación de nuevo."
     },
     "noResult": "No hay resultado. No se muestran valores de tensión ni de corriente.",
     "warnings": "Avisos ({count})",
