@@ -3533,8 +3533,8 @@ msgid "部品を測っている寸法線を、その部品を含めずに回転�
 msgstr "A dimension line that measures a part is rotated without including that part."
 
 #: how-to/automation/cli-transform
-msgid "配線を追従させる回転と反転で、接続が変わる場合。部品や配線を、ほかの配線やピンに重ならない位置へ移動してから実行してください。"
-msgstr "A rotation or mirroring with wires following that would change the connections. Move the parts or wires to a place where they do not overlap other wires or pins, then run it."
+msgid "配線を追従させる回転と反転で、接続点や配線の端がほかの配線に重なり、接続が変わる場合。ほかの配線に重ならない位置へ移動してから実行してください。部品のピンが配線やピンに重なる場合は実行され、重なった場所は接続されます。"
+msgstr "A rotation or mirroring with wires following in which a junction or a wire end would land on another wire and change the connections. Move it to a place where it does not overlap other wires, then run it. If a pin of a part lands on a wire or a pin, the command runs and they are connected."
 
 #: how-to/automation/cli-transform how-to/editing/select-move-delete
 msgid "ダクト、盤の外形"

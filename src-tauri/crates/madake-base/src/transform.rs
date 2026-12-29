@@ -1099,6 +1099,32 @@ fn net_keys(sheet: &Sheet, defs: &[SymbolDef], wires: &HashSet<EntityId>) -> Net
     (groups, labels)
 }
 
+/// 動かした部品のピンが、編集前は別のネットだったピンや配線の上に落ちたか (部品を重ねてつなぐ操作)。
+fn pin_lands(before: &Sheet, after: &Sheet, defs: &[SymbolDef], moved: &[EntityId]) -> bool {
+    let nets = crate::netlist::extract_netlist(before, defs);
+    let by_id = crate::symbol::DefIndex::new(defs);
+    let net_of_pin = |id: EntityId, no: &str| nets.iter().position(|n| n.pins.iter().any(|p| p.entity_id == id && p.pin == no));
+    let pins = |sheet: &Sheet, inside: bool| -> Vec<(Option<usize>, Point)> {
+        sheet
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Symbol(s) = e { Some(s) } else { None })
+            .filter(|s| moved.contains(&s.id) == inside)
+            .filter_map(|s| by_id.get(s).map(|def| (s.id, crate::netlist::pin_positions(s, &def))))
+            .flat_map(|(id, pins)| pins.into_iter().map(move |(no, at)| (net_of_pin(id, &no), at)))
+            .collect()
+    };
+    let others = pins(before, false);
+    let differ = |a: Option<usize>, b: Option<usize>| a.is_none() || a != b;
+    pins(after, true).iter().any(|&(net, p)| {
+        others.iter().any(|&(other, q)| same(p, q) && differ(net, other))
+            || before.entities.values().any(|e| {
+                matches!(e, Entity::Wire(w) if w.points.len() >= 2 && on_path(p, &w.points)
+                    && differ(net, nets.iter().position(|n| n.wire_ids.contains(&w.id))))
+            })
+    })
+}
+
 /// 編集の前後でネットリストが同じか (足した配線と消した長さの無い配線は比べない)。
 fn same_nets(before: &Sheet, after: &Sheet, defs: &[SymbolDef]) -> bool {
     let wires: HashSet<EntityId> = before
@@ -1566,8 +1592,13 @@ pub fn transform_commands(
         after.entities.insert(id, entity.clone());
         commands.push(Command::AddEntity { sheet_id, entity });
     }
-    // 回転と反転は接続を変えない。平行移動は、配線の端をほかの配線へ重ねてつなぐ操作にも使う
-    if follow && !matches!(t, Transform::Translate { .. }) && !same_nets(sheet, &after, &symbols) {
+    // 回転と反転で、接続点や配線の端がほかのネットに重なって接続が変わる場合は断る。部品のピンを重ねるのは
+    // つなぐ操作。平行移動は、配線の端をほかの配線へ重ねてつなぐ操作にも使う
+    if follow
+        && !matches!(t, Transform::Translate { .. })
+        && !same_nets(sheet, &after, &symbols)
+        && !pin_lands(sheet, &after, &symbols, ids)
+    {
         let verb = if matches!(t, Transform::Rotate { .. }) { "回転" } else { "反転" };
         return Err(CoreError::InvalidCommand(format!(
             "{verb}すると接続が変わるため、{verb}できません。ほかの配線やピンに重ならないように、位置を移動してから操作してください"
