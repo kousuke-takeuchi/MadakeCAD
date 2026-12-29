@@ -6,7 +6,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 import { createRenderer, createSSRApp, proxyRefs, h, ssrContextKey, type Component } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { i18n } from "../i18n";
-import type { Project, Sheet, SymbolDef } from "../ipc";
+import type { Project, Sheet, SimOpResult, SymbolDef } from "../ipc";
 import { useDocumentStore } from "../stores/document";
 import { useSimulationStore } from "../stores/simulation";
 import MacroSaveDialog from "./MacroSaveDialog.vue";
@@ -77,9 +77,12 @@ describe("names of attributes on screen", () => {
   // ja: 計算ケースの値の欄は表示名で示し、条件の入力欄で使う属性の名前はツールチップで示す
   it("shows the attribute name to type into the condition field as the tooltip of a value", async () => {
     useDocumentStore().selection = new Set(["k1"]);
-    useSimulationStore().panelOpen = true;
+    useSimulationStore().$patch({
+      panelOpen: true,
+      result: { voltage: 24, nets: [], components: [], warnings: [], findings: [], unevaluated: [], auto_operated: [] } as unknown as SimOpResult,
+    });
     const app = createSSRApp({ render: () => h(SimulationPanel) }).use(pinia).use(i18n);
     app.provide("controller", {});
-    expect(await renderToString(app)).toMatch(/title="current_a"[^>]*>コイル電流</);
+    expect(await renderToString(app)).toMatch(/title="pin_rating_a"[^>]*>ピン定格</);
   });
 });
