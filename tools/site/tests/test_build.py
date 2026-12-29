@@ -97,6 +97,29 @@ class SiteTest(unittest.TestCase):
         self.assertIn('href="manual/index.html">User manual<', english)
         self.assertNotIn("(Japanese)", english)
 
+    def test_sitemap_lists_the_pages(self):
+        """The sitemap lists the pages of the site and the manuals, without search and index pages.
+        サイトマップにはサイトと取扱説明書のページを載せ、検索と索引のページは載せない。"""
+        manual = self.copy_of_manual()
+        for name in ("search.html", "genindex.html"):
+            (manual / name).write_text("<p>manual</p>", encoding="utf-8")
+        build.build(self.out, release(), manual, manual)
+        text = (self.out / "sitemap.xml").read_text(encoding="utf-8")
+        urls = re.findall(r"<loc>(.*?)</loc>", text)
+        for path in ("", "ja/", "manual/", "ja/manual/", "manual/tutorials/self-holding.html"):
+            self.assertIn(build.BASE_URL + path, urls)
+        self.assertFalse([url for url in urls if re.search("search|genindex|google", url)])
+        self.assertEqual(len(urls), len(set(urls)))
+
+    def test_public_files_are_published_unchanged(self):
+        """Files in site/public, such as the Search Console file, are published at the top unchanged.
+        site/publicのファイル（Search Consoleの確認用ファイルなど）は、内容を変えずに最上位で公開する。"""
+        build.build(self.out, release(), None, None)
+        files = list((build.ROOT / "site/public").iterdir())
+        self.assertTrue(files)
+        for file in files:
+            self.assertEqual((self.out / file.name).read_bytes(), file.read_bytes())
+
     def test_missing_sample_is_found(self):
         """A link to a sample project that does not exist stops the build.
         ないサンプルのファイルへのリンクがあると、ビルドを停止する。"""

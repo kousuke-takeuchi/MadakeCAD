@@ -27,7 +27,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = "https://kousuke-takeuchi.github.io/MadakeCAD/"
@@ -185,6 +185,21 @@ def check_page(path: Path, with_manual: bool) -> list[str]:
     return [f"{path.parent.name}/{path.name}: {problem}" for problem in problems]
 
 
+def sitemap(out: Path) -> str:
+    """Return the sitemap of every page in out, except the index and search pages of the manuals."""
+    urls = []
+    for page in out.rglob("*.html"):
+        name = page.relative_to(out).as_posix()
+        if page.name in ("genindex.html", "search.html") or (ROOT / "site/public" / name).is_file():
+            continue
+        urls.append(BASE_URL + quote(re.sub(r"(^|/)index\.html$", r"\1", name)))
+    entries = "\n".join(f"  <url><loc>{html.escape(url)}</loc></url>" for url in sorted(urls))
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}\n</urlset>\n'
+    )
+
+
 def build(
     out: Path, release: dict, manual_ja: Path | None, manual_en: Path | None, samples: Path = ROOT / "manual/samples"
 ) -> None:
@@ -193,6 +208,7 @@ def build(
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(design / "site/assets", out / "assets")
+    shutil.copytree(ROOT / "site/public", out, dirs_exist_ok=True)
     for source in (design / "tokens.css", design / "site/site.css", design / "site/site.js"):
         shutil.copy(source, out)
     shutil.copytree(samples, out / "samples", ignore=lambda _, names: [n for n in names if not n.endswith(".mdkproj")])
@@ -220,6 +236,7 @@ def build(
             problems.append(f"{page.parent.name}/{page.name}: missing preview picture {image}")
     if problems:
         raise SiteError("\n".join(problems))
+    (out / "sitemap.xml").write_text(sitemap(out), encoding="utf-8")
 
 
 def main() -> int:
