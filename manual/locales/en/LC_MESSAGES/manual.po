@@ -3399,6 +3399,10 @@ msgid "`move_entities` は、指定した要素だけを移動します。配線
 msgstr "`move_entities` moves only the specified elements. Wires do not follow."
 
 #: how-to/automation/cli-transform
+msgid "このコマンドでは、移動などでケーブルの定義線が芯の配線から外れる場合、定義線も同じように移動します。移動先で全部の芯を横切らない場合、定義線は移動しません。"
+msgstr "With this command, if a change such as a move would take the wires of a cable off its definition line, the definition line is moved in the same way. It stays where it is if it would not cross every core at the new place."
+
+#: how-to/automation/cli-transform
 msgid "シートIDと要素のIDを確認"
 msgstr "Check the sheet ID and element IDs"
 
@@ -3527,6 +3531,10 @@ msgstr "Move, rotate, and flip parts and shapes"
 #: how-to/automation/cli-transform
 msgid "部品を測っている寸法線を、その部品を含めずに回転する場合。"
 msgstr "A dimension line that measures a part is rotated without including that part."
+
+#: how-to/automation/cli-transform
+msgid "配線を追従させる回転と反転で、接続が変わる場合。部品や配線を、ほかの配線やピンに重ならない位置へ移動してから実行してください。"
+msgstr "A rotation or mirroring with wires following that would change the connections. Move the parts or wires to a place where they do not overlap other wires or pins, then run it."
 
 #: how-to/automation/cli-transform how-to/editing/select-move-delete
 msgid "ダクト、盤の外形"
@@ -8821,6 +8829,10 @@ msgstr "Import a KiCad schematic"
 #: how-to/import/kicad
 msgid "MadakeCADから書き出したシンボル"
 msgstr "Symbols exported from MadakeCAD"
+
+#: how-to/import/kicad
+msgid "MadakeCADから書き出したリレーと電磁接触器の接点は、端子番号（13、14など）も引き継ぎます。"
+msgstr "Contacts of relays and contactors exported from MadakeCAD also keep their terminal numbers (13, 14 and so on)."
 
 #: how-to/import/kicad
 msgid "MadakeCADのシンボル"
@@ -16089,6 +16101,10 @@ msgstr "A value set from the part number in the parts database"
 #: how-to/simulation/electrical
 msgid "部品の定格を、プロパティの「電気特性」で確認し、入力します。検証とシミュレーションは、この値を使います。"
 msgstr "Check and enter part ratings under **Electrical ratings** in the properties. Verification and simulation use these values."
+
+#: how-to/simulation/electrical
+msgid "部品をすべて削除してから、同じ参照記号で新しい部品を配置した場合、削除した部品に入力した値は引き継ぎません。元に戻すと、入力した値も戻ります。"
+msgstr "If you delete every symbol of a part and then place a new part with the same reference, the values you typed for the deleted part are not carried over. Undo brings the typed values back."
 
 #: how-to/simulation/electrical
 #, python-brace-format

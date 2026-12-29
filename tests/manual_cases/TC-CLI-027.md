@@ -30,3 +30,8 @@ madake exec <デモ>/mirror.json を実行する
 madake exec <デモ>/unknown.json を実行する
 ## Expect
 entity not found を含むエラーが表示され、図面は変わらない
+
+## Step
+回転すると端がほかの配線の途中に重なる配線を2本描き、片方の配線のIDを指定した {"kind":"rotate"} の join.json を madake exec で実行する
+## Expect
+「接続が変わる」を含むエラーが表示され、図面は変わらない
