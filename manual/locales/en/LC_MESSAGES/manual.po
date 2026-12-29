@@ -3407,10 +3407,6 @@ msgid "`move_entities` は、指定した要素だけを移動します。配線
 msgstr "`move_entities` moves only the specified elements. Wires do not follow."
 
 #: how-to/automation/cli-transform
-msgid "このコマンドでは、移動などでケーブルの定義線が芯の配線から外れる場合、定義線も同じように移動します。移動先で全部の芯を横切らない場合、定義線は移動しません。"
-msgstr "With this command, if a change such as a move would take the wires of a cable off its definition line, the definition line is moved in the same way. It stays where it is if it would not cross every core at the new place."
-
-#: how-to/automation/cli-transform
 msgid "シートIDと要素のIDを確認"
 msgstr "Check the sheet ID and element IDs"
 
@@ -3502,6 +3498,10 @@ msgstr "Text, legend tables, wire part number legends, standalone nameplates"
 #: how-to/automation/cli-transform
 msgid "次の場合は、理由が表示され、図面は変わりません。"
 msgstr "In the following cases, the reason is shown and the drawing does not change."
+
+#: how-to/automation/cli-transform
+msgid "画面の操作と同じく、移動などでケーブルの定義線が芯の配線から外れる場合は、定義線も同じように移動します。移動先で全部の芯を横切らない場合、定義線は移動しません。"
+msgstr "As on the screen, when a move or other transform would take a cable's definition line off its core wires, the definition line moves in the same way. If it would not cross all the cores at the new position, the definition line does not move."
 
 #: how-to/automation/cli-transform
 msgid "移動します。単位はmmです。"
@@ -5571,6 +5571,10 @@ msgid "回転または反転する要素を選択します。"
 msgstr "Select the items to rotate or flip."
 
 #: how-to/editing/select-move-delete
+msgid "回転や反転で接続点や配線の端がほかの配線に重なり、接続が変わる場合は、実行されません。図面は変わらず、ステータスバーに理由が表示されます。ほかの配線やピンに重ならない位置へ移動してから操作してください。シンボルの端子が配線や端子に重なる場合は実行され、重なった場所は接続されます。"
+msgstr "If a rotation or mirror would place a junction or a wire end on another wire and change the connections, it is not performed. The drawing stays unchanged and the status bar shows the reason. Move the selection to a position where it does not overlap other wires or pins, and then try again. If a symbol pin lands on a wire or a pin, the operation is performed and the items are connected there."
+
+#: how-to/editing/select-move-delete
 msgid "図面上のシンボル、配線、図形などを選択して、移動、回転、反転、削除します。"
 msgstr "Select symbols, wires, shapes and other items on the drawing, then move, rotate, flip or delete them."
 
@@ -5634,6 +5638,10 @@ msgstr "Dimension line attached to a panel part"
 #: how-to/editing/select-move-delete
 msgid "矢印キー"
 msgstr "Arrow keys"
+
+#: how-to/editing/select-move-delete
+msgid "移動、回転、反転でケーブルの定義線が芯の配線から外れる場合は、定義線も同じように動きます。動かした先で全部の芯を横切らない場合、定義線は動きません。"
+msgstr "When a move, rotation, or mirror would take a cable's definition line off its core wires, the definition line moves in the same way. If it would not cross all the cores at the new position, the definition line does not move."
 
 #: how-to/editing/select-move-delete
 msgid "移動する"
@@ -20960,8 +20968,8 @@ msgid "［ハーネス］をクリックします。"
 msgstr "Click **Harness**."
 
 #: how-to/wiring/harness
-msgid "［プロパティ］の［名前］と［備考］を入力します。名前には、同じシートのハーネスとケーブルが使っていない番号が自動で付いています。"
-msgstr "Enter **Name** and **Note** in **Properties**. The name is filled in automatically with a number that no harness or cable on the same sheet uses."
+msgid "［プロパティ］の［名前］と［備考］を入力します。名前には、図面全体のハーネスとケーブルが使っていない番号が自動で付いています。"
+msgstr "Enter the [Name] and [Note] in [Properties]. The name is filled in automatically with a number that no harness or cable in the whole drawing uses."
 
 #: how-to/wiring/harness how-to/wiring/wire-attributes
 #: how-to/wiring/wire-legend how-to/wiring/wire-numbers
