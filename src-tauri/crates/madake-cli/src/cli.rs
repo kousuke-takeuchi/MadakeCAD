@@ -496,6 +496,9 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
         Commands::NetOrder { sheet, wire, order, reset } => {
             let request = serde_json::json!({ "sheet_id": sheet, "wire_id": wire });
             let view = api.net_order(request.clone())?;
+            if view.is_null() && cli.json {
+                return Ok(pretty(&view));
+            }
             if view.is_null() {
                 return Ok(lang.pick("この配線はどの接続にもつながっていません。", "This wire is not part of any connection.").to_string());
             }
@@ -762,7 +765,7 @@ pub fn run(cli: &Cli, api: &dyn LinkApi) -> Result<String, CliError> {
             }
             if preset.is_none() && scope.is_none() && through_terminal.is_none() {
                 return Ok(match rule.as_object() {
-                    Some(o) if !o.is_empty() => pretty(&rule),
+                    Some(o) if !o.is_empty() || cli.json => pretty(&rule),
                     _ => lang.pick("線番の書式は既定 (連番) です。", "The wire number format is the default (sequential).").into(),
                 });
             }
@@ -2190,6 +2193,16 @@ mod tests {
             json!([{ "type": "set_wire_numbering", "rule": { "start": 101, "scope": "connection",
                 "format": [{ "type": "counter", "digits": 1 }], "reset": "project", "through_terminal": "change" } }])
         );
+    }
+
+    /// With --json, an answer that has nothing to show is still JSON: null for a wire without a connection, {} for the default wire number format.
+    /// --jsonでは、表示する内容がないときもJSONで返す。接続のない配線はnull、既定の線番の書式は{}になる。
+    #[test]
+    fn json_output_stays_json_when_there_is_nothing_to_show() {
+        let api = FakeApi { project: json!({ "project": { "sheets": [] } }), result: Value::Null, ..Default::default() };
+        assert_eq!(run(&parse(&["madake", "--json", "net-order", "s", "w"]), &api).unwrap().trim(), "null");
+        assert_eq!(run(&parse(&["madake", "--json", "wire-numbering"]), &api).unwrap().trim(), "{}");
+        assert!(run(&parse(&["madake", "net-order", "s", "w"]), &api).unwrap().contains("つながっていません"));
     }
 
     /// madake wire-numbers counts the connections that hold a number of their own.

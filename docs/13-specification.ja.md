@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7395仕様項目**。
+全6領域・**7396仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -4568,6 +4568,7 @@
 - madake potentialsはネットごとの電位と供給元を並べ、続けて電位の食い違いを出す。 <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-setはset_potentialコマンドを1つ送り、--clearは指定を消す内容を送る。 <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numberingは、型を指定すると保存済みの書式に型を反映して送り、指定が無ければ表示だけにする。 <sub>`wire_numbering_sends_the_rule`</sub>
+- --jsonでは、表示する内容がないときもJSONで返す。接続のない配線はnull、既定の線番の書式は{}になる。 <sub>`json_output_stays_json_when_there_is_nothing_to_show`</sub>
 - madake wire-numbersは、接続が持つ番号の接続の件数も表示する。 <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbersは線番を数の順に状態と配線の本数を添えて並べ、--duplicatesは同じ文字が2つ以上あるものだけにする。 <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-stateは指定した線番 (--allですべて) の状態を変え、無い線番は断る。 <sub>`wire_number_state_sends_the_chosen_ids`</sub>

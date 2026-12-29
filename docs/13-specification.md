@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7395 specification clauses** across 6 areas.
+**7396 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -4568,6 +4568,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - madake potentials lists each net with its potential and supply, followed by the potential conflicts. <sub>`potentials_are_listed_with_conflicts`</sub>
 - madake potential-set sends one set_potential command, and --clear sends a null potential. <sub>`potential_set_sends_the_command`</sub>
 - madake wire-numbering with a preset sends the saved rule with that preset, and without options it only shows the rule. <sub>`wire_numbering_sends_the_rule`</sub>
+- With --json, an answer that has nothing to show is still JSON: null for a wire without a connection, {} for the default wire number format. <sub>`json_output_stays_json_when_there_is_nothing_to_show`</sub>
 - madake wire-numbers counts the connections that hold a number of their own. <sub>`wire_numbers_count_connections`</sub>
 - madake wire-numbers lists the numbers in numeric order with their state and wire count, and --duplicates keeps only repeated texts. <sub>`wire_numbers_are_listed_with_states`</sub>
 - madake wire-number-state changes the chosen numbers, or all of them with --all, and refuses a number that does not exist. <sub>`wire_number_state_sends_the_chosen_ids`</sub>
