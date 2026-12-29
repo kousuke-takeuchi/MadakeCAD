@@ -9,14 +9,14 @@
 
 use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::geometry::{rotate_local, Point};
-use crate::model::{DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
+use crate::model::{Cable, DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
 use crate::netlist::transform_local;
 use crate::symbol::{through_pin_key, PinDef, PinDir, SymbolDef};
 use crate::wire_lanes::{self, Body, Lane, Mark, Marks, Wall};
@@ -1038,7 +1038,76 @@ pub fn plan_transform<'a>(
     let resting: Vec<EntityId> = wires.iter().map(|w| w.id).filter(|id| !carried.contains(id)).collect();
     attach_middle_pins(sheet, &resting, &moving_pins, &fixed_marks, &joints, walls, &marks, &bodies.1, &mut plan);
     plan.stale = spent_dots(sheet, &selected, &carried, &plan);
+    follow_cable_lines(sheet, &t, &selected, &mut plan);
     Ok(plan)
+}
+
+/// 選んでいない定義線ケーブルで、横切っていた芯の配線が定義線から外れるものは、定義線も同じ変形で動かす
+/// (動かした先で全部の芯を横切るときだけ。そうでなければそのままにする)。
+fn follow_cable_lines(sheet: &Sheet, t: &Transform, selected: &BTreeSet<EntityId>, plan: &mut TransformPlan) {
+    let changed: HashMap<EntityId, &[Point]> =
+        plan.changed_wires.iter().map(|(id, p)| (*id, p.as_slice())).collect();
+    let mut lines = Vec::new();
+    for (id, e) in &sheet.entities {
+        let Entity::Cable(c) = e else { continue };
+        let [a, b] = c.points[..] else { continue };
+        if c.is_run() || selected.contains(id) {
+            continue;
+        }
+        let crossed: Vec<(EntityId, &[Point])> = c
+            .cores
+            .iter()
+            .filter_map(|k| match sheet.entities.get(&k.wire?) {
+                Some(Entity::Wire(w)) if crate::cable::crosses(a, b, &w.points) => Some((w.id, w.points.as_slice())),
+                _ => None,
+            })
+            .collect();
+        let crosses_all = |a: Point, b: Point| {
+            crossed.iter().all(|&(w, old)| crate::cable::crosses(a, b, changed.get(&w).copied().unwrap_or(old)))
+        };
+        if crosses_all(a, b) {
+            continue;
+        }
+        let (a, b) = (transform_point(a, t), transform_point(b, t));
+        if crosses_all(a, b) {
+            lines.push(Entity::Cable(Cable { points: vec![a, b], ..c.clone() }));
+        }
+    }
+    plan.updates.extend(lines);
+}
+
+/// ピンと配線の、ネットへの分かれ方と、ネットラベルの名前。`wires` に無い配線は数えない。
+type NetKeys = (BTreeSet<BTreeSet<(EntityId, String)>>, BTreeMap<(EntityId, String), String>);
+
+fn net_keys(sheet: &Sheet, defs: &[SymbolDef], wires: &HashSet<EntityId>) -> NetKeys {
+    let mut groups = BTreeSet::new();
+    let mut labels = BTreeMap::new();
+    for net in crate::netlist::extract_netlist(sheet, defs) {
+        let items: BTreeSet<(EntityId, String)> = net
+            .pins
+            .iter()
+            .map(|p| (p.entity_id, format!("{}\0{}", p.pin, p.contact.as_deref().unwrap_or_default())))
+            .chain(net.wire_ids.iter().filter(|id| wires.contains(id)).map(|&id| (id, String::new())))
+            .collect();
+        if let Some(label) = &net.label {
+            labels.extend(items.iter().map(|i| (i.clone(), label.clone())));
+        }
+        if items.len() >= 2 {
+            groups.insert(items);
+        }
+    }
+    (groups, labels)
+}
+
+/// 編集の前後でネットリストが同じか (足した配線と消した長さの無い配線は比べない)。
+fn same_nets(before: &Sheet, after: &Sheet, defs: &[SymbolDef]) -> bool {
+    let wires: HashSet<EntityId> = before
+        .entities
+        .iter()
+        .filter(|(id, e)| matches!(e, Entity::Wire(_)) && after.entities.contains_key(id))
+        .map(|(&id, _)| id)
+        .collect();
+    net_keys(before, defs, &wires) == net_keys(after, defs, &wires)
 }
 
 /// 編集前の図面のつながりと、編集後の配線の位置。
@@ -1496,6 +1565,13 @@ pub fn transform_commands(
         let entity = Entity::Junction(Junction { id, at });
         after.entities.insert(id, entity.clone());
         commands.push(Command::AddEntity { sheet_id, entity });
+    }
+    // 回転と反転は接続を変えない。平行移動は、配線の端をほかの配線へ重ねてつなぐ操作にも使う
+    if follow && !matches!(t, Transform::Translate { .. }) && !same_nets(sheet, &after, &symbols) {
+        let verb = if matches!(t, Transform::Rotate { .. }) { "回転" } else { "反転" };
+        return Err(CoreError::InvalidCommand(format!(
+            "{verb}すると接続が変わるため、{verb}できません。ほかの配線やピンに重ならないように、位置を移動してから操作してください"
+        )));
     }
     Ok(commands)
 }
