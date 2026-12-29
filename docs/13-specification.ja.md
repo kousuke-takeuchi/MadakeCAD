@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7968仕様項目**。
+全6領域・**7978仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2609,6 +2609,8 @@
 - ピンに直接置いたネットラベルは、部品と一緒に動く。同じピンに配線もあるときは、ラベルは配線の上に残る。 <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
 - 選んだものを回転・反転すると別々の接続がつながる場合は、操作を断り、図面を変えない。 <sub>`turning_a_selection_never_changes_the_net_list`</sub>
 - 端子台を動かすと、その配線にかかるケーブルの定義線が付いてきて、全部の芯を横切ったままになる。元に戻す1回で元の位置に戻る。 <sub>`a_cable_definition_line_follows_the_moved_terminal_strip`</sub>
+- 選んだ部品の2つのピンが入れ替わるだけのときも、一緒に選んだ配線の端がほかの接続につながる反転は断る。 <sub>`a_part_that_swaps_its_pins_does_not_excuse_a_joining_wire`</sub>
+- 枝分かれしていた配線を回転して離すだけなら、何もつながらないので実行する。 <sub>`turning_a_branch_away_from_its_wire_is_allowed`</sub>
 
 ### 整えバリアント (シート複製 / 採用)
 
@@ -3257,6 +3259,10 @@
 - エージェントの改名を巻き戻すと、後のユーザーの編集は残り、機器は元の名前とidに戻る。 <sub>`reverting_an_agent_edit_restores_the_device_and_keeps_later_edits`</sub>
 - 新しい参照記号で写したリレーは分かれず、写しのコイルと接点が1台の新しい機器になる。 <sub>`a_relay_added_with_a_new_reference_stays_together`</sub>
 - 取り込みで作った機器の無い図面をエンジンに渡すと、前の形式のファイルと同じまとめ方で機器ができる。 <sub>`a_replaced_drawing_without_devices_gets_them`</sub>
+- シンボルを全部削除したリレーの未配置の接点を置いても、そのリレーに入力した定格は残る。 <sub>`placing_a_contact_keeps_the_ratings_of_its_relay`</sub>
+- 新しく置いたスイッチは、同じ参照記号の削除したスイッチに入力した接点の定格を引き継がない。 <sub>`a_new_switch_drops_the_rating_of_a_deleted_one`</sub>
+- 部品をほかのシートへ1回の編集 (削除と、機器の指定がない追加) で移すと、入力した定格は残る。別の型番の部品に置き換えたときは残らない。 <sub>`a_part_moved_to_another_sheet_in_one_edit_keeps_its_ratings`</sub>
+- 部品を切り取ってほかのシートへ貼り付けても、入力した定格は残る。 <sub>`a_part_cut_and_pasted_keeps_its_ratings`</sub>
 
 ### device_table_user_symbols
 
@@ -3972,6 +3978,8 @@
 - KiCad書き出しは接点のピン番号を端子番号にし、読み戻すと同じシンボルになる。 <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
 - コイルが別のシートにある接点のシートだけを書き出して読み戻しても、13・14などの端子番号は変わらない。 <sub>`contact_numbers_survive_a_round_trip_without_the_coil`</sub>
 - 手で指定したリレーの端子番号は、KiCadへ書き出して読み戻しても変わらない。 <sub>`hand_typed_contact_numbers_survive_a_round_trip`</sub>
+- KiCadで保存し直してピンの並びが変わったファイルでも、c接点の共通・a接点・b接点の端子番号は入れ替わらない。番号が空のファイルでは、リレーから決まる番号のままになる。 <sub>`a_changeover_contact_keeps_its_terminals_whatever_the_pin_order`</sub>
+- リレーのコイルと同じ番号を付けた接点は、KiCadへ書き出して読み戻しても接点のままになる。 <sub>`a_contact_numbered_like_its_coil_stays_a_contact`</sub>
 - 読み込みで外すのは端子番号のために付けた末尾だけで、利用者のシンボルの名前は変えない。 <sub>`a_user_symbol_name_is_not_cut`</sub>
 - KiCad書き出しは、接地の印それぞれのピンの位置にシンボルのネット名のラベルを書くので、KiCadでも印どうしのつながりが残る。 <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - KiCad書き出しは、電源の印それぞれのピンの位置に値の名前のラベルを書くので、同じ値の印どうしのつながりがKiCadでも残る。値が空の印にはラベルを書かない。 <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
@@ -8851,6 +8859,8 @@
 - 部品、ネットラベル、文字を一緒に選んで向きを指定すると、どれも位置を変えずにその向きになり、1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 部品の配置中は回転と反転ができ、盤の部品の配置中は回転だけができ、配線の作図中はできない <sub>`edit and view tools of screens 01 and 02`</sub>
 - 回転や反転で接続が変わる場合は、図面を変えずに、警告を表示する <sub>`edit and view tools of screens 01 and 02`</sub>
+- 枝分かれしていた配線を回転して離すだけなら、警告を出さずに実行する <sub>`edit and view tools of screens 01 and 02`</sub>
+- 部品の2つのピンが入れ替わるだけのときも、一緒に選んだ配線がほかの接続につながる反転は断る <sub>`edit and view tools of screens 01 and 02`</sub>
 - 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る <sub>`edit and view tools of screens 01 and 02`</sub>
 - 向きをそろえると、部品はそれぞれの位置で指定の向きになり、配線も追従して、全部が1回の編集になる <sub>`edit and view tools of screens 01 and 02`</sub>
 - 180度回す途中の向きでピンが重なる位置に別の部品の配線があっても、その配線はつながらず、動かない <sub>`edit and view tools of screens 01 and 02`</sub>

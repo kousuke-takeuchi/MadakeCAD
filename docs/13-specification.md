@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7968 specification clauses** across 6 areas.
+**7978 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2609,6 +2609,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A net label placed directly on a pin moves with the part; with a wire on the same pin, the label stays on the wire. <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
 - Turning or flipping a selection is refused when it would join separate nets, and nothing changes. <sub>`turning_a_selection_never_changes_the_net_list`</sub>
 - A definition line of a cable follows the terminal strip its wires are on when the strip is moved, so it still crosses every core; one undo restores it. <sub>`a_cable_definition_line_follows_the_moved_terminal_strip`</sub>
+- Turning a selection is still refused for a wire end that joins another net when a part in the selection only swaps its own two pins. <sub>`a_part_that_swaps_its_pins_does_not_excuse_a_joining_wire`</sub>
+- Turning a wire away from the wire it branched from is allowed, because it joins nothing. <sub>`turning_a_branch_away_from_its_wire_is_allowed`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -3257,6 +3259,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Reverting an agent's rename keeps a later edit of the user and gives back the old device. <sub>`reverting_an_agent_edit_restores_the_device_and_keeps_later_edits`</sub>
 - A relay copied under a new reference stays together: the copied coil and contact share one new device. <sub>`a_relay_added_with_a_new_reference_stays_together`</sub>
 - A drawing handed to the engine without devices, as an importer builds it, gets them by the same grouping as an old file. <sub>`a_replaced_drawing_without_devices_gets_them`</sub>
+- Placing a reserved contact of a relay whose symbols were all deleted keeps the ratings typed for that relay. <sub>`placing_a_contact_keeps_the_ratings_of_its_relay`</sub>
+- A new switch does not take over the contact rating typed for a deleted switch with the same reference. <sub>`a_new_switch_drops_the_rating_of_a_deleted_one`</sub>
+- Moving a part to another sheet in one edit, as a deletion and an addition without a device id, keeps its typed ratings; replacing it with another part number does not. <sub>`a_part_moved_to_another_sheet_in_one_edit_keeps_its_ratings`</sub>
+- Cutting a part and pasting it on another sheet keeps the ratings typed for it. <sub>`a_part_cut_and_pasted_keeps_its_ratings`</sub>
 
 ### device_table_user_symbols
 
@@ -3972,6 +3978,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The KiCad export numbers the contact's pins with its terminals, and reading the file back gives the same symbols. <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
 - Exporting only the sheet of the contacts, with the coil on another sheet, and reading it back keeps the terminal numbers such as 13 and 14. <sub>`contact_numbers_survive_a_round_trip_without_the_coil`</sub>
 - Terminal numbers typed by hand for a relay come back unchanged from a KiCad export and import. <sub>`hand_typed_contact_numbers_survive_a_round_trip`</sub>
+- A changeover contact keeps which pin is common, NO and NC when the file was saved again by KiCad with the pins listed in another order, and a file without the numbers keeps the numbers of the relay. <sub>`a_changeover_contact_keeps_its_terminals_whatever_the_pin_order`</sub>
+- A contact numbered like the coil of its relay stays a contact after a KiCad export and import. <sub>`a_contact_numbered_like_its_coil_stays_a_contact`</sub>
 - Only the endings added for terminal numbers are removed when a file is read; the user's own symbol names stay whole. <sub>`a_user_symbol_name_is_not_cut`</sub>
 - The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
@@ -8851,6 +8859,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - sets one rotation on parts, net labels and texts together <sub>`edit and view tools of screens 01 and 02`</sub>
 - offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
 - refuses a mirror that would join two nets and leaves the drawing unchanged <sub>`edit and view tools of screens 01 and 02`</sub>
+- turns a branch away from the wire it left without a refusal <sub>`edit and view tools of screens 01 and 02`</sub>
+- refuses a mirror that joins a wire even when a selected part only swaps its own pins <sub>`edit and view tools of screens 01 and 02`</sub>
 - rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
