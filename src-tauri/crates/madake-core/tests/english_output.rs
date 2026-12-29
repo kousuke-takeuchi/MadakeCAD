@@ -1,11 +1,30 @@
-//! 表示言語が英語のとき、Rust が作る文章に日本語が残らないことの仕様テスト。
+//! 表示言語が英語のとき、Rust が作る文章、帳票、図面に日本語が残らないことの仕様テスト。
 //! 見本図面 (manual/samples と manual/samples/en) と、それをわざと壊した図面で確認する。
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use madake_core::report_sheet::{report_csv, report_pages, ReportKind};
 use madake_core::{Entity, Lang, Localize, Project};
 use serde_json::Value;
+
+const KINDS: [ReportKind; 15] = [
+    ReportKind::WireList,
+    ReportKind::TerminalChart,
+    ReportKind::TerminalDiagram,
+    ReportKind::Bom,
+    ReportKind::Xref,
+    ReportKind::PlcIo,
+    ReportKind::PanelPlacement,
+    ReportKind::CableList,
+    ReportKind::PanelWiring,
+    ReportKind::LoadTable,
+    ReportKind::ProtectionTable,
+    ReportKind::PlcAssignments,
+    ReportKind::Harness,
+    ReportKind::MarkTubes,
+    ReportKind::WireCut,
+];
 
 fn is_japanese(c: char) -> bool {
     matches!(c, '\u{3001}'..='\u{303F}' | '\u{3041}'..='\u{30FF}' | '\u{4E00}'..='\u{9FFF}' | '\u{FF01}'..='\u{FF60}')
@@ -119,40 +138,103 @@ fn broken(project: &Project) -> Vec<(&'static str, Project)> {
     ]
 }
 
+/// 見本図面とその壊した写しを1つずつ別のスレッドで調べ、見つかった日本語をまとめる。
+fn japanese_left(check: impl Fn(&Project, &[String], &str, &mut BTreeSet<String>) + Sync) -> BTreeSet<String> {
+    let samples = samples();
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = samples
+            .iter()
+            .map(|(name, sample)| {
+                let check = &check;
+                scope.spawn(move || {
+                    let mut found = BTreeSet::new();
+                    for (case, project) in broken(sample) {
+                        check(&project, &typed_texts(&project), &format!("{name} ({case})"), &mut found);
+                    }
+                    found
+                })
+            })
+            .collect();
+        runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+    })
+}
+
+fn assert_none_left(found: BTreeSet<String>) {
+    let shown: Vec<&String> = found.iter().take(60).collect();
+    assert!(found.is_empty(), "{} texts: {shown:#?}", found.len());
+}
+
 /// No Japanese is left in verification, terminal check and simulation results asked for in English, for the sample drawings and broken copies of them.
 /// 英語で求めた検証、端子台チェック、シミュレーションの結果には、見本図面とそれを壊した図面のどちらでも日本語が残りません。
 #[test]
 fn verification_and_simulation_texts_have_no_japanese() {
-    let mut found = BTreeSet::new();
-    for (name, sample) in samples() {
-        for (case, project) in broken(&sample) {
-            let typed = typed_texts(&project);
-            let label = format!("{name} ({case})");
+    assert_none_left(japanese_left(|project, typed, label, found| {
+        let mut report = madake_core::verify::verify_project_report(project);
+        report.localize(Lang::En);
+        collect(found, typed, label, &report);
 
-            let mut report = madake_core::verify::verify_project_report(&project);
+        for sheet in &project.sheets {
+            let mut report = madake_core::device_function::verify_sheet_report_named(project, sheet);
             report.localize(Lang::En);
-            collect(&mut found, &typed, &label, &report);
-
-            for sheet in &project.sheets {
-                let mut report = madake_core::device_function::verify_sheet_report_named(&project, sheet);
-                report.localize(Lang::En);
-                collect(&mut found, &typed, &label, &report);
-                for id in sheet.entities.keys() {
-                    let mut messages = madake_core::terminal_chart::check_terminal_block_in_project(&project, *id);
-                    messages.iter_mut().for_each(|m| m.localize(Lang::En));
-                    collect(&mut found, &typed, &label, &messages);
-                }
-            }
-
-            match madake_core::project_sim::simulate_project(&project, None, &Default::default()) {
-                Ok(mut result) => {
-                    result.localize(Lang::En);
-                    collect(&mut found, &typed, &label, &result);
-                }
-                Err(e) => collect(&mut found, &typed, &label, &e.text().get(Lang::En)),
+            collect(found, typed, label, &report);
+            for id in sheet.entities.keys() {
+                let mut messages = madake_core::terminal_chart::check_terminal_block_in_project(project, *id);
+                messages.iter_mut().for_each(|m| m.localize(Lang::En));
+                collect(found, typed, label, &messages);
             }
         }
+
+        match madake_core::project_sim::simulate_project(project, None, &Default::default()) {
+            Ok(mut result) => {
+                result.localize(Lang::En);
+                collect(found, typed, label, &result);
+            }
+            Err(e) => collect(found, typed, label, &e.text().get(Lang::En)),
+        }
+    }));
+}
+
+/// 帳票や図面の本文に残った日本語を1行ずつ集める。
+fn collect_lines(found: &mut BTreeSet<String>, typed: &[String], label: &str, text: &str) {
+    if !text.chars().any(is_japanese) {
+        return;
     }
-    let shown: Vec<&String> = found.iter().take(60).collect();
-    assert!(found.is_empty(), "{} texts: {shown:#?}", found.len());
+    // 欄に収まらない文字は「…」で切って書かれるので、先に切れた形を取り除く
+    let mut cuts: Vec<String> = typed
+        .iter()
+        .flat_map(|t| t.char_indices().skip(1).map(|(i, _)| format!("{}…", &t[..i])))
+        .collect();
+    cuts.sort_by_key(|c| std::cmp::Reverse(c.len()));
+    let cut = cuts.iter().fold(text.to_string(), |rest, c| rest.replace(c.as_str(), ""));
+    let rest = typed.iter().fold(cut, |rest, t| rest.replace(t.as_str(), ""));
+    for line in rest.lines().filter(|l| l.chars().any(is_japanese)) {
+        found.insert(format!("{label}: {line}"));
+    }
+}
+
+/// Reports (CSV and pages), the cover sheet, and the SVG and DXF drawings produced in English contain no Japanese except what the user typed, for the sample drawings and broken copies of them.
+/// 英語で出力した帳票 (CSVとページ)、表紙、図面のSVGとDXFには、見本図面とそれを壊した図面のどちらでも、利用者が入力した文字のほかに日本語が残りません。
+#[test]
+fn reports_and_drawings_have_no_japanese() {
+    assert_none_left(japanese_left(|project, typed, label, found| {
+        let project = &*project.shown_in(Lang::En);
+        for kind in KINDS {
+            if let Ok(csv) = report_csv(project, kind, None) {
+                collect_lines(found, typed, &format!("{label} {kind:?} csv"), &csv);
+            }
+            for page in report_pages(project, kind, None).unwrap_or_default() {
+                collect_lines(found, typed, &format!("{label} {kind:?} page"), &page);
+            }
+        }
+        collect_lines(found, typed, &format!("{label} cover"), &madake_core::report_sheet::cover_sheet_svg(project));
+        for sheet in &project.sheets {
+            let symbols = madake_core::symbol::sheet_symbol_defs(sheet);
+            if let Some(svg) = madake_core::svg::project_sheet_to_svg(project, sheet.id, &symbols) {
+                collect_lines(found, typed, &format!("{label} svg"), &svg);
+            }
+            if let Some((dxf, _)) = madake_core::dxf::project_sheet_to_dxf(project, sheet.id, &symbols) {
+                collect_lines(found, typed, &format!("{label} dxf"), &madake_core::dxf::decode_text(&dxf));
+            }
+        }
+    }));
 }
