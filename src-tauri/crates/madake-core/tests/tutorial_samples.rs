@@ -1545,7 +1545,7 @@ fn conveyor_panel_layout_holds_every_panel_part() {
     let panel: Vec<String> = madake_core::panel::panel_diagnostics(&p)
         .into_iter()
         .filter(|d| d.severity != madake_core::verify::Severity::Info)
-        .map(|d| d.message)
+        .map(|d| d.message.to_string())
         .collect();
     assert_eq!(panel, [""; 0]);
 }

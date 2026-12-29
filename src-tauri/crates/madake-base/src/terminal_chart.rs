@@ -4,6 +4,8 @@
 //! 未結線の端子も予備端子として行が残る。読み取り専用の純関数で、モデルは変更しない
 //! (ジャンパの編集は `update_entity` コマンドで `attrs["jumpers"]` を書き換える)。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
@@ -86,7 +88,7 @@ pub struct Accessory {
 pub struct AccessoryIssue {
     /// 元の項の文字列 (前後の空白を除いたもの)。
     pub text: String,
-    pub message: String,
+    pub message: Text,
 }
 
 /// `attrs["accessories"]` (`"端子番号:種別:型番,…"`) を解析する。`labels` は端子台の表示ラベル。
@@ -106,15 +108,16 @@ pub fn parse_accessories(spec: &str, labels: &[String]) -> (Vec<Accessory>, Vec<
         if parts.len() < 2 || parts.len() > 3 || parts[0].is_empty() {
             issues.push(AccessoryIssue {
                 text: text.into(),
-                message: "「端子番号:種別:型番」の形で書いてください".into(),
+                message: Text::new("「端子番号:種別:型番」の形で書いてください", "Write it as \"terminal number:kind:part number\""),
             });
             continue;
         }
         let Some(kind) = AccessoryKind::parse(parts[1]) else {
             issues.push(AccessoryIssue {
                 text: text.into(),
-                message: format!(
+                message: t!(
                     "種別「{}」は使えません (end_bracket / partition / end_plate のいずれか)",
+                    "The kind \"{}\" cannot be used (end_bracket, partition or end_plate)";
                     parts[1]
                 ),
             });
@@ -127,7 +130,7 @@ pub fn parse_accessories(spec: &str, labels: &[String]) -> (Vec<Accessory>, Vec<
         } else {
             issues.push(AccessoryIssue {
                 text: text.into(),
-                message: format!("端子 {} はこの端子台にありません", parts[0]),
+                message: t!("端子 {} はこの端子台にありません", "Terminal {} is not on this terminal block"; parts[0]),
             });
             continue;
         };
@@ -1060,7 +1063,7 @@ fn add_content(chart: &mut TerminalChart, content: &crate::strip::StripContent, 
     let mut crossing = false;
     for j in content.jumpers.iter().filter(|j| !j.to.is_empty()) {
         let (a, b) = (content.number_of(&j.from).to_string(), content.number_of(&j.to).to_string());
-        let issue = |code: &str, message: String| JumperIssue { text: format!("{a}-{b}"), code: code.to_string(), message };
+        let issue = |code: &str, message: Text| JumperIssue { text: format!("{a}-{b}"), code: code.to_string(), message };
         match (at(&j.from), at(&j.to)) {
             (Some(x), Some(y)) if !j.rejected => {
                 if x != y {
@@ -1070,9 +1073,9 @@ fn add_content(chart: &mut TerminalChart, content: &crate::strip::StripContent, 
             }
             (Some(_), Some(_)) => chart.jumper_issues.push(issue(
                 JUMPER_INVALID,
-                "前の版で無効だったジャンパです。接続していません".into(),
+                Text::new("前の版で無効だったジャンパです。接続していません", "This jumper was invalid in the previous version. It is not connected"),
             )),
-            _ => chart.jumper_issues.push(issue(JUMPER_UNKNOWN_TERMINAL, "端子台に無い端子を指しています".into())),
+            _ => chart.jumper_issues.push(issue(JUMPER_UNKNOWN_TERMINAL, Text::new("端子台に無い端子を指しています", "It points to a terminal that is not on the terminal block"))),
         }
     }
     for a in &content.accessories {
@@ -1080,7 +1083,7 @@ fn add_content(chart: &mut TerminalChart, content: &crate::strip::StripContent, 
         if at(key).is_none() {
             chart.accessory_issues.push(AccessoryIssue {
                 text: format!("{}:{}:{}", content.number_of(key), kind.as_str(), a.part_no),
-                message: "端子台に無い端子を指しています".into(),
+                message: Text::new("端子台に無い端子を指しています", "It points to a terminal that is not on the terminal block"),
             });
         }
     }
@@ -1214,6 +1217,13 @@ pub struct TerminalChart {
     pub swap_unknown: Vec<String>,
 }
 
+impl crate::lang::Localize for TerminalChart {
+    fn localize(&mut self, lang: Lang) {
+        self.jumper_issues.iter_mut().for_each(|i| i.message.localize(lang));
+        self.accessory_issues.iter_mut().for_each(|i| i.message.localize(lang));
+    }
+}
+
 impl TerminalChart {
     /// [`TERMINAL_CHART_COLUMNS`] と同じ並びのセル行。CSV・図面シート化から使う。
     ///
@@ -1261,7 +1271,7 @@ pub struct JumperIssue {
     /// 診断コード ([`JUMPER_INVALID`] / [`JUMPER_UNKNOWN_TERMINAL`])。
     pub code: String,
     /// 何が問題かの説明。
-    pub message: String,
+    pub message: Text,
 }
 
 /// `attrs["jumpers"]` の解析結果。
@@ -1310,7 +1320,7 @@ pub(crate) fn terminals_are_adjacent(a: &str, b: &str) -> bool {
 pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String]) -> Jumpers {
     let mut pairs: Vec<(String, String)> = Vec::new();
     let mut issues: Vec<JumperIssue> = Vec::new();
-    let issue = |text: &str, code: &str, message: String| JumperIssue {
+    let issue = |text: &str, code: &str, message: Text| JumperIssue {
         text: text.to_string(),
         code: code.to_string(),
         message,
@@ -1322,6 +1332,7 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
         (Some(first), Some(last)) => format!("{first}〜{last}"),
         _ => "なし".to_string(),
     };
+    let range_en = || if terminals.is_empty() { "none".to_string() } else { range().replace('〜', " to ") };
     for raw in spec.split(',') {
         let text = raw.trim();
         if text.is_empty() {
@@ -1332,7 +1343,7 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
             issues.push(issue(
                 text,
                 JUMPER_INVALID,
-                "「端子番号-端子番号」の形式で書いてください".into(),
+                Text::new("「端子番号-端子番号」の形式で書いてください", "Write it as \"terminal number-terminal number\""),
             ));
             continue;
         }
@@ -1341,7 +1352,7 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
             issues.push(issue(
                 text,
                 JUMPER_INVALID,
-                format!("多段端子台のジャンパは段記号まで書いてください (端子は{})", range()),
+                Text::new(format!("多段端子台のジャンパは段記号まで書いてください (端子は{})", range()), format!("Include the level letter in jumpers of a multi-level terminal block (terminals: {})", range_en())),
             ));
             continue;
         }
@@ -1357,17 +1368,16 @@ pub fn parse_jumpers(spec: &str, terminals: &[String], raw_terminals: &[String])
                 issues.push(issue(
                     text,
                     JUMPER_UNKNOWN_TERMINAL,
-                    format!(
-                        "存在しない端子 {} を指しています (端子は{})",
-                        unknown.join(", "),
-                        range()
+                    Text::new(
+                        format!("存在しない端子 {} を指しています (端子は{})", unknown.join(", "), range()),
+                        format!("It points to terminals that do not exist: {} (terminals: {})", unknown.join(", "), range_en()),
                     ),
                 ));
                 continue;
             }
         };
         if i0 == i1 {
-            issues.push(issue(text, JUMPER_INVALID, "ジャンパは異なる2つの端子を指定してください".into()));
+            issues.push(issue(text, JUMPER_INVALID, Text::new("ジャンパは異なる2つの端子を指定してください", "A jumper needs two different terminals")));
             continue;
         }
         let (a, b) = if i0 <= i1 { (parts[0], parts[1]) } else { (parts[1], parts[0]) };
@@ -1714,7 +1724,7 @@ pub struct TerminalCheckMessage {
     /// 端子台シンボルのentity id。
     pub entity_id: EntityId,
     /// 利用者向けの本文。
-    pub message: String,
+    pub message: crate::lang::Text,
 }
 
 impl From<TerminalCheckMessage> for Diagnostic {
@@ -1735,7 +1745,7 @@ fn strip_messages(chart: Option<TerminalChart>, sheet: &Sheet, tb_id: EntityId) 
         return Vec::new();
     };
     let tb = &chart.reference;
-    let message = |severity, code: &str, terminal: Option<&String>, message: String| TerminalCheckMessage {
+    let message = |severity, code: &str, terminal: Option<&String>, message: Text| TerminalCheckMessage {
         severity,
         code: code.to_string(),
         reference: tb.clone(),
@@ -1745,17 +1755,17 @@ fn strip_messages(chart: Option<TerminalChart>, sheet: &Sheet, tb_id: EntityId) 
         message,
     };
     let jumpers = chart.jumper_issues.iter().map(|i| {
-        message(Severity::Error, &i.code, None, format!("端子台 {tb} のジャンパ「{}」: {}", i.text, i.message))
+        message(Severity::Error, &i.code, None, Text::new(format!("端子台 {tb} のジャンパ「{}」: {}", i.text, i.message), format!("Jumper \"{}\" of terminal block {tb}: {}", i.text, i.message.get(Lang::En))))
     });
     let accessories = chart.accessory_issues.iter().map(|i| {
-        message(Severity::Warning, ACCESSORY_INVALID, None, format!("端子台 {tb} の付属品「{}」: {}", i.text, i.message))
+        message(Severity::Warning, ACCESSORY_INVALID, None, Text::new(format!("端子台 {tb} の付属品「{}」: {}", i.text, i.message), format!("Accessory \"{}\" of terminal block {tb}: {}", i.text, i.message.get(Lang::En))))
     });
     let swaps = chart.swap_unknown.iter().map(|t| {
         message(
             Severity::Warning,
             TERMINAL_SWAP_UNKNOWN,
             Some(t),
-            format!("端子台 {tb} の内外スワップ指定にある端子 {t} はこの端子台にありません (無視しました)"),
+            t!("端子台 {tb} の内外スワップ指定にある端子 {t} はこの端子台にありません (無視しました)", "Terminal {t} in the internal/external swap of terminal block {tb} is not on this terminal block (ignored)"),
         )
     });
     let spares = chart.rows.iter().filter(|r| r.spare).map(|r| TerminalCheckMessage {
@@ -1765,7 +1775,7 @@ fn strip_messages(chart: Option<TerminalChart>, sheet: &Sheet, tb_id: EntityId) 
             Severity::Info,
             TERMINAL_UNCONNECTED,
             Some(&r.terminal),
-            format!("端子台 {tb} の端子 {} は未結線です (予備端子)", r.terminal),
+            t!("端子台 {tb} の端子 {} は未結線です (予備端子)", "Terminal {} of terminal block {tb} is not wired (spare)"; r.terminal),
         )
     });
     jumpers.chain(accessories).chain(swaps).chain(spares).collect()
@@ -3468,7 +3478,7 @@ mod tests {
         let spare: Vec<String> = check_terminal_block(&sheet, id)
             .into_iter()
             .filter(|d| d.code == TERMINAL_UNCONNECTED)
-            .map(|d| d.message)
+            .map(|d| d.message.to_string())
             .collect();
         assert_eq!(spare.len(), 3, "端子2〜4だけ: {spare:?}");
     }

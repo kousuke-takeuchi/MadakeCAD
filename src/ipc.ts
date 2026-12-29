@@ -2,6 +2,7 @@
 // Rust側のtagged enum表現: Command={type}, Entity={kind}, PatchOp={op}
 
 import { invoke } from "@tauri-apps/api/core";
+import { i18n } from "./i18n";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export interface Point {
@@ -2332,6 +2333,9 @@ interface Ipc extends RecoveryIpc {
   onPatch(handler: (patch: Patch) => void): Promise<UnlistenFn>;
 }
 
+/** 画面の表示言語。Rust が作る文章 (検証の指摘など) をこの言語で受け取る。 */
+const lang = (): string => String(i18n.global.locale.value);
+
 const tauriIpc: Ipc = {
   writeAutosave: async (originalPath, revision) =>
     (await invoke<AutosaveMeta | null>("write_autosave", { originalPath, revision })) ?? "stale",
@@ -2359,7 +2363,7 @@ const tauriIpc: Ipc = {
     invoke<void>("save_project", document ? { path, document } : { path }),
   fileState: () => invoke<FileState>("file_state"),
   onFile: (handler) => listen<FileState>("doc:file", (e) => handler(e.payload)),
-  loadProject: (path: string) => invoke<Patch>("load_project", { path }),
+  loadProject: (path: string) => invoke<Patch>("load_project", { path, lang: lang() }),
   importKicad: (path: string) => invoke<KicadImportResult>("import_kicad", { path }),
   importDxf: (path: string, wireLayers?: string[]) =>
     invoke<KicadImportResult>("import_dxf", { path, wireLayers: wireLayers ?? null }),
@@ -2399,8 +2403,8 @@ const tauriIpc: Ipc = {
     invoke<NumberCounts>("get_wire_number_counts", { sheetId, wires }),
   previewWireNumbering: (rule: NumberingRule) =>
     invoke<NumberingPreviewRow[]>("preview_wire_numbering", { rule }),
-  verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId }),
-  verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId }),
+  verify: (sheetId: string | null) => invoke<Diagnostic[]>("run_verification", { sheetId, lang: lang() }),
+  verifyReport: (sheetId: string | null) => invoke<VerifyReport>("run_verification_report", { sheetId, lang: lang() }),
   searchParts: (query: string, category?: string) =>
     invoke<Part[]>("search_parts", { query, category }),
   getPart: (partNo) => invoke<Part | null>("get_part", { partNo }),
@@ -2419,6 +2423,7 @@ const tauriIpc: Ipc = {
       caseId: options?.caseId,
       // 画面は、計算できる電源がないときも計算していない部品を示す
       listWithoutSource: true,
+      lang: lang(),
     }),
   voltageDrops: (sheetId: string | null, caseId: string | null, detail: string | null) =>
     invoke<VoltageDrops>("voltage_drops", { sheetId, caseId, detail }),
@@ -2441,9 +2446,9 @@ const tauriIpc: Ipc = {
   listTerminalBlocks: (sheetId: string | null) =>
     invoke<TerminalBlockInfo[]>("list_terminal_blocks", { sheetId }),
   getTerminalChart: (entityId: string) =>
-    invoke<TerminalChart | null>("get_terminal_chart", { entityId }),
+    invoke<TerminalChart | null>("get_terminal_chart", { entityId, lang: lang() }),
   checkTerminalBlock: (entityId: string) =>
-    invoke<Diagnostic[]>("check_terminal_block", { entityId }),
+    invoke<Diagnostic[]>("check_terminal_block", { entityId, lang: lang() }),
   listPlcModules: () => invoke<PlcModuleInfo[]>("list_plc_modules"),
   listPlcModuleParts: () => invoke<Part[]>("list_plc_module_parts"),
   getPlcAssignments: (moduleRef: string) =>
@@ -2557,7 +2562,7 @@ const httpIpc: Ipc = {
   saveProject: async (path, document) => {
     await http("/save", { method: "POST", body: JSON.stringify({ path, document }) });
   },
-  loadProject: (path) => http<Patch>("/load", { method: "POST", body: JSON.stringify({ path }) }),
+  loadProject: (path) => http<Patch>("/load", { method: "POST", body: JSON.stringify({ path, lang: lang() }) }),
   importKicad: (path) =>
     http<KicadImportResult>("/import/kicad", { method: "POST", body: JSON.stringify({ path }) }),
   importDxf: (path, wireLayers) =>
@@ -2640,8 +2645,8 @@ const httpIpc: Ipc = {
       method: "POST",
       body: JSON.stringify(rule),
     }),
-  verify: (sheetId) => http<Diagnostic[]>(sheetId ? `/verify?sheet_id=${sheetId}` : "/verify"),
-  verifyReport: (sheetId) => http<VerifyReport>(sheetId ? `/verify/report?sheet_id=${sheetId}` : "/verify/report"),
+  verify: (sheetId) => http<Diagnostic[]>(`/verify?${sheetId ? `sheet_id=${sheetId}&` : ""}lang=${lang()}`),
+  verifyReport: (sheetId) => http<VerifyReport>(`/verify/report?${sheetId ? `sheet_id=${sheetId}&` : ""}lang=${lang()}`),
   simulateOp: (sheetId, openSwitches, options) =>
     http<SimOpResult>("/simulate/op", {
       method: "POST",
@@ -2653,6 +2658,7 @@ const httpIpc: Ipc = {
         operated: options?.operated,
         case_id: options?.caseId,
         list_without_source: true,
+        lang: lang(),
       }),
     }),
   voltageDrops: (sheetId, caseId, detail) =>
@@ -2731,13 +2737,13 @@ const httpIpc: Ipc = {
     http<TerminalBlockInfo[]>(`/terminals${sheetId ? `?sheet_id=${sheetId}` : ""}`),
   getTerminalChart: async (entityId) => {
     try {
-      return await http<TerminalChart>(`/terminals/chart?entity_id=${entityId}`);
+      return await http<TerminalChart>(`/terminals/chart?entity_id=${entityId}&lang=${lang()}`);
     } catch {
       // 端子台ではない (400) 場合はチャート無し
       return null;
     }
   },
-  checkTerminalBlock: (entityId) => http<Diagnostic[]>(`/terminals/check?entity_id=${entityId}`),
+  checkTerminalBlock: (entityId) => http<Diagnostic[]>(`/terminals/check?entity_id=${entityId}&lang=${lang()}`),
   listPlcModules: async () =>
     (await http<{ modules: PlcModuleInfo[] }>("/plc/modules")).modules,
   listPlcModuleParts: () => http<Part[]>("/parts?category=plc"),

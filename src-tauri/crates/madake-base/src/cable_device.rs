@@ -328,20 +328,24 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<Note>) -> crate::Re
     if by_reference.is_empty() {
         return Ok(());
     }
-    notes.push(Note::changed("ケーブルを、芯を持つデバイスとして保存しました。図面の形と芯の割当ては変わりません"));
+    notes.push(Note::changed(crate::lang::Text::new(
+        "ケーブルを、芯を持つデバイスとして保存しました。図面の形と芯の割当ては変わりません",
+        "Cables are now stored as devices with cores. The shapes on the drawing and the core assignments do not change",
+    )));
     let mut references: Vec<&String> = by_reference.keys().collect();
     references.sort_by(|a, b| natural_cmp(a, b));
     for reference in references {
         let devices = &by_reference[reference];
         for (_, n) in devices.iter().filter(|d| d.1 > 1) {
-            notes.push(Note::changed(format!(
-                "参照記号 {reference} のケーブルの図 {n} 個を、1本のケーブルにまとめました。ケーブル一覧は1行になり、長さは1回だけ数えます"
+            notes.push(Note::changed(crate::t!(
+                "参照記号 {reference} のケーブルの図 {n} 個を、1本のケーブルにまとめました。ケーブル一覧は1行になり、長さは1回だけ数えます",
+                "The {n} cable figures with reference {reference} were combined into one cable. The cable list has one row and the length is counted once"
             )));
         }
         if devices.len() > 1 {
-            notes.push(Note::check(format!(
-                "参照記号 {reference} のケーブルが {} 本あります。同じ芯を使っているか、芯の割当てがないか、型番・芯数・線径・長さ・シールドが違うため、\
-                 別のケーブルのままにしました。参照記号と芯の割当てを確認してください",
+            notes.push(Note::check(crate::t!(
+                "参照記号 {reference} のケーブルが {} 本あります。同じ芯を使っているか、芯の割当てがないか、型番・芯数・線径・長さ・シールドが違うため、別のケーブルのままにしました。参照記号と芯の割当てを確認してください",
+                "There are {} cables with reference {reference}. They use the same cores, have no core assignment, or differ in part number, core count, size, length or shield, so they were left as separate cables. Check the references and core assignments";
                 devices.len()
             )));
         }

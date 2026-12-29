@@ -74,15 +74,15 @@ pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
         .iter()
         .enumerate()
         .map(|(i, g)| {
-            let mut notes: Vec<&str> = g.notes.iter().map(String::as_str).collect();
+            let mut notes: Vec<String> = g.notes.iter().map(|n| n.to_string()).collect();
             if g.rating.is_none() && !notes.iter().any(|n| n.contains("定格電流")) {
-                notes.push("定格電流が未入力か読み取れません");
+                notes.push("定格電流が未入力か読み取れません".into());
             }
             if g.wires == 0 {
-                notes.push("下流の電線をたどれません");
+                notes.push("下流の電線をたどれません".into());
             }
             if g.breaking_verdict == Some(Verdict::NotJudged) {
-                notes.push(analysis.breaking_note(i));
+                notes.push(analysis.breaking_note(i).into());
             }
             vec![
                 sheets.get(&g.id).cloned().unwrap_or_default(),
@@ -150,7 +150,7 @@ fn load_row(
     def: &SymbolDef,
     coil: bool,
     (sink, reasons): (Option<&AcSink>, Option<&Vec<&str>>),
-    dc: Option<&Result<BTreeMap<EntityId, DcLoad>, String>>,
+    dc: Option<&Result<BTreeMap<EntityId, DcLoad>, crate::lang::Text>>,
     limit: f64,
     opts: &DeckOptions,
 ) -> Vec<String> {

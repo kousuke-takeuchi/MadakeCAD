@@ -238,7 +238,7 @@ fn a_pin_reached_from_another_sheet_is_connected() {
     let cores = vec![core("1", pin(11, "1"), pin(13, "1")), core("2", pin(11, "2"), pin(13, "2"))];
     run(&mut e, Command::AddEntity { sheet_id: s[0], entity: cable(1, "W1", cores) });
     let of_lamp = |r: Vec<madake_base::diagnostic::Diagnostic>| -> Vec<String> {
-        r.into_iter().filter(|d| d.code == "erc.unconnected_pin" && d.message.contains("L1")).map(|d| d.message).collect()
+        r.into_iter().filter(|d| d.code == "erc.unconnected_pin" && d.message.contains("L1")).map(|d| d.message.to_string()).collect()
     };
     let project = e.project();
     assert_eq!(of_lamp(verify_project_report(project).diagnostics), Vec::<String>::new());

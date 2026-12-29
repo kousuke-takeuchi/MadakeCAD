@@ -52,18 +52,20 @@ pub struct OrderProblem {
 
 impl OrderProblem {
     /// 「〜ため」の形の理由。
-    pub fn reason_ja(&self) -> String {
+    pub fn reason(&self) -> crate::lang::Text {
+        use crate::t;
         let list = self.terminals.join("、");
+        let list_en = self.terminals.join(", ");
         match self.kind {
-            ProblemKind::Added => format!("端子 {list} が追加されたため"),
-            ProblemKind::Removed if list.is_empty() => "指定した接続順の端子が削除されたため".to_string(),
-            ProblemKind::Removed => format!("端子 {list} がネットから外れたため"),
-            ProblemKind::Changed => "ネットの端子が変わったため".to_string(),
-            ProblemKind::Capacity => format!("{list} に接続できる電線は1本で、順の途中にあるため"),
-            ProblemKind::Core => format!("{list} の間のケーブルの芯と食い違うため"),
-            ProblemKind::Stacked => format!("重ねて描いた {list} が隣り合わないため"),
-            ProblemKind::Length => format!("長さを入力した配線が直接つなぐ {list} が隣り合わないため"),
-            ProblemKind::Mixed => "線色・線径・品番・線番の異なる配線があるため".to_string(),
+            ProblemKind::Added => t!("端子 {list} が追加されたため", "because terminal {list_en} was added"),
+            ProblemKind::Removed if list.is_empty() => crate::lang::Text::new("指定した接続順の端子が削除されたため", "because terminals of the specified order were deleted"),
+            ProblemKind::Removed => t!("端子 {list} がネットから外れたため", "because terminal {list_en} left the net"),
+            ProblemKind::Changed => crate::lang::Text::new("ネットの端子が変わったため", "because the terminals of the net changed"),
+            ProblemKind::Capacity => t!("{list} に接続できる電線は1本で、順の途中にあるため", "because {list_en} accepts one wire and is in the middle of the order"),
+            ProblemKind::Core => t!("{list} の間のケーブルの芯と食い違うため", "because it conflicts with the cable core between {list_en}"),
+            ProblemKind::Stacked => t!("重ねて描いた {list} が隣り合わないため", "because the stacked terminals {list_en} are not adjacent"),
+            ProblemKind::Length => t!("長さを入力した配線が直接つなぐ {list} が隣り合わないため", "because {list_en}, joined directly by a wire with a length, are not adjacent"),
+            ProblemKind::Mixed => crate::lang::Text::new("線色・線径・品番・線番の異なる配線があるため", "because the wires differ in colour, size, part number or wire number"),
         }
     }
 }

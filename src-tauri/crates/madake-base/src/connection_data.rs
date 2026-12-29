@@ -1003,12 +1003,12 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
             Some(max) if sqs.len() as f64 > max => out.push(diag(
                 Severity::Warning,
                 CONN_TERMINAL_OVERFILLED,
-                format!("{} に接続できる電線は{}本ですが、{}本接続されています", e.text, crate::reports::fmt_num(max), sqs.len()),
+                crate::t!("{} に接続できる電線は{}本ですが、{}本接続されています", "{} accepts {} wires, but {} wires are connected"; e.text, crate::reports::fmt_num(max), sqs.len()),
             )),
             None if sqs.len() > 2 => out.push(diag(
                 Severity::Info,
                 CONN_TERMINAL_MANY_WIRES,
-                format!("{} に電線が{}本接続されています。部品に接続できる本数がないため、判定していません", e.text, sqs.len()),
+                crate::t!("{} に電線が{}本接続されています。部品に接続できる本数がないため、判定していません", "{1} wires are connected to {0}. The part has no maximum wire count, so it is not judged"; e.text, sqs.len()),
             )),
             _ => {}
         }
@@ -1018,12 +1018,9 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
                 out.push(diag(
                     Severity::Warning,
                     CONN_TERMINAL_OVERFILLED,
-                    format!(
-                        "{} に接続できる線径は{} sqまでですが、{} sqの電線が接続されています",
-                        e.text,
+                    crate::t!("{} に接続できる線径は{} sqまでですが、{} sqの電線が接続されています", "{} accepts wires up to {} sq, but a {} sq wire is connected"; e.text,
                         crate::reports::fmt_num(max),
-                        crate::reports::fmt_num(largest)
-                    ),
+                        crate::reports::fmt_num(largest)),
                 ));
             }
         }
@@ -1034,7 +1031,7 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
         out.push(Diagnostic {
             severity: Severity::Warning,
             code: CONN_DATA_ORPHANED.into(),
-            message: format!("長さ、端末処理、線番のいずれかのデータが{orphans}件残っています"),
+            message: crate::t!("長さ、端末処理、線番のいずれかのデータが{orphans}件残っています", "{orphans} items of length, termination or wire number data are left over"),
             sheet_id: *sheet_id,
             entity_ids: Vec::new(),
         });

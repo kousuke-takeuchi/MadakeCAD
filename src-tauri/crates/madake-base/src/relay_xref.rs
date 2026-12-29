@@ -12,6 +12,8 @@
 //! 住所の求め方 ([`crate::xref::zone_at`]) と表記「/シート.ゾーン」はネットラベルの
 //! クロスリファレンスと共通。SVG (`svg.rs`) とキャンバス (`renderer.ts`) は同じ数式で描く。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -1162,13 +1164,14 @@ fn overload_diagnostics(project: &Project) -> Vec<Diagnostic> {
     }
     let mut out = Vec::new();
     for (reference, contacts) in found {
-        let over: Vec<_> = ["b接点", "a接点"].into_iter().zip(contacts).filter(|(_, list)| list.len() > 1).collect();
+        let over: Vec<_> = [("b接点", "NC contacts"), ("a接点", "NO contacts")].into_iter().zip(contacts).filter(|(_, list)| list.len() > 1).collect();
         let Some(sheet_id) = over.first().map(|(_, list)| list[0].0) else { continue };
-        let counts: Vec<String> = over.iter().map(|(label, list)| format!("{label} {}個 (実装 1個)", list.len())).collect();
+        let counts: Vec<Text> = over.iter().map(|((label, label_en), list)| Text::new(format!("{label} {}個 (実装 1個)", list.len()), format!("{} {label_en} (1 fitted)", list.len()))).collect();
+        let counts = Text::join(&counts, ", ", ", ");
         out.push(Diagnostic {
             severity: Severity::Error,
             code: "erc.contact_overflow".into(),
-            message: format!("{reference}: 接点構成「1NO+1NC」の実装数を超えて使っています: {}", counts.join(", ")),
+            message: Text::new(format!("{reference}: 接点構成「1NO+1NC」の実装数を超えて使っています: {counts}"), format!("{reference}: more contacts are used than the contact configuration 1NO+1NC has: {}", counts.get(Lang::En))),
             sheet_id,
             entity_ids: over.iter().flat_map(|(_, list)| list.iter().map(|c| c.1)).collect(),
         });
@@ -1205,7 +1208,7 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Error,
                 code: "erc.orphan_contact".into(),
-                message: format!("{reference}: 接点に対応するコイルがありません"),
+                message: t!("{reference}: 接点に対応するコイルがありません", "{reference}: there is no coil for the contacts"),
                 sheet_id,
                 entity_ids: device.contacts.iter().map(|c| c.entity_id).collect(),
             });
@@ -1216,7 +1219,7 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: "erc.coil_without_contact".into(),
-                message: format!("{reference}: コイルが接点を1つも動かしていません"),
+                message: t!("{reference}: コイルが接点を1つも動かしていません", "{reference}: the coil operates no contacts"),
                 sheet_id,
                 entity_ids: device.coils.iter().map(|c| c.entity_id).collect(),
             });
@@ -1228,8 +1231,9 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: "erc.invalid_contact_config".into(),
-                message: format!(
+                message: t!(
                     "{reference}: 接点構成「{}」を読み取れないので接点数を検証できません (例: 2NO+2NC)",
+                    "{reference}: the contact configuration \"{}\" cannot be read, so the number of contacts cannot be verified (e.g. 2NO+2NC)";
                     device.contact_config_raw
                 ),
                 sheet_id,
@@ -1237,32 +1241,34 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
             });
             continue;
         };
-        let mut over: Vec<String> = Vec::new();
+        let mut over: Vec<Text> = Vec::new();
         let mut ids: Vec<EntityId> = device.coils.iter().map(|c| c.entity_id).collect();
         // c接点1極はa接点にもb接点にもなるので、専用極が足りない分はc接点の空き極から充当する
         let shortage = allocate_contacts(config, device.used_contacts()).shortage;
         for (role, label, available, short) in [
-            (RelayRole::ContactNo, "a接点", config.no, shortage.no),
-            (RelayRole::ContactNc, "b接点", config.nc, shortage.nc),
-            (RelayRole::ContactCo, "c接点", config.co, shortage.co),
+            (RelayRole::ContactNo, ("a接点", "NO contacts"), config.no, shortage.no),
+            (RelayRole::ContactNc, ("b接点", "NC contacts"), config.nc, shortage.nc),
+            (RelayRole::ContactCo, ("c接点", "changeover contacts"), config.co, shortage.co),
         ] {
             if short == 0 {
                 continue;
             }
             let used: Vec<&RelayFunction> =
                 device.contacts.iter().filter(|c| c.role == role).collect();
-            over.push(format!("{label} {}個 (実装 {available}個)", used.len()));
+            over.push(Text::new(format!("{} {}個 (実装 {available}個)", label.0, used.len()), format!("{} {} ({available} fitted)", used.len(), label.1)));
             ids.extend(used.iter().map(|c| c.entity_id));
         }
         if !over.is_empty() {
             diags.push(Diagnostic {
                 severity: Severity::Error,
                 code: "erc.contact_overflow".into(),
-                message: format!(
-                    "{reference}: 接点構成「{}」の実装数を超えて使っています: {}",
-                    device.contact_config_raw,
-                    over.join(", ")
-                ),
+                message: {
+                    let over = Text::join(&over, ", ", ", ");
+                    Text::new(
+                        format!("{reference}: 接点構成「{}」の実装数を超えて使っています: {over}", device.contact_config_raw),
+                        format!("{reference}: more contacts are used than the contact configuration \"{}\" has: {}", device.contact_config_raw, over.get(Lang::En)),
+                    )
+                },
                 sheet_id,
                 entity_ids: ids,
             });
@@ -1306,8 +1312,9 @@ pub fn generated_terminal_notices(project: &Project) -> Vec<Diagnostic> {
         out.push(Diagnostic {
             severity: Severity::Info,
             code: GENERATED_TERMINALS.into(),
-            message: format!(
+            message: t!(
                 "{}: 接点の端子番号 {} は、接点構成 ({}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください",
+                "{}: the contact terminal numbers {} were made from the contact configuration ({}). They are not the terminal numbers of the part, so check the part data sheet";
                 contacts[0].1.reference.trim(),
                 numbers.join(", "),
                 config.join("+"),
@@ -1342,7 +1349,7 @@ fn function_diagnostics(project: &Project, found: &[Diagnostic]) -> Vec<Diagnost
                 out.push(Diagnostic {
                     severity: Severity::Warning,
                     code: "device.invalid_function_template".into(),
-                    message: format!("{reference}: 部品の端子の定義を読み取れないので使いません"),
+                    message: t!("{reference}: 部品の端子の定義を読み取れないので使いません", "{reference}: the terminal definition of the part cannot be read, so it is not used"),
                     sheet_id: sheet.id,
                     entity_ids: vec![s.id],
                 });
@@ -1363,7 +1370,7 @@ fn function_diagnostics(project: &Project, found: &[Diagnostic]) -> Vec<Diagnost
                 out.push(Diagnostic {
                     severity: Severity::Error,
                     code: "device.function_unassigned".into(),
-                    message: format!("{reference}: 部品に空いた端子が無いので、端子番号を割り当てられません"),
+                    message: t!("{reference}: 部品に空いた端子が無いので、端子番号を割り当てられません", "{reference}: the part has no free terminal, so no terminal number can be assigned"),
                     sheet_id: sheet.id,
                     entity_ids: vec![s.id],
                 });

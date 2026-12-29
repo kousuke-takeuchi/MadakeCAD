@@ -308,28 +308,29 @@ fn attr_names(role: Role, field: Field) -> Vec<String> {
 }
 
 /// メッセージで示す、属性 `key` の「電気特性」の項目の名前 (画面の表示名と同じ)。項目がなければ None。
-pub(crate) fn attr_label(def: &SymbolDef, key: &str) -> Option<&'static str> {
+pub(crate) fn attr_label(def: &SymbolDef, key: &str) -> Option<crate::lang::Text> {
     let role = role_of(def)?;
     let field = *ALL_FIELDS.iter().find(|f| check_attr(role, **f) == Some(key))?;
-    Some(match field {
-        Field::System => "電源の種類",
-        Field::RatedA => "定格電流",
-        Field::VMin => "最低動作電圧",
-        Field::CoilA => "コイル電流",
-        Field::CoilV => "コイル電圧",
-        Field::CoilSystem => "コイルの種類",
-        Field::PickupRatio => "動作電圧",
-        Field::DropoutRatio => "復帰電圧",
-        Field::NominalV => "電圧",
-        Field::RIntOhm => "内部抵抗",
-        Field::IMaxA => "最大電流",
-        Field::VOut => "出力電圧",
-        Field::IOutA => "定格出力電流",
-        Field::VInMin => "入力電圧の下限",
-        Field::ILimitA => "出力電流の制限値",
-        Field::Eta => "効率",
+    let (ja, en) = match field {
+        Field::System => ("電源の種類", "Supply type"),
+        Field::RatedA => ("定格電流", "Rated current"),
+        Field::VMin => ("最低動作電圧", "Minimum operating voltage"),
+        Field::CoilA => ("コイル電流", "Coil current"),
+        Field::CoilV => ("コイル電圧", "Coil voltage"),
+        Field::CoilSystem => ("コイルの種類", "Coil type"),
+        Field::PickupRatio => ("動作電圧", "Pick-up voltage"),
+        Field::DropoutRatio => ("復帰電圧", "Drop-out voltage"),
+        Field::NominalV => ("電圧", "Voltage"),
+        Field::RIntOhm => ("内部抵抗", "Internal resistance"),
+        Field::IMaxA => ("最大電流", "Maximum current"),
+        Field::VOut => ("出力電圧", "Output voltage"),
+        Field::IOutA => ("定格出力電流", "Rated output current"),
+        Field::VInMin => ("入力電圧の下限", "Minimum input voltage"),
+        Field::ILimitA => ("出力電流の制限値", "Output current limit"),
+        Field::Eta => ("効率", "Efficiency"),
         _ => return None,
-    })
+    };
+    Some(crate::lang::Text::new(ja, en))
 }
 
 /// 属性へ書く文字 (基本単位の数だけ)。
@@ -747,8 +748,8 @@ fn differs(old: f64, new: f64) -> bool {
 /// 移すのは、機器を描くシンボルのうちその属性を使うもの全部が同じ文字を持つときだけ。移せないものは属性のまま残り、
 /// 検査は以前と同じ属性を読む。値の欄は部品の表示にも使うので移さず、読み方の変わるものだけを知らせる。
 pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::Note>) -> crate::Result<()> {
-    let mut review: BTreeSet<String> = BTreeSet::new();
-    let mut unreadable: BTreeSet<String> = BTreeSet::new();
+    let mut review: BTreeSet<crate::lang::Text> = BTreeSet::new();
+    let mut unreadable: BTreeSet<crate::lang::Text> = BTreeSet::new();
     let mut unknown_source: BTreeSet<String> = BTreeSet::new();
     // (機器, 属性) → その属性を使うシンボル。機器のないシンボルは移さず、知らせだけを作る
     let mut groups: BTreeMap<(DeviceId, Field), Vec<(usize, EntityId, &'static str, Option<String>)>> = BTreeMap::new();
@@ -798,14 +799,15 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
                     Some(Ok(RatingValue::Number(new))) => {
                         let value = s.value.trim();
                         if let Some(old) = first_number(value).filter(|old| differs(*old, new)) {
-                            review.insert(format!(
+                            review.insert(crate::t!(
                                 "{label}: 値「{value}」は、以前の版では {old}、この版では {} と読み取ります",
+                                "{label}: the value \"{value}\" was read as {old} by the previous version and is read as {} by this version";
                                 format_value(field, &RatingValue::Number(new))
                             ));
                         }
                     }
                     Some(Err(raw)) => {
-                        unreadable.insert(format!("{label}: 値「{raw}」を定格として読み取れません。関係する検査は「未評価」になります"));
+                        unreadable.insert(crate::t!("{label}: 値「{raw}」を定格として読み取れません。関係する検査は「未評価」になります", "{label}: the value \"{raw}\" cannot be read as a rating. The related checks become \"not evaluated\""));
                     }
                     _ => {}
                 }
@@ -839,22 +841,23 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
     }
     use crate::conversion::Note;
     if !unknown_source.is_empty() {
-        let names = unknown_source.into_iter().collect::<Vec<_>>().join("、");
-        notes.push(Note::check(format!(
-            "{names}: 定格電流が部品DBの値か入力した値かを区別できないため、「入力」の値として残します。型番を変更しても変わらないため、変更したときは値を確認してください"
+        let names = unknown_source.into_iter().collect::<Vec<_>>();
+        notes.push(Note::check(crate::lang::Text::new(
+            format!("{}: 定格電流が部品DBの値か入力した値かを区別できないため、「入力」の値として残します。型番を変更しても変わらないため、変更したときは値を確認してください", names.join("、")),
+            format!("{}: it cannot be told whether the rated current came from the parts database or was typed in, so it is kept as an \"Entered\" value. It does not change when you change the part number, so check the value when you do", names.join(", ")),
         )));
     }
     notes.extend(unreadable.into_iter().map(Note::check));
     let more = review.len().saturating_sub(NOTED_VALUES);
     notes.extend(review.into_iter().take(NOTED_VALUES).map(Note::changed));
     if more > 0 {
-        notes.push(Note::check(format!("電気特性の確認が必要な値が、ほかに {more} 件あります。図面の検証で確認してください")));
+        notes.push(Note::check(crate::t!("電気特性の確認が必要な値が、ほかに {more} 件あります。図面の検証で確認してください", "{more} more electrical rating values need checking. Check them with drawing verification")));
     }
     Ok(())
 }
 
-fn alternating_note(label: &str, raw: &str) -> String {
-    format!("{label}: 電圧「{raw}」は交流のため、この版では直流として計算しません。この電源がある回路は「未評価」になります")
+fn alternating_note(label: &str, raw: &str) -> crate::lang::Text {
+    crate::t!("{label}: 電圧「{raw}」は交流のため、この版では直流として計算しません。この電源がある回路は「未評価」になります", "{label}: the voltage \"{raw}\" is AC, so this version does not calculate it as DC. Circuits with this supply become \"not evaluated\"")
 }
 
 fn review_text(
@@ -862,21 +865,22 @@ fn review_text(
     key: &str,
     field: Field,
     raw: &str,
-    review: &mut BTreeSet<String>,
-    unreadable: &mut BTreeSet<String>,
+    review: &mut BTreeSet<crate::lang::Text>,
+    unreadable: &mut BTreeSet<crate::lang::Text>,
 ) {
     match read_old(field, raw) {
         Some(RatingValue::Number(new)) => {
             if let Some(old) = first_number(raw).filter(|old| differs(*old, new)) {
-                review.insert(format!(
+                review.insert(crate::t!(
                     "{label}: 属性 {key}「{raw}」は、以前の版では {old}、この版では {} と読み取ります",
+                    "{label}: attribute {key} \"{raw}\" was read as {old} by the previous version and is read as {} by this version";
                     format_value(field, &RatingValue::Number(new))
                 ));
             }
         }
         Some(_) => {}
         None => {
-            unreadable.insert(format!("{label}: 属性 {key}「{raw}」を読み取れません。値は残し、関係する検査は「未評価」になります"));
+            unreadable.insert(crate::t!("{label}: 属性 {key}「{raw}」を読み取れません。値は残し、関係する検査は「未評価」になります", "{label}: attribute {key} \"{raw}\" cannot be read. The value is kept and the related checks become \"not evaluated\""));
         }
     }
 }

@@ -6,6 +6,8 @@
 //! 食い違い (`potential.conflict`) は、指定した電位と、電池・電源・変換器の出力・交流電源の端子の間だけで
 //! 判定する。変圧器と整流器の端子は電位の手がかりにするだけで、食い違いにはしない。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -69,7 +71,7 @@ pub struct PotentialDef {
 }
 
 impl PotentialDef {
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Text> {
         use PotentialKind::*;
         let pole_fits = match (self.kind, self.pole) {
             (_, None) => true,
@@ -78,20 +80,20 @@ impl PotentialDef {
             _ => false,
         };
         if !pole_fits {
-            return Err("電位の種類に合わない極(相)です".into());
+            return Err(Text::new("電位の種類に合わない極(相)です", "The pole (phase) does not match the potential kind"));
         }
         match self.nominal_v {
             None => Ok(()),
-            Some(_) if !matches!(self.kind, Dc | Ac) => Err("電圧は直流と交流の電位にだけ指定できます".into()),
-            Some(v) if !v.is_finite() || (self.kind == Ac && v < 0.0) => Err("電圧に使える範囲の値を指定してください".into()),
+            Some(_) if !matches!(self.kind, Dc | Ac) => Err(Text::new("電圧は直流と交流の電位にだけ指定できます", "A voltage can only be given to DC and AC potentials")),
+            Some(v) if !v.is_finite() || (self.kind == Ac && v < 0.0) => Err(Text::new("電圧に使える範囲の値を指定してください", "Enter a voltage within the usable range")),
             Some(_) => Ok(()),
         }
     }
 
     /// 属性に指定した電位。指定が無ければ None、読み取れなければ Err。
-    pub fn of(attrs: &BTreeMap<String, String>) -> Option<Result<Self, String>> {
+    pub fn of(attrs: &BTreeMap<String, String>) -> Option<Result<Self, Text>> {
         let text = attrs.get(POTENTIAL_ATTR).filter(|t| !t.trim().is_empty())?;
-        let read = serde_json::from_str::<Self>(text).map_err(|_| "電位の指定を読み取れません".to_string());
+        let read = serde_json::from_str::<Self>(text).map_err(|_| Text::new("電位の指定を読み取れません", "The potential definition cannot be read"));
         Some(read.and_then(|d| d.validate().map(|()| d)))
     }
 
@@ -167,17 +169,17 @@ struct Fact {
     /// 電源の端子のピン番号。指定なら空。
     pin: String,
     /// 指摘の文に使う場所。
-    place: String,
+    place: Text,
 }
 
 impl Fact {
-    fn describe(&self) -> String {
+    fn describe(&self) -> Text {
         let kind = match self.kind {
-            PotentialKind::Dc => "直流",
-            PotentialKind::Ac => "交流",
-            PotentialKind::Pe => "保護接地",
-            PotentialKind::Signal => "信号",
-            PotentialKind::Unknown => "不明",
+            PotentialKind::Dc => ("直流", "DC"),
+            PotentialKind::Ac => ("交流", "AC"),
+            PotentialKind::Pe => ("保護接地", "protective earth"),
+            PotentialKind::Signal => ("信号", "signal"),
+            PotentialKind::Unknown => ("不明", "unknown"),
         };
         let pole = match self.pole {
             Some(Pole::Plus) => " +",
@@ -190,7 +192,7 @@ impl Fact {
             None => "",
         };
         let volts = self.volts.map(|v| format!(" {v} V")).unwrap_or_default();
-        format!("{kind}{pole}{volts} ({})", self.place)
+        Text::new(format!("{}{pole}{volts} ({})", kind.0, self.place), format!("{}{pole}{volts} ({})", kind.1, self.place.get(Lang::En)))
     }
 
     /// 交流の電圧側と分かっているか。相の分からない端子 (交流を出力する変換器) は、中性線かもしれない。
@@ -351,7 +353,7 @@ pub(crate) fn with_potential(
 ) -> crate::Result<Entity> {
     let invalid = crate::CoreError::InvalidCommand;
     if let Some(d) = potential {
-        d.validate().map_err(invalid)?;
+        d.validate().map_err(|m| invalid(m.into()))?;
     }
     let sheet = project.sheet(sheet_id).ok_or(crate::CoreError::SheetNotFound(sheet_id))?;
     let mut entity = sheet.entities.get(&id).cloned().ok_or_else(|| invalid(format!("要素 {id} がありません")))?;
@@ -428,13 +430,13 @@ fn potentials_of(
         let index = DefIndex::new(defs);
         for e in sheet.entities.values() {
             let attrs = match e {
-                Entity::NetLabel(l) => Some((l.id, &l.attrs, format!("ネットラベル「{}」", l.name))),
+                Entity::NetLabel(l) => Some((l.id, &l.attrs, t!("ネットラベル「{}」", "net label \"{}\""; l.name))),
                 Entity::Symbol(s) => index.get(s).filter(|d| takes_potential(d)).map(|d| {
                     if !d.is_net_mark() {
                         earths.insert(s.id);
-                        return (s.id, &s.attrs, format!("接地の印「{}」", if s.reference.is_empty() { &d.ref_prefix } else { &s.reference }));
+                        return (s.id, &s.attrs, t!("接地の印「{}」", "earth symbol \"{}\""; if s.reference.is_empty() { &d.ref_prefix } else { &s.reference }));
                     }
-                    (s.id, &s.attrs, format!("電源の印「{}」", s.value))
+                    (s.id, &s.attrs, t!("電源の印「{}」", "power symbol \"{}\""; s.value))
                 }),
                 _ => None,
             };
@@ -447,7 +449,7 @@ fn potentials_of(
                 label_names.insert(e.id(), name);
             }
             if let Some((id, attrs, what)) = attrs {
-                let place = format!("シート「{}」の{what}", sheet.name);
+                let place = Text::new(format!("シート「{}」の{what}", sheet.name), format!("{} on sheet \"{}\"", what.get(Lang::En), sheet.name));
                 match PotentialDef::of(attrs) {
                     Some(Ok(d)) => {
                         let fact = Fact {
@@ -468,7 +470,7 @@ fn potentials_of(
                     Some(Err(message)) => unreadable.push(Diagnostic {
                         severity: Severity::Error,
                         code: "elec.unreadable_value".into(),
-                        message: format!("{place}: {message}"),
+                        message: Text::new(format!("{place}: {message}"), format!("{}: {}", place.get(Lang::En), message.get(Lang::En))),
                         sheet_id: sheet.id,
                         entity_ids: vec![id],
                     }),
@@ -490,7 +492,7 @@ fn potentials_of(
                     sheet_id: sheet.id,
                     reference: s.reference.clone(),
                     pin: t.pin.clone(),
-                    place: format!("シート「{}」の{label}のピン{}", sheet.name, t.pin),
+                    place: t!("シート「{}」の{label}のピン{}", "pin {1} of {label} on sheet \"{0}\""; sheet.name, t.pin),
                 };
                 if def.id == "ac_source" && t.pin == "2" {
                     neutral_by_default.insert((s.id, t.pin.clone()));
@@ -714,10 +716,20 @@ fn conflicts(
                     let low = low.expect("直前に確かめた");
                     let difference = a.volts.unwrap_or(0.0) - low.volts.unwrap_or(0.0);
                     let source = b.volts.unwrap_or(0.0);
-                    (Severity::Error, format!("ネット「{name}」に指定した電位が、電源{}の電圧と一致しません: 電源の電圧は {source} V、+側と−側の指定の差は {difference} V です。+側は {}、−側は {}", b.reference, a.describe(), low.describe()))
+                    let (high, low) = (a.describe(), low.describe());
+                    (Severity::Error, Text::new(
+                        format!("ネット「{name}」に指定した電位が、電源{}の電圧と一致しません: 電源の電圧は {source} V、+側と−側の指定の差は {difference} V です。+側は {high}、−側は {low}", b.reference),
+                        format!("The potential given to net \"{name}\" does not match the voltage of supply {}: the supply voltage is {source} V and the difference between the + and - definitions is {difference} V. The + side is {}, the - side is {}", b.reference, high.get(Lang::En), low.get(Lang::En)),
+                    ))
                 }
-                Conflict => (Severity::Error, format!("ネット「{name}」の電位が一致しません: {} と {}", a.describe(), b.describe())),
-                Parallel => (Severity::Warning, format!("ネット「{name}」に、電圧の違う電源が並列につながっています: {} と {}", a.describe(), b.describe())),
+                Conflict => {
+                    let (a, b) = (a.describe(), b.describe());
+                    (Severity::Error, Text::new(format!("ネット「{name}」の電位が一致しません: {a} と {b}"), format!("The potentials of net \"{name}\" do not match: {} and {}", a.get(Lang::En), b.get(Lang::En))))
+                }
+                Parallel => {
+                    let (a, b) = (a.describe(), b.describe());
+                    (Severity::Warning, Text::new(format!("ネット「{name}」に、電圧の違う電源が並列につながっています: {a} と {b}"), format!("Supplies with different voltages are connected in parallel on net \"{name}\": {} and {}", a.get(Lang::En), b.get(Lang::En))))
+                }
             };
             Diagnostic {
                 severity,

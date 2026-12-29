@@ -705,7 +705,7 @@ fn capacity_findings(engine: &Engine) -> Vec<(String, String)> {
     madake_base::verify::verify_project(engine.project())
         .into_iter()
         .filter(|d| d.code.starts_with("conn.terminal_"))
-        .map(|d| (d.code, d.message))
+        .map(|d| (d.code, d.message.to_string()))
         .collect()
 }
 

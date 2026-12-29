@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7327仕様項目**。
+全6領域・**7331仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -878,6 +878,11 @@
 - 形式31のプロジェクトファイルは、計算ケースに操作する機器がなく、空の一覧を持つ現行の形式として開きます。操作する機器は形式32で加わりました。 <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - 計算ケースの操作する機器は、保存して開き直しても残ります。 <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 - 盤レイアウトの尺度が無かった頃のファイルは、全てのシートが1:1で開く。 <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
+
+### lang
+
+- タグ "ja" だけが日本語で、ほかの表示の言語は英語になる。 <sub>`only_ja_is_japanese`</sub>
+- 文章は英語を指定しなければ日本語で出力し、英語を持たない文章は変えない。 <sub>`localize_picks_the_language`</sub>
 
 ### leader
 
@@ -3890,6 +3895,7 @@
 - RESTでは型番を指定して部品を1件読み、3Dモデルのパスだけを変更できます。登録のない型番は拒否します。 <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。 <sub>`export_report_writes_the_manufacturing_outputs`</sub>
+- GET /api/v1/verify は lang=en を指定すると指摘の文章を英語で返し、指定がなければ日本語で返します。コードは同じです。 <sub>`verify_returns_english_messages_when_asked`</sub>
 
 ### 回路マクロ (REST)
 
@@ -6791,6 +6797,10 @@
 - 画面に収まっているポップアップは、ボタンの下の位置から動かさない <sub>`keeping an open popup inside the window`</sub>
 - 開いたまま行が増えて高くなったポップアップも、下のボタンが見える位置へずらす <sub>`keeping an open popup inside the window`</sub>
 - ポップアップを閉じると、大きさの監視を終える <sub>`keeping an open popup inside the window`</sub>
+
+### relocalize
+
+- 表示言語を変えると、出ている検証結果とシミュレーション結果を図面の編集なしで受け取り直す <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

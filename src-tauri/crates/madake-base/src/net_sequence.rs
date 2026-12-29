@@ -150,7 +150,7 @@ fn checked(project: &mut Project, ends: &[EndRef]) -> Result<Vec<NetSequence>> {
     let problem = connection_table(project).unapplied.into_iter().find(|u| u.sequence == index);
     let list = std::mem::replace(&mut project.net_sequences, old);
     match problem {
-        Some(u) => Err(invalid(format!("{}、この接続順は指定できません", u.problem.reason_ja()))),
+        Some(u) => Err(invalid(format!("{}、この接続順は指定できません", u.problem.reason()))),
         None => Ok(list),
     }
 }
@@ -236,9 +236,12 @@ pub(crate) fn prune(project: &mut Project) -> (Vec<PatchOp>, Vec<Command>) {
 }
 
 /// 指定した順を使っているときの、計算の前提の文。計算は描いた配線をたどるので、順は電圧降下に現れない。
-pub(crate) fn calculation_note(table: &ConnectionTable) -> Option<&'static str> {
+pub(crate) fn calculation_note(table: &ConnectionTable) -> Option<crate::lang::Text> {
     table.orders.iter().any(|g| g.sequence.is_some()).then_some(
-        "接続順を指定したネットも、図面に描いた配線の経路で計算しています。指定した接続順は、電圧降下に反映していません。",
+        crate::lang::Text::new(
+            "接続順を指定したネットも、図面に描いた配線の経路で計算しています。指定した接続順は、電圧降下に反映していません。",
+            "Nets with a specified connection order are also calculated along the wire routes drawn. The specified order is not reflected in the voltage drop.",
+        ),
     )
 }
 
@@ -265,7 +268,13 @@ pub(crate) fn diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
             Some(Diagnostic {
                 severity: Severity::Warning,
                 code: CONN_SEQUENCE_STALE.into(),
-                message: format!("{}、指定した接続順を使用していません", u.problem.reason_ja()),
+                message: {
+                    let reason = u.problem.reason();
+                    crate::lang::Text::new(
+                        format!("{reason}、指定した接続順を使用していません"),
+                        format!("The specified connection order is not used {}", reason.get(crate::lang::Lang::En)),
+                    )
+                },
                 sheet_id,
                 entity_ids,
             })

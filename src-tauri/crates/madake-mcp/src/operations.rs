@@ -3,6 +3,7 @@
 //! どれも [`crate::derived`] を通る: 図面の写しに対してロックの外で計算し、覚えられる結果は版番号ごとに覚える。
 //! 時間がかかるので、非同期の処理からは [`crate::blocking`] で呼ぶ。
 
+use madake_core::Text;
 use std::sync::Arc;
 
 use madake_core::model::{Project, Sheet, SheetId};
@@ -78,15 +79,15 @@ impl SharedDoc {
         sheet_id: Option<SheetId>,
         case_id: Option<EntityId>,
         options: SimOptions,
-    ) -> Result<(u64, Arc<SimOpResult>), String> {
+    ) -> Result<(u64, Arc<SimOpResult>), Text> {
         let snapshot = self.snapshot();
         if sheet_id.is_some() {
             sheet_of(&snapshot.project, sheet_id)?;
         }
         let options = madake_core::project_sim::options_for_view(&snapshot.project, sheet_id, case_id, options)?;
         let result = self.derived(&snapshot, Key::Simulation(sheet_id, format!("{options:?}")), |project| {
-            let result = madake_core::project_sim::simulate_project(project, sheet_id, &options).map_err(|e| e.to_string())?;
-            Ok::<_, String>((result, true))
+            let result = madake_core::project_sim::simulate_project(project, sheet_id, &options).map_err(|e| e.text())?;
+            Ok::<_, Text>((result, true))
         })?;
         Ok((snapshot.revision, result))
     }

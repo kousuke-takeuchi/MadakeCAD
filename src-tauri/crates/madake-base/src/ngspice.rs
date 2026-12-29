@@ -19,6 +19,19 @@ pub enum NgspiceError {
     Io(#[from] std::io::Error),
 }
 
+impl NgspiceError {
+    /// 失敗した理由の文章 (日本語は [`std::fmt::Display`] と同じ)。
+    pub fn text(&self) -> crate::lang::Text {
+        let en = match self {
+            NgspiceError::Spawn(e) => format!("ngspice could not be run: {e}"),
+            NgspiceError::Failed(e) => format!("ngspice exited with an error: {e}"),
+            NgspiceError::Incomplete { missing } => format!("The ngspice result has nodes with no value ({})", missing.len()),
+            NgspiceError::Io(e) => format!("Could not create a temporary file: {e}"),
+        };
+        crate::lang::Text::new(self.to_string(), en)
+    }
+}
+
 #[cfg(windows)]
 const EXE_NAMES: &[&str] = &["ngspice.exe", "ngspice_con.exe"];
 #[cfg(not(windows))]

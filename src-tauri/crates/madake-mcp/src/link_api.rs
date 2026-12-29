@@ -7,6 +7,7 @@
 //! 書き込みは全て既存のCommandエンジン(SharedDoc::execute)を通るため、
 //! undo/redo・patch配信・UI/AI編集と完全に整合する。
 
+use madake_core::{localized, Lang, Localize};
 use std::convert::Infallible;
 use std::path::Path;
 use std::sync::Arc;
@@ -707,15 +708,25 @@ async fn on_files<T: Send + 'static>(
     crate::blocking(move || work(&state)).await.and_then(|done| done).map_err(bad_request)
 }
 
+#[derive(Deserialize)]
+struct LoadBody {
+    path: String,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    lang: Option<String>,
+}
+
 /// 図面とチャット履歴をまとめて読み込む(Tauriの`load_project`と同じ処理)。
 ///
 /// 実行中のターンは中断される。
 async fn post_load(
     State(state): State<AgentApi>,
-    Json(body): Json<PathBody>,
+    Json(body): Json<LoadBody>,
 ) -> Result<Json<Patch>, ApiError> {
     on_files(state, move |state| {
-        crate::agent::load_project_with_chat(&state.doc, &state.agent, Path::new(&body.path))
+        let mut patch = crate::agent::load_project_with_chat(&state.doc, &state.agent, Path::new(&body.path))?;
+        patch.notes.localize(Lang::from_opt(body.lang.as_deref()));
+        Ok(patch)
     })
     .await
     .map(Json)
@@ -848,6 +859,9 @@ struct SimulateBody {
     /// 条件 (開路・属性の置き換え・地絡)。全項目省略可。
     #[serde(flatten)]
     options: madake_core::sim::SimOptions,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 async fn post_simulate_op(
@@ -855,8 +869,12 @@ async fn post_simulate_op(
     Json(body): Json<SimulateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
-        let (revision, result) = doc.simulate(body.sheet_id, body.case_id, body.options)?;
-        Ok(Json(serde_json::json!(AtRevision { revision, result })))
+        let lang = Lang::from_opt(body.lang.as_deref());
+        let (revision, result) = doc.simulate(body.sheet_id, body.case_id, body.options).map_err(|mut reason| {
+            reason.localize(lang);
+            String::from(reason)
+        })?;
+        Ok(Json(serde_json::json!(AtRevision { revision, result: localized(result, lang) })))
     })
     .await
 }
@@ -995,13 +1013,22 @@ async fn post_draft_check_sheet(
     off_runtime(doc, move |doc| Ok(Json(serde_json::json!(doc.check_draft_sheet(&body.source_path, body.sheet_id)?)))).await
 }
 
+#[derive(Deserialize)]
+struct VerifyQuery {
+    sheet_id: Option<Uuid>,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    lang: Option<String>,
+}
+
 async fn get_verify(
     State(doc): State<SharedDoc>,
-    Query(q): Query<NetlistQuery>,
+    Query(q): Query<VerifyQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     // シート指定なし=プロジェクト全体。ネットラベル関連はシートを跨いだ統合ネットで評価する
     off_runtime(doc, move |doc| {
         let (_, report) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let report = localized(report, Lang::from_opt(q.lang.as_deref()));
         Ok(Json(serde_json::json!(report.diagnostics)))
     })
     .await
@@ -1019,10 +1046,11 @@ pub struct AtRevision<T> {
 /// `/verify` の指摘に、回路計算の状態と計算の前提、計算したときの図面のrevisionを添えて返す。
 async fn get_verify_report(
     State(doc): State<SharedDoc>,
-    Query(q): Query<NetlistQuery>,
+    Query(q): Query<VerifyQuery>,
 ) -> Result<Json<AtRevision<Arc<madake_core::verify::VerifyReport>>>, ApiError> {
     off_runtime(doc, move |doc| {
         let (revision, result) = doc.verify_report(q.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let result = localized(result, Lang::from_opt(q.lang.as_deref()));
         Ok(Json(AtRevision { revision, result }))
     })
     .await
@@ -1105,8 +1133,11 @@ async fn get_terminals(
 }
 
 #[derive(Deserialize)]
-struct EntityQuery {
+struct TerminalQuery {
     entity_id: Uuid,
+    /// 返す文章の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1191,12 +1222,13 @@ async fn post_renumber_preview(
 /// 端子台1つのチャート (端子ごとの行・ジャンパ)。端子台でなければ400。
 async fn get_terminal_chart(
     State(doc): State<SharedDoc>,
-    Query(q): Query<EntityQuery>,
+    Query(q): Query<TerminalQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
-            let chart = madake_core::terminal_chart::terminal_chart_in_project(project, q.entity_id)
+            let mut chart = madake_core::terminal_chart::terminal_chart_in_project(project, q.entity_id)
                 .ok_or_else(|| "terminal block not found".to_string())?;
+            chart.localize(Lang::from_opt(q.lang.as_deref()));
             Ok(Json(serde_json::json!(chart)))
         })
     })
@@ -1206,13 +1238,13 @@ async fn get_terminal_chart(
 /// 端子台チェック (未結線の端子・不正なジャンパ)。
 async fn get_terminal_check(
     State(doc): State<SharedDoc>,
-    Query(q): Query<EntityQuery>,
+    Query(q): Query<TerminalQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         doc.compute(&doc.snapshot(), |project| {
-            Ok(Json(serde_json::json!(
-                madake_core::terminal_chart::check_terminal_block_in_project(project, q.entity_id)
-            )))
+            let mut diagnostics = madake_core::terminal_chart::check_terminal_block_in_project(project, q.entity_id);
+            diagnostics.iter_mut().for_each(|d| d.localize(Lang::from_opt(q.lang.as_deref())));
+            Ok(Json(serde_json::json!(diagnostics)))
         })
     })
     .await

@@ -582,6 +582,12 @@ export const useTerminalsStore = defineStore("terminals", {
       if (run === this.chartRun) this.chart = chart;
     },
 
+    /** 表示言語が変わったときに、出ているチャートとチェック結果を受け取り直す。 */
+    async relocalize() {
+      if (this.chart) await this.reloadChart();
+      if (this.diagnostics) await this.runCheck();
+    },
+
     /** チェック結果を捨てる。実行中のチェックの応答も使わない。 */
     discardCheck() {
       this.checkRun++;

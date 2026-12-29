@@ -7,6 +7,8 @@
 //! 条件 ([`SimOptions`]): スイッチの開路と操作指定、部品の属性の置き換え (例: モーターの拘束電流)、
 //! ネットの地絡。結果の [`SimFinding`] は定格を超えた所 (ヒューズ・ピン・電源・変換器・電線・負荷の電圧)。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::timer::{delay_of, Delay};
 use crate::model::{Entity, Sheet};
 use crate::relay_xref::{relay_role, RelayRole};
-use crate::rating::{ampacity, rating_issues, tighter, unchecked_message, AMPACITY_SHORT};
+use crate::rating::{ampacity, rating_issues, tighter, unchecked_message, AMPACITY_SHORT, AMPACITY_SHORT_EN};
 use crate::spice::{effective_role, ContactMode, ElementKind};
 use crate::symbol::{SimRole, SymbolDef};
 use crate::verify::Severity;
@@ -32,38 +34,54 @@ pub enum SimError {
     Ngspice(#[from] crate::ngspice::NgspiceError),
 }
 
-/// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。
-pub const ASSUMPTIONS: &[&str] = &[
-    "直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。",
-    "電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。",
-    "電圧が未入力の電源は 24V、効率が未入力の変換器は 90% として計算しています。",
-    "突入電流と始動電流は計算していません。",
-    "ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。",
-    crate::rating::AMPACITY_NOTE,
-];
+impl SimError {
+    /// 計算できない理由の文章 (日本語は [`std::fmt::Display`] と同じ)。
+    pub fn text(&self) -> Text {
+        let en = match self {
+            SimError::NgspiceNotFound => "ngspice was not found. Install it (macOS: brew install ngspice / Linux: apt install ngspice / Windows: official installer). The executable can also be given in the MADAKE_NGSPICE environment variable".to_string(),
+            SimError::Deck(e) => e.text().get(Lang::En).to_string(),
+            SimError::Ngspice(e) => format!("ngspice could not be run: {}", e.text().get(Lang::En)),
+        };
+        Text::new(self.to_string(), en)
+    }
+}
+
+/// 計算の前提のうち、シミュレーションと図面の検証が同じ文を出すもの。`volts` は電圧が未入力の電源の電圧。
+fn base_assumptions(volts: f64) -> Vec<Text> {
+    vec![
+        Text::new("直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。", "Only the DC operating point is calculated. AC, three-phase and transient behaviour are not calculated."),
+        Text::new("電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。", "Loads whose current is unknown (current or power in \"Electrical properties\", or current or power in the value field) are calculated as drawing no current (1 MΩ)."),
+        t!("電圧が未入力の電源は {volts}V、効率が未入力の変換器は 90% として計算しています。", "Supplies with no voltage are calculated as {volts} V and converters with no efficiency as 90%."),
+        Text::new("突入電流と始動電流は計算していません。", "Inrush and starting currents are not calculated."),
+        Text::new("ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。", "Fuses and breakers are only compared with their rated current. Trip characteristics (time-current curves) are not calculated."),
+        Text::new(crate::rating::AMPACITY_NOTE, crate::rating::AMPACITY_NOTE_EN),
+    ]
+}
+
+fn assumptions_with(contacts: ContactMode, volts: f64) -> Vec<Text> {
+    let contact_note = match contacts {
+        ContactMode::AsDrawn => Text::new(
+            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の動作電圧 (既定は85%) 以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。動作したコイルは、電圧が復帰電圧 (既定は10%) 以下になると復帰します。定格電圧はコイル電圧の指定、無ければ値の欄の電圧、どちらも無ければ電源電圧です。タイマの遅れは計算せず、操作指定した機器は操作した状態のままにします。",
+            "Switches and contacts are calculated as drawn (NO open, NC closed, changeover on the NC side). Contacts with the same reference as a coil that receives at least its pick-up voltage (85% of rated by default) are switched until the state settles (at most the number of relays + 2 times). An operated coil drops out when its voltage falls to the drop-out voltage (10% by default) or below. The rated voltage is the coil voltage setting, otherwise the voltage in the value field, otherwise the supply voltage. Timer delays are not calculated, and operated devices stay operated.",
+        ),
+        ContactMode::AllClosed { .. } => Text::new(
+            "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。",
+            "Switches and contacts are calculated as closed. Changeover contacts are calculated on both the NC and NO sides.",
+        ),
+    };
+    base_assumptions(volts).into_iter().chain([contact_note]).collect()
+}
 
 /// 計算の前提。共通の文に、接点の扱いの文を足す。
-pub fn assumptions(contacts: ContactMode) -> Vec<&'static str> {
-    let contact_note = match contacts {
-        ContactMode::AsDrawn => {
-            "スイッチと接点は図面の状態 (a接点は開、b接点は閉、c接点はb接点側) で計算し、定格電圧の動作電圧 (既定は85%) 以上がかかったコイルと同じ参照記号の接点は、状態が安定するまで (最大でリレーの数+2回) 切り替えて計算しています。動作したコイルは、電圧が復帰電圧 (既定は10%) 以下になると復帰します。定格電圧はコイル電圧の指定、無ければ値の欄の電圧、どちらも無ければ電源電圧です。タイマの遅れは計算せず、操作指定した機器は操作した状態のままにします。"
-        }
-        ContactMode::AllClosed { .. } => {
-            "スイッチと接点は閉じた状態で計算しています。c接点は、b接点側とa接点側の両方を計算しています。"
-        }
-    };
-    ASSUMPTIONS.iter().copied().chain([contact_note]).collect()
+pub fn assumptions(contacts: ContactMode) -> Vec<Text> {
+    assumptions_with(contacts, crate::spice::DEFAULT_VOLTAGE)
 }
 
 /// [`assumptions`]に、プロジェクトの電気の設定を反映したもの。
-pub fn assumptions_for(contacts: ContactMode, settings: &crate::electrical::ElectricalSettings) -> Vec<String> {
-    let default_volts = format!("電圧が未入力の電源は {}V、", crate::spice::DEFAULT_VOLTAGE);
-    let mut out: Vec<String> = assumptions(contacts)
-        .into_iter()
-        .map(|a| a.replace(&default_volts, &format!("電圧が未入力の電源は {}V、", settings.default_source_voltage)))
-        .collect();
+pub fn assumptions_for(contacts: ContactMode, settings: &crate::electrical::ElectricalSettings) -> Vec<Text> {
+    let mut out = assumptions_with(contacts, settings.default_source_voltage);
     if settings.reduction_factor < 1.0 {
-        out.push(format!("許容電流には、このプロジェクトの低減係数 {} を掛けています。", settings.reduction_factor));
+        out.push(t!("許容電流には、このプロジェクトの低減係数 {} を掛けています。", "The ampacity is multiplied by the derating factor {} of this project."; settings.reduction_factor));
     }
     out
 }
@@ -153,7 +171,7 @@ pub struct SimFinding {
     pub value: f64,
     /// 比べた限度 (A または V)。
     pub limit: f64,
-    pub message: String,
+    pub message: Text,
 }
 
 
@@ -231,13 +249,13 @@ pub struct DeviceResult {
     pub unjudged: Option<Unjudged>,
 }
 
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct SimOpResult {
     /// 電源電圧 (V)。最初の電源の電圧。
     pub voltage: f64,
     pub nets: Vec<NetVoltage>,
     pub components: Vec<ComponentCurrent>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
     /// 定格を超えた所 (重い順: エラー → 警告 → 情報)。
     pub findings: Vec<SimFinding>,
     /// 電線・区間ケーブル・部品ごとの電流・電圧・限度・負荷率 (図面に重ねる表示とプローブ)。
@@ -248,7 +266,7 @@ pub struct SimOpResult {
     /// 計算の状態。結果が返るときは常に計算できている。
     pub status: crate::verify::SolveStatus,
     /// 計算の前提。
-    pub assumptions: Vec<String>,
+    pub assumptions: Vec<Text>,
     /// 最後の状態で操作している機器の参照記号 (操作指定・属性 sim_state・コイルの通電。昇順・重複なし)。
     /// 開路に指定した機器の接点は、ここに含まれていても開いたまま。
     pub operated: Vec<String>,
@@ -263,6 +281,16 @@ pub struct SimOpResult {
     /// 接点の状態が安定しなかったとき。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unstable: Option<crate::not_calculated::UnstableContacts>,
+}
+
+impl crate::lang::Localize for SimOpResult {
+    fn localize(&mut self, lang: Lang) {
+        self.warnings.localize(lang);
+        self.findings.iter_mut().for_each(|f| f.message.localize(lang));
+        self.status.localize(lang);
+        self.assumptions.localize(lang);
+        self.not_calculated.iter_mut().for_each(|n| n.message.localize(lang));
+    }
 }
 
 /// コイルが動作したとみなす、定格電圧に対する割合。
@@ -386,18 +414,21 @@ pub fn simulate_op_with(
 }
 
 /// 図面の状態で開いている接点の注意。開いている接点がなければ None。
-fn open_contacts_warning(references: &[String]) -> Option<String> {
+fn open_contacts_warning(references: &[String]) -> Option<Text> {
     /// 参照記号を示す数の上限。
     const LISTED: usize = 20;
     if references.is_empty() {
         return None;
     }
     let listed = references[..references.len().min(LISTED)].join(", ");
-    let rest = match references.len().saturating_sub(LISTED) {
-        0 => String::new(),
-        n => format!(" ほか{n}個"),
+    let (rest, rest_en) = match references.len().saturating_sub(LISTED) {
+        0 => (String::new(), String::new()),
+        n => (format!(" ほか{n}個"), format!(" and {n} more")),
     };
-    Some(format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"))
+    Some(Text::new(
+        format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"),
+        format!("Contacts open as drawn: {listed}{rest_en} (operate them to calculate the closed state)"),
+    ))
 }
 
 /// 解の節点の電圧。
@@ -616,7 +647,7 @@ pub(crate) fn name_ac_source(error: SimError, sheet: &Sheet, symbols: &[SymbolDe
     if !matches!(error, SimError::Deck(SpiceError::NoSource)) {
         return error;
     }
-    let devices: Vec<(EntityId, String)> = rating_issues(sheet, symbols, &Default::default())
+    let devices: Vec<(EntityId, Text)> = rating_issues(sheet, symbols, &Default::default())
         .into_iter()
         .filter(|i| i.error == crate::rating::RatingError::Alternating)
         .map(|i| (i.entity_id, i.message))
@@ -668,11 +699,11 @@ pub(crate) fn solve(
     // シートに無い参照記号の指定は、注意を出して外す
     let mut opts = opts.clone();
     let references: BTreeSet<&str> = symbols_of(sheet).map(|s| s.reference.as_str()).collect();
-    for (kind, list) in [("開路", &mut opts.open_switches), ("操作", &mut opts.operated)] {
+    for (kind, kind_en, list) in [("開路", "open", &mut opts.open_switches), ("操作", "operate", &mut opts.operated)] {
         list.retain(|r| {
             let known = references.contains(r.as_str());
             if !known {
-                warnings.push(format!("{kind}指定の参照記号 {r} が図面にありません"));
+                warnings.push(t!("{kind}指定の参照記号 {r} が図面にありません", "Reference {r} given to {kind_en} is not on the drawing"));
             }
             known
         });
@@ -684,14 +715,14 @@ pub(crate) fn solve(
     let volt_of = |node: &str| solved_voltage(&volts, node);
 
     if !open_switches.is_empty() {
-        warnings.push(format!("開路指定: {}", open_switches.join(", ")));
+        warnings.push(t!("開路指定: {}", "Opened: {}"; open_switches.join(", ")));
     }
     if !opts.operated.is_empty() {
-        warnings.push(format!("操作指定: {}", opts.operated.join(", ")));
+        warnings.push(t!("操作指定: {}", "Operated: {}"; opts.operated.join(", ")));
     }
     for (r, attrs) in &opts.overrides {
         let list: Vec<String> = attrs.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        warnings.push(format!("置き換え: {r} {}", list.join(" ")));
+        warnings.push(t!("置き換え: {r} {}", "Override: {r} {}"; list.join(" ")));
     }
     let open_at_rest: Vec<String> = deck
         .open_at_rest
@@ -722,16 +753,16 @@ pub(crate) fn solve(
         let ac_only = coils.iter().any(|c| &c.reference == r && c.alternating);
         if has_coil(r) && !ac_only && !energized.contains(r) {
             warnings.push(match timer_delay(sheet, r) {
-                Delay::On => format!("{r}: コイルに電圧がない状態で、設定時間の経過後として計算しています"),
-                Delay::Off => format!("{r}: コイルに電圧がない状態で、設定時間の経過前として計算しています"),
-                Delay::None => format!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"),
+                Delay::On => t!("{r}: コイルに電圧がない状態で、設定時間の経過後として計算しています", "{r}: with no voltage on the coil, calculated as after the set time has elapsed"),
+                Delay::Off => t!("{r}: コイルに電圧がない状態で、設定時間の経過前として計算しています", "{r}: with no voltage on the coil, calculated as before the set time elapses"),
+                Delay::None => t!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)", "{r}: it is operated, but the coil has no voltage (calculated as manually operated)"),
             });
         }
     }
     // タイマ付きの電磁接触器のように、リレーのコイルで動く限時動作の接点も経過前
     let waits = |r: &str| symbols_of(sheet).any(|s| s.reference == r && relay_role(&s.symbol_id) != Some(RelayRole::Coil) && delay_of(&s.symbol_id) == Delay::On);
     let waiting: BTreeSet<&String> = energized.iter().filter(|r| waits(r) && !user.contains(*r)).collect();
-    warnings.extend(waiting.iter().map(|r| format!("{r}: 限時接点は、設定時間の経過前の状態で計算しています")));
+    warnings.extend(waiting.iter().map(|r| t!("{r}: 限時接点は、設定時間の経過前の状態で計算しています", "{r}: timed contacts are calculated in the state before the set time elapses")));
     for c in &coils {
         if c.alternating {
             // 直流の電圧がかかっている交流のコイルは、判定できない
@@ -739,8 +770,9 @@ pub(crate) fn solve(
         }
         let switched = energized.contains(&c.reference) || user.contains(&c.reference) || deck_opts.energized.contains(&c.reference);
         if !switched && c.volts > LOW_COIL_RATIO * c.supply {
-            warnings.push(format!(
+            warnings.push(t!(
                 "{}: コイルの電圧 {:.1}V が動作電圧 ({:.1}V = 定格 {}V の{}%) に届かないため、接点を切り替えていません",
+                "{}: the coil voltage {:.1} V does not reach the pick-up voltage ({:.1} V = {4}% of the {3} V rating), so the contacts are not switched";
                 c.reference,
                 c.volts,
                 c.pickup(),
@@ -763,9 +795,9 @@ pub(crate) fn solve(
     });
     let unstable_finding = unstable.map(|Unstable { passes, repeated, changing }| {
         let message = if repeated {
-            format!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください")
+            t!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください", "The contact states do not settle, so the result of calculation {passes} is shown (for example a coil that opens its own contact). Operate devices to fix their states")
         } else {
-            format!("接点の状態が {passes} 回の計算で落ち着かなかったため、最後の計算結果を表示しています")
+            t!("接点の状態が {passes} 回の計算で落ち着かなかったため、最後の計算結果を表示しています", "The contact states did not settle after {passes} calculations, so the last result is shown")
         };
         warnings.push(message.clone());
         SimFinding {
@@ -865,7 +897,7 @@ pub(crate) fn solve(
             entity_ids: named_coils(sheet).filter(|s| s.reference == c.reference).map(|s| s.id).collect(),
             value: c.volts,
             limit: 0.0,
-            message: format!("{}: 交流のコイルのため、直流の計算では動作させていません", c.reference),
+            message: t!("{}: 交流のコイルのため、直流の計算では動作させていません", "{}: AC coil, so it is not operated in the DC calculation"; c.reference),
         });
     }
     if let Some(f) = unstable_finding {
@@ -882,7 +914,7 @@ pub(crate) fn solve(
             entity_ids: vec![s.id],
             value: 0.0,
             limit: 0.0,
-            message: format!("{label}: {}", crate::verify::SIX_LEAD_MOTOR_REASON),
+            message: { let why = crate::verify::six_lead_motor_reason(); Text::new(format!("{label}: {why}"), format!("{label}: {}", why.get(Lang::En))) },
         }
     }));
     let loads = loads(sheet, symbols, &deck_opts, &deck, &volt_of, &amps_of, &supply_amps);
@@ -1187,7 +1219,7 @@ fn findings(
         let els = by_symbol.get(&s.id).map(Vec::as_slice).unwrap_or(&[]);
         let label = if s.reference.is_empty() { def.id.as_str() } else { s.reference.as_str() };
         let role = effective_role(def);
-        let mut push = |code: &str, severity: Severity, value: f64, limit: f64, message: String| {
+        let mut push = |code: &str, severity: Severity, value: f64, limit: f64, message: Text| {
             out.push(SimFinding {
                 code: code.into(),
                 severity,
@@ -1205,7 +1237,7 @@ fn findings(
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
                 if amps > rating + 1e-9 {
                     push("sim.fuse_rating", Severity::Warning, amps, rating,
-                        format!("{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています"));
+                        t!("{label}: 電流 {amps:.2}A がヒューズ定格 {rating}A を超えています", "{label}: the current {amps:.2} A exceeds the fuse rating of {rating} A"));
                 }
             } else if opts.fuse_rating_missing(s) {
                 let amps = max_of(els, &|k| matches!(k, ElementKind::Bridge));
@@ -1219,12 +1251,12 @@ fn findings(
             for el in els.iter().filter(|e| matches!(e.kind, ElementKind::Pin(_) | ElementKind::Bridge)) {
                 let amps = amps_of(el);
                 if amps > limit + 1e-9 {
-                    let pin = match &el.kind {
-                        ElementKind::Pin(no) => format!("ピン{no}"),
-                        _ => "接点".into(),
+                    let (pin, pin_en) = match &el.kind {
+                        ElementKind::Pin(no) => (format!("ピン{no}"), format!("pin {no}")),
+                        _ => ("接点".to_string(), "contact".to_string()),
                     };
                     push("sim.pin_rating", Severity::Warning, amps, limit,
-                        format!("{label} {pin}: 電流 {amps:.2}A がピン定格 {limit}A を超えています"));
+                        Text::new(format!("{label} {pin}: 電流 {amps:.2}A がピン定格 {limit}A を超えています"), format!("{label} {pin_en}: the current {amps:.2} A exceeds the pin rating of {limit} A")));
                 }
             }
         }
@@ -1237,7 +1269,7 @@ fn findings(
                         .unwrap_or_else(|| max_of(els, &|k| matches!(k, ElementKind::Source)));
                     if amps > limit + 1e-9 {
                         push("sim.source_overload", Severity::Warning, amps, limit,
-                            format!("{label}: 電源の電流 {amps:.2}A が許容 {limit}A を超えています"));
+                            t!("{label}: 電源の電流 {amps:.2}A が許容 {limit}A を超えています", "{label}: the supply current {amps:.2} A exceeds the allowable {limit} A"));
                     }
                 }
             }
@@ -1246,7 +1278,7 @@ fn findings(
                     let amps = max_of(els, &|k| matches!(k, ElementKind::ConverterOut));
                     if amps > limit + 1e-9 {
                         push("sim.converter_overload", Severity::Warning, amps, limit,
-                            format!("{label}: 変換器の出力電流 {amps:.2}A が定格 {limit}A を超えています"));
+                            t!("{label}: 変換器の出力電流 {amps:.2}A が定格 {limit}A を超えています", "{label}: the converter output current {amps:.2} A exceeds the rating of {limit} A"));
                     }
                 }
             }
@@ -1259,7 +1291,7 @@ fn findings(
                     let v = if def.sim.is_none() { v.abs() } else { v };
                     if v < v_min - 1e-9 {
                         push("sim.load_voltage", Severity::Warning, v, v_min,
-                            format!("{label}: 端子電圧 {v:.2}V が下限 {v_min}V を下回っています"));
+                            t!("{label}: 端子電圧 {v:.2}V が下限 {v_min}V を下回っています", "{label}: the terminal voltage {v:.2} V is below the minimum of {v_min} V"));
                     }
                 }
             }
@@ -1282,7 +1314,7 @@ fn findings(
                 "sim.wire_ampacity",
                 Severity::Error,
                 cap,
-                format!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", w.sq),
+                t!("電線 {}sq の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", "The current {amps:.2} A exceeds the ampacity {cap} A of the {} sq wire ({AMPACITY_SHORT_EN})"; w.sq),
             ),
             Some(_) => continue,
             None => ("sim.wire_unchecked", Severity::Info, 0.0, unchecked_message(w.sq, amps)),
@@ -1304,16 +1336,16 @@ fn findings(
         if sq <= 0.0 || amps <= 1e-6 {
             continue;
         }
-        let head = format!("ケーブル {} の芯 {core}", c.reference);
+        let head = t!("ケーブル {} の芯 {core}", "core {core} of cable {}"; c.reference);
         let (code, severity, limit, message) = match ampacity(sq).map(|a| a * sheet.electrical.reduction_factor) {
             Some(cap) if amps > cap + 1e-9 => (
                 "sim.wire_ampacity",
                 Severity::Error,
                 cap,
-                format!("{head} ({}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})", sq),
+                Text::new(format!("{head} ({sq}sq) の許容電流 {cap}A を、電流 {amps:.2}A が超えています ({AMPACITY_SHORT})"), format!("The current {amps:.2} A exceeds the ampacity {cap} A of {} ({sq} sq) ({AMPACITY_SHORT_EN})", head.get(Lang::En))),
             ),
             Some(_) => continue,
-            None => ("sim.wire_unchecked", Severity::Info, 0.0, format!("{head}: {}", unchecked_message(sq, amps))),
+            None => ("sim.wire_unchecked", Severity::Info, 0.0, { let why = unchecked_message(sq, amps); Text::new(format!("{head}: {why}"), format!("{}: {}", head.get(Lang::En), why.get(Lang::En))) }),
         };
         out.push(SimFinding {
             code: code.into(),
@@ -2478,7 +2510,7 @@ pub(crate) mod tests {
         assert!(r.assumptions.iter().any(|a| a.starts_with(sentence)), "{:?}", r.assumptions);
     }
 
-    fn open_contacts(r: &SimOpResult) -> Vec<&String> {
+    fn open_contacts(r: &SimOpResult) -> Vec<&Text> {
         r.warnings.iter().filter(|w| w.contains("開いている接点")).collect()
     }
 
@@ -2853,7 +2885,7 @@ mod wiring_tests {
         let cores = vec![core("1", "red", pin_end(tb, "1"), pin_end(port, "U3")), core("2", "black", pin_end(tb, "2"), pin_end(port, "U3"))];
         insert(&mut s, run_cable("W1", 0.75, cores));
         let Some(r) = solve(&s, &SimOptions::default()) else { return };
-        let found: Vec<&String> = r.warnings.iter().filter(|w| w.contains("ポート")).collect();
+        let found: Vec<&Text> = r.warnings.iter().filter(|w| w.contains("ポート")).collect();
         assert_eq!(found, vec!["W1: ポートのピンに着く芯は、回路計算に含めていません"], "{:?}", r.warnings);
     }
 
@@ -3254,7 +3286,7 @@ mod wiring_tests {
         let Some(r) = solve(&s, &operate(&["K1"])) else { return };
         assert!((amps(&r, "L1") - 0.5).abs() < 0.01);
         assert!(
-            r.warnings.contains(&"K1: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)".to_string()),
+            r.warnings.iter().any(|w| w == "K1: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)"),
             "{:?}",
             r.warnings
         );

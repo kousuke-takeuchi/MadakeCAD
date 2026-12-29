@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7327 specification clauses** across 6 areas.
+**7331 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -878,6 +878,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A version 31 project file, whose study cases have no operated devices, opens as the current version with an empty list; the operated devices arrived in version 32. <sub>`a_version_31_study_case_loads_without_operated_devices`</sub>
 - The devices a study case operates survive save and load. <sub>`operated_devices_of_a_study_case_round_trip`</sub>
 - A file from before panel sheets had a scale opens with every sheet at 1:1. <sub>`a_project_without_a_scale_opens_at_one_to_one`</sub>
+
+### lang
+
+- Only the tag "ja" selects Japanese; every other display language gets English. <sub>`only_ja_is_japanese`</sub>
+- A message is written out in Japanese unless English was asked for; text without English stays as it is. <sub>`localize_picks_the_language`</sub>
 
 ### leader
 
@@ -3890,6 +3895,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Over REST one part can be read by its part number and only its 3D model path changed; an unregistered part number is refused. <sub>`one_part_is_read_and_its_3d_model_is_set`</sub>
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes. <sub>`export_report_writes_the_manufacturing_outputs`</sub>
+- GET /api/v1/verify with lang=en returns the messages in English, and without lang in Japanese, with the same codes. <sub>`verify_returns_english_messages_when_asked`</sub>
 
 ### Circuit macros (REST)
 
@@ -6791,6 +6797,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves a popup that already fits where it opened <sub>`keeping an open popup inside the window`</sub>
 - moves again when the popup grows while it is open <sub>`keeping an open popup inside the window`</sub>
 - stops watching the size when the popup closes <sub>`keeping an open popup inside the window`</sub>
+
+### relocalize
+
+- asks again for the shown verification and simulation results when the display language changes <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

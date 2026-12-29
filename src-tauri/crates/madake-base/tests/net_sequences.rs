@@ -106,7 +106,7 @@ fn stale(engine: &Engine) -> Vec<String> {
     madake_base::verify::verify_project(engine.project())
         .into_iter()
         .filter(|d| d.code == "conn.sequence_stale")
-        .map(|d| d.message)
+        .map(|d| d.message.to_string())
         .collect()
 }
 

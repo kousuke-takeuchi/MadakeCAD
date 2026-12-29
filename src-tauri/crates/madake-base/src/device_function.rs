@@ -6,6 +6,7 @@
 //!
 //! 端子の表記を出すところはすべて [`crate::conn`] の`PinLabels`を通り、`PinLabels`は[`pin_labels`]を引く。
 
+use crate::lang::{Lang, Text};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -576,7 +577,7 @@ fn strip_labels(s: &SymbolInstance) -> Vec<(String, String)> {
 
 /// 配線の検証の指摘に挙げたピン番号を、帳票に出る端子番号にする。
 pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
-    const UNCONNECTED: &str = "未接続のピン: ";
+    const UNCONNECTED: [(&str, &str); 2] = [("未接続のピン: ", "unconnected pins: "), (" は ", " is connected to ")];
     for d in diags {
         if !["erc.unconnected_pin", crate::verify::PIN_ON_WIRE, crate::port::PORT_TO_PLAIN_PIN].contains(&d.code.as_str()) {
             continue;
@@ -587,20 +588,34 @@ pub fn name_terminals(project: &Project, diags: &mut [Diagnostic]) {
             None => strip_labels(s),
         };
         let named = |raw: &str| labels.iter().find(|(pin, _)| pin == raw).map_or(raw.to_string(), |(_, l)| l.clone());
-        if d.code == "erc.unconnected_pin" {
-            if let Some((head, pins)) = d.message.split_once(UNCONNECTED) {
-                let pins: Vec<String> = pins.split(", ").map(named).collect();
-                d.message = format!("{head}{UNCONNECTED}{}", pins.join(", "));
-            }
-        } else if d.code == crate::port::PORT_TO_PLAIN_PIN {
-            // 先頭が「参照記号:ピン は 」
-            if let Some((head, rest)) = d.message.split_once(" は ") {
-                if let Some((reference, pin)) = head.rsplit_once(':') {
-                    d.message = format!("{reference}:{} は {rest}", named(pin));
+        let renamed = |lang: Lang| -> String {
+            let message = d.message.get(lang);
+            let (unconnected, plain) = (UNCONNECTED[0], UNCONNECTED[1]);
+            if d.code == "erc.unconnected_pin" {
+                let head_word = lang.pick(unconnected.0, unconnected.1);
+                if let Some((head, pins)) = message.split_once(head_word) {
+                    let pins: Vec<String> = pins.split(", ").map(named).collect();
+                    return format!("{head}{head_word}{}", pins.join(", "));
+                }
+            } else if d.code == crate::port::PORT_TO_PLAIN_PIN {
+                // 先頭が「参照記号:ピン は 」
+                let word = lang.pick(plain.0, plain.1);
+                if let Some((head, rest)) = message.split_once(word) {
+                    if let Some((reference, pin)) = head.rsplit_once(':') {
+                        return format!("{reference}:{}{word}{rest}", named(pin));
+                    }
+                }
+            } else {
+                let mark = |pin: &str| match lang {
+                    Lang::Ja => format!("のピン {pin}:"),
+                    Lang::En => format!(" pin {pin}:"),
+                };
+                if let Some((raw, label)) = labels.iter().find(|(raw, _)| message.contains(&mark(raw))) {
+                    return message.replacen(&mark(raw), &mark(label), 1);
                 }
             }
-        } else if let Some((raw, label)) = labels.iter().find(|(raw, _)| d.message.contains(&format!("のピン {raw}:"))) {
-            d.message = d.message.replacen(&format!("のピン {raw}:"), &format!("のピン {label}:"), 1);
-        }
+            message.to_string()
+        };
+        d.message = Text::new(renamed(Lang::Ja), renamed(Lang::En));
     }
 }

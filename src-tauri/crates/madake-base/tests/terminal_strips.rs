@@ -1253,7 +1253,7 @@ fn the_unconnected_pin_finding_names_the_terminals_of_the_strip() {
     let messages: Vec<String> = madake_base::verify::verify_project(engine.project())
         .into_iter()
         .filter(|d| d.code == "erc.unconnected_pin")
-        .map(|d| d.message)
+        .map(|d| d.message.to_string())
         .collect();
     assert_eq!(messages, ["TB1: 未接続のピン: 9, 10, 11, 12"]);
 }

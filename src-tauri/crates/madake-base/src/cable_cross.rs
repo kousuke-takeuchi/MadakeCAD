@@ -4,6 +4,7 @@
 //! ネットへ同じ名前を付けるのがこのモジュールで、名前でネットを結ぶ処理 ([`crate::netlist::join_sheets`]
 //! など) が、ネットリスト・線番・検証・シミュレーションのどれでも同じように両側をつなぐ。
 
+use crate::lang::Text;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::model::{CoreEnd, Entity, EntityId, RunEnd, Sheet, SheetId};
@@ -45,7 +46,7 @@ pub(crate) enum Landing {
     /// 部品にそのピンがない。
     NoPin,
     /// ピンはあるが、接点が決まらない理由。
-    NoContact(String),
+    NoContact(Text),
 }
 
 impl CrossCores {
@@ -188,13 +189,14 @@ pub(crate) fn landing(s: &crate::model::SymbolInstance, def: &SymbolDef, pin: &s
             Landing::At(Some(c.to_string()))
         }
         Some(c) => {
-            let list = if found.contacts.is_empty() { "なし".to_string() } else { found.contacts.join(", ") };
-            Landing::NoContact(format!("接点 {c} は {label} にありません (接点: {list})"))
+            let (list, list_en) = if found.contacts.is_empty() { ("なし".to_string(), "none".to_string()) } else { (found.contacts.join(", "), found.contacts.join(", ")) };
+            Landing::NoContact(Text::new(format!("接点 {c} は {label} にありません (接点: {list})"), format!("Contact {c} is not on {label} (contacts: {list_en})")))
         }
         None if found.contacts.is_empty() => Landing::At(None),
         None if found.contacts.iter().any(|x| x == core) => Landing::At(Some(core.to_string())),
-        None => Landing::NoContact(format!(
+        None => Landing::NoContact(crate::t!(
             "{label} はポート (接点: {}) ですが、芯に接点の指定が無く、芯の名前もどの接点でもありません",
+            "{label} is a port (contacts: {}), but the core has no contact assigned and its name matches no contact";
             found.contacts.join(", ")
         )),
     }
@@ -245,7 +247,7 @@ mod tests {
     fn an_undecided_contact_on_another_sheet_is_reported() {
         let p = usb(&["1"], false);
         assert!(pairs(&p).iter().all(|n| !n.iter().any(|x| x.starts_with("40:"))), "{:?}", pairs(&p));
-        let found: Vec<String> = crate::cable::check_cables_in(&p, &p.sheets[0]).into_iter().map(|d| d.message).collect();
+        let found: Vec<String> = crate::cable::check_cables_in(&p, &p.sheets[0]).into_iter().map(|d| d.message.to_string()).collect();
         assert!(found.iter().any(|m| m.contains("40:U1 はポート")), "{found:?}");
     }
 

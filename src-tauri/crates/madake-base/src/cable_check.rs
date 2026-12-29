@@ -1,5 +1,6 @@
 //! ケーブルの検証のうち、ほかの図・ほかのシートと突き合わせて分かるもの。
 
+use crate::lang::Text;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::cable::CABLE_CORE_OVERFLOW;
@@ -15,7 +16,7 @@ pub(crate) enum Far {
     /// 部品かピンがない。
     Missing,
     /// 接点が決まらない理由。
-    NoContact(String),
+    NoContact(Text),
 }
 
 /// 芯の端: (部品, ピン, 接点, 芯の呼び)。
@@ -30,7 +31,7 @@ pub(crate) struct CableIndex<'a> {
     /// 参照記号と芯の呼びごとの、使っている数。
     uses: HashMap<(&'a str, &'a str), usize>,
     /// ほかのシートの部品へ行く端のうち、部品とピンがあるもの。値は接点が決まらない理由。
-    far: BTreeMap<End, Option<String>>,
+    far: BTreeMap<End, Option<Text>>,
 }
 
 impl<'a> CableIndex<'a> {
@@ -85,7 +86,7 @@ impl<'a> CableIndex<'a> {
         }
         for e in sheet.entities.values() {
             let Entity::Cable(c) = e else { continue };
-            let diag = |severity: Severity, code: &str, message: String| Diagnostic {
+            let diag = |severity: Severity, code: &str, message: Text| Diagnostic {
                 severity,
                 code: code.into(),
                 message,
@@ -104,7 +105,7 @@ impl<'a> CableIndex<'a> {
                 out.push(diag(
                     Severity::Warning,
                     CABLE_CORE_DUPLICATE,
-                    format!("ケーブル {reference} の芯 {} を、2か所以上で使っています", listed(shared)),
+                    crate::t!("ケーブル {reference} の芯 {} を、2か所以上で使っています", "Cores {} of cable {reference} are used in two or more places"; listed(shared.clone())),
                 ));
             }
             let Some(d) = c.device.and_then(|d| self.project.devices.get(&d)).and_then(|d| d.content.cable()) else { continue };
@@ -118,7 +119,7 @@ impl<'a> CableIndex<'a> {
                     out.push(diag(
                         Severity::Warning,
                         CABLE_CORE_UNKNOWN,
-                        format!("ケーブル {reference} の芯 {} は、芯の表にありません", listed(unknown)),
+                        crate::t!("ケーブル {reference} の芯 {} は、芯の表にありません", "Cores {} of cable {reference} are not in the core table"; listed(unknown.clone())),
                     ));
                 }
             }
@@ -133,7 +134,7 @@ impl<'a> CableIndex<'a> {
                     out.push(diag(
                         Severity::Info,
                         CABLE_CORE_FREE,
-                        format!("ケーブル {reference} の芯 {} は使っていません", listed(free)),
+                        crate::t!("ケーブル {reference} の芯 {} は使っていません", "Cores {} of cable {reference} are not used"; listed(free.clone())),
                     ));
                 }
             }
@@ -144,7 +145,7 @@ impl<'a> CableIndex<'a> {
                 out.push(diag(
                     Severity::Error,
                     CABLE_CORE_OVERFLOW,
-                    format!("ケーブル {reference} に {cores} 本の芯が割り当てられていますが、芯数は {} です", d.core_count),
+                    crate::t!("ケーブル {reference} に {cores} 本の芯が割り当てられていますが、芯数は {} です", "Cable {reference} has {cores} cores assigned, but its core count is {}"; d.core_count),
                 ));
             }
         }

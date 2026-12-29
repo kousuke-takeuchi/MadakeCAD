@@ -4,6 +4,7 @@ import App from "./App.vue";
 import { i18n, setLocale } from "./i18n";
 import { useSettingsStore } from "./stores/settings";
 import { useUpdatesStore } from "./stores/updates";
+import { installRelocalize } from "./composables/relocalize";
 import { installNativeChatDrop } from "./composables/chatDrop";
 
 const pinia = createPinia();
@@ -21,6 +22,9 @@ settings.load().then(() => {
   setTimeout(() => void updates.startupCheck(settings.settings.check_updates), 5000);
   return settings.loadProviderStatus();
 });
+
+// 表示言語を変えたら、Rust が作った文章を受け取り直す
+installRelocalize(pinia);
 
 app.mount("#app");
 // エージェントへの添付: OSからチャット欄へのファイルドロップを受ける (アプリのときだけ)

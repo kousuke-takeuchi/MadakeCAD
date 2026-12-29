@@ -1314,3 +1314,41 @@ async fn export_report_writes_the_manufacturing_outputs() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// GET /api/v1/verify with lang=en returns the messages in English, and without lang in Japanese, with the same codes.
+/// GET /api/v1/verify は lang=en を指定すると指摘の文章を英語で返し、指定がなければ日本語で返します。コードは同じです。
+#[tokio::test]
+async fn verify_returns_english_messages_when_asked() {
+    let mut project = Project::new("検証テスト");
+    let entity = madake_core::Entity::Symbol(madake_core::SymbolInstance {
+        device: None,
+        function: None,
+        id: uuid::Uuid::new_v4(),
+        symbol_id: "resistor".into(),
+        at: madake_core::Point::new(100.0, 50.0),
+        rotation: 0,
+        mirror: false,
+        reference: "R1".into(),
+        value: String::new(),
+        attrs: Default::default(),
+    });
+    project.sheets[0].entities.insert(entity.id(), entity);
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("verify-lang")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+
+    let mut answers = Vec::new();
+    for uri in ["/api/v1/verify", "/api/v1/verify?lang=en"] {
+        let request = Request::builder().method("GET").uri(uri).body(Body::empty()).unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        let found = body.as_array().unwrap().iter().find(|d| d["code"] == "erc.unconnected_pin").expect("finding").clone();
+        answers.push(found["message"].as_str().unwrap().to_string());
+    }
+    assert_eq!(answers[0], "R1: 未接続のピン: 1, 2");
+    assert_eq!(answers[1], "R1: unconnected pins: 1, 2");
+}

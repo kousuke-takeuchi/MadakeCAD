@@ -621,7 +621,7 @@ pub struct Patch {
     /// 古い形式のファイルを開いたときの、変換の知らせ (印字する番号が変わったなど)。開いた操作の結果だけに
     /// 添え、画面への配信には入れない。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub notes: Vec<String>,
+    pub notes: Vec<crate::lang::Text>,
     /// 古い形式のファイルを新しい形式に変換して開いたときの内訳。`notes`と同じく開いた操作の結果だけに添える。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversion: Option<crate::conversion::Conversion>,

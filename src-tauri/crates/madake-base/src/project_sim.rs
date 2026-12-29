@@ -4,6 +4,8 @@
 //! ネットラベルと電源の印、端子台の渡り、ケーブルの芯がつながる。シートの指定は、結果の絞り込みだけに使う。
 //! 整えバリアントと盤レイアウトのシートは、そのシートだけで解く。
 
+use crate::lang::{Lang, Text};
+use crate::t;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -144,7 +146,7 @@ pub(crate) fn simulate_with_defs(
         Some(i) => extract_wire_nets(&sheets[i], &own[i]),
         None => project_wire_nets(&sheets, &own),
     };
-    let mut notes: Vec<String> = Vec::new();
+    let mut notes: Vec<Text> = Vec::new();
     if view.is_none() {
         notes.extend(opts.shorts.iter().filter_map(|name| repeated_short_note(name, &nets, &sheets, &own)));
     }
@@ -232,11 +234,11 @@ pub(crate) fn simulate_with_defs(
     note_unreadable(&mut result, unreadable, sheet_name);
     note_unfed(&mut result, &sheets, &own, &deck, &reach);
     if sheets.len() > 1 {
-        result.assumptions.push("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。".into());
+        result.assumptions.push(Text::new("回路図の全シートを、配線、ジャンパ、ケーブルの芯、ネットラベルでつないで計算しています。", "All schematic sheets are calculated as joined by wires, jumpers, cable cores and net labels."));
     }
     if !project.net_sequences.is_empty() {
         let note = crate::net_sequence::calculation_note(&crate::connection::connection_table(project));
-        result.assumptions.extend(note.map(String::from));
+        result.assumptions.extend(note);
     }
 
     if ac.active {
@@ -299,7 +301,7 @@ struct LeftOut {
     /// 交流の電源と、その理由。
     alternating: Vec<RatingIssue>,
     /// 値を読み取れない電源と変換器、その理由。
-    unreadable: Vec<(EntityId, String)>,
+    unreadable: Vec<(EntityId, Text)>,
     ids: BTreeSet<EntityId>,
 }
 
@@ -353,17 +355,17 @@ fn solve_alone(exe: &std::path::Path, sheet: &Sheet, defs: &[SymbolDef], opts: &
     if !unreadable.is_empty() && reach.fed.iter().all(|id| reach.unknown.contains(id)) {
         return if opts.list_without_source { Ok(without_source()) } else { Err(out.error()) };
     }
-    result.warnings.extend(unreadable.iter().map(|(_, m)| format!("{m}。この電源につながる回路は計算していません")));
+    result.warnings.extend(unreadable.iter().map(|(_, m)| Text::new(format!("{m}。この電源につながる回路は計算していません"), format!("{}. The circuits connected to this supply are not calculated", m.get(Lang::En)))));
     note_unfed(&mut result, std::slice::from_ref(sheet), &[defs.to_vec()], &deck, &reach);
     list_parts(&mut result, sheet, defs, Some(&reach), unreadable, &ac_calc::AcReport::default());
     Ok(result)
 }
 
 /// 値を読み取れない電源を、シートの名前とともに注意に示す。
-fn note_unreadable<'a>(result: &mut SimOpResult, unreadable: &[(EntityId, String)], sheet_name: impl Fn(&EntityId) -> Option<&'a str>) {
+fn note_unreadable<'a>(result: &mut SimOpResult, unreadable: &[(EntityId, Text)], sheet_name: impl Fn(&EntityId) -> Option<&'a str>) {
     for (id, message) in unreadable {
         let sheet = sheet_name(id).unwrap_or_default();
-        result.warnings.push(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"));
+        result.warnings.push(Text::new(format!("シート「{sheet}」の{message}。この電源につながる回路は計算していません"), format!("Sheet \"{sheet}\": {}. The circuits connected to this supply are not calculated", message.get(Lang::En))));
     }
 }
 
@@ -371,7 +373,7 @@ fn note_unreadable<'a>(result: &mut SimOpResult, unreadable: &[(EntityId, String
 fn no_source_result() -> SimOpResult {
     let mut result = ac_calc::simulation_of(&ac_calc::AcReport::default());
     result.status = crate::verify::SolveStatus::NotRun {
-        reason: "計算できる電源がありません".into(),
+        reason: Text::new("計算できる電源がありません", "There is no power supply that can be calculated"),
         cause: crate::verify::NotRunCause::NoSource,
     };
     result.ac = None;
@@ -386,7 +388,7 @@ fn list_parts(
     sheet: &Sheet,
     defs: &[SymbolDef],
     reach: Option<&Reach>,
-    unreadable: &[(EntityId, String)],
+    unreadable: &[(EntityId, Text)],
     ac: &ac_calc::AcReport,
 ) {
     let index = DefIndex::new(defs);
@@ -413,7 +415,7 @@ fn list_parts(
         if !(six_lead || role == Some(SimRole::Load) || (role == Some(SimRole::Converter) && dead)) {
             continue;
         }
-        let entry = |reason, supply: Option<String>, message: Option<String>| NotCalculated {
+        let entry = |reason, supply: Option<String>, message: Option<Text>| NotCalculated {
             entity_id: s.id,
             reference: label_of(s, &def).to_string(),
             symbol_id: s.symbol_id.clone(),
@@ -427,7 +429,7 @@ fn list_parts(
         if let Some(&known) = by_ac.get(&s.id) {
             if !known {
                 let (reason, supply, message) =
-                    ac.skipped.get(&s.id).cloned().unwrap_or((SkipReason::Other, None, String::new()));
+                    ac.skipped.get(&s.id).cloned().unwrap_or((SkipReason::Other, None, Text::default()));
                 list.push(entry(reason, supply, Some(message).filter(|m| !m.is_empty())));
             }
             continue;
@@ -437,7 +439,7 @@ fn list_parts(
         }
         // 6端子の電動機は、つなぎ方に関係なく計算の対象外
         if six_lead {
-            list.push(entry(SkipReason::Other, None, Some(crate::verify::SIX_LEAD_MOTOR_REASON.into())));
+            list.push(entry(SkipReason::Other, None, Some(crate::verify::six_lead_motor_reason())));
             continue;
         }
         let reason = match reach {
@@ -469,7 +471,7 @@ fn name_sheets<'a>(error: SimError, sheet_name: impl Fn(&EntityId) -> Option<&'a
     let SimError::Deck(SpiceError::UnreadableValue { mut devices }) = error else { return error };
     for (id, message) in &mut devices {
         if let Some(name) = sheet_name(id) {
-            *message = format!("シート「{name}」の{message}");
+            *message = Text::new(format!("シート「{name}」の{message}"), format!("Sheet \"{name}\": {}", message.get(Lang::En)));
         }
     }
     SimError::Deck(SpiceError::UnreadableValue { devices })
@@ -505,7 +507,7 @@ fn project_wire_nets(sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Vec<Net> {
 }
 
 /// 2か所以上にある名前の短絡指定で、どのシートのネットを短絡したかの注意。
-fn repeated_short_note(name: &str, nets: &[Net], sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Option<String> {
+fn repeated_short_note(name: &str, nets: &[Net], sheets: &[Sheet], defs: &[Vec<SymbolDef>]) -> Option<Text> {
     if nets.iter().any(|n| n.name == name) {
         return None;
     }
@@ -513,8 +515,9 @@ fn repeated_short_note(name: &str, nets: &[Net], sheets: &[Sheet], defs: &[Vec<S
     let mut places = sheets.iter().zip(defs).filter(|(s, d)| extract_wire_nets(s, d).iter().any(named)).map(|(s, _)| s);
     let first = places.next()?;
     places.next()?;
-    Some(format!(
+    Some(t!(
         "短絡指定のネット {name} は、つながっていない複数のシートにあります。シート「{}」のネットを短絡して計算しています",
+        "Net {name} of the short-circuit fault is on several unconnected sheets. The net on sheet \"{}\" is short-circuited";
         first.name
     ))
 }
@@ -587,7 +590,7 @@ struct Reach {
 }
 
 impl Reach {
-    fn new(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, opts: &DeckOptions, unreadable: &[(EntityId, String)]) -> Self {
+    fn new(sheet: &Sheet, defs: &[SymbolDef], deck: &SpiceDeck, opts: &DeckOptions, unreadable: &[(EntityId, Text)]) -> Self {
         let closed: Vec<SpiceDeck> = [ContactPosition::Rest, ContactPosition::Operated]
             .into_iter()
             .filter_map(|changeover| {
@@ -742,7 +745,7 @@ struct Parts {
 }
 
 impl Parts {
-    fn of(sheet: &Sheet, defs: &[SymbolDef], opts: &DeckOptions, unreadable: &[(EntityId, String)]) -> Self {
+    fn of(sheet: &Sheet, defs: &[SymbolDef], opts: &DeckOptions, unreadable: &[(EntityId, Text)]) -> Self {
         let index = DefIndex::new(defs);
         let mut out = Self::default();
         for e in sheet.entities.values() {
@@ -801,30 +804,30 @@ fn note_unfed(
             } else if loads.contains(&s.id) && reach.joined.contains(&s.id) {
                 alone.push((label, s.id, coil));
             } else if inputs.contains(&s.id) && reach.dead.contains(&s.id) {
-                let message = format!("{label}: 入力が計算できる電源につながっていないため、出力を計算していません");
+                let message = t!("{label}: 入力が計算できる電源につながっていないため、出力を計算していません", "{label}: the input is not connected to a supply that can be calculated, so the output is not calculated");
                 found.push(not_judged(s.reference.clone(), vec![s.id], message));
             }
         }
         for (mut parts, reason) in [
-            (unknown, "値を読み取れない電源につながるため"),
-            (on_ac, "交流の電源につながるため"),
-            (alone, "計算できる電源につながっていないため"),
+            (unknown, Text::new("値を読み取れない電源につながるため", "Connected to a supply whose value cannot be read")),
+            (on_ac, Text::new("交流の電源につながるため", "Connected to an AC supply")),
+            (alone, Text::new("計算できる電源につながっていないため", "Not connected to a supply that can be calculated")),
         ] {
             if parts.is_empty() {
                 continue;
             }
             parts.sort_by(|a, b| crate::natural::natural_cmp(&a.0, &b.0).then(a.1.cmp(&b.1)));
             let names: Vec<&str> = parts.iter().take(LISTED).map(|p| p.0.as_str()).collect();
-            let rest = match parts.len().saturating_sub(LISTED) {
-                0 => String::new(),
-                n => format!(" ほか{n}個"),
+            let (rest, rest_en) = match parts.len().saturating_sub(LISTED) {
+                0 => (String::new(), String::new()),
+                n => (format!(" ほか{n}個"), format!(" and {n} more")),
             };
-            let contacts = if parts.iter().any(|p| p.2) {
-                "。リレーの接点は、操作指定がなければ図面の状態で計算しています"
+            let (contacts, contacts_en) = if parts.iter().any(|p| p.2) {
+                ("。リレーの接点は、操作指定がなければ図面の状態で計算しています", ". Relay contacts are calculated as drawn unless operated")
             } else {
-                ""
+                ("", "")
             };
-            let message = format!("{reason}、計算していない部品があります: {}{rest}{contacts}", names.join(", "));
+            let message = Text::new(format!("{reason}、計算していない部品があります: {}{rest}{contacts}", names.join(", ")), format!("{}, so some parts are not calculated: {}{rest_en}{contacts_en}", reason.get(Lang::En), names.join(", ")));
             found.push(not_judged(String::new(), parts.iter().map(|p| p.1).collect(), message));
         }
     }
@@ -864,7 +867,7 @@ fn note_unfed(
     result.findings.splice(at..at, found);
 }
 
-fn not_judged(reference: String, entity_ids: Vec<EntityId>, message: String) -> SimFinding {
+fn not_judged(reference: String, entity_ids: Vec<EntityId>, message: Text) -> SimFinding {
     let (code, severity) = ("sim.not_judged".into(), Severity::Warning);
     SimFinding { code, severity, reference, entity_ids, value: 0.0, limit: 0.0, message }
 }

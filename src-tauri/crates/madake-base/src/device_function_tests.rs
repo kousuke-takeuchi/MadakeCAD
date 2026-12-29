@@ -465,7 +465,7 @@ fn the_unconnected_pin_finding_names_the_terminals() {
     let messages: Vec<String> = crate::verify::verify_project(e.project())
         .into_iter()
         .filter(|d| d.code == "erc.unconnected_pin")
-        .map(|d| d.message)
+        .map(|d| d.message.to_string())
         .collect();
     assert!(messages.contains(&"K1: 未接続のピン: 23, 24".to_string()), "{messages:?}");
 }
@@ -969,7 +969,7 @@ fn messages_name_the_printed_terminal() {
         Ok(deck) => deck.warnings,
         Err(e) => panic!("{e}"),
     };
-    assert!(warnings.contains(&"短絡指定: K1 ピン23".to_string()), "{warnings:?}");
+    assert!(warnings.iter().any(|w| w == "短絡指定: K1 ピン23"), "{warnings:?}");
 }
 
 /// A relay contact wired to a port without naming a contact is warned with the printed terminal.

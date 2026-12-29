@@ -1498,7 +1498,7 @@ pub fn printed_plan<'a>(project: &Project, sheet: &'a Sheet) -> Cow<'a, Sheet> {
 
 /// 古い形式のファイルを開いたときの知らせ: 線番の無い配線に、ほかのシートの線番を印字するシートと、その番号。
 /// 前の版では何も印字しなかった所なので、配った図面と見比べられるように挙げる。
-pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
+pub(crate) fn borrowing_note(project: &Project) -> Option<crate::lang::Text> {
     let sheets: Vec<String> = lend(project, |lender| {
         let mut out = Vec::new();
         for sheet in project.real_sheets() {
@@ -1512,9 +1512,9 @@ pub(crate) fn borrowing_note(project: &Project) -> Option<String> {
         out
     });
     (!sheets.is_empty()).then(|| {
-        format!(
-            "ネットラベルでつながるほかのシートの線番を、線番の無い配線にも印字します: {}。配線には線番を保存していません",
-            sheets.join("、")
+        crate::lang::Text::new(
+            format!("ネットラベルでつながるほかのシートの線番を、線番の無い配線にも印字します: {}。配線には線番を保存していません", sheets.join("、")),
+            format!("Wire numbers from other sheets connected by net labels are also printed on wires with no number: {}. The numbers are not stored on the wires", sheets.join(", ")),
         )
     })
 }

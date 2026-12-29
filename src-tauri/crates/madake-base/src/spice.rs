@@ -6,6 +6,7 @@
 //! シンボル定義に `sim` (役割) があれば、それに従って電源・負荷・ヒューズ・導通・変換器を作る
 //! (ユーザーシンボルでもシミュレーションできる。値は置いた部品の属性)。無ければカテゴリで決める従来の扱い。
 
+use crate::lang::{Lang, Text};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::geometry::Point;
@@ -41,10 +42,28 @@ pub enum SpiceError {
     NotFed,
     /// 電源のシンボルはあるが、役割が使うピンが見つからない。部品ごとの注意が付く。
     #[error("このシートに電源がありません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
-    SourceExcluded { devices: Vec<(EntityId, String)> },
+    SourceExcluded { devices: Vec<(EntityId, Text)> },
     /// 電源か変換器の値を読み取れないか、電源が交流だけ。推定した値では計算しない。理由は部品ごとの文が示す。
     #[error("回路を計算できません。{}", .devices.iter().map(|d| d.1.as_str()).collect::<Vec<_>>().join("。"))]
-    UnreadableValue { devices: Vec<(EntityId, String)> },
+    UnreadableValue { devices: Vec<(EntityId, Text)> },
+}
+
+impl SpiceError {
+    /// 理由の文章 (日本語は [`std::fmt::Display`] と同じ)。
+    pub fn text(&self) -> Text {
+        let en = match self {
+            SpiceError::NoSource => "This sheet has no power supply".to_string(),
+            SpiceError::NoProjectSource => "The project has no power supply".to_string(),
+            SpiceError::NotFed => "The circuit on this sheet is not connected to any supply".to_string(),
+            SpiceError::SourceExcluded { devices } => format!("This sheet has no power supply. {}", joined(devices)),
+            SpiceError::UnreadableValue { devices } => format!("The circuit cannot be calculated. {}", joined(devices)),
+        };
+        Text::new(self.to_string(), en)
+    }
+}
+
+fn joined(devices: &[(EntityId, Text)]) -> String {
+    devices.iter().map(|d| d.1.get(Lang::En)).collect::<Vec<_>>().join(". ")
 }
 
 /// 抵抗素子の由来の種類 (判定で使う)。
@@ -69,7 +88,7 @@ pub enum ElementKind {
     /// 変換器の出力側の検出抵抗。
     ConverterOut,
     /// 短絡指定 (ネットから接地へ)。ネット名付き。
-    Short(String),
+    Short(Text),
     /// 接地につながっていない回路 (絶縁された変換器の出力など) の負極を接地へ結ぶ基準。電流は数えない。
     Tie,
 }
@@ -136,9 +155,9 @@ pub struct SpiceDeck {
     /// 部品ごとのピンのノード (定義のピンの順、同じ番号は最初の点)。回路につながらないピンは入らない。
     pub pin_nodes: Vec<(EntityId, Vec<(String, String)>)>,
     /// 組み立て時の注意 (見つからない短絡ネット・参照記号など)。
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Text>,
     /// 回路計算から外した部品・開路にした部品の注意 (`warnings` にも入る)。検証が部品ごとの指摘にする。
-    pub device_warnings: Vec<(EntityId, String)>,
+    pub device_warnings: Vec<(EntityId, Text)>,
     /// 図面の状態で開いている接点を持ち、操作すると閉じる機器の参照記号 (昇順・重複なし)。
     /// 操作した機器と開路に指定した機器は入らない。
     pub open_at_rest: Vec<String>,
@@ -491,11 +510,12 @@ pub(crate) fn label_of<'a>(s: &'a SymbolInstance, def: &'a SymbolDef) -> &'a str
 }
 
 /// 役割が使うピンのうち、シンボルにないものがあれば、その部品を除いたという注意。
-fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<String> {
+fn missing_pin_message(s: &SymbolInstance, def: &SymbolDef) -> Option<Text> {
     let has = |number: &str| def.pins.iter().any(|p| p.number.trim() == number.trim());
     let missing = def.sim.as_ref()?.pins.iter().find(|n| !has(n))?;
-    Some(format!(
+    Some(crate::t!(
         "{}: シミュレーションの役割が使うピン{missing}が見つからないため、この部品を除きました",
+        "{}: this part was left out because pin {missing} used by its simulation role was not found";
         label_of(s, def)
     ))
 }
@@ -518,7 +538,7 @@ pub(crate) fn cable_cores(
     sheet: &Sheet,
     symbols: &[SymbolDef],
     attachments: &mut Vec<Point>,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<Text>,
 ) -> Vec<CoreRun> {
     use crate::model::{CoreEnd, Entity, RunEnd};
     // ブロックのピンは、置いた部品ごとの定義にある
@@ -558,7 +578,7 @@ pub(crate) fn cable_cores(
             }
         }
         if on_port {
-            warnings.push(format!("{}: ポートのピンに着く芯は、回路計算に含めていません", c.reference));
+            warnings.push(crate::t!("{}: ポートのピンに着く芯は、回路計算に含めていません", "{}: cores that land on port pins are not included in the circuit calculation"; c.reference));
         }
     }
     out
@@ -620,7 +640,7 @@ fn limited_out_voltage(volts: f64, sense: &str, lim: &OutLimit, in_p: &str, in_m
 }
 
 /// 値を読み取れず、回路を計算できない電源と変換器。部品ごとの理由が付く。
-pub(crate) fn unreadable_supplies(sheet: &Sheet, symbols: &[SymbolDef], opts: &DeckOptions) -> Vec<(EntityId, String)> {
+pub(crate) fn unreadable_supplies(sheet: &Sheet, symbols: &[SymbolDef], opts: &DeckOptions) -> Vec<(EntityId, Text)> {
     let defs = crate::symbol::DefIndex::new(symbols);
     crate::rating::rating_issues(sheet, symbols, opts)
         .into_iter()
@@ -695,7 +715,7 @@ pub fn build_deck_with(
     use crate::verify::{is_conductor, is_load};
 
     let defs: BTreeMap<&str, &SymbolDef> = symbols.iter().map(|d| (d.id.as_str(), d)).collect();
-    let mut warnings: Vec<String> = Vec::new();
+    let mut warnings: Vec<Text> = Vec::new();
 
     // 電源: 同梱の battery と役割 source (BTreeMap順で決定的)。最初の電源の負極が接地
     let mut batteries = Vec::new();
@@ -802,7 +822,7 @@ pub fn build_deck_with(
         (converter_volts(s), node_key(m))
     } else {
         // 電源のシンボルがあるのに使えないときは、その理由を知らせる
-        let devices: Vec<(EntityId, String)> = sheet
+        let devices: Vec<(EntityId, Text)> = sheet
             .entities
             .values()
             .filter_map(|e| {
@@ -824,7 +844,7 @@ pub fn build_deck_with(
             .values()
             .any(|e| matches!(e, Entity::Symbol(s) if &s.reference == r));
         if !found {
-            warnings.push(format!("置き換え指定の参照記号 {r} が図面にありません"));
+            warnings.push(crate::t!("置き換え指定の参照記号 {r} が図面にありません", "Reference {r} given for a value override is not on the drawing"));
         }
     }
 
@@ -836,7 +856,7 @@ pub fn build_deck_with(
     let mut raw_loads: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
     let mut raw_inputs: Vec<(EntityId, (i64, i64), (i64, i64))> = Vec::new();
     let mut raw_supplies: Vec<(EntityId, Node, Node, f64)> = Vec::new();
-    let mut device_warnings: Vec<(EntityId, String)> = Vec::new();
+    let mut device_warnings: Vec<(EntityId, Text)> = Vec::new();
     let mut raw_pin_nodes: Vec<(EntityId, Vec<(String, String)>)> = Vec::new();
     let next_name = |seq: &mut usize| {
         *seq += 1;
@@ -854,9 +874,9 @@ pub fn build_deck_with(
         if let crate::model::SimFault::Open { wire_id } = f {
             if matches!(sheet.entities.get(wire_id), Some(Entity::Wire(_))) {
                 opened.insert(*wire_id);
-                warnings.push("断線指定: 電線".to_string());
+                warnings.push(Text::new("断線指定: 電線", "Open-circuit fault: wire"));
             } else {
-                warnings.push(format!("断線の電線 {wire_id} が見つかりません"));
+                warnings.push(crate::t!("断線の電線 {wire_id} が見つかりません", "Wire {wire_id} for the open-circuit fault was not found"));
             }
         }
     }
@@ -911,7 +931,7 @@ pub fn build_deck_with(
         .collect();
     let undecided_warning = |s: &SymbolInstance, def: &SymbolDef| {
         let label = label_of(s, def);
-        format!("{label}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください")
+        crate::t!("{label}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください", "{label}: the conducting pin pair cannot be determined, so it is calculated as open. Specify the conducting pins in the simulation settings of the symbol")
     };
 
     let mut open_at_rest: BTreeSet<String> = BTreeSet::new();
@@ -1287,7 +1307,7 @@ pub fn build_deck_with(
                 ohms: BRIDGE_OHMS,
                 kind: ElementKind::Tie,
             });
-            warnings.push(format!("{reference}: 接地につながっていない回路のため、負極を接地の基準にしました"));
+            warnings.push(crate::t!("{reference}: 接地につながっていない回路のため、負極を接地の基準にしました", "{reference}: the circuit is not connected to ground, so the negative terminal was used as the ground reference"));
         }
         for x in &extras {
             let Extra::Volt { minus, owner, .. } = x else { continue };
@@ -1302,7 +1322,7 @@ pub fn build_deck_with(
                     ohms: BRIDGE_OHMS,
                     kind: ElementKind::Tie,
                 });
-                warnings.push(format!("{}: 接地につながっていない回路のため、負極を接地の基準にしました", owner.1));
+                warnings.push(crate::t!("{}: 接地につながっていない回路のため、負極を接地の基準にしました", "{}: the circuit is not connected to ground, so the negative terminal was used as the ground reference"; owner.1));
             }
         }
     }
@@ -1317,7 +1337,7 @@ pub fn build_deck_with(
                 .find(|n| &n.name == name || n.label.as_deref() == Some(name.as_str()))
                 .or_else(|| nets.iter().find(|n| n.wire_no.as_deref() == Some(name.as_str())));
             let Some(net) = found else {
-                warnings.push(format!("短絡指定のネット {name} が図面にありません"));
+                warnings.push(crate::t!("短絡指定のネット {name} が図面にありません", "Net {name} of the short-circuit fault is not on the drawing"));
                 continue;
             };
             let point = net.wire_ids.iter().find_map(|id| match sheet.entities.get(id) {
@@ -1333,7 +1353,7 @@ pub fn build_deck_with(
                 })
             });
             let Some(point) = point else {
-                warnings.push(format!("短絡指定のネット {name} に接続点がありません"));
+                warnings.push(crate::t!("短絡指定のネット {name} に接続点がありません", "Net {name} of the short-circuit fault has no connection point"));
                 continue;
             };
             let k = node_key(point);
@@ -1345,9 +1365,9 @@ pub fn build_deck_with(
                 node_a: format!("{k:?}"),
                 node_b: format!("{gnd_key:?}"),
                 ohms: BRIDGE_OHMS,
-                kind: ElementKind::Short(name.clone()),
+                kind: ElementKind::Short(name.clone().into()),
             });
-            warnings.push(format!("短絡指定: {name}"));
+            warnings.push(crate::t!("短絡指定: {name}", "Short-circuit fault: {name}"));
         }
     }
 
@@ -1358,9 +1378,9 @@ pub fn build_deck_with(
     };
     for f in &opts.faults {
         let crate::model::SimFault::Short { target } = f else { continue };
-        let found: Option<(EntityId, Point, String)> = match target {
+        let found: Option<(EntityId, Point, Text)> = match target {
             crate::model::FaultTarget::Wire { wire_id } => match sheet.entities.get(wire_id) {
-                Some(Entity::Wire(w)) => w.points.first().map(|p| (w.id, *p, "電線".to_string())),
+                Some(Entity::Wire(w)) => w.points.first().map(|p| (w.id, *p, Text::new("電線", "wire"))),
                 _ => None,
             },
             crate::model::FaultTarget::Pin { entity_id, pin } => match sheet.entities.get(entity_id) {
@@ -1368,17 +1388,17 @@ pub fn build_deck_with(
                     pin_positions(s, d)
                         .into_iter()
                         .find(|(n, _)| n.trim() == pin.trim())
-                        .map(|(_, p)| (s.id, p, format!("{} ピン{}", s.reference, pin_name(s.id, pin))))
+                        .map(|(_, p)| (s.id, p, crate::t!("{} ピン{}", "{} pin {}"; s.reference, pin_name(s.id, pin))))
                 }),
                 _ => None,
             },
         };
         let Some((entity_id, point, label)) = found else {
             let what = match target {
-                crate::model::FaultTarget::Wire { wire_id } => format!("電線 {wire_id}"),
-                crate::model::FaultTarget::Pin { entity_id, pin } => format!("部品 {entity_id} のピン{}", pin_name(*entity_id, pin)),
+                crate::model::FaultTarget::Wire { wire_id } => crate::t!("電線 {wire_id}", "wire {wire_id}"),
+                crate::model::FaultTarget::Pin { entity_id, pin } => crate::t!("部品 {entity_id} のピン{}", "pin {} of part {entity_id}"; pin_name(*entity_id, pin)),
             };
-            warnings.push(format!("短絡の対象 ({what}) が見つかりません"));
+            warnings.push(Text::new(format!("短絡の対象 ({what}) が見つかりません"), format!("The target of the short-circuit fault ({}) was not found", what.get(Lang::En))));
             continue;
         };
         let k = node_key(point);
@@ -1392,7 +1412,7 @@ pub fn build_deck_with(
             ohms: BRIDGE_OHMS,
             kind: ElementKind::Short(label.clone()),
         });
-        warnings.push(format!("短絡指定: {label}"));
+        warnings.push(Text::new(format!("短絡指定: {label}"), format!("Short-circuit fault: {}", label.get(Lang::En))));
     }
 
     // 配線していない電源のピンにも節点を割り当てる (接地とみなすと電源の短絡になり、計算できない)。
@@ -2233,7 +2253,7 @@ mod tests {
             .filter(|e| e.entity_id == id && e.kind == ElementKind::Bridge)
             .map(|e| (pin_at(&e.node_a), pin_at(&e.node_b)))
             .collect();
-        (pairs, deck.warnings)
+        (pairs, deck.warnings.into_iter().map(String::from).collect())
     }
 
     fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
