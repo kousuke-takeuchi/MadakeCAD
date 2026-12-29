@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7329 specification clauses** across 6 areas.
+**7341 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3023,6 +3023,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Arranging parts keeps the fixed wire number mark of a net, whichever of its old wires carried the mark. <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
 - When a net is joined by labels instead of wires, its short wires keep the fixed mark of the number they carry, and never fix another number. <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - Parts keep their left-to-right and top-to-bottom order. <sub>`order_is_kept_in_both_directions`</sub>
+- Keeping the old shape of a wire never pushes it out of the frame: the wire is routed anew and the drawing is still arranged. <sub>`a_kept_shape_never_leaves_the_frame`</sub>
+- A connector whose pins are 1.25 mm apart keeps real wires when the parts are arranged; no wire is replaced by labels. <sub>`a_dense_connector_keeps_its_wires_when_arranged`</sub>
 - Parts in one column whose origins differ by 2.5 mm end on the same x. <sub>`nearly_aligned_parts_line_up`</sub>
 - Parts whose pins coincide move as one unit. <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - A power mark, a tag label and a nearby note move together with their part. <sub>`satellites_move_with_their_part`</sub>
@@ -3425,6 +3427,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part turned by 90 degrees sends its wire out in the turned pin direction, so the wire first runs down from a pin that points down. <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
 - A pin that is not on the routing grid keeps a wire that starts exactly on the pin. <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
 - A pin off the grid gets a short lead, and every other point of the new wire is on the 2.5 mm grid. <sub>`only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid`</sub>
+- A straight wire drawn through a part is rerouted around the part, although the new wire has more bends. <sub>`a_wire_through_a_part_is_rerouted_although_it_gets_more_bends`</sub>
+- A wire that runs back through the body of its own part is rerouted too. <sub>`a_wire_through_its_own_part_is_rerouted`</sub>
+- Two nets drawn on top of each other are pulled apart, although one of them gets more bends. <sub>`wires_of_two_nets_on_top_of_each_other_are_pulled_apart`</sub>
+- Two nets whose corners touch look connected, so one of them is rerouted although it gets more bends. <sub>`touching_corners_of_two_nets_are_separated`</sub>
+- A wire that passes so close to a pin of another net that it looks connected is rerouted, although it gets more bends. <sub>`a_wire_that_grazes_a_foreign_pin_is_rerouted`</sub>
+- A clean wire is kept when the new route saves no crossing and has more bends, and the reason says so. <sub>`a_clean_wire_is_kept_when_the_new_route_has_more_bends`</sub>
+- Only the selected net is rerouted, even when nets without a name get new automatic names on the way. <sub>`only_the_selected_net_is_rerouted`</sub>
+- A wire through a part leaves the 2.5 mm grid when only a finer line gets around the part. <sub>`a_wire_through_a_part_uses_the_finer_grid_when_nothing_else_is_clean`</sub>
+- A connector whose pins are 1.25 mm apart gets all its wires, and the wires of the other parts stay on the 2.5 mm grid. <sub>`a_dense_connector_is_wired_and_the_other_wires_stay_on_the_grid`</sub>
 - A net that is left unchanged stays where it is and the other nets route around it without touching it. <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
 - When a pin's lead would end on a junction of a net that is not rerouted, that net stays separate: the pin's net is left as it is. <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
 - When a pin's lead would run over a wire end of a net that is not rerouted, the pin's net is left as it is. <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
@@ -3438,7 +3449,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Rerouting a sheet that is already tidy reports no changed wire. <sub>`a_second_reroute_changes_no_wire`</sub>
 - On a symmetric crossing, where two results are equally good, every further reroute keeps the wires with their ids. <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
 - The mirror image of a rerouted crossing is just as good, so a drawing that already has it is left alone. <sub>`an_equally_good_drawing_is_left_alone`</sub>
-- A wire whose only new route would add a crossing stays where it is, even if it runs over a symbol, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A clean wire whose only new route would add a crossing stays where it is, and the reason says so. <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- A wire that runs through a part is rerouted around it, even if the only clean route crosses another wire. <sub>`a_wire_through_a_part_is_rerouted_although_it_adds_a_crossing`</sub>
 - A net name that only one wire of a group carries stays on the new wires, and a group with two different net names is left as it is. <sub>`a_net_name_on_one_wire_survives`</sub>
 - With no clearance around outlines, a pin that is 0.008 mm off a grid line counts as on the line, so no new wire passes close enough to join it. <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - A wire that a cable's core is assigned to (a cable drawn as a definition line) is kept, so the cable does not lose its wire. <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
@@ -3751,7 +3763,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### auto_draw_samples
 
 - Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
-- A reroute through the application keeps the old shape wherever a new one would have more corners or crossings. <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
+- A reroute through the application keeps the old shape of a clean wire wherever a new one would have more crossings, or more corners without fewer crossings. <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
 - The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
 - Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>

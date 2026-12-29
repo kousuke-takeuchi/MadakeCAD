@@ -192,3 +192,36 @@ fn arranging_the_relay_samples_adds_no_jog() {
         }
     });
 }
+
+/// Arranging the push-button and star-delta samples adds no bend and no crossing.
+/// 押しボタンの見本とスターデルタの見本を並べ直しても、配線の曲がりも交差も増えない。
+#[test]
+fn arranging_the_motor_and_button_samples_adds_no_bend_or_crossing() {
+    let mut checked = 0;
+    every_sheet(|name, project, sheet, defs| {
+        if name.starts_with("01-") || name.starts_with("07-") {
+            checked += 1;
+            let total = |s: &Sheet| bends(s, defs).values().sum::<usize>();
+            let after = arrange(project, sheet, defs).expect("arrange");
+            assert!(total(&after) <= total(sheet), "{name}: {} > {}", total(&after), total(sheet));
+            assert!(measure(&after, defs).crossings <= measure(sheet, defs).crossings, "{name}");
+        }
+    });
+    assert_eq!(checked, 2);
+}
+
+/// The report of a reroute matches the drawing: a wire reported as kept is still there, and every net with a new wire is named.
+/// 引き直しの報告は図面と合っている: 残したと報告した配線は図面にあり、配線が変わったネットの名前は全て載る。
+#[test]
+fn the_report_of_a_reroute_matches_the_drawing() {
+    every_sheet(|name, _, sheet, defs| {
+        let options = RerouteOptions { keep_simpler: true, ..Default::default() };
+        let plan = plan_reroute(sheet, defs, &options, &[]).expect("plan");
+        assert!(plan.kept_wires.iter().chain(&plan.no_route_wires).all(|id| !plan.remove.contains(id)), "{name}");
+        for net in extract_netlist(sheet, defs).iter().filter(|n| !n.wire_ids.is_empty()) {
+            let gone = net.wire_ids.iter().filter(|id| plan.remove.contains(id)).count();
+            assert_eq!(gone > 0, plan.rerouted.contains(&net.name), "{name}: {}", net.name);
+            assert!(gone < net.wire_ids.len() || plan.unchanged.iter().all(|u| u.0 != net.name), "{name}: {}", net.name);
+        }
+    });
+}

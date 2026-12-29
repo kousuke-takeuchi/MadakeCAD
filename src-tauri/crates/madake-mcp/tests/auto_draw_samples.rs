@@ -120,8 +120,8 @@ fn rerouting_any_bundled_sheet_keeps_every_net_and_number() {
     assert!(changed >= 8, "ほとんどのシートで経路が変わるはず: {changed}");
 }
 
-/// A reroute through the application keeps the old shape wherever a new one would have more corners or crossings.
-/// アプリの操作の引き直しは、曲がりや交差が増える所では今の配線の形を残す。
+/// A reroute through the application keeps the old shape of a clean wire wherever a new one would have more crossings, or more corners without fewer crossings.
+/// アプリの操作の引き直しは、部品やほかのネットに触れていない配線の交差が増える所と、交差が減らずに曲がりが増える所では、今の形を残す。
 #[test]
 fn a_reroute_through_the_application_keeps_the_simpler_shapes() {
     let mut checked = 0;
