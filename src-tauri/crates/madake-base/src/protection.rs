@@ -843,7 +843,7 @@ fn judge_earth(topology: &Topology, defs: &DefIndex, whole: bool, analysis: &mut
                 let message = t!("{name}: PEのピンがコネクタの相手側につながるため、保護接地は判定していません", "{name}: the PE pin connects to the other side of a connector, so protective earth is not judged");
                 (Severity::Info, NOT_JUDGED, message)
             } else if net.is_some_and(|n| topology.potentials.nets[n].name.eq_ignore_ascii_case("PE")) {
-                let message = t!("{name}: ネット名がPEですが、保護接地の印か電位の指定がないため、保護接地は判定していません", "{name}: the net is named PE but has no protective earth symbol or potential definition, so protective earth is not judged");
+                let message = t!("{name}: ネット名がPEですが、保護接地の印か電位の指定がないため、保護接地は判定していません", "{name}: the net is named PE but has no protective earth mark or potential definition, so protective earth is not judged");
                 (Severity::Info, NOT_JUDGED, message)
             } else {
                 (Severity::Warning, PE_MISSING, t!("{name}: PEのピンが保護接地につながっていません", "{name}: the PE pin is not connected to protective earth"))
@@ -870,22 +870,23 @@ impl Analysis {
     }
 
     fn skipped_message(&self, reason: Reason, count: usize) -> Text {
+        let wires = crate::lang::counted(count, "wire", "wires");
         match reason {
-            Reason::NoDevice => t!("保護機器がないため、電線 {count}本は、許容電流と保護機器の定格との比較を判定していません", "There is no protective device, so {count} wires are not compared between ampacity and protective device rating"),
-            Reason::Lead => t!("電源と最初の保護機器の間の電線 {count}本は、上流に保護機器がないため、保護機器の定格との比較を判定していません", "{count} wires between the supply and the first protective device have no protective device upstream, so they are not compared with a protective device rating"),
-            Reason::Unprotected => t!("保護機器を通らずに電源の端子につながる電線 {count}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)", "{count} wires connected to supply terminals without passing through a protective device are not compared with a protective device rating (the output limit of a power supply is not treated as a protective device)"),
-            Reason::ThroughPart => t!("部品を通して電源につながる電線 {count}本 (PLCの出力など) は、保護機器の定格との比較を判定していません", "{count} wires connected to the supply through a part (such as PLC outputs) are not compared with a protective device rating"),
-            Reason::Connector => t!("コネクタの相手側の回路の電流が流れる可能性がある戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} return wires that may carry current of the circuit on the other side of a connector are not compared with a protective device rating"),
-            Reason::NoLoad => t!("負荷が見つからない戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} return wires with no load found are not compared with a protective device rating"),
-            Reason::NotFed => t!("電源とのつながりをたどれない電線 {count}本は、保護機器の定格との比較を判定していません (コネクタの相手側から給電する回路を含みます)", "{count} wires whose connection to a supply cannot be traced are not compared with a protective device rating (including circuits fed from the other side of a connector)"),
-            Reason::Unrated(i) => t!("{} の定格電流が未入力か読み取れないため、電線 {count}本は定格との比較を判定していません", "The rated current of {} is empty or cannot be read, so {count} wires are not compared with the rating"; self.guards[i].reference),
+            Reason::NoDevice => t!("保護機器がないため、電線 {count}本は、許容電流と保護機器の定格との比較を判定していません", "There is no protective device, so the ampacity of {wires} is not compared with a protective device rating"),
+            Reason::Lead => t!("電源と最初の保護機器の間の電線 {count}本は、上流に保護機器がないため、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} between the supply and the first protective device, because there is no protective device upstream"),
+            Reason::Unprotected => t!("保護機器を通らずに電源の端子につながる電線 {count}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)", "Not compared with a protective device rating: {wires} connected to supply terminals without passing through a protective device (the output limit of a power supply is not treated as a protective device)"),
+            Reason::ThroughPart => t!("部品を通して電源につながる電線 {count}本 (PLCの出力など) は、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} connected to the supply through a part (such as PLC outputs)"),
+            Reason::Connector => t!("コネクタの相手側の回路の電流が流れる可能性がある戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} on the return side that may carry current of the circuit on the other side of a connector"),
+            Reason::NoLoad => t!("負荷が見つからない戻り側の電線 {count}本は、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} on the return side with no load found"),
+            Reason::NotFed => t!("電源とのつながりをたどれない電線 {count}本は、保護機器の定格との比較を判定していません (コネクタの相手側から給電する回路を含みます)", "Not compared with a protective device rating: {wires} with no traceable connection to a supply (including circuits fed from the other side of a connector)"),
+            Reason::Unrated(i) => t!("{} の定格電流が未入力か読み取れないため、電線 {count}本は定格との比較を判定していません", "The rated current of {} is empty or cannot be read, so the rating is not compared for {wires}"; self.guards[i].reference),
             Reason::Merged(at) => {
                 let names = self.names(&self.merged[at]);
-                Text::new(format!("{names} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません"), format!("{count} wires where the current of {} merges are not judged because the sum of ratings exceeds the ampacity", names.get(Lang::En)))
+                Text::new(format!("{names} の電流が合流する電線 {count}本は、定格の合計が許容電流を超えるため、判定していません"), format!("Not judged: {wires} where the current of {} merges, because the sum of the ratings exceeds the ampacity", names.get(Lang::En)))
             }
-            Reason::Paralleled(i) => t!("{} の極を並列に使う電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", "{count} wires using poles of {} in parallel are not judged because the sum of ratings exceeds the ampacity"; self.guards[i].reference),
-            Reason::NoSize => t!("太さ (sq) が未入力の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} wires with no size (sq) are not compared with a protective device rating"),
-            Reason::NotInTable => t!("太さが許容電流の表の範囲外の電線 {count}本は、保護機器の定格との比較を判定していません", "{count} wires with a size outside the ampacity table are not compared with a protective device rating"),
+            Reason::Paralleled(i) => t!("{} の極を並列に使う電線 {count}本は、定格の合計が許容電流を超えるため、判定していません", "Not judged: {wires} using poles of {} in parallel, because the sum of the ratings exceeds the ampacity"; self.guards[i].reference),
+            Reason::NoSize => t!("太さ (sq) が未入力の電線 {count}本は、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} with no size (sq)"),
+            Reason::NotInTable => t!("太さが許容電流の表の範囲外の電線 {count}本は、保護機器の定格との比較を判定していません", "Not compared with a protective device rating: {wires} with a size outside the ampacity table"),
         }
     }
 

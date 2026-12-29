@@ -50,7 +50,7 @@ impl SimError {
 fn base_assumptions(volts: f64) -> Vec<Text> {
     vec![
         Text::new("直流の動作点だけを計算しています。交流、三相、過渡現象は計算していません。", "Only the DC operating point is calculated. AC, three-phase and transient behaviour are not calculated."),
-        Text::new("電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。", "Loads whose current is unknown (current or power in \"Electrical properties\", or current or power in the value field) are calculated as drawing no current (1 MΩ)."),
+        Text::new("電流 (「電気特性」の電流か消費電力、または値の欄の電流か電力) が分からない負荷は、電流が流れないもの (1 MΩ) として計算しています。", "Loads whose current is unknown (current or power in \"Electrical ratings\", or current or power in the value field) are calculated as drawing no current (1 MΩ)."),
         t!("電圧が未入力の電源は {volts}V、効率が未入力の変換器は 90% として計算しています。", "Supplies with no voltage are calculated as {volts} V and converters with no efficiency as 90%."),
         Text::new("突入電流と始動電流は計算していません。", "Inrush and starting currents are not calculated."),
         Text::new("ヒューズと遮断器は定格電流との比較だけを行っています。動作特性 (時間-電流特性) は計算していません。", "Fuses and breakers are only compared with their rated current. Trip characteristics (time-current curves) are not calculated."),
@@ -333,7 +333,7 @@ pub fn options_for_case(
     sheet_id: Option<crate::SheetId>,
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
-) -> Result<SimOptions, String> {
+) -> Result<SimOptions, Text> {
     let here = match sheet_id {
         Some(sid) => project.sheet(sid),
         None => project.sheets.first(),
@@ -347,7 +347,7 @@ pub(crate) fn options_for_sheets(
     here: &[&Sheet],
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
-) -> Result<SimOptions, String> {
+) -> Result<SimOptions, Text> {
     let mut opts = case_options(project, here, case_id, base)?;
     opts.pin_names = crate::device_function::fault_pin_names(project, &opts.faults);
     Ok(opts)
@@ -358,14 +358,14 @@ fn case_options(
     here: &[&Sheet],
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
-) -> Result<SimOptions, String> {
+) -> Result<SimOptions, Text> {
     use crate::model::{FaultTarget, SimFault};
     let Some(id) = case_id else { return Ok(base) };
     let case = project
         .sim_cases
         .iter()
         .find(|c| c.id == id)
-        .ok_or_else(|| format!("計算ケース {id} がありません"))?;
+        .ok_or_else(|| t!("計算ケース {id} がありません", "There is no study case {id}"))?;
     let target_of = |f: &SimFault| match f {
         SimFault::Open { wire_id } => *wire_id,
         SimFault::Short { target: FaultTarget::Wire { wire_id } } => *wire_id,
@@ -427,7 +427,7 @@ fn open_contacts_warning(references: &[String]) -> Option<Text> {
     };
     Some(Text::new(
         format!("図面の状態で開いている接点: {listed}{rest} (操作指定で閉じた状態を計算できます)"),
-        format!("Contacts open as drawn: {listed}{rest_en} (operate them to calculate the closed state)"),
+        format!("Contacts open as drawn: {listed}{rest_en} (set them as operated to calculate the closed state)"),
     ))
 }
 
@@ -699,11 +699,11 @@ pub(crate) fn solve(
     // シートに無い参照記号の指定は、注意を出して外す
     let mut opts = opts.clone();
     let references: BTreeSet<&str> = symbols_of(sheet).map(|s| s.reference.as_str()).collect();
-    for (kind, kind_en, list) in [("開路", "open", &mut opts.open_switches), ("操作", "operate", &mut opts.operated)] {
+    for (kind, kind_en, list) in [("開路", "open", &mut opts.open_switches), ("操作", "operated", &mut opts.operated)] {
         list.retain(|r| {
             let known = references.contains(r.as_str());
             if !known {
-                warnings.push(t!("{kind}指定の参照記号 {r} が図面にありません", "Reference {r} given to {kind_en} is not on the drawing"));
+                warnings.push(t!("{kind}指定の参照記号 {r} が図面にありません", "Reference {r} set as {kind_en} is not on the drawing"));
             }
             known
         });
@@ -755,7 +755,7 @@ pub(crate) fn solve(
             warnings.push(match timer_delay(sheet, r) {
                 Delay::On => t!("{r}: コイルに電圧がない状態で、設定時間の経過後として計算しています", "{r}: with no voltage on the coil, calculated as after the set time has elapsed"),
                 Delay::Off => t!("{r}: コイルに電圧がない状態で、設定時間の経過前として計算しています", "{r}: with no voltage on the coil, calculated as before the set time elapses"),
-                Delay::None => t!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)", "{r}: it is operated, but the coil has no voltage (calculated as manually operated)"),
+                Delay::None => t!("{r}: 操作指定していますが、コイルに電圧がかかっていません (手動で操作した状態として計算しています)", "{r}: it is set as operated, but the coil has no voltage (calculated as manually operated)"),
             });
         }
     }
@@ -795,7 +795,7 @@ pub(crate) fn solve(
     });
     let unstable_finding = unstable.map(|Unstable { passes, repeated, changing }| {
         let message = if repeated {
-            t!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください", "The contact states do not settle, so the result of calculation {passes} is shown (for example a coil that opens its own contact). Operate devices to fix their states")
+            t!("接点の状態が安定しないため、{passes}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください", "The contact states do not settle, so the result of calculation {passes} is shown (for example a coil that opens its own contact). Set devices as operated to fix their states")
         } else {
             t!("接点の状態が {passes} 回の計算で落ち着かなかったため、最後の計算結果を表示しています", "The contact states did not settle after {passes} calculations, so the last result is shown")
         };
@@ -1269,7 +1269,7 @@ fn findings(
                         .unwrap_or_else(|| max_of(els, &|k| matches!(k, ElementKind::Source)));
                     if amps > limit + 1e-9 {
                         push("sim.source_overload", Severity::Warning, amps, limit,
-                            t!("{label}: 電源の電流 {amps:.2}A が許容 {limit}A を超えています", "{label}: the supply current {amps:.2} A exceeds the allowable {limit} A"));
+                            t!("{label}: 電源の電流 {amps:.2}A が許容 {limit}A を超えています", "{label}: the supply current {amps:.2} A exceeds the maximum of {limit} A"));
                     }
                 }
             }
@@ -2251,6 +2251,15 @@ pub(crate) mod tests {
         assert_eq!(o.open_switches, vec!["SW1".to_string()]);
         assert!(options_for_case(&p, None, None, SimOptions::default()).unwrap().open_switches.is_empty());
         assert!(options_for_case(&p, None, Some(Uuid::new_v4()), SimOptions::default()).unwrap_err().contains("ありません"));
+    }
+
+    /// The error for a study case that does not exist is available in English.
+    /// 無い計算ケースを指定したときのエラーは、英語でも受け取れます。
+    #[test]
+    fn an_unknown_study_case_is_reported_in_english() {
+        let id = Uuid::from_u128(1);
+        let error = Text::from(options_for_case(&crate::model::Project::new("t"), None, Some(id), SimOptions::default()).unwrap_err());
+        assert_eq!(error.get(crate::lang::Lang::En), format!("There is no study case {id}"));
     }
 
     /// A study case's faults that sit on another sheet of the project are left out when simulating this sheet (no "not found" warning); faults whose target is on no sheet are kept so the simulation can warn about them.

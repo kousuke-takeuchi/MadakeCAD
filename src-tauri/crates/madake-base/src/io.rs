@@ -577,10 +577,11 @@ fn finish_migration(
     // 手で書き換えた使えない書式のままでは採番が終わらないので、既定の書式に戻して知らせる
     if let Err(reason) = project.wire_numbering.validate() {
         project.wire_numbering = Default::default();
+        let reason_en = reason.get(crate::lang::Lang::En);
         notes.push(MigrationNote {
             kind: crate::conversion::NoteKind::NeedsCheck,
             step: crate::numbering_rule::NUMBERING_RULE_FORMAT,
-            message: crate::t!("線番の書式が正しくないため、「連番」に戻しました ({reason})。付いている線番は変わりません", "The wire number format is not valid, so it was reset to \"Sequential\" ({reason}). Assigned wire numbers do not change"),
+            message: crate::t!("線番の書式が正しくないため、「連番」に戻しました ({reason})。付いている線番は変わりません", "The wire number format is not valid, so it was reset to \"Sequential\" ({reason_en}). Assigned wire numbers do not change"),
         });
     }
     // 表の値を配線へ写す。表を指さない線番 (手で書き換えたファイル) も表へ移す
@@ -675,6 +676,33 @@ mod tests {
             assert_eq!(loaded.project.wire_numbering, Default::default());
             assert_eq!(loaded.migration_notes.len(), 1);
             assert!(loaded.migration_notes[0].message.contains("線番の書式"));
+        }
+    }
+
+    /// The message about an unusable wire number format is entirely in English when English is asked for, whatever is wrong with the format.
+    /// 使えない線番の書式の知らせは、英語で求めると、どの理由でも全文が英語になります。
+    #[test]
+    fn the_reason_for_resetting_the_number_format_is_in_english() {
+        use crate::lang::{Lang, Localize};
+        let with = |key: &str, value: serde_json::Value| {
+            let mut project = Project::new("now");
+            project.wire_numbering.start = 5;
+            let mut file: serde_json::Value = serde_json::from_str(&project_text(&project).unwrap()).unwrap();
+            file["wire_numbering"][key] = value;
+            let mut loaded = load_text(&file.to_string(), MIGRATION_STEPS).unwrap();
+            loaded.migration_notes[0].message.localize(Lang::En);
+            loaded.migration_notes[0].message.to_string()
+        };
+        let token = |digits: u8| serde_json::to_value(vec![crate::numbering_rule::Token::Counter { digits }]).unwrap();
+        let text = serde_json::to_value(vec![crate::numbering_rule::Token::Text { text: " ".into() }]).unwrap();
+        for (key, value, reason) in [
+            ("step", serde_json::json!(0), "the start number and the step must be 1 or more"),
+            ("format", serde_json::json!([]), "the wire number format needs exactly one counter"),
+            ("format", token(0), "enter 1 to 10 digits"),
+            ("format", text, "enter fixed text without spaces before or after it"),
+            ("exclude", serde_json::json!([{ "from": 5, "to": 2 }]), "the range of excluded numbers is not valid"),
+        ] {
+            assert_eq!(with(key, value), format!("The wire number format is not valid, so it was reset to \"Sequential\" ({reason}). Assigned wire numbers do not change"));
         }
     }
 

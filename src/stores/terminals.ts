@@ -47,6 +47,7 @@ import {
   type TerminalChart,
 } from "../ipc";
 import { useDocumentStore } from "./document";
+import { inRustLanguage } from "../composables/rustLanguage";
 
 
 /** 付属品の種別 (並びはポップオーバーのドロップダウン順)。 */
@@ -577,14 +578,20 @@ export const useTerminalsStore = defineStore("terminals", {
     /** 表示中の端子台のチャートを読み直す。 */
     async reloadChart() {
       const run = ++this.chartRun;
-      const chart = this.entityId ? await ipc.getTerminalChart(this.entityId) : null;
+      const id = this.entityId;
+      const chart = id ? await inRustLanguage(() => ipc.getTerminalChart(id)) : null;
       // 応答は頼んだ順に届くとは限らないので、後から頼んだ分があれば捨てる
       if (run === this.chartRun) this.chart = chart;
     },
 
     /** 表示言語が変わったときに、出ているチャートとチェック結果を受け取り直す。 */
     async relocalize() {
-      if (this.chart) await this.reloadChart();
+      try {
+        if (this.chart) await this.reloadChart();
+      } catch (e) {
+        this.error = String(e);
+        return;
+      }
       if (this.diagnostics) await this.runCheck();
     },
 
@@ -1254,12 +1261,13 @@ export const useTerminalsStore = defineStore("terminals", {
      * 結果が無いときはnull (失敗は`error`へ。途中で図面や表示が変わったときは`error`もnull)。
      */
     async runCheck(): Promise<Diagnostic[] | null> {
-      if (!this.entityId) return null;
+      const id = this.entityId;
+      if (!id) return null;
       this.error = null;
       const run = ++this.checkRun;
       try {
         // バックエンドの返す形が変わっても (一覧を包む、説明文が無い) 指摘を表示できるようにそろえる
-        const diags = normalizeDiagnostics(await ipc.checkTerminalBlock(this.entityId));
+        const diags = normalizeDiagnostics(await inRustLanguage(() => ipc.checkTerminalBlock(id)));
         if (run !== this.checkRun) return null;
         this.diagnostics = [...diags].sort(
           (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],

@@ -54,7 +54,7 @@ fn solved_together(sheet: &Sheet) -> bool {
 }
 
 /// 計算ケースの条件を、まとめて解くシート全部に当てはめる。整えバリアントや盤だけにある対象は外す。
-pub fn options_for_project_case(project: &Project, case_id: Option<uuid::Uuid>, base: SimOptions) -> Result<SimOptions, String> {
+pub fn options_for_project_case(project: &Project, case_id: Option<uuid::Uuid>, base: SimOptions) -> Result<SimOptions, Text> {
     let here: Vec<&Sheet> = project.sheets.iter().filter(|s| solved_together(s)).collect();
     sim::options_for_sheets(project, &here, case_id, base)
 }
@@ -65,7 +65,7 @@ pub fn options_for_view(
     view: Option<SheetId>,
     case_id: Option<uuid::Uuid>,
     base: SimOptions,
-) -> Result<SimOptions, String> {
+) -> Result<SimOptions, Text> {
     let mut base = base;
     crate::device_view::expand_options(project, &mut base);
     let project = &*crate::device_view::distinct_view(project);

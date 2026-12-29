@@ -24,8 +24,9 @@ use crate::terminal_chart::{
     ACCESSORIES_ATTR, ACCESSORY_END, SWAPPED_ATTR, TERMINAL_NUMBERS_ATTR,
 };
 
-/// ジャンパの属性。
+/// 変換の知らせで、参照記号のない端子台を示す言葉。
 const UNNAMED_STRIP: &str = "参照記号のない端子台";
+/// ジャンパの属性。
 pub const JUMPERS_ATTR: &str = "jumpers";
 /// シンボルが描く極 (`"5-8"` や `"5,6,9"`)。省略時は1から順。写しではなく図面の内容。
 pub const POLES_ATTR: &str = "strip_poles";
@@ -956,7 +957,7 @@ pub(crate) fn migrate(project: &mut Project, notes: &mut Vec<crate::conversion::
         notes.push(crate::conversion::Note::check(crate::lang::Text::new(
             format!("前の版で無効だったジャンパがあります: {list}。これまでと同じく接続していません。端子台エディタで確認してください"),
             format!(
-                "Some jumpers were invalid in the previous version: {}. As before, they are not connected. Check them in the terminal block editor",
+                "Some jumpers were invalid in the previous version: {}. As before, they are not connected. Check them in the terminal strip editor",
                 list.get(crate::lang::Lang::En)
             ),
         )));

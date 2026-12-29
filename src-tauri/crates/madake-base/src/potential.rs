@@ -434,9 +434,9 @@ fn potentials_of(
                 Entity::Symbol(s) => index.get(s).filter(|d| takes_potential(d)).map(|d| {
                     if !d.is_net_mark() {
                         earths.insert(s.id);
-                        return (s.id, &s.attrs, t!("接地の印「{}」", "earth symbol \"{}\""; if s.reference.is_empty() { &d.ref_prefix } else { &s.reference }));
+                        return (s.id, &s.attrs, t!("接地の印「{}」", "earth mark \"{}\""; if s.reference.is_empty() { &d.ref_prefix } else { &s.reference }));
                     }
-                    (s.id, &s.attrs, t!("電源の印「{}」", "power symbol \"{}\""; s.value))
+                    (s.id, &s.attrs, t!("電源の印「{}」", "power mark \"{}\""; s.value))
                 }),
                 _ => None,
             };

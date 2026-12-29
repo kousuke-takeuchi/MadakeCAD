@@ -25,7 +25,7 @@ impl NgspiceError {
         let en = match self {
             NgspiceError::Spawn(e) => format!("ngspice could not be run: {e}"),
             NgspiceError::Failed(e) => format!("ngspice exited with an error: {e}"),
-            NgspiceError::Incomplete { missing } => format!("The ngspice result has nodes with no value ({})", missing.len()),
+            NgspiceError::Incomplete { missing } => format!("Number of nodes with no value in the ngspice result: {}", missing.len()),
             NgspiceError::Io(e) => format!("Could not create a temporary file: {e}"),
         };
         crate::lang::Text::new(self.to_string(), en)
@@ -307,6 +307,7 @@ some noise line
         let err = check_solution(&solution(&[("n1", 24.0)]), &names(&["n1", "n2"])).unwrap_err();
         assert!(matches!(&err, NgspiceError::Incomplete { missing } if missing == &names(&["n2"])), "{err:?}");
         assert!(err.to_string().contains("1個"), "{err}");
+        assert_eq!(err.text().get(crate::lang::Lang::En), "Number of nodes with no value in the ngspice result: 1");
     }
 
     /// An empty result for a circuit that has nodes is an error.

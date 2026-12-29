@@ -115,7 +115,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Warning,
                 MATE_UNKNOWN,
-                crate::t!("{reference}: 嵌合相手に自分自身を指定しています", "{reference}: it specifies itself as its mating partner"),
+                crate::t!("{reference}: 嵌合相手に自分自身を指定しています", "{reference}: it names itself as its mating connector"),
                 vec![entry.entity_id],
             ));
             continue;
@@ -124,7 +124,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Warning,
                 MATE_UNKNOWN,
-                crate::t!("{reference}: 嵌合相手の参照記号 {target_ref} が見つかりません", "{reference}: the reference {target_ref} of the mating partner was not found"),
+                crate::t!("{reference}: 嵌合相手の参照記号 {target_ref} が見つかりません", "{reference}: the mating connector {target_ref} was not found"),
                 vec![entry.entity_id],
             ));
             continue;
@@ -136,7 +136,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
                 diags.push(diag(
                     Severity::Warning,
                     MATE_POLE_MISMATCH,
-                    crate::t!("{reference} ({}極) と {target_ref} ({}極) で嵌合相手の極数が一致しません", "The pole counts of the mating partners do not match: {reference} ({} poles) and {target_ref} ({} poles)"; entry.pole_count, target.pole_count),
+                    crate::t!("{reference} ({}極) と {target_ref} ({}極) で嵌合相手の極数が一致しません", "The pole counts of the mating connectors do not match: {reference} (poles: {}) and {target_ref} (poles: {})"; entry.pole_count, target.pole_count),
                     vec![entry.entity_id, target.entity_id],
                 ));
             }
@@ -146,7 +146,7 @@ pub fn mate_diagnostics(project: &Project) -> Vec<Diagnostic> {
             diags.push(diag(
                 Severity::Info,
                 MATE_ONE_SIDED,
-                crate::t!("{reference} は {target_ref} を嵌合相手に指定していますが、{target_ref} 側には対応する指定がありません", "{reference} specifies {target_ref} as its mating partner, but {target_ref} has no matching specification"),
+                crate::t!("{reference} は {target_ref} を嵌合相手に指定していますが、{target_ref} 側には対応する指定がありません", "{reference} names {target_ref} as its mating connector, but {target_ref} does not name {reference}"),
                 vec![entry.entity_id],
             ));
         }

@@ -1256,7 +1256,7 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
                 diags.push(Diagnostic {
                     severity: Severity::Error,
                     code: VIEW_PIN_REPEATED.into(),
-                    message: t!("{reference} のピン {pin} を{}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く", "{} part views output pin {pin} of {reference}. Place each pin on only one part view"; owners.len()),
+                    message: t!("{reference} のピン {pin} を{}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く", "{} partial views show pin {pin} of {reference}. Place each pin on only one partial view"; owners.len()),
                     sheet_id: owners[0].0,
                     entity_ids: owners.iter().map(|(_, id)| *id).collect(),
                 });
@@ -1268,7 +1268,7 @@ fn view_diagnostics(project: &crate::model::Project) -> Vec<Diagnostic> {
             diags.push(Diagnostic {
                 severity: Severity::Warning,
                 code: VIEW_PART_MISMATCH.into(),
-                message: t!("{reference} の部分表示で型番が食い違っています: {}", "The part views of {reference} have different part numbers: {}"; distinct.clone().into_iter().collect::<Vec<_>>().join(", ")),
+                message: t!("{reference} の部分表示で型番が食い違っています: {}", "The partial views of {reference} have different part numbers: {}"; distinct.clone().into_iter().collect::<Vec<_>>().join(", ")),
                 sheet_id: with_part[0].0,
                 entity_ids: with_part.iter().map(|(_, id, _, _)| *id).collect(),
             });
@@ -1560,7 +1560,8 @@ pub(crate) fn contact_notes(plans: &[&ContactPlan]) -> Vec<ContactNote> {
         note(Severity::Info, message, split, true);
     }
     if !unclosed.is_empty() {
-        let message = t!("接点の組み合わせが多いため、一部の組み合わせを計算していません ({} を閉じた状態)。これらの接点を通る電流は判定していません", "There are too many contact combinations, so some are not calculated (with {} closed). The current through these contacts is not judged"; unclosed.join(", "));
+        let (ja, en) = (unclosed.join("、"), unclosed.join(", "));
+        let message = t!("接点の組み合わせが多いため、一部の組み合わせを計算していません ({ja} を閉じた状態)。これらの接点を通る電流は判定していません", "There are too many contact combinations, so some are not calculated (with {en} closed). The current through these contacts is not judged");
         note(Severity::Warning, message, left_out, true);
     }
     if !stuck.is_empty() {
@@ -1687,7 +1688,7 @@ struct Supply {
 }
 
 fn unevaluated_message(count: usize) -> Text {
-    t!("長さが未入力の電線が {count} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します", "{count} wires have no length. Voltage drop is not calculated for these wires. Enter the wire lengths to calculate it")
+    t!("長さが未入力の電線が {count} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します", "Wires with no length: {count}. Voltage drop is not calculated for them. Enter the wire lengths to calculate it")
 }
 
 /// 給電する電源を1つに決められない負荷の指摘。
@@ -2093,7 +2094,7 @@ fn electrical(
                 found.push(diag(
                     Severity::Info,
                     "elec.no_current_attr",
-                    t!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください", "{label}: the current is empty, so it was left out of the current calculation. Enter it in \"{field_en}\" in \"Electrical properties\" or {how_en}"),
+                    t!("{label}: 電流が未入力のため、電流計算から除外しました。「電気特性」の「{field}」か、{how} に入力してください", "{label}: the current is empty, so it was left out of the current calculation. Enter it in \"{field_en}\" in \"Electrical ratings\" or {how_en}"),
                     vec![s.id],
                 ));
             }
@@ -2116,7 +2117,7 @@ fn electrical(
         let message = if is_fuse(&def) && opts.fuse_rating_missing(s) {
             crate::rating::no_fuse_rating_message(label)
         } else if !is_fuse(&def) && crate::protection::is_guard(&def) && opts.fuse_rating(s).is_none() {
-            t!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty or cannot be read, so the rating of the protective device is not judged. Enter \"Rated current\" in \"Electrical properties\"")
+            t!("{label}: 定格電流が未入力か読み取れないため、保護機器の定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty or cannot be read, so the rating of the protective device is not judged. Enter \"Rated current\" in \"Electrical ratings\"")
         } else if converter && unreadable_supplies.contains(&s.id) {
             t!("{label}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています", "{label}: the converter value cannot be read, so the ampacity and voltage drop of the input side wires are judged without the input current of this converter")
         } else {
@@ -2152,7 +2153,7 @@ fn electrical(
             if volts <= rated_v * 0.1 || volts >= pickup - 1e-6 {
                 continue;
             }
-            let message = t!("{label}: コイルの電圧 {volts:.1}V が、動作電圧 {pickup:.1}V (定格 {rated_v}V の{}%) に届きません", "{label}: the coil voltage {volts:.1} V does not reach the pickup voltage {pickup:.1} V ({}% of the {rated_v} V rating)"; (ratio * 1000.0).round() / 10.0);
+            let message = t!("{label}: コイルの電圧 {volts:.1}V が、動作電圧 {pickup:.1}V (定格 {rated_v}V の{}%) に届きません", "{label}: the coil voltage {volts:.1} V does not reach the pick-up voltage {pickup:.1} V ({}% of the {rated_v} V rating)"; (ratio * 1000.0).round() / 10.0);
             found.push(rated(Severity::Warning, "elec.coil_voltage", message, vec![s.id], (pickup - volts) / rated_v));
         }
     }
@@ -2429,7 +2430,7 @@ fn electrical(
                 found.push(diag(
                     Severity::Info,
                     LOAD_NOT_ENERGIZED,
-                    t!("{label}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません", "{label}: no current flows in the calculation under these conditions. Because of the contact combination no current flows in this circuit, so wire size and voltage drop are not judged"),
+                    t!("{label}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません", "{label}: no current flows in the calculation under these conditions. The contact combination keeps current from flowing in this circuit, so wire size and voltage drop are not judged"),
                     vec![s.id],
                 ));
             }
@@ -2787,7 +2788,7 @@ fn erc(
             diags.push(diag(
                 Severity::Warning,
                 "erc.empty_net_name",
-                t!("電源の印に値 (ネット名) が入っていません ({})", "A power symbol has no value (net name) ({})"; s.symbol_id),
+                t!("電源の印に値 (ネット名) が入っていません ({})", "A power mark has no value (net name) ({})"; s.symbol_id),
                 vec![s.id],
             ));
         }
@@ -2808,7 +2809,7 @@ fn erc(
                 diags.push(diag(
                     Severity::Error,
                     crate::pin_groups::PIN_GROUP_UNSUPPORTED,
-                    t!("{label}: 実機ブロック表示のシンボルにはピングループ括弧を描けません", "{label}: pin group brackets cannot be drawn on a symbol shown as a device block"),
+                    t!("{label}: 実機ブロック表示のシンボルにはピングループ括弧を描けません", "{label}: pin group brackets cannot be drawn on a symbol shown as a physical device block"),
                     vec![s.id],
                 ));
             }
@@ -2906,10 +2907,11 @@ fn erc(
             })
             .count();
         if dangling > 0 {
+            let ends = crate::lang::counted(dangling, "end", "ends");
             diags.push(diag(
                 Severity::Warning,
                 "erc.dangling_wire",
-                t!("どこにも接続されていないワイヤ端点があります ({dangling}箇所)", "There are wire ends connected to nothing ({dangling})"),
+                t!("どこにも接続されていないワイヤ端点があります ({dangling}箇所)", "A wire has {ends} connected to nothing"),
                 vec![w.id],
             ));
         }
@@ -2920,7 +2922,7 @@ fn erc(
         diags.push(diag(
             Severity::Warning,
             WIRE_OVERLAP,
-            t!("別々のネットの配線が、同じ直線の上で重なっています ({}本)。つながっていませんが、図面では1本の線に見えます", "Wires of different nets overlap on the same straight line ({}). They are not connected, but the drawing shows them as one line"; ids.len()),
+            t!("別々のネットの配線が、同じ直線の上で重なっています ({}本)。つながっていませんが、図面では1本の線に見えます", "Wires of different nets overlap on the same straight line ({} wires). They are not connected, but the drawing shows them as one line"; ids.len()),
             ids,
         ));
     }
@@ -6456,6 +6458,23 @@ mod tests {
         assert!(warning.len() == 1 && warning[0].message == message, "{:?}", r.diagnostics);
         assert!(!warning[0].entity_ids.is_empty());
         assert!(r.assumptions.iter().any(|a| a.starts_with(message)), "{:?}", r.assumptions);
+    }
+
+    /// When several contactors are left out, the Japanese message separates their names with 「、」 and the English message with a comma.
+    /// 計算していない接触器が複数あるとき、日本語の文章は名前を「、」で、英語の文章はコンマで区切ります。
+    #[test]
+    fn several_left_out_contactors_are_listed_in_each_language() {
+        let Some(exe) = solver() else { return };
+        let mut entities = supply();
+        for i in 1..=17 {
+            let (y, a) = (40.0 + 60.0 * i as f64, format!("A{i}"));
+            entities.extend(contact(&format!("F{i}"), y, "P", &a));
+            entities.extend(contact(&format!("R{i}"), y + 30.0, &a, "N"));
+        }
+        let r = report(&sheet_with(entities), Some(&exe));
+        let warning = with_code(&r, EXCLUSIVE_CONTACTS).into_iter().find(|d| d.severity == Severity::Warning).unwrap();
+        assert!(warning.message.contains("(F16、F17 を閉じた状態)"), "{:?}", warning.message);
+        assert!(warning.message.get(crate::lang::Lang::En).contains("(with F16, F17 closed)"), "{:?}", warning.message);
     }
 
     /// When the contacts that short the supply cannot be told apart, a warning says everything was calculated closed.

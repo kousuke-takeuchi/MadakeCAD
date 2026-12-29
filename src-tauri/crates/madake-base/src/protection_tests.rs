@@ -973,3 +973,32 @@ fn a_device_without_rating_or_wires_gives_both_reasons() {
     let reason = cell(&PROTECTION_TABLE_COLUMNS, row_of(&rows, "F1"), "理由");
     assert!(reason.contains("定格電流が未入力") && reason.contains("下流の電線をたどれません"), "{reason}");
 }
+
+/// English notes about wires that are not judged write one wire as "1 wire" and several as "2 wires".
+/// 判定していない電線の英語の知らせは、1本なら "1 wire"、複数なら "2 wires" と書きます。
+#[test]
+fn unjudged_wires_are_counted_in_singular_and_plural_in_english() {
+    // 電源とヒューズを1本の電線でつなぐか、名前の同じ2本の電線でつなぐ
+    for (direct, wires) in [(true, "1 wire"), (false, "2 wires")] {
+        let mut p = project();
+        let lead: &[(&str, &str, f64)] = if direct { &[] } else { &[("1", "P", 2.0)] };
+        let (g, _) = place(&mut p, 0, "battery", "G1", "DC24V", &[], &[&[("2", "M", 2.0)], lead].concat());
+        let (f, _) = place(&mut p, 0, "fuse", "F1", "3A", &[], &[&[("2", "Q", 2.0)], lead].concat());
+        lamp(&mut p, "PL1", "0.1A", ("Q", "M"), 2.0);
+        if direct {
+            let ends = [g, f].map(|id| {
+                let Entity::Symbol(s) = &p.sheets[0].entities[&id] else { unreachable!() };
+                let def = crate::symbol::resolve_symbol(&s.symbol_id).unwrap();
+                let at = crate::netlist::pin_positions(s, &def).into_iter().find(|(n, _)| n == "1").unwrap().1;
+                (at.x, at.y)
+            });
+            let [a, b] = ends;
+            let mut w = wire(&[a, (a.0, 200.0), (b.0, 200.0), b]);
+            w.sq = 2.0;
+            insert(&mut p.sheets[0], Entity::Wire(w));
+        }
+        let all = found(&p, "elec.not_judged");
+        let text = format!("Not compared with a protective device rating: {wires} between the supply and the first protective device");
+        assert!(all.iter().any(|d| d.message.get(crate::lang::Lang::En).starts_with(&text)), "{text}: {all:?}");
+    }
+}

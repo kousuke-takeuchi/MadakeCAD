@@ -1164,14 +1164,14 @@ fn overload_diagnostics(project: &Project) -> Vec<Diagnostic> {
     }
     let mut out = Vec::new();
     for (reference, contacts) in found {
-        let over: Vec<_> = [("b接点", "NC contacts"), ("a接点", "NO contacts")].into_iter().zip(contacts).filter(|(_, list)| list.len() > 1).collect();
+        let over: Vec<_> = [("b接点", "NC contact"), ("a接点", "NO contact")].into_iter().zip(contacts).filter(|(_, list)| list.len() > 1).collect();
         let Some(sheet_id) = over.first().map(|(_, list)| list[0].0) else { continue };
-        let counts: Vec<Text> = over.iter().map(|((label, label_en), list)| Text::new(format!("{label} {}個 (実装 1個)", list.len()), format!("{} {label_en} (1 fitted)", list.len()))).collect();
+        let counts: Vec<Text> = over.iter().map(|((label, label_en), list)| Text::new(format!("{label} {}個 (実装 1個)", list.len()), format!("{} (1 fitted)", contacts_en(list.len(), label_en)))).collect();
         let counts = Text::join(&counts, ", ", ", ");
         out.push(Diagnostic {
             severity: Severity::Error,
             code: "erc.contact_overflow".into(),
-            message: Text::new(format!("{reference}: 接点構成「1NO+1NC」の実装数を超えて使っています: {counts}"), format!("{reference}: more contacts are used than the contact configuration 1NO+1NC has: {}", counts.get(Lang::En))),
+            message: Text::new(format!("{reference}: 接点構成「1NO+1NC」の実装数を超えて使っています: {counts}"), format!("{reference}: more contacts are used than the contact configuration \"1NO+1NC\" has: {}", counts.get(Lang::En))),
             sheet_id,
             entity_ids: over.iter().flat_map(|(_, list)| list.iter().map(|c| c.1)).collect(),
         });
@@ -1246,16 +1246,16 @@ pub fn relay_diagnostics(project: &Project) -> Vec<Diagnostic> {
         // c接点1極はa接点にもb接点にもなるので、専用極が足りない分はc接点の空き極から充当する
         let shortage = allocate_contacts(config, device.used_contacts()).shortage;
         for (role, label, available, short) in [
-            (RelayRole::ContactNo, ("a接点", "NO contacts"), config.no, shortage.no),
-            (RelayRole::ContactNc, ("b接点", "NC contacts"), config.nc, shortage.nc),
-            (RelayRole::ContactCo, ("c接点", "changeover contacts"), config.co, shortage.co),
+            (RelayRole::ContactNo, ("a接点", "NO contact"), config.no, shortage.no),
+            (RelayRole::ContactNc, ("b接点", "NC contact"), config.nc, shortage.nc),
+            (RelayRole::ContactCo, ("c接点", "changeover contact"), config.co, shortage.co),
         ] {
             if short == 0 {
                 continue;
             }
             let used: Vec<&RelayFunction> =
                 device.contacts.iter().filter(|c| c.role == role).collect();
-            over.push(Text::new(format!("{} {}個 (実装 {available}個)", label.0, used.len()), format!("{} {} ({available} fitted)", used.len(), label.1)));
+            over.push(Text::new(format!("{} {}個 (実装 {available}個)", label.0, used.len()), format!("{} ({available} fitted)", contacts_en(used.len(), label.1))));
             ids.extend(used.iter().map(|c| c.entity_id));
         }
         if !over.is_empty() {
@@ -1403,6 +1403,11 @@ pub fn switched(symbol_id: &str, state: Operation) -> bool {
         Delay::None if state.instant_by_coil && relay_role(symbol_id).is_some() => state.energized,
         _ => state.operated || state.energized,
     }
+}
+
+/// 英語の文の、接点の数と種類 ("2 NO contacts")。
+fn contacts_en(n: usize, kind: &str) -> String {
+    crate::lang::counted(n, kind, &format!("{kind}s"))
 }
 
 #[cfg(test)]
