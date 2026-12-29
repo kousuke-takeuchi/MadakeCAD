@@ -18,6 +18,7 @@ import {
   shownText,
   type Drafts,
 } from "./electrical";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{ sheetId: string; entityIds: string[] }>();
 const store = useDocumentStore();
@@ -161,7 +162,7 @@ defineExpose({ pending, dirty });
             :placeholder="t(placeholderKey(field))"
             :aria-label="fieldLabel(field.field, t)"
             @input="edit(field, $event)"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
           <span
             v-if="badgeOf(field, view.devices.length)"

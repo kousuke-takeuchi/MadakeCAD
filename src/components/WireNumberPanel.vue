@@ -11,6 +11,7 @@ import { useWireNumbersStore } from "../stores/wireNumbers";
 import WireNumberConfirm from "./WireNumberConfirm.vue";
 import { commonValue, planNumberApply, planUnify, refreshed, sharedCommand, type NumberConfirm, type NumberPlan, type NumberState } from "./wireNumberPanel";
 import { entriesOf, otherSheetNames } from "./wireNumberStates";
+import { onEnter } from "../composables/composingKey";
 
 const props = defineProps<{ wires: Wire[] }>();
 const { t } = useI18n();
@@ -187,7 +188,7 @@ defineExpose({ apply });
           :title="t('wireNumbers.propertyHint')"
           :placeholder="entry ? '' : (info?.supply_name ?? t('wireNumbers.none'))"
           spellcheck="false"
-          @keyup.enter="apply"
+          @keydown.enter="onEnter($event, apply)"
         />
         <span v-if="entry" class="badge" :class="BADGES[entry.state]">{{ t(`wireNumbers.state.${entry.state}`) }}</span>
         <span v-else-if="info && !info.supply_name" class="badge warn">{{ t("wireNumbers.unnumbered") }}</span>

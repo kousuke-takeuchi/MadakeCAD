@@ -35,7 +35,7 @@ import { ipc } from "../ipc";
 import type { Command, CoreEnd, Entity, TextColorToken } from "../ipc";
 import { coreEndPin, coreEndSheet, isCable, isRunCable } from "../canvas/cable";
 import { FUNCTION_LABEL_ATTR, TEXT_COLOR_TOKENS } from "../canvas/textStyle";
-import { isComposingKey } from "../composables/composingKey";
+import { onEnter } from "../composables/composingKey";
 import { WIRE_SQ_CHOICES } from "../stores/wireType";
 import TextProperties from "./TextProperties.vue";
 import { isDeviceBlock, relayRole } from "../canvas/relayXref";
@@ -707,7 +707,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             v-model="buf.functionLabel"
             class="bare"
             :placeholder="t('note.functionPlaceholder')"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -737,7 +737,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             class="bare mono"
             :placeholder="t('mate.placeholder')"
             spellcheck="false"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -770,7 +770,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             :title="t('harness.nameHint')"
             placeholder="W1"
             spellcheck="false"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -794,7 +794,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             v-model="buf.note"
             class="bare"
             :placeholder="t('harness.notePlaceholder')"
-            @keyup.enter="apply"
+            @keydown.enter="onEnter($event, apply)"
           />
         </span>
       </div>
@@ -803,9 +803,9 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
     <!-- 盤の銘板 (M4 §8): 文字・文字高・位置・追従・型番 -->
     <template v-else-if="selected?.kind === 'nameplate'">
       <div class="sec"><ChevronDown :size="10" /> {{ t("panelMarks.nameplate.kindLabel") }}</div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line1") }}</span><span class="pvalue"><input v-model="buf.npLine1" class="bare" :disabled="buf.npFollow && !!selected.footprint" @keyup.enter="apply" /></span></div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line2") }}</span><span class="pvalue"><input v-model="buf.npLine2" class="bare" @keyup.enter="apply" /></span></div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.textHeight") }}</span><span class="pvalue"><input v-model="buf.npText" class="bare mono" type="number" min="1" step="0.5" @keyup.enter="apply" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line1") }}</span><span class="pvalue"><input v-model="buf.npLine1" class="bare" :disabled="buf.npFollow && !!selected.footprint" @keydown.enter="onEnter($event, apply)" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.line2") }}</span><span class="pvalue"><input v-model="buf.npLine2" class="bare" @keydown.enter="onEnter($event, apply)" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.textHeight") }}</span><span class="pvalue"><input v-model="buf.npText" class="bare mono" type="number" min="1" step="0.5" @keydown.enter="onEnter($event, apply)" /></span></div>
       <div class="prow" v-if="selected.footprint">
         <span class="plabel">{{ t("panelMarks.nameplate.position") }}</span>
         <span class="pvalue">
@@ -815,7 +815,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
           </select>
         </span>
       </div>
-      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.partNo") }}</span><span class="pvalue"><input v-model="buf.part_no" class="bare mono" @keyup.enter="apply" /></span></div>
+      <div class="prow"><span class="plabel">{{ t("panelMarks.nameplate.partNo") }}</span><span class="pvalue"><input v-model="buf.part_no" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span></div>
       <div class="prow" v-if="selected.footprint">
         <span class="plabel" />
         <span class="pvalue"><label><input v-model="buf.npFollow" type="checkbox" /> {{ t("panelMarks.nameplate.follow") }}</label></span>
@@ -835,19 +835,19 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("cable.kindLabel") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("cable.referenceRow") }}</span>
-        <span class="pvalue"><input v-model="buf.reference" class="bare mono" spellcheck="false" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.reference" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.partRow") }}</span>
-        <span class="pvalue"><input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.part_no" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.coresRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableCores" class="bare mono" type="number" min="1" step="1" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableCores" class="bare mono" type="number" min="1" step="1" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.sqRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableSq" class="bare mono" type="number" min="0" step="0.25" placeholder="—" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableSq" class="bare mono" type="number" min="0" step="0.25" placeholder="—" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.shieldRow") }}</span>
@@ -858,7 +858,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       </div>
       <div class="prow">
         <span class="plabel">{{ t("cable.lengthRow") }}</span>
-        <span class="pvalue"><input v-model="buf.cableLength" class="bare mono" type="number" min="0" step="0.1" placeholder="—" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.cableLength" class="bare mono" type="number" min="0" step="0.1" placeholder="—" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="sec"><ChevronDown :size="10" /> {{ t("cable.coresSection") }}</div>
       <table class="cores">
@@ -948,17 +948,17 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.partNo") }}</span>
         <span class="pvalue">
-          <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keyup.enter="apply" />
+          <input v-model="buf.part_no" class="bare mono" spellcheck="false" @keydown.enter="onEnter($event, apply)" />
         </span>
       </div>
       <PartModelRow :part-no="selected.part_no ?? ''" />
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.rotation") }}</span>
@@ -1010,15 +1010,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.panel_outline") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.name") }}</span>
-        <span class="pvalue"><input v-model="buf.name" class="bare" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -1027,11 +1027,11 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.duct") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.width") }}</span>
-        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.w" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.height") }}</span>
-        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.h" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -1040,15 +1040,15 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("panel.prop.kind.din_rail") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railY") }}</span>
-        <span class="pvalue"><input v-model="buf.railY" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railY" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railX1") }}</span>
-        <span class="pvalue"><input v-model="buf.railX1" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railX1" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("panel.prop.railX2") }}</span>
-        <span class="pvalue"><input v-model="buf.railX2" class="bare mono" @keyup.enter="apply" /></span>
+        <span class="pvalue"><input v-model="buf.railX2" class="bare mono" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
     </template>
 
@@ -1064,7 +1064,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
       <div class="sec"><ChevronDown :size="10" /> {{ t("properties.net") }}</div>
       <div class="prow">
         <span class="plabel">{{ t("properties.netName") }}</span>
-        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="(e) => !isComposingKey(e) && apply()" /></span>
+        <span class="pvalue"><input v-model="buf.name" class="bare" @keydown.enter="onEnter($event, apply)" /></span>
       </div>
       <div class="prow">
         <span class="plabel">{{ t("netLabel.tagRow") }}</span>
@@ -1122,7 +1122,7 @@ const kindLabel = computed<Record<string, string>>(() => entityKindLabels(t));
             step="0.1"
             :placeholder="String(sheetAnnotationText)"
             @change="applyAnnotationText"
-            @keyup.enter="applyAnnotationText"
+            @keydown.enter="onEnter($event, applyAnnotationText)"
           />
         </span>
       </div>

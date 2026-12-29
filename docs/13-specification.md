@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7360 specification clauses** across 6 areas.
+**7362 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -6667,6 +6667,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - detaching the guard stops it from intercepting close requests <sub>`close guard: アプリ (Tauri)`</sub>
 - in a plain browser the leave confirmation appears only when something is unsaved <sub>`close guard: ブラウザ検証`</sub>
 - detaching the guard removes the browser leave confirmation <sub>`close guard: ブラウザ検証`</sub>
+
+### composingKey
+
+- Enter in a field applies the value, but the Enter that confirms a Japanese conversion and key repeats do not <sub>`Enter in input fields`</sub>
+- every screen receives Enter through the shared handling that recognises the Enter confirming a conversion <sub>`Enter in input fields`</sub>
 
 ### deviceRemoval
 

@@ -24,6 +24,7 @@ import SimNotCalculated from "./SimNotCalculated.vue";
 import SimUnstable from "./SimUnstable.vue";
 import SimVoltageDrops from "./SimVoltageDrops.vue";
 import { inSheet, ratingRows, sheetOfEntity, viewSheets } from "./simPanel";
+import { isComposingKey, onEnter } from "../composables/composingKey";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
@@ -317,8 +318,8 @@ function groupText(g: UnevaluatedGroup): string {
         :class="{ invalid: renameRefused }"
         :title="renameRefused ? t('simulation.caseNameTaken') : ''"
         @input="renameRefused = false"
-        @keydown.enter="!$event.isComposing && commitRename()"
-        @keydown.esc="!$event.isComposing && cancelRename()"
+        @keydown.enter="onEnter($event, commitRename)"
+        @keydown.esc="!isComposingKey($event) && cancelRename()"
       />
       <span v-else ref="caseList" class="cases" role="group" :aria-label="t('simulation.caseGroup')">
         <button class="case-chip" :class="{ on: !sim.selectedCase }" :aria-pressed="!sim.selectedCase" @click="chooseCase(null)">
@@ -386,7 +387,7 @@ function groupText(g: UnevaluatedGroup): string {
         :class="{ invalid }"
         :placeholder="t('simulation.conditionHintAll')"
         @input="invalid = false"
-        @keydown.enter="!$event.isComposing && add()"
+        @keydown.enter="onEnter($event, add)"
       />
       <button class="link" @click="add()">{{ t("simulation.addCondition") }}</button>
       <span v-if="invalid" class="cond-error">{{ t("simulation.conditionInvalidAll") }}</span>

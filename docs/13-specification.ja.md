@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7360仕様項目**。
+全6領域・**7362仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -6667,6 +6667,11 @@
 - ガードを取り外すと閉じる要求に割り込まなくなる <sub>`close guard: アプリ (Tauri)`</sub>
 - ブラウザ検証では未保存の編集があるときだけ離脱確認を出す <sub>`close guard: ブラウザ検証`</sub>
 - ブラウザ検証でもガードを取り外すと離脱確認は出なくなる <sub>`close guard: ブラウザ検証`</sub>
+
+### composingKey
+
+- 入力欄のEnterは値を適用するが、日本語の変換を確定するEnterと、押し続けたときの繰り返しでは適用しない。 <sub>`Enter in input fields`</sub>
+- どの画面の入力欄も、変換を確定するEnterを見分けられる共通の処理でEnterを受ける。 <sub>`Enter in input fields`</sub>
 
 ### deviceRemoval
 

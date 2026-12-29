@@ -7,6 +7,7 @@ import { useDocumentStore } from "../stores/document";
 import { useUiStore } from "../stores/ui";
 import { aspectCommands, invalidAspect } from "./deviceReference";
 import { useMultiAspects } from "./multiAspects";
+import { onEnter } from "../composables/composingKey";
 
 const store = useDocumentStore();
 const ui = useUiStore();
@@ -47,14 +48,14 @@ async function apply() {
     <div class="prow">
       <span class="plabel">{{ t("deviceAspects.function") }}</span>
       <span class="pvalue">
-        <input v-model="fn" class="bare mono" :aria-label="t('deviceAspects.function')" :placeholder="mixed('function') ? t('deviceAspects.mixed') : t('deviceAspects.none')" spellcheck="false" @keyup.enter="apply" />
+        <input v-model="fn" class="bare mono" :aria-label="t('deviceAspects.function')" :placeholder="mixed('function') ? t('deviceAspects.mixed') : t('deviceAspects.none')" spellcheck="false" @keydown.enter="onEnter($event, apply)" />
       </span>
     </div>
     <div v-if="invalidAspect(fn)" class="phint err" role="alert">{{ t("deviceAspects.invalid", { field: t("deviceAspects.functionName") }) }}</div>
     <div class="prow">
       <span class="plabel">{{ t("deviceAspects.location") }}</span>
       <span class="pvalue">
-        <input v-model="location" class="bare mono" :aria-label="t('deviceAspects.location')" :placeholder="mixed('location') ? t('deviceAspects.mixed') : t('deviceAspects.none')" spellcheck="false" @keyup.enter="apply" />
+        <input v-model="location" class="bare mono" :aria-label="t('deviceAspects.location')" :placeholder="mixed('location') ? t('deviceAspects.mixed') : t('deviceAspects.none')" spellcheck="false" @keydown.enter="onEnter($event, apply)" />
       </span>
     </div>
     <div v-if="invalidAspect(location)" class="phint err" role="alert">{{ t("deviceAspects.invalid", { field: t("deviceAspects.locationName") }) }}</div>
