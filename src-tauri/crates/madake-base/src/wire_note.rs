@@ -5,6 +5,7 @@
 //! 違うため)。位置は線番と同じ「最長線分の中点」を使い、線番と重ならないよう**反対側**へ逃がす
 //! (横線=下、縦線=右。線番は横線=上、縦線=左)。
 
+use crate::lang::Lang;
 use crate::geometry::Point;
 use crate::model::{Entity, EntityId, Sheet, Wire};
 
@@ -87,6 +88,43 @@ pub fn color_ja(color: &str) -> &str {
     }
 }
 
+/// 標準の線色 (画面の色の一覧で選ぶと保存される語) の英語。画面の色の一覧と同じ語で、文の先頭に置けるように
+/// 大文字で始める。標準の線色でなければ None: 利用者が「青」と入力した色は、利用者の文字なので訳さない。
+fn color_en(color: &str) -> Option<&'static str> {
+    Some(match color.trim().to_lowercase().as_str() {
+        "black" => "Black",
+        "white" => "White",
+        "red" => "Red",
+        "blue" => "Blue",
+        "yellow" => "Yellow",
+        "green" => "Green",
+        "light_blue" | "sky" => "Light blue",
+        "orange" => "Orange",
+        "brown" => "Brown",
+        "gray" | "grey" => "Gray",
+        "purple" | "violet" => "Purple",
+        "pink" => "Pink",
+        _ => return None,
+    })
+}
+
+/// [`color_display`] の、表示する言語を指定する版。比較や引き当てには [`color_display`] を使う。
+/// `color` には保存した線色をそのまま渡す。
+pub fn color_shown(color: &str, lang: Lang) -> String {
+    match (lang, color_en(color)) {
+        (Lang::En, Some(en)) => en.to_string(),
+        _ => color_display(color),
+    }
+}
+
+/// [`color_report`] の、表示する言語を指定する版。
+pub fn color_report_in(color: &str, lang: Lang) -> String {
+    if lang == Lang::Ja {
+        return color_report(color);
+    }
+    color.split(" / ").map(|c| color_en(c).unwrap_or(c)).collect::<Vec<_>>().join(" / ")
+}
+
 /// 図面用の数値整形。小数の末尾の0を落とす (0.75 → `0.75`、1.0 → `1`)。
 fn num(v: f64) -> String {
     let s = format!("{v:.3}");
@@ -98,13 +136,18 @@ fn num(v: f64) -> String {
 /// 欠けている属性はその場ごと省き、全て欠けていれば`None` (注記を描かない)。
 /// 線径も長さも無い黒 (既定の色) の配線も`None`。
 pub fn wire_note_text(wire: &Wire) -> Option<String> {
+    wire_note_text_in(wire, Lang::Ja)
+}
+
+/// [`wire_note_text`] の、色名の言語を指定する版。
+pub fn wire_note_text_in(wire: &Wire, lang: Lang) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if wire.sq > 0.0 {
         parts.push(format!("{}sq", num(wire.sq)));
     }
     let color = wire.color.trim();
     if !color.is_empty() {
-        parts.push(color_display(color));
+        parts.push(color_shown(color, lang));
     }
     if let Some(length) = wire.length_m.filter(|l| *l > 0.0) {
         parts.push(format!("{}m", num(length)));
@@ -130,7 +173,7 @@ pub fn wire_notes(sheet: &Sheet) -> Vec<WireNote> {
     let gap = WIRE_NOTE_GAP * sheet.annotation_scale();
     for (id, entity) in &sheet.entities {
         let Entity::Wire(w) = entity else { continue };
-        let Some(text) = wire_note_text(w) else {
+        let Some(text) = wire_note_text_in(w, sheet.lang) else {
             continue;
         };
         let Some((a, b)) = crate::svg::longest_segment(sheet, &[*id]) else {
@@ -324,6 +367,18 @@ mod tests {
         assert!((note.at.y - (20.0 + WIRE_NOTE_GAP * 0.7)).abs() < 1e-9, "{note:?}");
         // 5mmピッチの隣の行 (y=25) の配線には届かない
         assert!(note.at.y + 1.4 < 25.0 - 1.4, "隣の行の注記と重ならない: {note:?}");
+    }
+
+    /// In English only the standard colours are translated: a colour the user typed as 青 stays as typed, also in joined colours.
+    /// 英語で訳す線色は標準の線色だけで、利用者が「青」と入力した色は、つないで書くときも入力のまま表示する。
+    #[test]
+    fn a_colour_typed_in_japanese_is_not_translated() {
+        assert_eq!(color_shown("light_blue", Lang::En), "Light blue");
+        assert_eq!(color_shown(" Blue ", Lang::En), "Blue");
+        assert_eq!(color_shown("青", Lang::En), "青");
+        assert_eq!(color_shown("青", Lang::Ja), color_shown("blue", Lang::Ja));
+        assert_eq!(color_report_in("red / 青 / 記号", Lang::En), "Red / 青 / 記号");
+        assert_eq!(wire_note_text_in(&wire(&[(0.0, 0.0), (9.0, 0.0)], "青", 0.5, None), Lang::En).unwrap(), "0.5sq 青");
     }
 
     /// On a bent wire the note is placed on the longest straight run, where there is room to read it.

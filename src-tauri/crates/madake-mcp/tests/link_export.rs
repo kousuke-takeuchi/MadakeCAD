@@ -1352,3 +1352,70 @@ async fn verify_returns_english_messages_when_asked() {
     assert_eq!(answers[0], "R1: 未接続のピン: 1, 2");
     assert_eq!(answers[1], "R1: unconnected pins: 1, 2");
 }
+
+/// POST /api/v1/export/report with lang=en writes the CSV headings in English, and without lang in Japanese, also after the Japanese one was cached.
+/// POST /api/v1/export/report は lang=en を指定するとCSVの見出しを英語で書き出し、指定がなければ日本語で書き出します。先に日本語で書き出した後でも英語になります。
+#[tokio::test]
+async fn export_report_writes_english_headings_when_asked() {
+    let doc = SharedDoc::new(Engine::new(Project::new("帳票")));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("report-lang")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+    let path = std::env::temp_dir().join(format!("madake-report-lang-{}.csv", std::process::id()));
+
+    let mut headings = Vec::new();
+    for lang in [None, Some("en"), None] {
+        let mut body = json!({ "kind": "cable-list", "format": "csv", "path": path });
+        if let Some(lang) = lang {
+            body["lang"] = json!(lang);
+        }
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/export/report")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let csv = std::fs::read_to_string(&path).unwrap();
+        headings.push(csv.trim_start_matches('\u{feff}').lines().next().unwrap().to_string());
+    }
+    std::fs::remove_file(&path).ok();
+    assert!(headings[0].starts_with("ケーブル,型番"), "{headings:?}");
+    assert!(headings[1].starts_with("Cable,Part number"), "{headings:?}");
+    assert_eq!(headings[2], headings[0]);
+}
+
+/// POST /api/v1/export/kicad and /export/dxf with lang=en name what they left out in English, and without lang in Japanese.
+/// POST /api/v1/export/kicad と /export/dxf は、書き出さなかったものの説明を、lang=en を指定すると英語で、指定がなければ日本語で返します。
+#[tokio::test]
+async fn export_kicad_and_dxf_explain_skipped_items_in_the_language() {
+    let mut project = Project::new("Sample");
+    let symbol: madake_core::Entity = serde_json::from_value(json!({
+        "kind": "symbol", "id": uuid::Uuid::new_v4(), "symbol_id": "no_such_symbol", "at": { "x": 50.0, "y": 50.0 }, "reference": "X1"
+    }))
+    .unwrap();
+    project.sheets[0].entities.insert(symbol.id(), symbol);
+    let doc = SharedDoc::new(Engine::new(project));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("kicad-lang")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+    let path = std::env::temp_dir().join(format!("madake-kicad-lang-{}", std::process::id()));
+    for kind in ["kicad", "dxf"] {
+        for (lang, expected) in [(None, "シンボル定義 no_such_symbol が見つからない"), (Some("en"), "symbol definition no_such_symbol is not found")] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/export/{kind}"))
+                .header("content-type", "application/json")
+                .body(Body::from(json!({ "path": path, "lang": lang }).to_string()))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+            assert!(body.contains(expected), "{kind} {lang:?}: {body}");
+        }
+    }
+    std::fs::remove_file(&path).ok();
+}

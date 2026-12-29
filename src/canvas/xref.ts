@@ -4,6 +4,7 @@
 //   - 住所は「/シート.ゾーン」(例 /2.B3)。シート番号は1始まりの表示順
 //   - ゾーンは zone_cols/zone_rows の分割をラベル座標に当てたもの (行=英字を上から、列=数字を左から)
 
+import { shownWord } from "./drawingLang";
 import { distinctView } from "./deviceTag";
 import { scaleFactor } from "./sheets";
 import type { NetLabel, Point, Project, Sheet, SymbolInstance } from "../ipc";
@@ -217,8 +218,8 @@ function destNamesFrom(sites: Map<string, NetSite[]>, sheetId: string, name: str
   }
   if (names.length === 0) return null;
   if (names.length === 1) return names[0];
-  const head = `${names[0]}${DEST_SEPARATOR}${names[1]}`;
-  return names.length === 2 ? head : `${head}${DEST_MORE}`;
+  const head = `${names[0]}${shownWord("destination", DEST_SEPARATOR)}${names[1]}`;
+  return names.length === 2 ? head : `${head}${shownWord("destination", DEST_MORE)}`;
 }
 
 /** デバイス (参照記号) が置かれている場所 (どのシートのどのゾーンか、G13)。 */

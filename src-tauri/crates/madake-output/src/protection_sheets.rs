@@ -2,7 +2,7 @@
 
 use madake_base::model::Project;
 use madake_base::protection_report::{
-    load_table_rows, protection_table_rows, LOAD_TABLE_COLUMNS, PROTECTION_TABLE_COLUMNS,
+    load_table_columns, load_table_rows, protection_table_columns, protection_table_rows,
 };
 
 use crate::report_sheet::{report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
@@ -15,21 +15,22 @@ const PROTECTION_RATIOS: [f64; 12] = [16.0, 16.0, 22.0, 20.0, 22.0, 22.0, 22.0, 
 pub fn load_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&LOAD_RATIOS);
-    report_sheet_svg(ReportKind::LoadTable.title(), &LOAD_TABLE_COLUMNS, &wrap_last_column(load_table_rows(project), &LOAD_RATIOS), &meta)
+    report_sheet_svg(ReportKind::LoadTable.title_in(project.lang), load_table_columns(project.lang), &wrap_last_column(load_table_rows(project), &LOAD_RATIOS, project.lang), &meta)
 }
 
 /// 保護機器一覧の図面ページ。
 pub fn protection_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&PROTECTION_RATIOS);
-    report_sheet_svg(ReportKind::ProtectionTable.title(), &PROTECTION_TABLE_COLUMNS, &wrap_last_column(protection_table_rows(project), &PROTECTION_RATIOS), &meta)
+    report_sheet_svg(ReportKind::ProtectionTable.title_in(project.lang), protection_table_columns(project.lang), &wrap_last_column(protection_table_rows(project), &PROTECTION_RATIOS, project.lang), &meta)
 }
 
 #[cfg(test)]
 mod tests {
     use madake_base::model::Project;
 
-    use super::{LOAD_RATIOS, LOAD_TABLE_COLUMNS, PROTECTION_RATIOS, PROTECTION_TABLE_COLUMNS};
+    use super::{LOAD_RATIOS, PROTECTION_RATIOS};
+    use madake_base::protection_report::{LOAD_TABLE_COLUMNS, PROTECTION_TABLE_COLUMNS};
     use crate::report_sheet::{report_csv, report_pages, report_sheet_svg, wrap_last_column, ReportKind, ReportMeta};
 
     /// The load table and the protection table are written as CSV and as framed pages, even with nothing to list.
@@ -63,12 +64,29 @@ mod tests {
         for (columns, ratios) in [(&LOAD_TABLE_COLUMNS[..], &LOAD_RATIOS[..]), (&PROTECTION_TABLE_COLUMNS[..], &PROTECTION_RATIOS[..])] {
             let mut row = vec!["F1".to_string(); columns.len()];
             *row.last_mut().unwrap() = reason.into();
-            let rows = wrap_last_column(vec![row], ratios);
+            let rows = wrap_last_column(vec![row], ratios, madake_base::Lang::Ja);
             assert_eq!(rows.iter().map(|r| r.last().unwrap().as_str()).collect::<String>(), reason);
             assert!(rows.len() > 1 && rows[1..].iter().all(|r| r[..r.len() - 1].iter().all(String::is_empty)), "{rows:?}");
             let meta = ReportMeta::from_project(&Project::new("サンプル")).with_col_ratios(ratios);
             let page = report_sheet_svg("t", columns, &rows, &meta).concat();
             assert!(!page.contains('…'), "{page}");
         }
+    }
+
+    /// In English a long reason is continued between words, and the kind of a protective device is shown in full.
+    /// 英語の長い理由は語の区切りで次の行に続け、保護機器の種類は省略せずに表示する。
+    #[test]
+    fn english_text_breaks_between_words() {
+        use madake_base::Lang;
+        let reason = "Breaking capacity is not judged because the short-circuit current is unknown; wires without a size are not judged";
+        let mut row = vec!["F1".to_string(); PROTECTION_RATIOS.len()];
+        row[2] = "Molded case circuit breaker".into();
+        *row.last_mut().unwrap() = reason.into();
+        let rows = wrap_last_column(vec![row], &PROTECTION_RATIOS, Lang::En);
+        assert!(rows.len() > 1);
+        assert_eq!(rows.iter().map(|r| r.last().unwrap().as_str()).collect::<Vec<_>>().join(" "), reason);
+        let meta = ReportMeta::from_project(&Project::new("Sample").shown_in(Lang::En)).with_col_ratios(&PROTECTION_RATIOS);
+        let page = report_sheet_svg("t", madake_base::protection_report::protection_table_columns(Lang::En), &rows, &meta).concat();
+        assert!(!page.contains('…'), "{page}");
     }
 }

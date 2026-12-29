@@ -3,6 +3,7 @@
 //! どれも [`crate::derived`] を通る: 図面の写しに対してロックの外で計算し、覚えられる結果は版番号ごとに覚える。
 //! 時間がかかるので、非同期の処理からは [`crate::blocking`] で呼ぶ。
 
+use madake_core::Lang;
 use madake_core::Text;
 use std::sync::Arc;
 
@@ -121,9 +122,11 @@ impl SharedDoc {
         kind: ReportKind,
         format: ReportFormat,
         entity_id: Option<EntityId>,
+        lang: Lang,
     ) -> Result<(Vec<u8>, usize), String> {
         let snapshot = self.snapshot();
         let run = |project: &Project| {
+            let project = &*project.shown_in(lang);
             let catalog = bom_catalog(project, parts);
             madake_core::report_sheet::report_bytes_with(project, kind, format, entity_id, &catalog)
                 .map_err(|e| e.to_string())
@@ -131,13 +134,18 @@ impl SharedDoc {
         if format != ReportFormat::Csv || kind == ReportKind::Bom {
             return self.compute(&snapshot, run);
         }
-        let key = Key::ReportCsv(format!("{kind:?} {entity_id:?}"));
+        let key = Key::ReportCsv(format!("{kind:?} {entity_id:?} {lang:?}"));
         self.derived(&snapshot, key, |project| run(project).map(|made| (made, true)))
             .map(|made| (*made).clone())
     }
 
     /// From-To電線リストのCSVファイルの中身。
-    pub fn wire_list_file(&self) -> Result<Arc<Vec<u8>>, String> {
+    pub fn wire_list_file(&self, lang: Lang) -> Result<Arc<Vec<u8>>, String> {
+        if lang != Lang::Ja {
+            return Ok(Arc::new(self.compute(&self.snapshot(), |project| {
+                madake_core::reports::csv_file_bytes(&madake_core::reports::wire_list_csv(&project.shown_in(lang)))
+            })));
+        }
         self.derived(&self.snapshot(), Key::WireList, |project| {
             let csv = madake_core::reports::wire_list_csv(project);
             Ok((madake_core::reports::csv_file_bytes(&csv), true))
@@ -145,8 +153,9 @@ impl SharedDoc {
     }
 
     /// 部品表のCSVファイルの中身 (部品DBを引くので覚えない)。
-    pub fn bom_file(&self, parts: &SharedParts) -> Vec<u8> {
+    pub fn bom_file(&self, parts: &SharedParts, lang: Lang) -> Vec<u8> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let catalog = bom_catalog(project, parts);
             madake_core::reports::csv_file_bytes(&madake_core::reports::bom_csv_with(project, &catalog))
         })
@@ -157,8 +166,10 @@ impl SharedDoc {
         &self,
         parts: &SharedParts,
         options: &madake_core::pdf::PdfBookOptions,
+        lang: Lang,
     ) -> Result<(Vec<u8>, usize), String> {
         let svgs = self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let catalog = bom_catalog(project, parts);
             madake_core::pdf::project_pdf_pages_with(project, options, &catalog)
         });
@@ -167,8 +178,9 @@ impl SharedDoc {
     }
 
     /// シートのSVG。プロジェクト文脈で描くとネットラベルにシート間クロスリファレンスが入る。
-    pub fn sheet_svg(&self, sheet_id: Option<SheetId>) -> Result<String, String> {
+    pub fn sheet_svg(&self, sheet_id: Option<SheetId>, lang: Lang) -> Result<String, String> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let sheet = sheet_of(project, sheet_id)?;
             madake_core::svg::project_sheet_to_svg(project, sheet.id, &sheet_symbol_defs(sheet))
                 .ok_or_else(|| "sheet not found".to_string())
@@ -176,8 +188,9 @@ impl SharedDoc {
     }
 
     /// シート1枚のPDF。
-    pub fn sheet_pdf(&self, sheet_id: Option<SheetId>) -> Result<Vec<u8>, String> {
+    pub fn sheet_pdf(&self, sheet_id: Option<SheetId>, lang: Lang) -> Result<Vec<u8>, String> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let sheet = sheet_of(project, sheet_id)?;
             madake_core::pdf::project_sheet_to_pdf(project, sheet.id, &sheet_symbol_defs(sheet))
                 .ok_or_else(|| "sheet not found".to_string())?
@@ -186,8 +199,9 @@ impl SharedDoc {
     }
 
     /// シートのDXFと書き出しの報告。
-    pub fn sheet_dxf(&self, sheet_id: Option<SheetId>) -> Result<(String, madake_core::ExportReport), String> {
+    pub fn sheet_dxf(&self, sheet_id: Option<SheetId>, lang: Lang) -> Result<(String, madake_core::ExportReport), String> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let sheet = sheet_of(project, sheet_id)?;
             madake_core::dxf::project_sheet_to_dxf(project, sheet.id, &sheet_symbol_defs(sheet))
                 .ok_or_else(|| "sheet not found".to_string())
@@ -195,8 +209,9 @@ impl SharedDoc {
     }
 
     /// シートのKiCad回路図と書き出しの報告。
-    pub fn sheet_kicad(&self, sheet_id: Option<SheetId>) -> Result<(String, madake_core::ExportReport), String> {
+    pub fn sheet_kicad(&self, sheet_id: Option<SheetId>, lang: Lang) -> Result<(String, madake_core::ExportReport), String> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let sheet = sheet_of(project, sheet_id)?;
             madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
                 .ok_or_else(|| "sheet not found".to_string())

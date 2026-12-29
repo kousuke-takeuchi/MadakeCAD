@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { drawingLang } from "../canvas/drawingLang";
 import { useSheetPropertiesStore } from "../stores/sheetProperties";
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { labelPlaces } from "../canvas/labelPlacement";
@@ -218,6 +219,9 @@ watch(
       .join("|"),
   () => syncToolCalls(),
 );
+
+// 表示言語で図面の見出しと線色の名前が変わるので、描き直す
+watch(drawingLang, () => scheduleDraw());
 
 watch(
   () => chat.anyStreaming,

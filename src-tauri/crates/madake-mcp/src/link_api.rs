@@ -676,6 +676,9 @@ async fn post_redo(State(doc): State<SharedDoc>) -> Result<Json<Option<Patch>>, 
 
 #[derive(Deserialize)]
 struct PathBody {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    lang: Option<String>,
     path: String,
 }
 
@@ -808,6 +811,9 @@ async fn post_variants_finish(
 
 #[derive(Deserialize)]
 struct ExportSvgBody {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    lang: Option<String>,
     sheet_id: Option<Uuid>,
     path: String,
 }
@@ -819,7 +825,7 @@ async fn post_export_dxf(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        let (dxf, report) = doc.sheet_dxf(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let (dxf, report) = doc.sheet_dxf(body.sheet_id, Lang::from_opt(body.lang.as_deref())).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, dxf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
     })
@@ -833,7 +839,7 @@ async fn post_export_kicad(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        let (sch, report) = doc.sheet_kicad(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let (sch, report) = doc.sheet_kicad(body.sheet_id, Lang::from_opt(body.lang.as_deref())).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, sch).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
     })
@@ -846,7 +852,7 @@ async fn post_export_svg(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        let svg = doc.sheet_svg(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let svg = doc.sheet_svg(body.sheet_id, Lang::from_opt(body.lang.as_deref())).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, svg).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
@@ -1079,7 +1085,7 @@ async fn post_export_pdf(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        let pdf = doc.sheet_pdf(body.sheet_id)?;
+        let pdf = doc.sheet_pdf(body.sheet_id, Lang::from_opt(body.lang.as_deref()))?;
         std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
@@ -1088,6 +1094,9 @@ async fn post_export_pdf(
 
 #[derive(Deserialize)]
 struct ExportPdfBookBody {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    lang: Option<String>,
     path: String,
     /// 回路図の後ろに付ける帳票 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `cable-list` / `xref` / `plc-io` / `panel-placement` / `panel-wiring` / `load-table` / `protection-table` / `harness` / `mark-tubes` / `wire-cut`)。
     /// 省略時は `load-table` 以降の5種を除く9種 (この順)、空の配列は帳票なし。
@@ -1115,7 +1124,7 @@ async fn post_export_pdf_book(
                 .unwrap_or_else(|| madake_core::report_sheet::ReportKind::ALL.to_vec()),
             cover: body.cover,
         };
-        let (pdf, pages) = doc.pdf_book(&api.parts, &options)?;
+        let (pdf, pages) = doc.pdf_book(&api.parts, &options, Lang::from_opt(body.lang.as_deref()))?;
         std::fs::write(&body.path, pdf).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "pages": pages })))
     })
@@ -1255,6 +1264,9 @@ async fn get_terminal_check(
 
 #[derive(Deserialize)]
 struct ExportReportBody {
+    /// 表示の言語。`en` なら帳票と図面の見出し・線色の名前を英語で出力する。省略時は日本語。
+    #[serde(default)]
+    lang: Option<String>,
     path: String,
     /// 帳票の種類 (`wire-list` / `terminal-chart` / `terminal-diagram` / `bom` / `xref` / `plc-io` / `panel-placement` / `cable-list` / `panel-wiring` / `load-table` / `protection-table` / `plc-assignments` / `harness` / `mark-tubes` / `wire-cut`)。
     kind: madake_core::report_sheet::ReportKind,
@@ -1273,7 +1285,7 @@ async fn post_export_report(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(api.doc, move |doc| {
         let _order = doc.lock_exports();
-        let (bytes, count) = doc.report_bytes(&api.parts, body.kind, body.format, body.entity_id)?;
+        let (bytes, count) = doc.report_bytes(&api.parts, body.kind, body.format, body.entity_id, Lang::from_opt(body.lang.as_deref()))?;
         std::fs::write(&body.path, bytes).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "count": count })))
     })
@@ -1286,7 +1298,7 @@ async fn post_export_bom(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(api.doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&body.path, doc.bom_file(&api.parts)).map_err(|e| e.to_string())?;
+        std::fs::write(&body.path, doc.bom_file(&api.parts, Lang::from_opt(body.lang.as_deref()))).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
     .await
@@ -1298,7 +1310,7 @@ async fn post_export_wire_list(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        std::fs::write(&body.path, &*doc.wire_list_file()?).map_err(|e| e.to_string())?;
+        std::fs::write(&body.path, &*doc.wire_list_file(Lang::from_opt(body.lang.as_deref()))?).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path })))
     })
     .await

@@ -107,7 +107,7 @@ fn measure_reads_and_edits_of_a_large_drawing() {
     timed("verify (2回目)", || doc.verify_report(None).unwrap());
     timed("wire_number_labels (1回目)", || doc.wire_number_labels(None).unwrap().len());
     timed("wire_number_labels (2回目)", || doc.wire_number_labels(None).unwrap().len());
-    timed("wire_list (1回目)", || doc.wire_list_file().unwrap().len());
+    timed("wire_list (1回目)", || doc.wire_list_file(Default::default()).unwrap().len());
     let id = block("R");
     let sheet_id = sheet.id;
     let mv = || Command::MoveEntities { sheet_id, ids: vec![id], dx: 2.5, dy: 0.0 };

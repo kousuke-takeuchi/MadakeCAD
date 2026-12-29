@@ -1,7 +1,7 @@
 ---
 id: TC-TERM-023
 title: 電線の欄の色名が表示言語に合う
-objective: 端子台エディタの電線の欄が表示言語の色名になり、帳票は日本語の色名のままであることを確認する
+objective: 端子台エディタの電線の欄が表示言語の色名になり、帳票の色名も表示言語に合うことを確認する
 priority: medium
 platforms: [macos, windows, linux]
 howto: how-to/terminals/open-editor
@@ -26,4 +26,4 @@ howto: how-to/terminals/open-editor
 ## Step
 端子台チャートをCSVで出力する
 ## Expect
-CSVの電線の列には「赤」と表示される
+CSVの見出しが英語になり、電線の列には「Red」と表示される

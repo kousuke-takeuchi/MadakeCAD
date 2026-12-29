@@ -25,7 +25,7 @@ pub(super) fn pages(project: &Project, kind: ReportKind) -> Vec<String> {
         _ => &[8.0, 12.0, 12.0, 13.0, 7.0, 5.0, 5.0, 15.0, 15.0, 8.0],
     };
     let meta = ReportMeta::from_project(project).with_col_ratios(ratios);
-    let mut pages = report_sheet_svg(kind.title(), table.columns, &table.rows, &meta);
+    let mut pages = report_sheet_svg(kind.title_in(project.lang), table.columns, &table.rows, &meta);
     if !table.notes.is_empty() {
         let mut note = String::new();
         let x = REPORT_PAPER.dimensions_mm().0 - FRAME_MARGIN - CELL_PAD;

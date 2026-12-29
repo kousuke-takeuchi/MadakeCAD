@@ -435,7 +435,7 @@
     "viewClassGroup": "View classes",
     "simFailedLog": "SIM  Failed: {error}",
     "simDoneLog": "SIM  DC operating point solved ({count} components)",
-    "verifyDoneLog": "Verification done: {error} errors / {warning} warnings / {info} info",
+    "verifyDoneLog": "Verification done. Errors: {error}, warnings: {warning}, info: {info}",
     "verifyFailedLog": "Check could not run: {error}"
   },
   "templates": {

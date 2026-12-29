@@ -15,6 +15,7 @@
 //! ここは読み取り専用の純関数だけを置く (図面の編集は必ずCommand経由)。描画の数式も
 //! ここが正で、SVG出力 ([`crate::svg`]) と画面 (`src/canvas/panel.ts`) が同じ結果を描く。
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,17 @@ pub const BALLOON_FONT: f64 = 3.0;
 
 /// 凡例表の列見出し ([`legend_rows`] と同じ並び)。
 pub const LEGEND_COLUMNS: [&str; 3] = ["No", "参照記号", "型番"];
+
+/// [`LEGEND_COLUMNS`] の英語。
+const LEGEND_COLUMNS_EN: [&str; 3] = ["No", "Reference", "Part number"];
+
+/// `lang` の列見出し ([`LEGEND_COLUMNS`] と同じ並び)。
+pub fn legend_columns(lang: Lang) -> &'static [&'static str; 3] {
+    match lang {
+        Lang::Ja => &LEGEND_COLUMNS,
+        Lang::En => &LEGEND_COLUMNS_EN,
+    }
+}
 /// 凡例表の列幅 (mm)。合計が表の幅。
 pub const LEGEND_COL_W: [f64; 3] = [12.0, 22.0, 46.0];
 /// 凡例表の行の高さ (mm)。列見出しの行も同じ高さ。
@@ -60,6 +72,17 @@ pub const LEGEND_FONT: f64 = 2.5;
 /// 盤内部品配置表 ([`panel_placement_rows`]) の列見出し。
 pub const PANEL_PLACEMENT_COLUMNS: [&str; 6] =
     ["アイテム番号", "参照記号", "型番", "X", "Y", "レール"];
+
+/// [`PANEL_PLACEMENT_COLUMNS`] の英語。
+const PANEL_PLACEMENT_COLUMNS_EN: [&str; 6] = ["Item number", "Reference designation", "Part number", "X", "Y", "Rail"];
+
+/// `lang` の列見出し ([`PANEL_PLACEMENT_COLUMNS`] と同じ並び)。
+pub fn panel_placement_columns(lang: Lang) -> &'static [&'static str; 6] {
+    match lang {
+        Lang::Ja => &PANEL_PLACEMENT_COLUMNS,
+        Lang::En => &PANEL_PLACEMENT_COLUMNS_EN,
+    }
+}
 
 /// 回路図に無い参照記号のフットプリントの診断コード。
 pub const ORPHAN_FOOTPRINT: &str = "panel.orphan_footprint";
@@ -491,7 +514,7 @@ pub fn nameplate_bom_rows(project: &Project) -> Vec<Vec<String>> {
     }
     groups
         .into_iter()
-        .map(|(part, n)| vec![String::new(), String::new(), part, BOM_NAMEPLATE_KIND.into(), n.to_string()])
+        .map(|(part, n)| vec![String::new(), String::new(), part, project.lang.pick(BOM_NAMEPLATE_KIND, "Nameplate").into(), n.to_string()])
         .collect()
 }
 
@@ -723,7 +746,7 @@ pub fn panel_placement_rows(project: &Project) -> Vec<Vec<String>> {
                 fmt_mm(fp.at.x),
                 fmt_mm(fp.at.y),
                 rail_of_footprint(sheet, fp)
-                    .map(|(i, _)| format!("レール{i}"))
+                    .map(|(i, _)| match project.lang { Lang::Ja => format!("レール{i}"), Lang::En => format!("Rail {i}") })
                     .unwrap_or_default(),
             ]);
         }

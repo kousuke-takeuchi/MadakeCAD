@@ -7,6 +7,7 @@
 //!   それぞれのモジュール (`reports` / `terminal_chart` / `xref`) から取り、ここでは描画だけを行う
 //! - 表紙 [`cover_sheet_svg`] はPDF一括出力 ([`crate::pdf::export_project_pdf`]) の1ページ目
 
+use madake_base::Lang;
 use std::fmt::Write as _;
 
 use madake_base::model::{EntityId, PaperSize, Project};
@@ -49,6 +50,7 @@ mod manufacturing_sheet;
 
 /// 表紙のシート一覧の列見出し。
 pub const COVER_SHEET_COLUMNS: [&str; 5] = ["No", "シート名", "図番", "品名", "Rev"];
+const COVER_SHEET_COLUMNS_EN: [&str; 5] = ["No", "Sheet name", "Drawing no.", "Title", "Rev"];
 
 /// 帳票ページの体裁 (表題欄に入れる情報と列幅の相対比)。
 #[derive(Debug, Clone, Default)]
@@ -59,6 +61,8 @@ pub struct ReportMeta {
     pub date: String,
     /// 列幅の相対比。列数と長さが一致するときだけ採用し、それ以外 (空を含む) は等分にする。
     pub col_ratios: Vec<f64>,
+    /// 表題欄の見出しの言語。
+    pub lang: Lang,
 }
 
 impl ReportMeta {
@@ -72,6 +76,7 @@ impl ReportMeta {
                 .map(|s| s.title_block.date.clone())
                 .unwrap_or_default(),
             col_ratios: Vec::new(),
+            lang: project.lang,
         }
     }
 
@@ -138,6 +143,30 @@ impl ReportKind {
 
     /// 帳票名 (ページ左上と表題欄に出る)。
     pub fn title(self) -> &'static str {
+        self.title_in(Lang::Ja)
+    }
+
+    /// `lang` の帳票名。
+    pub fn title_in(self, lang: Lang) -> &'static str {
+        if lang == Lang::En {
+            return match self {
+                ReportKind::WireList => "From-To wire list",
+                ReportKind::TerminalChart => "Terminal chart",
+                ReportKind::TerminalDiagram => "Terminal connection diagram",
+                ReportKind::Bom => "Bill of materials (BOM)",
+                ReportKind::Xref => "Cross-reference table",
+                ReportKind::PlcIo => "PLC I/O report",
+                ReportKind::PanelPlacement => "Panel placement table",
+                ReportKind::CableList => "Cable list",
+                ReportKind::PanelWiring => "Panel wiring diagram",
+                ReportKind::LoadTable => "Load and voltage drop table",
+                ReportKind::ProtectionTable => "Protection table",
+                ReportKind::PlcAssignments => "PLC I/O assignments",
+                ReportKind::Harness => "Harness table",
+                ReportKind::MarkTubes => "Mark tube data",
+                ReportKind::WireCut => "Wire cut list",
+            };
+        }
         match self {
             ReportKind::WireList => "From-To 電線リスト",
             ReportKind::TerminalChart => "端子台チャート",
@@ -412,8 +441,67 @@ pub(crate) fn fit_text(s: &str, max_w: f64, font: f64) -> String {
     out
 }
 
+/// 英語の語を1文字も切らずに列へ収めるときの、文字高さの下限 (mm)。
+const MIN_WRAPPED_FONT: f64 = 1.6;
+/// 折り返した行の間隔、ベースラインより上、ベースラインより下の大きさ (文字高さに対する比)。
+const WRAP_PITCH: f64 = 1.15;
+const WRAP_ASCENT: f64 = 0.85;
+const WRAP_DESCENT: f64 = 0.2;
+
+/// 折り返した `lines` 行の高さ (mm)。
+fn wrapped_height(lines: usize, font: f64) -> f64 {
+    font * (WRAP_ASCENT + WRAP_DESCENT + WRAP_PITCH * lines.saturating_sub(1) as f64)
+}
+
+/// `s` を空白で折り返し、幅 `max_w` に収まる行に分ける。1語が幅より長ければNone。
+fn wrap_words(s: &str, max_w: f64, font: f64) -> Option<Vec<String>> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in s.split_whitespace() {
+        if text_width(word, font) > max_w {
+            return None;
+        }
+        match lines.last_mut() {
+            Some(line) if text_width(line, font) + text_width(" ", font) + text_width(word, font) <= max_w => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    Some(lines)
+}
+
+/// 表のセル1つの (文字高さ, 行)。日本語と、1行に収まる英語は従来の1行。英語は日本語より長いので、1行に収まらなければ
+/// 高さ `height` の中で空白で折り返し (`max_lines` 行まで)、収まるだけ文字を小さくする。それでも収まらなければ省略する。
+fn cell_lines(s: &str, max_w: f64, height: f64, max_lines: usize, lang: Lang) -> (f64, Vec<String>) {
+    if lang == Lang::En && text_width(s, TABLE_FONT) > max_w {
+        let mut font = TABLE_FONT;
+        while font >= MIN_WRAPPED_FONT - 1e-9 {
+            // 折り返した行は、右の余白の半分まで使ってよい
+            let lines = wrap_words(s, max_w, font).or_else(|| wrap_words(s, max_w + CELL_PAD / 2.0, font));
+            if let Some(lines) = lines.filter(|l| l.len() <= max_lines && wrapped_height(l.len(), font) <= height - 0.4) {
+                return (font, lines);
+            }
+            font -= 0.1;
+        }
+    }
+    (TABLE_FONT, vec![fit_text(s, max_w, TABLE_FONT)])
+}
+
+/// [`cell_lines`] の行を、上端 `top`・高さ `height` のセルの中央にそろえて書く。
+fn draw_cell(out: &mut String, x: f64, top: f64, height: f64, (font, lines): (f64, Vec<String>)) {
+    let first = if lines.len() > 1 {
+        top + (height - wrapped_height(lines.len(), font)) / 2.0 + font * WRAP_ASCENT
+    } else {
+        top + height / 2.0 + font / 2.0
+    };
+    for (i, line) in lines.iter().enumerate() {
+        text_el(out, x, first + font * WRAP_PITCH * i as f64, font, "#000", "start", line);
+    }
+}
+
 /// 最後の列に収まらない文字を、下の行 (ほかの列は空欄) に続ける。`ratios`は[`ReportMeta::with_col_ratios`]と同じ。
-pub(crate) fn wrap_last_column(rows: Vec<Vec<String>>, ratios: &[f64]) -> Vec<Vec<String>> {
+pub(crate) fn wrap_last_column(rows: Vec<Vec<String>>, ratios: &[f64], lang: Lang) -> Vec<Vec<String>> {
     let (pw, _) = REPORT_PAPER.dimensions_mm();
     let share = ratios.last().copied().unwrap_or(1.0) / ratios.iter().sum::<f64>().max(1.0);
     let width = (pw - FRAME_MARGIN * 2.0) * share - CELL_PAD * 2.0;
@@ -421,6 +509,14 @@ pub(crate) fn wrap_last_column(rows: Vec<Vec<String>>, ratios: &[f64]) -> Vec<Ve
     for mut row in rows {
         let Some(text) = row.last_mut().map(std::mem::take) else { continue };
         let columns = row.len();
+        // 英語は語の途中で折り返さない
+        if let Some(lines) = (lang == Lang::En).then(|| wrap_words(&text, width, TABLE_FONT)).flatten().filter(|l| !l.is_empty()) {
+            for line in lines {
+                row[columns - 1] = line;
+                out.push(std::mem::replace(&mut row, vec![String::new(); columns]));
+            }
+            continue;
+        }
         let mut line = String::new();
         for c in text.chars() {
             if !line.is_empty() && text_width(&line, TABLE_FONT) + text_width(&c.to_string(), TABLE_FONT) > width {
@@ -456,23 +552,14 @@ fn column_lefts(x: f64, width: f64, columns: usize, ratios: &[f64]) -> Vec<f64> 
 }
 
 /// 表 (外枠・列見出し・罫線・セル) を描く。`rows`はこのページに載る分だけ渡す。
-fn draw_table(out: &mut String, x: f64, top: f64, width: f64, columns: &[&str], rows: &[Vec<String>], ratios: &[f64]) {
+fn draw_table(out: &mut String, x: f64, top: f64, width: f64, columns: &[&str], rows: &[Vec<String>], ratios: &[f64], lang: Lang) {
     let lefts = column_lefts(x, width, columns.len(), ratios);
     let h = TABLE_HEADER_H + TABLE_ROW_H * rows.len() as f64;
     rect_el(out, x, top, width, h, "#fff", "#000", FRAME_STROKE);
     // 列見出し
-    let head_base = top + TABLE_HEADER_H / 2.0 + TABLE_FONT / 2.0;
     for (i, label) in columns.iter().enumerate() {
         let w = lefts[i + 1] - lefts[i] - CELL_PAD * 2.0;
-        text_el(
-            out,
-            lefts[i] + CELL_PAD,
-            head_base,
-            TABLE_FONT,
-            "#000",
-            "start",
-            &fit_text(label, w, TABLE_FONT),
-        );
+        draw_cell(out, lefts[i] + CELL_PAD, top, TABLE_HEADER_H, cell_lines(label, w, TABLE_HEADER_H, 3, lang));
     }
     line_el(out, x, top + TABLE_HEADER_H, x + width, top + TABLE_HEADER_H, FRAME_STROKE, "#000");
     // 本文
@@ -481,21 +568,12 @@ fn draw_table(out: &mut String, x: f64, top: f64, width: f64, columns: &[&str], 
         if r > 0 {
             line_el(out, x, row_top, x + width, row_top, RULE_STROKE, "#000");
         }
-        let base = row_top + TABLE_ROW_H / 2.0 + TABLE_FONT / 2.0;
         for (i, cell) in row.iter().take(columns.len()).enumerate() {
             if cell.is_empty() {
                 continue;
             }
             let w = lefts[i + 1] - lefts[i] - CELL_PAD * 2.0;
-            text_el(
-                out,
-                lefts[i] + CELL_PAD,
-                base,
-                TABLE_FONT,
-                "#000",
-                "start",
-                &fit_text(cell, w, TABLE_FONT),
-            );
+            draw_cell(out, lefts[i] + CELL_PAD, row_top, TABLE_ROW_H, cell_lines(cell, w, TABLE_ROW_H, 2, lang));
         }
     }
     // 列の区切り線 (表の上端から下端まで)
@@ -556,8 +634,8 @@ pub(crate) fn report_title_block(
     line_el(out, tx, ty + ROW_H, tx + TITLE_W, ty + ROW_H, RULE_STROKE, "#000");
     line_el(out, tx + LABEL_COL_W, ty, tx + LABEL_COL_W, ty + h, RULE_STROKE, "#000");
     let rows: [(&str, String); 2] = [
-        ("プロジェクト", meta.project_name.clone()),
-        ("帳票", format!("{}    {}    {}/{}", title, meta.date, page, total)),
+        (meta.lang.pick("プロジェクト", "Project"), meta.project_name.clone()),
+        (meta.lang.pick("帳票", "Report"), format!("{}    {}    {}/{}", title, meta.date, page, total)),
     ];
     let value_w = TITLE_W - LABEL_COL_W - CELL_PAD * 2.0;
     for (i, (label, value)) in rows.iter().enumerate() {
@@ -609,6 +687,7 @@ pub fn report_sheet_svg(
                 columns,
                 chunk,
                 &meta.col_ratios,
+                meta.lang,
             );
             report_title_block(&mut out, title, meta, i + 1, total);
             out.push_str("</svg>\n");
@@ -620,13 +699,13 @@ pub fn report_sheet_svg(
 /// From-To電線リストの図面ページ。内容はCSV ([`madake_base::reports::wire_list_csv`]) と同一。
 pub fn wire_list_sheet_svg(project: &Project) -> Vec<String> {
     let rows = madake_base::reports::wire_list_rows(project);
-    let columns = madake_base::reports::wire_list_columns(&rows);
+    let columns = madake_base::reports::wire_list_columns(&rows, project.lang);
     // シート・From・To・電線品番を広めに、線色/sq/長さ/備考を狭く
     // (シート,From,To,嵌合相手,備考,線番,線色,線径sq,長さm,電線品番,ハーネス,ケーブル芯,From端末処理,To端末処理)
     let ratios = [8.0, 14.0, 14.0, 10.0, 8.0, 7.0, 6.0, 5.0, 5.0, 12.0, 8.0, 8.0, 14.0, 14.0];
     let meta = ReportMeta::from_project(project).with_col_ratios(&ratios[..columns.len()]);
     report_sheet_svg(
-        ReportKind::WireList.title(),
+        ReportKind::WireList.title_in(project.lang),
         &columns,
         &rows,
         &meta,
@@ -643,10 +722,10 @@ pub fn terminal_chart_sheet_svg(project: &Project, tb_id: EntityId) -> Option<Ve
 fn chart_sheet(project: &Project, chart: &madake_base::terminal_chart::TerminalChart) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&[6.0, 5.0, 20.0, 10.0, 24.0, 20.0, 8.0]);
-    let title = format!("{} {}", ReportKind::TerminalChart.title(), chart.reference);
+    let title = format!("{} {}", ReportKind::TerminalChart.title_in(project.lang), chart.reference);
     report_sheet_svg(
         &title,
-        &madake_base::terminal_chart::TERMINAL_CHART_COLUMNS,
+        madake_base::terminal_chart::terminal_chart_columns(project.lang),
         &chart.cells(),
         &meta,
     )
@@ -658,8 +737,8 @@ pub fn terminal_charts_sheet_svg(project: &Project) -> Vec<String> {
     let ids = madake_base::terminal_chart::terminal_block_ids(project);
     if ids.is_empty() {
         return report_sheet_svg(
-            ReportKind::TerminalChart.title(),
-            &madake_base::terminal_chart::TERMINAL_CHART_COLUMNS,
+            ReportKind::TerminalChart.title_in(project.lang),
+            madake_base::terminal_chart::terminal_chart_columns(project.lang),
             &[],
             &ReportMeta::from_project(project),
         );
@@ -674,7 +753,7 @@ pub fn terminal_charts_sheet_svg(project: &Project) -> Vec<String> {
 /// 盤内部品配置表のCSV (M4仕様 §8)。見出しは [`madake_base::panel::PANEL_PLACEMENT_COLUMNS`]。
 /// 盤レイアウトシートのフットプリント1つにつき1行。
 pub fn panel_placement_csv(project: &Project) -> String {
-    let mut out = madake_base::panel::PANEL_PLACEMENT_COLUMNS.join(",");
+    let mut out = madake_base::panel::panel_placement_columns(project.lang).join(",");
     out.push('\n');
     for row in madake_base::panel::panel_placement_rows(project) {
         out.push_str(&madake_base::reports::csv_row(&row));
@@ -688,8 +767,8 @@ pub fn panel_placement_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&[12.0, 14.0, 30.0, 10.0, 10.0, 14.0]);
     report_sheet_svg(
-        ReportKind::PanelPlacement.title(),
-        &madake_base::panel::PANEL_PLACEMENT_COLUMNS,
+        ReportKind::PanelPlacement.title_in(project.lang),
+        madake_base::panel::panel_placement_columns(project.lang),
         &madake_base::panel::panel_placement_rows(project),
         &meta,
     )
@@ -706,8 +785,8 @@ pub fn bom_sheet_svg_with(project: &Project, catalog: &BomCatalog) -> Vec<String
         6.0, 15.0, 15.0, 17.0, 6.0, 10.0, 14.0, 7.0, 5.0, 8.0, 17.0,
     ]);
     report_sheet_svg(
-        ReportKind::Bom.title(),
-        &madake_base::reports::BOM_COLUMNS,
+        ReportKind::Bom.title_in(project.lang),
+        madake_base::reports::bom_columns(project.lang),
         &madake_base::reports::bom_rows_with(project, catalog),
         &meta,
     )
@@ -718,8 +797,8 @@ pub fn cable_list_sheet_svg(project: &Project) -> Vec<String> {
     let meta = ReportMeta::from_project(project)
         .with_col_ratios(&[8.0, 14.0, 6.0, 7.0, 7.0, 14.0, 14.0, 6.0, 6.0, 9.0, 9.0]);
     report_sheet_svg(
-        ReportKind::CableList.title(),
-        &madake_base::cable::CABLE_LIST_COLUMNS,
+        ReportKind::CableList.title_in(project.lang),
+        madake_base::cable::cable_list_columns(project.lang),
         &madake_base::cable::cable_list_rows(project),
         &meta,
     )
@@ -730,8 +809,8 @@ pub fn xref_table_sheet_svg(project: &Project) -> Vec<String> {
     let meta =
         ReportMeta::from_project(project).with_col_ratios(&[16.0, 10.0, 40.0, 10.0, 16.0]);
     report_sheet_svg(
-        ReportKind::Xref.title(),
-        &madake_base::xref::XREF_TABLE_COLUMNS,
+        ReportKind::Xref.title_in(project.lang),
+        madake_base::xref::xref_table_columns(project.lang),
         &madake_base::xref::xref_table_rows(project),
         &meta,
     )
@@ -742,8 +821,8 @@ pub fn plc_io_sheet_svg(project: &Project) -> Vec<String> {
     let meta =
         ReportMeta::from_project(project).with_col_ratios(&[12.0, 12.0, 26.0, 20.0, 8.0, 22.0]);
     report_sheet_svg(
-        ReportKind::PlcIo.title(),
-        &madake_base::plc::PLC_IO_PROJECT_COLUMNS,
+        ReportKind::PlcIo.title_in(project.lang),
+        madake_base::plc::plc_io_project_columns(project.lang),
         &madake_base::plc::plc_io_rows(project),
         &meta,
     )
@@ -776,8 +855,8 @@ fn plc_assignments_sheet_svg(project: &Project, module_ref: &str) -> Vec<String>
         .map(|a| vec![a.address.clone(), a.signal_name.clone(), a.comment.clone()])
         .collect();
     report_sheet_svg(
-        &format!("{} {module_ref}", ReportKind::PlcAssignments.title()),
-        &madake_base::plc::PLC_ASSIGNMENT_COLUMNS,
+        &format!("{} {module_ref}", ReportKind::PlcAssignments.title_in(project.lang)),
+        madake_base::plc::plc_assignment_columns(project.lang),
         &rows,
         &meta,
     )
@@ -812,10 +891,11 @@ pub fn cover_sheet_svg(project: &Project) -> String {
     );
     let rev_line = match latest_revision(project) {
         Some((sheet_name, r)) => format!(
-            "最新改訂: {} {} {} ({} / {})",
+            "{}: {} {} {} ({} / {})",
+            project.lang.pick("最新改訂", "Latest revision"),
             r.mark, r.date, r.description, r.by, sheet_name
         ),
-        None => "最新改訂: なし".to_string(),
+        None => project.lang.pick("最新改訂: なし", "Latest revision: none").to_string(),
     };
     let rev_y = name_y + COVER_NOTE_FONT * 2.0;
     text_el(
@@ -836,7 +916,7 @@ pub fn cover_sheet_svg(project: &Project) -> String {
         COVER_NOTE_FONT,
         "#000",
         "start",
-        "図面一覧",
+        project.lang.pick("図面一覧", "Drawing list"),
     );
     // 複製シートは載せない。番号はプロジェクトの並びのまま (図面上の住所と一致させる)
     let mut rows: Vec<Vec<String>> = project
@@ -857,20 +937,27 @@ pub fn cover_sheet_svg(project: &Project) -> String {
     if rows.len() > cap {
         let rest = rows.len() - cap + 1;
         rows.truncate(cap - 1);
-        rows.push(vec![String::new(), format!("… 他 {rest} 枚"), String::new(), String::new(), String::new()]);
+        rows.push(vec![String::new(), match project.lang {
+            Lang::Ja => format!("… 他 {rest} 枚"),
+            Lang::En => format!("… {rest} more"),
+        }, String::new(), String::new(), String::new()]);
     }
     draw_table(
         &mut out,
         FRAME_MARGIN,
         table_top,
         width,
-        &COVER_SHEET_COLUMNS,
+        match project.lang {
+            Lang::Ja => &COVER_SHEET_COLUMNS,
+            Lang::En => &COVER_SHEET_COLUMNS_EN,
+        },
         &rows,
         &[6.0, 30.0, 24.0, 32.0, 8.0],
+        project.lang,
     );
     report_title_block(
         &mut out,
-        "表紙",
+        project.lang.pick("表紙", "Cover"),
         &ReportMeta::from_project(project),
         1,
         1,
@@ -929,6 +1016,7 @@ mod tests {
             project_name: "デモ盤".into(),
             date: "2026-08-22".into(),
             col_ratios: Vec::new(),
+            lang: Default::default(),
         }
     }
 

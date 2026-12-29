@@ -1,7 +1,7 @@
 //! シートを画像で返すMCPツール (get_sheet_image) のテスト。
 
 use madake_agent::tools::ToolBridge;
-use madake_core::{Engine, Project};
+use madake_core::{Engine, Lang, Project};
 use madake_mcp::tool_bridge::McpToolBridge;
 use madake_mcp::{tool_descriptions, SharedDoc};
 use serde_json::json;
@@ -22,7 +22,7 @@ fn fixture() -> (SharedDoc, McpToolBridge) {
 #[test]
 fn the_sheet_image_is_a_png_of_the_sheet_or_a_region() {
     let (doc, _bridge) = fixture();
-    let whole = madake_mcp::sheet_image(&doc, None, None, None).unwrap();
+    let whole = madake_mcp::sheet_image(&doc, None, None, None, Lang::Ja).unwrap();
     assert_eq!(&whole.png[..4], b"\x89PNG");
     assert_eq!((whole.width, whole.height), (1680, 1188));
     let region = madake_mcp::ImageRegion {
@@ -31,8 +31,19 @@ fn the_sheet_image_is_a_png_of_the_sheet_or_a_region() {
         max_x: 50.0,
         max_y: 25.0,
     };
-    let part = madake_mcp::sheet_image(&doc, None, Some(10.0), Some(region)).unwrap();
+    let part = madake_mcp::sheet_image(&doc, None, Some(10.0), Some(region), Lang::Ja).unwrap();
     assert_eq!((part.width, part.height), (500, 250));
+}
+
+/// The sheet image is drawn in Japanese by default and in English on request, like the SVG export.
+/// シート画像は既定では日本語で、英語を指定すると英語で描く。SVG出力と同じ見た目になる。
+#[test]
+fn the_sheet_image_follows_the_language() {
+    let (doc, _bridge) = fixture();
+    let image = |lang| madake_mcp::sheet_image(&doc, None, None, None, lang).unwrap().png;
+    let svg = |lang| madake_core::raster::svg_to_png(&doc.sheet_svg(None, lang).unwrap(), madake_mcp::DEFAULT_IMAGE_PX_PER_MM, None).unwrap().png;
+    assert!(image(Lang::En) == svg(Lang::En) && image(Lang::Ja) == svg(Lang::Ja));
+    assert!(image(Lang::En) != image(Lang::Ja));
 }
 
 /// Backends that cannot show tool images (API and Copilot routes through the tool bridge) get a short note instead of a huge base64 string.

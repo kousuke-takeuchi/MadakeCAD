@@ -10,6 +10,7 @@
 //! - **I/O図面の生成** [`generate_plc_sheet`]: 生成設定からラダーページを作り、
 //!   [`Engine::execute_batch`]で入れるので**undo一発**でページごと消える
 
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -32,8 +33,30 @@ use crate::{CoreError, Result};
 /// I/O割付表の編集できる列 (CSV入出力の列見出し)。接続先・線番は図面から導くので入らない。
 pub const PLC_ASSIGNMENT_COLUMNS: [&str; 3] = ["アドレス", "信号名", "コメント"];
 
+/// [`PLC_ASSIGNMENT_COLUMNS`] の英語。
+const PLC_ASSIGNMENT_COLUMNS_EN: [&str; 3] = ["Address", "Signal name", "Comment"];
+
+/// `lang` の列見出し ([`PLC_ASSIGNMENT_COLUMNS`] と同じ並び)。
+pub fn plc_assignment_columns(lang: Lang) -> &'static [&'static str; 3] {
+    match lang {
+        Lang::Ja => &PLC_ASSIGNMENT_COLUMNS,
+        Lang::En => &PLC_ASSIGNMENT_COLUMNS_EN,
+    }
+}
+
 /// I/Oレポート (モジュール1つぶん) の列見出し。
 pub const PLC_IO_COLUMNS: [&str; 5] = ["アドレス", "信号名", "接続先", "線番", "コメント"];
+
+/// [`PLC_IO_COLUMNS`] の英語。
+const PLC_IO_COLUMNS_EN: [&str; 5] = ["Address", "Signal name", "Target", "Wire number", "Comment"];
+
+/// `lang` の列見出し ([`PLC_IO_COLUMNS`] と同じ並び)。
+pub fn plc_io_columns(lang: Lang) -> &'static [&'static str; 5] {
+    match lang {
+        Lang::Ja => &PLC_IO_COLUMNS,
+        Lang::En => &PLC_IO_COLUMNS_EN,
+    }
+}
 
 /// I/Oレポート (プロジェクト全体) の列見出し。[`PLC_IO_COLUMNS`]の先頭にモジュール列を足したもの。
 pub const PLC_IO_PROJECT_COLUMNS: [&str; 6] = [
@@ -44,6 +67,17 @@ pub const PLC_IO_PROJECT_COLUMNS: [&str; 6] = [
     "線番",
     "コメント",
 ];
+
+/// [`PLC_IO_PROJECT_COLUMNS`] の英語。
+const PLC_IO_PROJECT_COLUMNS_EN: [&str; 6] = ["Module", "Address", "Signal name", "Target", "Wire number", "Comment"];
+
+/// `lang` の列見出し ([`PLC_IO_PROJECT_COLUMNS`] と同じ並び)。
+pub fn plc_io_project_columns(lang: Lang) -> &'static [&'static str; 6] {
+    match lang {
+        Lang::Ja => &PLC_IO_PROJECT_COLUMNS,
+        Lang::En => &PLC_IO_PROJECT_COLUMNS_EN,
+    }
+}
 
 /// 入力モジュールのシンボルidの接頭辞。
 pub const PLC_DI_PREFIX: &str = "plc_di_";
@@ -410,7 +444,7 @@ pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     for (points, module_ref) in plc_points_of(project, &refs).into_iter().zip(refs) {
         let label = if duplicates.contains(&module_ref) {
-            format!("{module_ref} (重複)")
+            format!("{module_ref} {}", project.lang.pick("(重複)", "(duplicate)"))
         } else {
             module_ref.clone()
         };
@@ -425,7 +459,7 @@ pub fn plc_io_rows(project: &Project) -> Vec<Vec<String>> {
 
 /// I/OレポートのCSV。見出しは [`PLC_IO_PROJECT_COLUMNS`]。
 pub fn plc_io_csv(project: &Project) -> String {
-    let mut out = PLC_IO_PROJECT_COLUMNS.join(",");
+    let mut out = plc_io_project_columns(project.lang).join(",");
     out.push('\n');
     for row in plc_io_rows(project) {
         out.push_str(&csv_row(&row));
@@ -439,7 +473,7 @@ pub fn plc_io_csv(project: &Project) -> String {
 /// 接続先・線番は図面が正なので**入れない**。この形のまま
 /// [`parse_assignments_csv`] で読み戻せる (Excelで信号名を一括入力する実務フロー)。
 pub fn assignments_csv(project: &Project, module_ref: &str) -> String {
-    let mut out = PLC_ASSIGNMENT_COLUMNS.join(",");
+    let mut out = plc_assignment_columns(project.lang).join(",");
     out.push('\n');
     for a in project
         .plc_assignments
@@ -553,7 +587,7 @@ pub fn parse_assignments_csv(text: &str, module_ref: &str) -> Result<Vec<PlcAssi
     // Excelが書くUTF-8のBOMは読み飛ばす (見出し行の判定に混ざらないように)
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     for (line, cells) in split_csv_records(text)? {
-        if line == 1 && cells.first().map(|c| c.trim()) == Some(PLC_ASSIGNMENT_COLUMNS[0]) {
+        if line == 1 && cells.first().map(|c| c.trim()).is_some_and(|c| c == PLC_ASSIGNMENT_COLUMNS[0] || c == PLC_ASSIGNMENT_COLUMNS_EN[0]) {
             continue; // 見出し行
         }
         if cells.len() != PLC_ASSIGNMENT_COLUMNS.len() {
@@ -2304,6 +2338,16 @@ mod tests {
         add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
         project.plc_assignments = vec![assignment("PLC1", "X0", "起動押釦", "")];
         assert_eq!(plc_io_rows(&project)[0][0], "PLC1 (重複)");
+    }
+
+    /// The mark of a duplicated module reference is written in the language of the report.
+    /// 重複の表示は、帳票の言語で書く。
+    #[test]
+    fn the_duplicate_mark_follows_the_language() {
+        let (mut project, _) = project_with_module(16);
+        add_module_on_new_sheet(&mut project, "plc_di_16p", "PLC1");
+        project.plc_assignments = vec![assignment("PLC1", "X0", "Start", "")];
+        assert_eq!(plc_io_rows(&project.shown_in(Lang::En))[0][0], "PLC1 (duplicate)");
     }
 
     /// 16点のモジュールを11ラングのページ2枚に分けて生成し、その前に空のシートを1枚挟んだ図面。

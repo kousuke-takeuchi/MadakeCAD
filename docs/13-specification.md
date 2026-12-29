@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**8012 specification clauses** across 6 areas.
+**8034 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -1325,6 +1325,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Pieces of one module that cover different points are not duplicates. <sub>`pieces_of_one_module_are_not_duplicates`</sub>
 - The module on a generated I/O page is the same module as the one already placed, not a duplicate. <sub>`a_generated_page_is_not_a_duplicate_of_the_placed_module`</sub>
 - The I/O report marks the module name of every row whose reference is used by two modules. <sub>`the_io_report_marks_a_duplicated_module_reference`</sub>
+- The mark of a duplicated module reference is written in the language of the report. <sub>`the_duplicate_mark_follows_the_language`</sub>
 - Moving a generated page updates the sheet numbers written in the continuation notes of a split module. <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
 - Removing a sheet in front of the generated pages updates the continuation numbers, and undo puts the old numbers back. <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
 - A continuation note that the user rewrote is left as it is when sheets move. <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
@@ -1645,6 +1646,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A part number the catalog does not know keeps its BOM row; only the catalog columns stay empty. <sub>`a_part_missing_from_the_catalog_keeps_its_row_with_empty_catalog_columns`</sub>
 - A wire's unit price is per metre: the amount of a wire roll-up row is its total length in metres times the unit price. <sub>`a_wire_roll_up_row_is_priced_per_metre`</sub>
 - When at least one row has a price, the BOM ends with one total row per currency, and says how many rows were left out for having no price. <sub>`the_bom_ends_with_a_total_per_currency_noting_rows_without_a_price`</sub>
+- The English total row counts unpriced rows with the right singular and plural. <sub>`the_english_total_note_uses_singular_and_plural`</sub>
+- A part number typed as the English word for "unassigned" is an ordinary part number in Japanese reports. <sub>`the_english_unassigned_word_is_an_ordinary_part_number_in_japanese`</sub>
 - The part numbers looked up in the parts catalog are every non-empty part number in the BOM, once each, without the "(unassigned)" wire row. <sub>`the_part_numbers_to_look_up_skip_blanks_and_the_unassigned_wire_row`</sub>
 - The BOM CSV has the same eleven columns as the BOM drawing sheet, with the catalog columns filled in. <sub>`the_bom_csv_carries_the_catalog_columns`</sub>
 - Terminal block accessories appear in the BOM as one row per part number with how many are used, listing the terminal blocks that use them, after the wire roll-up rows. <sub>`bom_counts_terminal_accessories_by_part_number`</sub>
@@ -2873,6 +2876,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### wire_legend
 
 - A run-cable breakout wire is counted under its core's colour and the cable's gauge, so it adds no blank row. <sub>`a_breakout_wire_adds_no_blank_row`</sub>
+- In English a legend row shows the standard colour's name, on every row of that colour, and a typed colour as typed. <sub>`english_rows_translate_only_standard_colours`</sub>
+- The column headings of both legends fit their columns in Japanese and in English. <sub>`legend_headings_fit_their_columns`</sub>
 - The netlist of a sheet is the same before and after a legend block is placed on it: the block carries no electrical meaning. <sub>`a_legend_block_does_not_appear_in_the_netlist`</sub>
 - Placing a legend block raises no verification diagnostic of its own, and leaves the sheet's other diagnostics untouched. <sub>`a_legend_block_raises_no_verification_diagnostic`</sub>
 - The BOM is the same before and after a legend block is placed: it is not a component and it adds no wire length. <sub>`a_legend_block_does_not_change_the_bom`</sub>
@@ -2958,6 +2963,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A sheet that has no annotation text height set keeps the 2.0mm notes it has always had. <sub>`a_sheet_without_a_setting_keeps_the_default_note_height`</sub>
 - Setting the sheet's annotation text height to 1.4mm draws the wire notes at exactly that height. <sub>`the_sheet_setting_is_the_wire_note_height`</sub>
 - Smaller annotation text also moves the note closer to its wire, so a row of wires 5mm apart stays readable. <sub>`smaller_annotation_text_moves_the_note_closer_to_the_wire`</sub>
+- In English only the standard colours are translated: a colour the user typed as 青 stays as typed, also in joined colours. <sub>`a_colour_typed_in_japanese_is_not_translated`</sub>
 - On a bent wire the note is placed on the longest straight run, where there is room to read it. <sub>`note_is_placed_on_the_longest_straight_run`</sub>
 
 ### Wire part numbers (colour + gauge table)
@@ -4086,6 +4092,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The load table and the protection table are written as CSV and as framed pages, even with nothing to list. <sub>`the_protection_reports_have_csv_and_pages`</sub>
 - The two reports are named load-table and protection-table in requests, and are not part of the default PDF book. <sub>`the_protection_reports_are_requested_by_name`</sub>
 - On the framed page a long reason continues on the rows below, so all of it can be read, and no heading is cut. <sub>`long_reasons_continue_on_the_rows_below`</sub>
+- In English a long reason is continued between words, and the kind of a protective device is shown in full. <sub>`english_text_breaks_between_words`</sub>
 
 ### raster
 
@@ -4196,6 +4203,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### english_output
 
 - No Japanese is left in verification, terminal check and simulation results asked for in English, for the sample drawings and broken copies of them. <sub>`verification_and_simulation_texts_have_no_japanese`</sub>
+- Reports (CSV and pages), the cover sheet, and the SVG and DXF drawings produced in English contain no Japanese except what the user typed, for the sample drawings and broken copies of them. <sub>`reports_and_drawings_have_no_japanese`</sub>
+- On the English report pages no column heading is cut, for every report and the cover, also with the end treatment columns. <sub>`english_headings_are_not_cut`</sub>
+
+### japanese_output_golden
+
+- Reports and drawings of the sample files, produced without choosing a language, stay byte for byte the same Japanese output. <sub>`japanese_output_of_the_samples_does_not_change`</sub>
 
 ### migration
 
@@ -4626,6 +4639,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes. <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 - GET /api/v1/verify with lang=en returns the messages in English, and without lang in Japanese, with the same codes. <sub>`verify_returns_english_messages_when_asked`</sub>
+- POST /api/v1/export/report with lang=en writes the CSV headings in English, and without lang in Japanese, also after the Japanese one was cached. <sub>`export_report_writes_english_headings_when_asked`</sub>
+- POST /api/v1/export/kicad and /export/dxf with lang=en name what they left out in English, and without lang in Japanese. <sub>`export_kicad_and_dxf_explain_skipped_items_in_the_language`</sub>
 
 ### Circuit macros (REST)
 
@@ -4734,6 +4749,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### sheet_image
 
 - The sheet image is a PNG of the whole sheet at 4 px/mm by default, and a region in millimetres zooms into part of it. <sub>`the_sheet_image_is_a_png_of_the_sheet_or_a_region`</sub>
+- The sheet image is drawn in Japanese by default and in English on request, like the SVG export. <sub>`the_sheet_image_follows_the_language`</sub>
 - Backends that cannot show tool images (API and Copilot routes through the tool bridge) get a short note instead of a huge base64 string. <sub>`the_bridge_replaces_the_image_with_a_short_note`</sub>
 - The tool tells the agent to look at the drawing after editing it. <sub>`the_image_tool_tells_the_agent_to_look_after_editing`</sub>
 
@@ -5311,6 +5327,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A --terminal value is treated as an entity id only when it is spelled like a UUID; anything else is a reference designator. <sub>`uuid_shaped_values_are_recognized`</sub>
 - The report names sent for a PDF book are spelled the same as in the Link API and MCP JSON. <sub>`report_kind_json_names_match_the_link_api`</sub>
 - When the app is not running, the CLI explains it explicitly (with the port) instead of a cryptic error. <sub>`not_running_error_is_explicit`</sub>
+- Every export asks for English when --lang en is given, and names no language otherwise. <sub>`exports_send_the_chosen_language`</sub>
 
 ### Human-readable output
 
@@ -5539,6 +5556,17 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a collapsed device hides its unplaced rows too <sub>`未配置機能 (予約接点)`</sub>
 - the filter keeps devices with unplaced functions, or only fully placed ones <sub>`未配置機能 (予約接点)`</sub>
 - an unplaced row is named by its contact kind and terminals <sub>`未配置機能 (予約接点)`</sub>
+
+### drawingLang
+
+- keeps the Japanese words while the language is Japanese <sub>`drawing language`</sub>
+- draws the built-in frame labels and colour words in English <sub>`drawing language`</sub>
+- leaves a user-made frame and unknown words as written <sub>`drawing language`</sub>
+- does not translate a typed wire color that equals a built-in word <sub>`drawing language`</sub>
+- translates only standard colors in the wire legend <sub>`drawing language`</sub>
+- has the same word lists as the exports <sub>`drawing language`</sub>
+- titles the English reports with the names shown in the app <sub>`drawing language`</sub>
+- redraws every canvas that shows drawing words when the language changes <sub>`drawing language`</sub>
 
 ### dynamicSymbol
 

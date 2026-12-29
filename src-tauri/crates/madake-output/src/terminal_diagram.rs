@@ -9,6 +9,7 @@
 //! 行データは [`madake_base::terminal_chart::terminal_chart`] がただ1つの情報源で、ここは描画だけを行う。
 //! 用紙・図枠・表題欄は帳票ページ ([`crate::report_sheet`]) と共通。
 
+use madake_base::Lang;
 use madake_base::model::{EntityId, Project};
 use crate::report_sheet::{
     body_bottom, fit_text, page_open, report_title_block, table_top, text_width, ReportKind,
@@ -59,6 +60,10 @@ pub const INSIDE_CAPTION: &str = "内部側 (盤内)";
 pub const SPARE_NOTE: &str = "(予備)";
 /// ジャンパに添える注記。
 pub const JUMPER_NOTE: &str = "サドルジャンパ";
+const OUTSIDE_CAPTION_EN: &str = "External side (outside the panel)";
+const INSIDE_CAPTION_EN: &str = "Internal side (inside the panel)";
+const SPARE_NOTE_EN: &str = "(spare)";
+const JUMPER_NOTE_EN: &str = "Saddle jumper";
 
 /// 端子ストリップの中心X (mm)。
 fn center_x() -> f64 {
@@ -218,10 +223,10 @@ impl Side {
         !self.wire(row).is_empty() || !self.target(row).is_empty()
     }
 
-    fn caption(self) -> &'static str {
+    fn caption(self, lang: Lang) -> &'static str {
         match self {
-            Side::Outside => OUTSIDE_CAPTION,
-            Side::Inside => INSIDE_CAPTION,
+            Side::Outside => lang.pick(OUTSIDE_CAPTION, OUTSIDE_CAPTION_EN),
+            Side::Inside => lang.pick(INSIDE_CAPTION, INSIDE_CAPTION_EN),
         }
     }
 }
@@ -235,7 +240,7 @@ pub fn terminal_diagram_svg(project: &Project, tb_id: EntityId) -> Vec<String> {
 
 fn diagram_pages(project: &Project, chart: TerminalChart) -> Vec<String> {
     let meta = ReportMeta::from_project(project);
-    let base = format!("{} {}", ReportKind::TerminalDiagram.title(), chart.reference);
+    let base = format!("{} {}", ReportKind::TerminalDiagram.title_in(project.lang), chart.reference);
     let per_page = terminals_per_page();
     let chunks: Vec<&[TerminalRow]> = if chart.rows.is_empty() {
         vec![&[]]
@@ -256,19 +261,22 @@ fn diagram_pages(project: &Project, chart: TerminalChart) -> Vec<String> {
             let title = match (total, span) {
                 (1, _) | (_, (None, _)) | (_, (_, None)) => base.clone(),
                 (_, (Some(min), Some(max))) => {
-                    format!("{base} (端子 {}〜{})", min.terminal, max.terminal)
+                    match project.lang {
+                        Lang::Ja => format!("{base} (端子 {}〜{})", min.terminal, max.terminal),
+                        Lang::En => format!("{base} (terminals {} to {})", min.terminal, max.terminal),
+                    }
                 }
             };
             // 段の列はページをまたいで同じ並びになるよう、チャート全体から決める
             let levels = levels_of(&chart.rows);
             let mut out = page_open(&title);
-            draw_captions(&mut out, &levels);
-            draw_strip(&mut out, rows, &levels);
+            draw_captions(&mut out, &levels, project.lang);
+            draw_strip(&mut out, rows, &levels, project.lang);
             for side in [Side::Outside, Side::Inside] {
                 draw_side(&mut out, rows, side, &levels);
                 draw_brackets(&mut out, rows, side);
             }
-            draw_jumpers(&mut out, rows, &chart.jumpers, &levels);
+            draw_jumpers(&mut out, rows, &chart.jumpers, &levels, project.lang);
             report_title_block(&mut out, &title, &meta, i + 1, total);
             out.push_str("</svg>\n");
             out
@@ -281,11 +289,11 @@ fn diagram_pages(project: &Project, chart: TerminalChart) -> Vec<String> {
 pub fn terminal_diagrams_svg(project: &Project) -> Vec<String> {
     let ids = terminal_block_ids(project);
     if ids.is_empty() {
-        let mut out = page_open(ReportKind::TerminalDiagram.title());
-        draw_captions(&mut out, &[]);
+        let mut out = page_open(ReportKind::TerminalDiagram.title_in(project.lang));
+        draw_captions(&mut out, &[], project.lang);
         report_title_block(
             &mut out,
-            ReportKind::TerminalDiagram.title(),
+            ReportKind::TerminalDiagram.title_in(project.lang),
             &ReportMeta::from_project(project),
             1,
             1,
@@ -301,7 +309,7 @@ pub fn terminal_diagrams_svg(project: &Project) -> Vec<String> {
 }
 
 /// 左右の見出し (外部側 / 内部側) と、多段端子台なら段の列の見出し (段記号)。
-fn draw_captions(out: &mut String, levels: &[String]) {
+fn draw_captions(out: &mut String, levels: &[String], lang: Lang) {
     for side in [Side::Outside, Side::Inside] {
         text_el(
             out,
@@ -310,7 +318,7 @@ fn draw_captions(out: &mut String, levels: &[String]) {
             CAPTION_FONT,
             "#000",
             side.anchor(),
-            side.caption(),
+            side.caption(lang),
         );
     }
     // 段を列で表すので、どの列がどの段かを列の真上に書く (単段の端子台には付けない)
@@ -330,7 +338,7 @@ fn draw_captions(out: &mut String, levels: &[String]) {
 
 /// 端子ストリップ (端子番号入りの箱を縦に積む)。多段端子台では段ごとの列に置く。
 /// 予備端子は薄塗り+注記。
-fn draw_strip(out: &mut String, rows: &[TerminalRow], levels: &[String]) {
+fn draw_strip(out: &mut String, rows: &[TerminalRow], levels: &[String], lang: Lang) {
     for (k, row) in rows.iter().enumerate() {
         let y = row_y(k);
         let (left, w) = box_cell(levels, row);
@@ -361,7 +369,7 @@ fn draw_strip(out: &mut String, rows: &[TerminalRow], levels: &[String]) {
                 NOTE_FONT,
                 NOTE_FILL,
                 "end",
-                SPARE_NOTE,
+                lang.pick(SPARE_NOTE, SPARE_NOTE_EN),
             );
         }
     }
@@ -471,7 +479,7 @@ fn draw_jumpers(
     out: &mut String,
     rows: &[TerminalRow],
     jumpers: &[(String, String)],
-    levels: &[String],
+    levels: &[String], lang: Lang,
 ) {
     let index = |no: &str| rows.iter().position(|r| r.terminal == no);
     // 段レーンの帯の一番左のレーン。注記はその左に (右揃えで) 添えるので、
@@ -504,7 +512,7 @@ fn draw_jumpers(
                 NOTE_FONT,
                 NOTE_FILL,
                 anchor,
-                JUMPER_NOTE,
+                lang.pick(JUMPER_NOTE, JUMPER_NOTE_EN),
             );
             noted.push(x);
         }

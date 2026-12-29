@@ -1982,8 +1982,8 @@ msgid "端子台の一覧を表示する"
 msgstr "Show the list of terminal strips"
 
 #: how-to/automation/cli
-msgid "表示の言語を指定します。英語で表示する場合は `en` を指定します。"
-msgstr "Selects the display language. Specify `en` to display English."
+msgid "表示と書き出すファイルの言語を指定します。英語にする場合は `en` を指定します。"
+msgstr "Specifies the language of the display and of exported files. Specify `en` for English."
 
 #: how-to/automation/cli
 msgid "部品DBを検索する"
@@ -3681,7 +3681,7 @@ msgstr "This is an example of starting from source code for development (macOS, 
 #: how-to/automation/index how-to/automation/mcp how-to/reports/plc-io
 #: how-to/reports/xref-table
 msgid "接続先"
-msgstr "Connection target"
+msgstr "Target"
 
 #: how-to/automation/index how-to/parts/register how-to/wiring/cross-reference
 msgid "方法"
@@ -9538,7 +9538,7 @@ msgstr "**Align**"
 
 #: how-to/panel/balloon
 msgid "「No」、「参照記号」、「型番」の表が配置されます。内容はシートの部品から自動で作成されます。"
-msgstr "A table with the columns \"No\", reference designation (参照記号), and part number (型番) is placed. Its content is created automatically from the parts on the sheet."
+msgstr "A table with the columns \"No\", \"Reference\" and \"Part number\" is placed. Its content is created automatically from the parts on the sheet."
 
 #: how-to/panel/balloon
 msgid "アイテム番号を付ける"
@@ -9566,7 +9566,7 @@ msgstr "Give item numbers to the parts on the panel and place a table that match
 
 #: how-to/panel/balloon
 msgid "配置した凡例表。「No」、「参照記号」、「型番」の列があります。"
-msgstr "The placed legend table. It has the columns \"No\", reference designation (参照記号), and part number (型番)."
+msgstr "The placed legend table. It has the columns \"No\", \"Reference\" and \"Part number\"."
 
 #: how-to/panel/balloon
 msgid "［バルーン採番］は、表示中のシートの全部品の番号を振り直します。部品を追加または移動したあとは、再度実行してください。"
@@ -10060,7 +10060,7 @@ msgstr "X and Y are the position of the upper left of the part outline (mm on th
 
 #: how-to/panel/reports
 msgid "アイテム番号、参照記号、型番、X、Y、レール"
-msgstr "Item number (アイテム番号), reference designation (参照記号), part number (型番), X, Y, rail (レール)"
+msgstr "Item number, reference designation, part number, X, Y, rail"
 
 #: how-to/panel/reports
 msgid "帳票の内容"
@@ -10068,7 +10068,7 @@ msgstr "Report contents"
 
 #: how-to/panel/reports
 msgid "盤、機器、型番、端子、線番、行き先、線色、線径sq（CSVの列）"
-msgstr "Panel (盤), device (機器), part number (型番), terminal (端子), wire number (線番), destination (行き先), wire color (線色), wire size sq (線径sq) (CSV columns)"
+msgstr "Panel, device, part number, terminal, wire number, destination, wire color, wire size (sq) (CSV columns)"
 
 #: how-to/panel/reports
 msgid "盤の帳票を書き出す"
@@ -11445,13 +11445,13 @@ msgid ""
 "X0,手動送り,\n"
 "X1,リセット,盤面\n"
 msgstr ""
-"アドレス,信号名,コメント\n"
+"Address,Signal name,Comment\n"
 "X0,Manual feed,\n"
 "X1,Reset,Panel face\n"
 
 #: how-to/plc/import-csv
 msgid "列は「アドレス」、「信号名」、「コメント」の3列です。1行目の見出しはなくても読み込めます。行の順が点の順になります。空行は読み飛ばします。"
-msgstr "There are three columns: address (アドレス), signal name (信号名) and comment (コメント). The file can be imported without a heading in the first row. The order of rows is the order of points. Empty rows are skipped."
+msgstr "There are three columns: address, signal name and comment. The file can be imported without a heading in the first row. The order of rows is the order of points. Empty rows are skipped."
 
 #: how-to/plc/import-csv
 msgid "割付表の左下にある［CSV読み込み…］のボタン。"
@@ -11746,16 +11746,16 @@ msgid "シンボルに設定した型番または値"
 msgstr "Part number or value set on the symbol"
 
 #: how-to/reports/bom
-msgid "シンボルの日本語名。日本語名がないシンボルは英語名、定義が見つからないシンボルはアプリ内部の名前を出力します。電線、ケーブル、端子台付属品の行はその種類"
-msgstr "Japanese name of the symbol. The English name is written for symbols without a Japanese name, and the internal name in the app for symbols whose definition is not found. Rows for wires, cables and terminal strip accessories show their kind"
+msgid "シンボルの名前。表示言語が日本語の場合は日本語名、それ以外の場合は英語名です。その名前がないシンボルはもう一方の名前、定義が見つからないシンボルはアプリ内部の名前を出力します。電線、ケーブル、端子台付属品の行はその種類"
+msgstr "Name of the symbol: the Japanese name when the display language is Japanese, and the English name otherwise. The other name is written for symbols without that name, and the internal name in the app for symbols whose definition is not found. Rows for wires, cables and terminal strip accessories show their kind"
 
 #: how-to/reports/bom
 msgid "メーカ"
-msgstr "Manufacturer (メーカ)"
+msgstr "Manufacturer"
 
 #: how-to/reports/bom
 msgid "単価"
-msgstr "Unit price (単価)"
+msgstr "Unit price"
 
 #: how-to/reports/bom
 msgid "単価の通貨"
@@ -11795,7 +11795,7 @@ msgstr "Reference designations of the parts grouped in the same row, in number o
 
 #: how-to/reports/bom
 msgid "品名"
-msgstr "Part name (品名)"
+msgstr "Product name"
 
 #: how-to/reports/bom
 msgid "図面のシンボルを型番ごとに集計して、部品表を書き出します。"
@@ -11823,7 +11823,7 @@ msgstr "How parts are counted"
 
 #: how-to/reports/bom
 msgid "数量"
-msgstr "Quantity (数量)"
+msgstr "Quantity"
 
 #: how-to/reports/bom
 msgid "数量と単価の積"
@@ -11839,11 +11839,11 @@ msgstr "The same number as the balloon in the panel layout. Empty for parts not 
 
 #: how-to/reports/bom
 msgid "購入先"
-msgstr "Supplier (購入先)"
+msgstr "Supplier"
 
 #: how-to/reports/bom
 msgid "通貨"
-msgstr "Currency (通貨)"
+msgstr "Currency"
 
 #: how-to/reports/bom
 msgid "部品DBで型番が一致した部品のメーカ"
@@ -11891,7 +11891,7 @@ msgstr "Export a bill of materials"
 
 #: how-to/reports/bom
 msgid "金額"
-msgstr "Amount (金額)"
+msgstr "Amount"
 
 #: how-to/reports/bom
 msgid "電源の印"
@@ -11900,7 +11900,7 @@ msgstr "Power mark"
 #: how-to/reports/bom
 #, python-brace-format
 msgid "電線は電線品番ごとに長さを合計します。品番がない配線は「(未割当)」の行にまとめます。品番がない配線のどれにも長さが入力されていない場合、この行は出力しません。ケーブルの芯の配線は、電線として数えません。端子台の付属品、ケーブル、盤の銘板の行も後ろに追加します。ケーブルは型番ごとにまとめます。すべてのケーブルに長さがある場合は合計の長さ、長さがないケーブルがある場合は本数を出力します。型番がないケーブルは出力しません。部品DBに単価がある場合は、通貨ごとの合計行を末尾に追加します。部品の登録は{doc}`/how-to/parts/index`を参照してください。"
-msgstr "For wires, the lengths are totaled for each wire part number. Wires without a part number are combined into the \"(未割当)\" (unassigned) row. If none of the wires without a part number has a length, this row is not written. Wires of cable cores are not counted as wires. Rows for terminal strip accessories, cables and panel nameplates are also added after these. Cables are grouped by part number. The total length is written if all the cables have a length, and the number of cables if some have no length. Cables without a part number are not written. If the parts database has unit prices, a total row for each currency is added at the end. To register parts, see {doc}`/how-to/parts/index`."
+msgstr "For wires, the lengths are totaled for each wire part number. Wires without a part number are combined into the \"(unassigned)\" row. If none of the wires without a part number has a length, this row is not written. Wires of cable cores are not counted as wires. Rows for terminal strip accessories, cables and panel nameplates are also added after these. Cables are grouped by part number. The total length is written if all the cables have a length, and the number of cables if some have no length. Cables without a part number are not written. If the parts database has unit prices, a total row for each currency is added at the end. To register parts, see {doc}`/how-to/parts/index`."
 
 #: how-to/reports/bom
 msgid "［帳票の生成］の画面で［帳票:］が［部品表 (BOM)］の状態。出力形式、［参照...］、［生成］に番号を付けています。"
@@ -11960,7 +11960,7 @@ msgstr "A file is created in the specified location. The status bar at the botto
 
 #: how-to/reports/bom how-to/reports/panel-placement
 msgid "アイテム番号"
-msgstr "Item number (アイテム番号)"
+msgstr "Item number"
 
 #: how-to/reports/bom how-to/reports/panel-placement
 msgid "次の出力例は、PLCモジュールの型番を架空の型番に置き換えて作成しています。"
@@ -11972,15 +11972,15 @@ msgstr "**Bill of materials (BOM)**"
 
 #: how-to/reports/cable-list
 msgid "1本のケーブルは、図が複数あっても1行です。［From機器］［To機器］［シート］には、すべての図の内容をまとめて表示します。部品表の長さも1回だけ数えます。"
-msgstr "One cable is one row even if it has multiple figures. The From device (From機器), To device (To機器) and Sheet (シート) columns show the contents of all figures together. The length in the bill of materials is also counted only once."
+msgstr "One cable is one row even if it has multiple figures. The From device, To device and Sheet columns show the contents of all figures together. The length in the bill of materials is also counted only once."
 
 #: how-to/reports/cable-list
 msgid "From機器"
-msgstr "From device (From機器)"
+msgstr "From device"
 
 #: how-to/reports/cable-list
 msgid "To機器"
-msgstr "To device (To機器)"
+msgstr "To device"
 
 #: how-to/reports/cable-list
 msgid "もう一方の端の機器"
@@ -11988,7 +11988,7 @@ msgstr "Device at the other end"
 
 #: how-to/reports/cable-list
 msgid "ケーブル"
-msgstr "Cable (ケーブル)"
+msgstr "Cable"
 
 #: how-to/reports/cable-list
 msgid "ケーブルがあるシートの名前"
@@ -12016,11 +12016,11 @@ msgstr "Export a cable list"
 
 #: how-to/reports/cable-list
 msgid "シールド"
-msgstr "Shield (シールド)"
+msgstr "Shield"
 
 #: how-to/reports/cable-list
 msgid "シールドがある場合は「あり」、接地している場合は「あり (接地)」"
-msgstr "\"Yes\" (あり) if there is a shield, and \"Yes, earthed\" (あり (接地)) if it is earthed"
+msgstr "\"Yes\" if there is a shield, and \"Yes (grounded)\" if it is grounded"
 
 #: how-to/reports/cable-list
 msgid "一方の端の機器"
@@ -12028,11 +12028,11 @@ msgstr "Device at one end"
 
 #: how-to/reports/cable-list
 msgid "予備芯"
-msgstr "Spare cores (予備芯)"
+msgstr "Spare cores"
 
 #: how-to/reports/cable-list
 msgid "使用芯"
-msgstr "Used cores (使用芯)"
+msgstr "Used cores"
 
 #: how-to/reports/cable-list
 msgid "図面に配置した多芯ケーブルを一覧にして書き出します。"
@@ -12048,7 +12048,7 @@ msgstr "Wire size of the cores"
 
 #: how-to/reports/cable-list
 msgid "芯数"
-msgstr "Cores (芯数)"
+msgstr "Cores"
 
 #: how-to/reports/cable-list
 msgid "芯数から使用芯を引いた数"
@@ -12074,12 +12074,12 @@ msgstr "The **Generate report** screen with **Report:** set to **Cable list**. T
 #: how-to/reports/cable-list how-to/reports/harness how-to/reports/wire-cut
 #: how-to/reports/wire-list
 msgid "長さm"
-msgstr "Length m (長さm)"
+msgstr "Length (m)"
 
 #: how-to/reports/cable-list how-to/reports/panel-wiring
 #: how-to/reports/wire-list
 msgid "線径sq"
-msgstr "Wire size sq (線径sq)"
+msgstr "Wire size (sq)"
 
 #: how-to/reports/cable-list reference/screen
 msgid "［ケーブル一覧］"
@@ -12107,11 +12107,11 @@ msgstr "Export both ends, the length and the end treatments of the connections f
 
 #: how-to/reports/harness
 msgid "ハーネスに入っていない接続"
-msgstr "Connections not in a harness (ハーネスに入っていない接続)"
+msgstr "Connections outside a harness"
 
 #: how-to/reports/harness
 msgid "ハーネス内の接続になっていない配線"
-msgstr "Wires in a harness that do not form a connection (ハーネス内の接続になっていない配線)"
+msgstr "Wires in a harness that are not connections"
 
 #: how-to/reports/harness
 msgid "ハーネス境界が重なる場合は、一番小さいハーネス境界の名前になります。"
@@ -12140,7 +12140,7 @@ msgstr "Harness boundaries with the same name are one harness, even if they are 
 
 #: how-to/reports/harness
 msgid "接続の配線が入るハーネス境界の名前。名前を入力していないハーネス境界は「(名前なし)」"
-msgstr "Name of the harness boundary that contains the wires of the connection. A harness boundary with no name entered is shown as \"(名前なし)\" (no name)"
+msgstr "Name of the harness boundary that contains the wires of the connection. A harness boundary with no name entered is shown as \"(unnamed)\""
 
 #: how-to/reports/harness
 msgid "接続の長さ。ケーブルの芯はケーブルの長さ。ない場合は空欄"
@@ -12152,7 +12152,7 @@ msgstr "Terminal strip jumpers are not written."
 
 #: how-to/reports/harness
 msgid "行はハーネス名、From、Toの番号の順に並びます（H2はH10より前）。「(名前なし)」の行は最後です。"
-msgstr "Rows are in the number order of harness name, From and To (H2 comes before H10). The \"(名前なし)\" (no name) rows come last."
+msgstr "Rows are in the number order of harness name, From and To (H2 comes before H10). The \"(unnamed)\" rows come last."
 
 #: how-to/reports/harness
 msgid "見本ファイルにはハーネス境界がないため、次の出力例は、制御回路を囲むハーネス境界「H1」を追加して作成しています。"
@@ -12160,7 +12160,7 @@ msgstr "The sample file has no harness boundary, so the following output example
 
 #: how-to/reports/harness
 msgid "途中で分岐する配線は、その配線を通るすべての接続がハーネスに入ります。From-To電線リストの「ハーネス」の列では、分岐した接続が空欄になる場合があります。"
-msgstr "For a wire that branches partway, all connections that pass through that wire are included in the harness. In the Harness (ハーネス) column of the From-To wire list, a branched connection may be empty."
+msgstr "For a wire that branches partway, all connections that pass through that wire are included in the harness. In the Harness column of the From-To wire list, a branched connection may be empty."
 
 #: how-to/reports/harness
 msgid "配線全体がハーネス境界の内側にある場合に、ハーネスに入ります。一部が外側に出る配線は入りません。"
@@ -12197,7 +12197,7 @@ msgstr "A file is created in the specified location. The status bar at the botto
 
 #: how-to/reports/harness how-to/reports/mark-tubes how-to/reports/wire-cut
 msgid "線色、線径sq"
-msgstr "Wire color (線色), wire size sq (線径sq)"
+msgstr "Wire color, wire size (sq)"
 
 #: how-to/reports/harness how-to/reports/mark-tubes how-to/reports/wire-cut
 #, python-brace-format
@@ -12210,7 +12210,7 @@ msgstr "For a cable core, shows \"cable name/core\""
 
 #: how-to/reports/harness how-to/reports/mark-tubes how-to/reports/wire-list
 msgid "ケーブル芯"
-msgstr "Cable core (ケーブル芯)"
+msgstr "Cable core"
 
 #: how-to/reports/harness how-to/reports/wire-cut
 msgid "同じ2つの端子をつなぐ配線が2本以上ある場合は、1本につき1行を出力します。2本目以降の配線の長さはその配線に入力した値、端末処理はルールの値です。"
@@ -12230,11 +12230,11 @@ msgstr "Number of connections without a length among the table rows"
 
 #: how-to/reports/harness how-to/reports/wire-cut
 msgid "長さ未入力"
-msgstr "Length not entered (長さ未入力)"
+msgstr "Rows without a length"
 
 #: how-to/reports/harness how-to/reports/wire-cut how-to/reports/wire-list
 msgid "From端末処理、To端末処理"
-msgstr "From end treatment (From端末処理), To end treatment (To端末処理)"
+msgstr "From end treatment, To end treatment"
 
 #: how-to/reports/harness how-to/reports/wire-cut how-to/reports/wire-list
 msgid "接続の配線があるシートの名前。複数のシートにまたがる場合は、一番前のシート"
@@ -12246,11 +12246,11 @@ msgstr "Wire number of the wire. The net label name if there is no wire number"
 
 #: how-to/reports/harness how-to/reports/wire-cut how-to/reports/wire-list
 msgid "電線品番"
-msgstr "Wire part number (電線品番)"
+msgstr "Wire part number"
 
 #: how-to/reports/harness how-to/reports/wire-list
 msgid "ハーネス"
-msgstr "Harness (ハーネス)"
+msgstr "Harness"
 
 #: how-to/reports/index
 msgid "CSVの先頭の「'」"
@@ -12387,15 +12387,15 @@ msgstr "You can switch the kind of report in **Report:** on the **Generate repor
 
 #: how-to/reports/load-table
 msgid "「未判定」の理由"
-msgstr "Reason for \"Not judged\" (未判定)"
+msgstr "Reason for \"Not judged\""
 
 #: how-to/reports/load-table
 msgid "「超過」は、電圧降下がプロジェクトの上限を超える場合です。直流の値は、検証と同じく接点を閉じた状態で計算し、降下の一番大きい状態を表示します。"
-msgstr "\"Exceeded\" (超過) means that the voltage drop is over the upper limit of the project. DC values are calculated with the contacts closed, as in verification, and the state with the largest drop is shown."
+msgstr "\"Exceeded\" means that the voltage drop is over the upper limit of the project. DC values are calculated with the contacts closed, as in verification, and the state with the largest drop is shown."
 
 #: how-to/reports/load-table
 msgid "「適合」「超過」「未判定」"
-msgstr "\"Pass\" (適合), \"Exceeded\" (超過) or \"Not judged\" (未判定)"
+msgstr "\"Pass\", \"Exceeded\" or \"Not judged\""
 
 #: how-to/reports/load-table
 msgid "シンボルの名前"
@@ -12419,7 +12419,7 @@ msgstr "Calculated current"
 
 #: how-to/reports/load-table
 msgid "計算電流(A)"
-msgstr "Calculated current (A) (計算電流(A))"
+msgstr "Calculated current (A)"
 
 #: how-to/reports/load-table
 msgid "負荷ごとの電流と電圧降下を一覧にして書き出します。"
@@ -12431,7 +12431,7 @@ msgstr "Voltage at the load terminals"
 
 #: how-to/reports/load-table
 msgid "負荷の電圧(V)"
-msgstr "Load voltage (V) (負荷の電圧(V))"
+msgstr "Load voltage (V)"
 
 #: how-to/reports/load-table
 msgid "負荷・電圧降下一覧のPDFの1ページ目。"
@@ -12451,15 +12451,15 @@ msgstr "Rated current of the part. Empty if not entered"
 
 #: how-to/reports/load-table
 msgid "長さが未入力の電線がある回路、定格電流が分からない負荷、ngspiceがない場合の直流の負荷は「未判定」です。電流が流れない負荷と、回路計算に失敗した場合の直流の負荷も「未判定」です。図面シートでは、長い理由は下の行に続けて表示します。"
-msgstr "Circuits that have wires with no length entered, loads whose rated current is unknown, and DC loads when ngspice is not available are \"Not judged\" (未判定). Loads with no current flow and DC loads for which the circuit calculation failed are also \"Not judged\". On the drawing sheet, a long reason continues on the row below."
+msgstr "Circuits that have wires with no length entered, loads whose rated current is unknown, and DC loads when ngspice is not available are \"Not judged\". Loads with no current flow and DC loads for which the circuit calculation failed are also \"Not judged\". On the drawing sheet, a long reason continues on the row below."
 
 #: how-to/reports/load-table
 msgid "電圧降下(%)"
-msgstr "Voltage drop (%) (電圧降下(%))"
+msgstr "Voltage drop (%)"
 
 #: how-to/reports/load-table
 msgid "電圧降下の判定"
-msgstr "Voltage drop judgement (電圧降下の判定)"
+msgstr "Voltage drop judgement"
 
 #: how-to/reports/load-table
 msgid "電源の電圧に対する降下の割合"
@@ -12467,7 +12467,7 @@ msgstr "Ratio of the drop to the supply voltage"
 
 #: how-to/reports/load-table
 msgid "電源方式"
-msgstr "Supply type (電源方式)"
+msgstr "Supply type"
 
 #: how-to/reports/load-table
 msgid "［帳票:］で［負荷・電圧降下一覧］を選択"
@@ -12483,11 +12483,11 @@ msgstr "The **Generate report** screen with **Load and voltage drop table** sele
 
 #: how-to/reports/load-table how-to/reports/panel-wiring
 msgid "機器"
-msgstr "Device (機器)"
+msgstr "Device"
 
 #: how-to/reports/load-table how-to/reports/protection-table
 msgid "定格電流(A)"
-msgstr "Rated current (A) (定格電流(A))"
+msgstr "Rated current (A)"
 
 #: how-to/reports/load-table how-to/reports/protection-table
 #: how-to/simulation/not-calculated how-to/simulation/ratings
@@ -12516,7 +12516,7 @@ msgstr "Export mark tube data"
 
 #: how-to/reports/mark-tubes
 msgid "個数"
-msgstr "Count (個数)"
+msgstr "Quantity"
 
 #: how-to/reports/mark-tubes
 msgid "接続のもう一方の端"
@@ -12532,7 +12532,7 @@ msgstr "The text direction is not recorded in the drawing, so it is not written.
 
 #: how-to/reports/mark-tubes
 msgid "線番なし"
-msgstr "No wire number (線番なし)"
+msgstr "Rows without a wire number"
 
 #: how-to/reports/mark-tubes
 msgid "線番もネットラベル名もない行の件数"
@@ -12568,7 +12568,7 @@ msgstr "The **Generate report** screen with **Mark tube data** selected. The rep
 
 #: how-to/reports/mark-tubes how-to/reports/panel-wiring
 msgid "行き先"
-msgstr "Destination (行き先)"
+msgstr "Destination"
 
 #: how-to/reports/mark-tubes how-to/reports/panel-wiring
 #: how-to/reports/terminal-chart how-to/symbols/sensors-valves
@@ -12578,7 +12578,7 @@ msgstr "Terminal"
 
 #: how-to/reports/mark-tubes how-to/reports/wire-cut
 msgid "接続になっていない配線"
-msgstr "Wires that do not form a connection (接続になっていない配線)"
+msgstr "Wires that are not connections"
 
 #: how-to/reports/panel-placement
 msgid "バルーンの番号"
@@ -12586,7 +12586,7 @@ msgstr "Balloon number"
 
 #: how-to/reports/panel-placement
 msgid "レール"
-msgstr "Rail (レール)"
+msgstr "Rail"
 
 #: how-to/reports/panel-placement
 msgid "整え案の比較で複製したシートの部品は、配置表に含めません。"
@@ -12606,7 +12606,7 @@ msgstr "Export a panel placement table"
 
 #: how-to/reports/panel-placement
 msgid "部品が載っているDINレール（例: レール1）。載っていない場合は空欄"
-msgstr "DIN rail that the part is mounted on (for example \"レール1\", which means rail 1). Empty if it is not on a rail"
+msgstr "DIN rail that the part is mounted on (for example Rail 1). Empty if it is not on a rail"
 
 #: how-to/reports/panel-placement
 msgid "部品の外形の左上の横位置（mm）"
@@ -12660,7 +12660,7 @@ msgstr "The column table shows the CSV columns. The CSV file has one row per con
 
 #: how-to/reports/panel-wiring
 msgid "盤"
-msgstr "Panel (盤)"
+msgstr "Panel"
 
 #: how-to/reports/panel-wiring
 msgid "盤に配置した部品ごとに、端子の線番と行き先をまとめて書き出します。"
@@ -12699,8 +12699,8 @@ msgid "配線の線径"
 msgstr "Wire size of the wire"
 
 #: how-to/reports/panel-wiring how-to/reports/wire-list
-msgid "配線の線色。標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は日本語の色名で出力します。それ以外の線色は、入力した文字のまま出力します"
-msgstr "Wire color of the wire. Standard colors are written with their Japanese color names: red (赤), black (黒), white (白), blue (青), yellow (黄), green (緑), orange (橙), purple (紫), brown (茶), gray (灰), pink (桃) and light blue (水色). Other wire colors are written as entered"
+msgid "配線の線色。標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は表示言語の色名で出力します。日本語以外の表示言語では英語の色名です。それ以外の線色は、入力した文字のまま出力します"
+msgstr "The wire color of the wire. The standard colors (red, black, white, blue, yellow, green, orange, purple, brown, gray, pink and light blue) are written by their names in the display language. Any display language other than Japanese gets the English names. Any other wire color is written as you entered it"
 
 #: how-to/reports/panel-wiring reference/screen
 msgid "［盤内配線図］"
@@ -12757,7 +12757,7 @@ msgstr "Export the cover page, all sheets and reports into one PDF."
 
 #: how-to/reports/pdf-book
 msgid "表紙のシート一覧の列は、No、シート名、図番、品名、Revです。Noはプロジェクト内の並び順の番号です。"
-msgstr "The columns of the sheet list on the cover are No, sheet name (シート名), drawing number (図番), title (品名) and Rev. No is the order number in the project."
+msgstr "The columns of the sheet list on the cover are No, sheet name, drawing number, title and Rev. No is the order number in the project."
 
 #: how-to/reports/pdf-book
 msgid "表紙（プロジェクト名、最新の改訂、シート一覧）"
@@ -12818,7 +12818,7 @@ msgstr "Export a list of the assignment tables of the PLC modules with the targe
 
 #: how-to/reports/plc-io
 msgid "PLCモジュールの参照記号。別々のモジュールが同じ参照記号を使っている場合は「(重複)」が付きます"
-msgstr "Reference designation of the PLC module. If different modules use the same reference designation, \"(重複)\" (duplicate) is added"
+msgstr "Reference designation of the PLC module. If different modules use the same reference designation, \"(duplicate)\" is added"
 
 #: how-to/reports/plc-io
 #, python-brace-format
@@ -12827,19 +12827,19 @@ msgstr "The terminal paired with it in the {doc}`From-To wire list </how-to/repo
 
 #: how-to/reports/plc-io
 msgid "アドレス"
-msgstr "Address (アドレス)"
+msgstr "Address"
 
 #: how-to/reports/plc-io
 msgid "コメント"
-msgstr "Comment (コメント)"
+msgstr "Comment"
 
 #: how-to/reports/plc-io
 msgid "モジュール"
-msgstr "Module (モジュール)"
+msgstr "Module"
 
 #: how-to/reports/plc-io
 msgid "信号名"
-msgstr "Signal name (信号名)"
+msgstr "Signal name"
 
 #: how-to/reports/plc-io
 msgid "割付表のアドレス"
@@ -12879,7 +12879,7 @@ msgstr "**PLC I/O report**"
 
 #: how-to/reports/protection-table
 msgid "「超過」と「未判定」の理由"
-msgstr "Reason for \"Exceeded\" (超過) and \"Not judged\" (未判定)"
+msgstr "Reason for \"Exceeded\" and \"Not judged\""
 
 #: how-to/reports/protection-table
 msgid "「電気特性」の「種類」"
@@ -12904,7 +12904,7 @@ msgstr "Ampacity of the thinnest wire (value with the derating factor applied)"
 
 #: how-to/reports/protection-table
 msgid "保護する電線"
-msgstr "Protected wires (保護する電線)"
+msgstr "Protected wires"
 
 #: how-to/reports/protection-table
 msgid "保護機器があるシートの名前"
@@ -12932,35 +12932,35 @@ msgstr "Rated current"
 
 #: how-to/reports/protection-table
 msgid "定格電流と電線の許容電流の比較。「適合」「超過」「未判定」"
-msgstr "Comparison of the rated current with the wire ampacity: \"Pass\" (適合), \"Exceeded\" (超過) or \"Not judged\" (未判定)"
+msgstr "Comparison of the rated current with the wire ampacity: \"Pass\", \"Exceeded\" or \"Not judged\""
 
 #: how-to/reports/protection-table
 msgid "最小の太さ(sq)"
-msgstr "Smallest size (sq) (最小の太さ(sq))"
+msgstr "Smallest size (sq)"
 
 #: how-to/reports/protection-table
 msgid "最小の許容電流(A)"
-msgstr "Smallest ampacity (A) (最小の許容電流(A))"
+msgstr "Smallest ampacity (A)"
 
 #: how-to/reports/protection-table
 msgid "短絡電流(kA)"
-msgstr "Short-circuit current (kA) (短絡電流(kA))"
+msgstr "Short-circuit current (kA)"
 
 #: how-to/reports/protection-table
 msgid "遮断容量(kA)"
-msgstr "Breaking capacity (kA) (遮断容量(kA))"
+msgstr "Breaking capacity (kA)"
 
 #: how-to/reports/protection-table
 msgid "遮断容量と短絡電流の比較。「適合」「超過」「未判定」。サーマルリレーは「対象外」"
-msgstr "Comparison of the breaking capacity with the short-circuit current: \"Pass\" (適合), \"Exceeded\" (超過) or \"Not judged\" (未判定). Thermal overload relays are \"Not applicable\" (対象外)"
+msgstr "Comparison of the breaking capacity with the short-circuit current: \"Pass\", \"Exceeded\" or \"Not judged\". Thermal overload relays are \"Not applicable\""
 
 #: how-to/reports/protection-table
 msgid "遮断容量の判定"
-msgstr "Breaking capacity judgement (遮断容量の判定)"
+msgstr "Breaking capacity judgement"
 
 #: how-to/reports/protection-table
 msgid "電線の判定"
-msgstr "Wire judgement (電線の判定)"
+msgstr "Wire judgement"
 
 #: how-to/reports/protection-table
 msgid "［帳票:］で［保護機器一覧］を選択"
@@ -12992,15 +12992,15 @@ msgstr "When three or more terminals are connected, the targets are only the par
 
 #: how-to/reports/terminal-chart
 msgid "ケーブルの芯がつながる端子は、ケーブルの反対側の接続先を出力します。［電線］列は芯の線色、ケーブルの線径と型番です。"
-msgstr "For a terminal connected to a cable core, the target on the other side of the cable is written. The Wire (電線) column shows the core color and the wire size and part number of the cable."
+msgstr "For a terminal connected to a cable core, the target on the other side of the cable is written. The Wire column shows the core color and the wire size and part number of the cable."
 
 #: how-to/reports/terminal-chart
 msgid "内部側"
-msgstr "Internal side (内部側)"
+msgstr "Internal side"
 
 #: how-to/reports/terminal-chart
 msgid "外部側"
-msgstr "External side (外部側)"
+msgstr "External side"
 
 #: how-to/reports/terminal-chart
 msgid "多段端子台の段（a、b、c）。1段の端子台は空欄"
@@ -13052,8 +13052,8 @@ msgid "端子自身は接続先に出力しません。"
 msgstr "The terminal itself is not written as a target."
 
 #: how-to/reports/terminal-chart
-msgid "線色、線径、電線品番。線色は、標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は日本語の色名で出力します。それ以外の線色は、入力した文字のまま出力します"
-msgstr "Wire color, wire size and wire part number. Standard wire colors are written with their Japanese color names: red (赤), black (黒), white (白), blue (青), yellow (黄), green (緑), orange (橙), purple (紫), brown (茶), gray (灰), pink (桃) and light blue (水色). Other wire colors are written as entered"
+msgid "線色、線径、電線品番。線色は、標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は表示言語の色名で出力します。日本語以外の表示言語では英語の色名です。それ以外の線色は、入力した文字のまま出力します"
+msgstr "The wire color, size and wire part number. The standard colors (red, black, white, blue, yellow, green, orange, purple, brown, gray, pink and light blue) are written by their names in the display language. Any display language other than Japanese gets the English names. Any other wire color is written as you entered it"
 
 #: how-to/reports/terminal-chart
 msgid "配線がなく、ネットラベルを置いただけでつながる端子も接続先に出力します。別のシートの端子も出力します。この端子は予備端子になりません。"
@@ -13285,7 +13285,7 @@ msgstr "Export a list of the wires in the drawing to CSV or PDF."
 
 #: how-to/reports/wire-list
 msgid "嵌合相手"
-msgstr "Mate (嵌合相手)"
+msgstr "Mate"
 
 #: how-to/reports/wire-list
 msgid "接続が配線1本だけでできている場合の、その配線の長さ。ケーブルの芯はケーブルの長さ"
@@ -13306,7 +13306,7 @@ msgstr "How connections are paired"
 
 #: how-to/reports/wire-list
 msgid "接続の途中で線色、線径、品番が違う配線を使っている場合は、「赤 / 黒」のようにすべて出力し、［検証］で警告を表示します。1本の電線では配線できないため、図面の線色や線径を修正してください。分岐した接続の線色、線径、品番は、分岐した配線のものを出力します。"
-msgstr "If wires with different wire colors, wire sizes or part numbers are used partway through a connection, all values are written, as in \"赤 / 黒\" (red / black), and **Verify** shows a warning. Such a connection cannot be wired with a single wire, so correct the wire color or wire size in the drawing. For a branched connection, the wire color, wire size and part number of the branch wire are written."
+msgstr "If wires with different wire colors, wire sizes or part numbers are used partway through a connection, all values are written, as in \"Red / Black\", and **Verify** shows a warning. Such a connection cannot be wired with a single wire, so correct the wire color or wire size in the drawing. For a branched connection, the wire color, wire size and part number of the branch wire are written."
 
 #: how-to/reports/wire-list
 msgid "接続先のもう一方。接続先がない端は空欄"
@@ -13370,7 +13370,7 @@ msgstr "If you click **Wire list CSV...** on the **Import/Export** tab, you can 
 
 #: how-to/reports/wire-list reference/screen
 msgid "備考"
-msgstr "Note (備考)"
+msgstr "Note"
 
 #: how-to/reports/wire-list reference/screen
 msgid "［From-To電線リスト］"
@@ -13414,7 +13414,7 @@ msgstr "Nets with net labels of the same name are combined into one row, even if
 
 #: how-to/reports/xref-table
 msgid "所在"
-msgstr "Location (所在)"
+msgstr "Location"
 
 #: how-to/reports/xref-table
 msgid "配線がなく、ネットラベルを置いただけのピンも、同じ名前のネットの接続先に含めます。どのシートにも配線がない場合も、同じ名前のネットラベルを置いた2つ以上のピンを1行にまとめます。"
@@ -13808,6 +13808,10 @@ msgstr "The screens change to the selected language without a restart. They are 
 #: how-to/settings/language
 msgid "左側の［一般］（英語の表示では「General」）をクリックします。"
 msgstr "Click **General** on the left."
+
+#: how-to/settings/language
+msgid "帳票の見出し、同梱の図枠の見出し、標準の線色の名前も、表示言語で表示し、出力します。CSV、PDF、SVG、DXFが対象です。中国語、スペイン語、フランス語、ドイツ語では英語です。利用者が作った図枠の見出しは、登録した文字のまま出力します。標準の色名を使わずに「青」などの文字で設定した線色は、設定した文字のまま出力します。"
+msgstr "Report headings, the labels of the built-in drawing frames and the names of the standard wire colors are also displayed and exported in the display language. This applies to CSV, PDF, SVG and DXF. For Chinese, Spanish, French and German they are in English. The labels of a frame that you made are written as you saved them. A wire color set as other text, such as a Japanese color name, is written as it was set."
 
 #: how-to/settings/language
 msgid "日本語"
@@ -22052,8 +22056,8 @@ msgid "DXFだけで使えます。既定は名前に `WIRE` を含むレイヤ�
 msgstr "Can be used only with DXF. The default is the layers whose names contain `WIRE`."
 
 #: reference/cli-commands
-msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`--json` の出力と終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
-msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. The `--json` output and the exit codes do not change. The messages quoted on this page are the Japanese ones."
+msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`madake export` で書き出す帳票と図面では、見出しと標準の線色の名前が英語になります。`--json` を付けた場合は、出力も書き出すファイルも日本語のままです。終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
+msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. In the reports and drawings that `madake export` writes, the headings and the names of the standard wire colors are in English. With `--json`, the output and the exported files stay in Japanese. Exit codes do not change. The display texts quoted on this page are the Japanese ones."
 
 #: reference/cli-commands
 msgid "`.mdkproj`、`.kicad_sch`、`.dxf` のファイルです（必須）。"
@@ -22477,8 +22481,8 @@ msgid "行の順は図面の内容だけで決まります。配線とケーブ�
 msgstr "The order of the rows depends only on the content of the drawing. The connections of wires and cable cores (in the order traced from the first terminal in reading order) are followed by the jumpers of terminal strips and the internal connections of mated connectors. Data with no connection is in the order of terminal numbers."
 
 #: reference/cli-commands
-msgid "表示の言語を指定します。`ja`は日本語、`en`は英語です。"
-msgstr "Selects the display language. `ja` is Japanese and `en` is English."
+msgid "表示と書き出すファイルの言語を指定します。`ja`は日本語、`en`は英語です。"
+msgstr "Specifies the language of the display and of exported files. `ja` is Japanese and `en` is English."
 
 #: reference/cli-commands
 msgid "計算ケースです。既定はなしです。"

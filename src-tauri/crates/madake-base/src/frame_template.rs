@@ -51,6 +51,22 @@ const BUNDLED: &[&str] = &[
     include_str!("../../../resources/frame_templates/jis-a4-portrait.json"),
 ];
 
+/// 同梱の図枠の見出し (日本語, 英語)。
+const BUILTIN_LABELS_EN: [(&str, &str); 4] =
+    [("図番", "Drawing no."), ("品名", "Title"), ("尺度", "Scale"), ("設計", "Designed")];
+/// 同梱の図枠の、見出しを含むバインド (日本語, 英語)。
+const BUILTIN_BINDS_EN: [(&str, &str); 2] = [
+    ("{scale}    日付 {date}", "{scale}    Date {date}"),
+    (
+        "{title_block.designed}  製図 {title_block.drawn}  検図 {title_block.checked}  承認 {approver}",
+        "{title_block.designed}  Drawn {title_block.drawn}  Checked {title_block.checked}  Approved {approver}",
+    ),
+];
+
+fn builtin_label_en(labels: &[(&str, &str)], ja: &str) -> Option<String> {
+    labels.iter().find(|(j, _)| *j == ja).map(|(_, en)| en.to_string())
+}
+
 /// 大文字の高さ ÷ フォントサイズ (`text_size_is: cap` の換算)。
 pub const CAP_HEIGHT_RATIO: f64 = 0.72;
 /// 複数行の文字の行送り ÷ フォントサイズ。
@@ -471,6 +487,27 @@ impl FrameTemplate {
         }
     }
 
+    /// 同梱の図枠の見出しを `lang` にする。利用者が作った図枠と、同梱と違う文字列は変えない。
+    pub fn localize(&mut self, lang: crate::lang::Lang) {
+        if !self.builtin || lang == crate::lang::Lang::Ja {
+            return;
+        }
+        for cell in &mut self.title_block.cells {
+            let text = cell.text.as_deref().and_then(|t| builtin_label_en(&BUILTIN_LABELS_EN, t));
+            let bind = cell.bind.as_deref().and_then(|b| builtin_label_en(&BUILTIN_BINDS_EN, b));
+            if text.is_some() || bind.is_some() {
+                // 英語は日本語より長いので、欄に収まるように文字を縮める
+                cell.fit = true;
+            }
+            if let Some(text) = text {
+                cell.text = Some(text);
+            }
+            if let Some(bind) = bind {
+                cell.bind = Some(bind);
+            }
+        }
+    }
+
     /// 改訂欄の列。`columns`が無ければ従来の4列 (記号/日付/内容/承認)。
     pub fn revision_columns(&self) -> Vec<RevisionColumn> {
         if let Some(cols) = &self.revision_block.columns {
@@ -871,7 +908,18 @@ pub fn for_project(project: &Project) -> FrameTemplate {
 /// シートを描く図枠テンプレート。シート自身の指定 ([`Sheet::frame_template`]) があればそれ、
 /// 無ければプロジェクトの図枠 ([`for_project`])。知らない名前は既定の図枠へ落とす。
 pub fn for_sheet(project: &Project, sheet: &Sheet) -> FrameTemplate {
-    resolve(sheet.frame_template.as_deref().or(project.frame_template.as_deref()))
+    let mut template = resolve(sheet.frame_template.as_deref().or(project.frame_template.as_deref()));
+    template.localize(project.lang);
+    template
+}
+
+/// 図枠を指定しないで描くときの既定の図枠 (`lang` の見出し)。
+pub fn default_template_in(lang: crate::lang::Lang) -> std::borrow::Cow<'static, FrameTemplate> {
+    let mut template = std::borrow::Cow::Borrowed(default_template());
+    if lang != crate::lang::Lang::Ja {
+        template.to_mut().localize(lang);
+    }
+    template
 }
 
 /// ロゴ画像のMIME型 (拡張子で決める。大文字小文字は区別しない)。知らない拡張子はNone。

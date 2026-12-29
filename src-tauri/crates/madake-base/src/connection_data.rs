@@ -55,7 +55,21 @@ impl EndKind {
 impl EndTreatment {
     /// 帳票に書く表記 (`棒端子 型番 8mm`)。
     pub fn text(&self) -> String {
-        let mut out = self.kind.label_ja().to_string();
+        self.text_in(crate::lang::Lang::Ja)
+    }
+
+    /// [`Self::text`] の、言語を指定する版。型番は入力のまま。
+    pub fn text_in(&self, lang: crate::lang::Lang) -> String {
+        let en = match self.kind {
+            EndKind::None => "None",
+            EndKind::Ferrule => "Ferrule",
+            EndKind::TwinFerrule => "Twin ferrule",
+            EndKind::Ring => "Ring terminal",
+            EndKind::Fork => "Fork terminal",
+            EndKind::Pin => "Pin terminal",
+            EndKind::Other => "Other",
+        };
+        let mut out = lang.pick(self.kind.label_ja(), en).to_string();
         if !self.part_no.trim().is_empty() {
             out.push(' ');
             out.push_str(self.part_no.trim());
@@ -706,7 +720,7 @@ fn ruled_treatment<'a>(project: &'a Project, table: &ConnectionTable, data: &Wir
 
 /// 接続の記録を持たない電線 (同じ端子間の2本目の配線など) の端末処理の表記。
 pub(crate) fn ruled_treatment_text(project: &Project, table: &ConnectionTable, data: &WireData, end: usize) -> String {
-    ruled_treatment(project, table, data, end).map(EndTreatment::text).unwrap_or_default()
+    ruled_treatment(project, table, data, end).map(|t| t.text_in(project.lang)).unwrap_or_default()
 }
 
 /// 電線リストの端末処理の表記 (From, To)。接続ごと。1つも無ければ空の一覧。
@@ -720,7 +734,7 @@ pub(crate) fn treatment_texts(project: &Project, table: &ConnectionTable) -> Vec
     let out: Vec<[String; 2]> = data
         .into_iter()
         .enumerate()
-        .map(|(i, d)| treatments(project, table, i, d).map(|e| e.map(|e| e.treatment.text()).unwrap_or_default()))
+        .map(|(i, d)| treatments(project, table, i, d).map(|e| e.map(|e| e.treatment.text_in(project.lang)).unwrap_or_default()))
         .collect();
     match out.iter().all(|t| t[0].is_empty() && t[1].is_empty()) {
         true => Vec::new(),

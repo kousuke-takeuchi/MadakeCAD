@@ -20,6 +20,7 @@
 //! - ネットリスト・ERC・部品表・電線リストのどれにも出てこない (図形・ハーネス境界と同じ
 //!   扱い): 電気的な意味を持たない作図要素
 
+use crate::lang::Lang;
 use std::collections::BTreeMap;
 
 use crate::geometry::Point;
@@ -27,6 +28,17 @@ use crate::model::{Entity, Sheet, Wire, WireLegend, WirePart};
 
 /// 凡例ブロックの列見出し。
 pub const LEGEND_COLUMNS: [&str; 4] = ["線色", "sq", "電線品番", "使用長 m"];
+
+/// [`LEGEND_COLUMNS`] の英語。
+const LEGEND_COLUMNS_EN: [&str; 4] = ["Wire color", "sq", "Wire part number", "Length (m)"];
+
+/// `lang` の列見出し ([`LEGEND_COLUMNS`] と同じ並び)。
+pub fn legend_columns(lang: Lang) -> &'static [&'static str; 4] {
+    match lang {
+        Lang::Ja => &LEGEND_COLUMNS,
+        Lang::En => &LEGEND_COLUMNS_EN,
+    }
+}
 /// 列幅 (mm)。合計が表の幅。
 pub const LEGEND_COL_W: [f64; 4] = [24.0, 14.0, 30.0, 22.0];
 /// 行の高さ (mm)。列見出しの行も同じ高さ。
@@ -57,11 +69,17 @@ pub fn legend_rows_with(sheet: &Sheet, wire_parts: &[WirePart]) -> Vec<Vec<Strin
     // 実際のsq値(表示前の浮動小数)も別に持っておく
     let mut totals: BTreeMap<(String, String, String), f64> = BTreeMap::new();
     let mut sq_values: BTreeMap<String, f64> = BTreeMap::new();
+    // 英語で書く色名。標準の線色 (`blue`) と、利用者が入力した同じ色 (`青`) が1行にまとまるときは標準の線色の名前にする
+    let mut shown: BTreeMap<String, String> = BTreeMap::new();
     for w in wires(sheet) {
         // 区間ケーブルの分岐の配線は芯の線色・ケーブルの線径・型番で数える (空の行を作らない)
         let w = &crate::cable::effective_wire(sheet, w);
         // 図面へ印字する色名にそろえてからまとめる (配線注記と同じ表記。`red`と`赤`は同じ行)
         let color = crate::wire_note::color_display(&w.color);
+        let name = crate::wire_note::color_shown(&w.color, sheet.lang);
+        if name != color || !shown.contains_key(&color) {
+            shown.insert(color.clone(), name);
+        }
         let sq_text = crate::reports::fmt_num(w.sq);
         sq_values.insert(sq_text.clone(), w.sq);
         let part_no = crate::wire_parts::wire_part_number_in(wire_parts, w).unwrap_or_default();
@@ -84,7 +102,7 @@ pub fn legend_rows_with(sheet: &Sheet, wire_parts: &[WirePart]) -> Vec<Vec<Strin
             .then(a.3.cmp(&b.3))
     });
     rows.into_iter()
-        .map(|(color, sq_text, _sq, part_no, total_text)| vec![color, sq_text, part_no, total_text])
+        .map(|(color, sq_text, _sq, part_no, total_text)| vec![shown.get(&color).cloned().unwrap_or(color), sq_text, part_no, total_text])
         .collect()
 }
 
@@ -148,6 +166,32 @@ mod tests {
         let rows = legend_rows_with(&sheet, &[]);
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0][0].as_str(), rows[0][1].as_str()), ("緑", "0.2"));
+    }
+
+    /// In English a legend row shows the standard colour's name, on every row of that colour, and a typed colour as typed.
+    /// 英語の凡例では、標準の線色はどの行でも英語の名前で、利用者が入力した線色は入力のまま表示する。
+    #[test]
+    fn english_rows_translate_only_standard_colours() {
+        let colours = |entities| {
+            let mut sheet = sheet_with(entities);
+            sheet.lang = Lang::En;
+            legend_rows_with(&sheet, &[]).into_iter().map(|r| r[0].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(colours(vec![wire("青", 0.5, None, None)]), ["青"]);
+        assert_eq!(colours(vec![wire("青", 0.5, None, None), wire("blue", 0.5, None, None), wire("blue", 0.75, None, None)]), ["Blue", "Blue"]);
+    }
+
+    /// The column headings of both legends fit their columns in Japanese and in English.
+    /// 電線品番凡例と盤の凡例の列見出しは、日本語でも英語でも列の幅に収まる。
+    #[test]
+    fn legend_headings_fit_their_columns() {
+        for lang in [Lang::Ja, Lang::En] {
+            let wire = legend_columns(lang).iter().zip(LEGEND_COL_W).map(|(h, w)| (*h, w, LEGEND_FONT));
+            let panel = crate::panel::legend_columns(lang).iter().zip(crate::panel::LEGEND_COL_W).map(|(h, w)| (*h, w, crate::panel::LEGEND_FONT));
+            for (heading, w, font) in wire.chain(panel) {
+                assert!(crate::geometry::text_width(heading, font) <= w - 1.0, "{heading}");
+            }
+        }
     }
 
     /// 抵抗器1個 (どこにも繋がっていないので、検証は「未接続のピン」を1件出す)。

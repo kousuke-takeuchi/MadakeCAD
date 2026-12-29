@@ -2,6 +2,7 @@
 //!
 //! 判定は検証と同じ計算から出す。値が足りず判定できないものは「未判定」と理由を載せ、「適合」にしない。
 
+use crate::lang::Lang;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -22,20 +23,45 @@ pub const PROTECTION_TABLE_COLUMNS: [&str; 12] = [
     "最小の許容電流(A)", "電線の判定", "遮断容量の判定", "理由",
 ];
 
+/// [`PROTECTION_TABLE_COLUMNS`] の英語。
+const PROTECTION_TABLE_COLUMNS_EN: [&str; 12] = ["Sheet", "Protective device", "Type", "Rated current (A)", "Breaking capacity (kA)", "Short-circuit current (kA)", "Protected wires", "Smallest size (sq)", "Smallest ampacity (A)", "Wire judgement", "Breaking capacity judgement", "Reason"];
+
+/// `lang` の列見出し ([`PROTECTION_TABLE_COLUMNS`] と同じ並び)。
+pub fn protection_table_columns(lang: Lang) -> &'static [&'static str; 12] {
+    match lang {
+        Lang::Ja => &PROTECTION_TABLE_COLUMNS,
+        Lang::En => &PROTECTION_TABLE_COLUMNS_EN,
+    }
+}
+
 pub const LOAD_TABLE_COLUMNS: [&str; 11] = [
     "シート", "機器", "名称", "電源方式", "定格電圧", "定格電流(A)", "計算電流(A)", "負荷の電圧(V)", "電圧降下(%)", "電圧降下の判定", "理由",
 ];
+
+/// [`LOAD_TABLE_COLUMNS`] の英語。
+const LOAD_TABLE_COLUMNS_EN: [&str; 11] = ["Sheet", "Device", "Name", "Supply type", "Rated voltage", "Rated current (A)", "Calculated current (A)", "Load voltage (V)", "Voltage drop (%)", "Voltage drop judgement", "Reason"];
+
+/// `lang` の列見出し ([`LOAD_TABLE_COLUMNS`] と同じ並び)。
+pub fn load_table_columns(lang: Lang) -> &'static [&'static str; 11] {
+    match lang {
+        Lang::Ja => &LOAD_TABLE_COLUMNS,
+        Lang::En => &LOAD_TABLE_COLUMNS_EN,
+    }
+}
 
 const PASS: &str = "適合";
 const EXCESS: &str = "超過";
 const NOT_JUDGED: &str = "未判定";
 const NOT_APPLICABLE: &str = "対象外";
 
-fn verdict_label(verdict: Verdict) -> &'static str {
-    match verdict {
-        Verdict::Pass => PASS,
-        Verdict::NotJudged => NOT_JUDGED,
-        Verdict::Excess => EXCESS,
+fn verdict_label(verdict: Verdict, lang: Lang) -> &'static str {
+    match (verdict, lang) {
+        (Verdict::Pass, Lang::Ja) => PASS,
+        (Verdict::Pass, Lang::En) => "Pass",
+        (Verdict::NotJudged, Lang::Ja) => NOT_JUDGED,
+        (Verdict::NotJudged, Lang::En) => "Not judged",
+        (Verdict::Excess, Lang::Ja) => EXCESS,
+        (Verdict::Excess, Lang::En) => "Exceeded",
     }
 }
 
@@ -49,13 +75,13 @@ fn optional(v: Option<f64>) -> String {
     v.map(number).unwrap_or_default()
 }
 
-fn kind_label(kind: Option<&str>) -> &str {
+fn kind_label(kind: Option<&str>, lang: Lang) -> &str {
     match kind {
-        Some("fuse") => "ヒューズ",
-        Some("mccb") => "配線用遮断器",
-        Some("mcb") => "小形遮断器",
-        Some("elcb") => "漏電遮断器",
-        Some("thermal") => "サーマルリレー",
+        Some("fuse") => lang.pick("ヒューズ", "Fuse"),
+        Some("mccb") => lang.pick("配線用遮断器", "Molded case circuit breaker"),
+        Some("mcb") => lang.pick("小形遮断器", "Miniature circuit breaker"),
+        Some("elcb") => lang.pick("漏電遮断器", "Earth leakage breaker"),
+        Some("thermal") => lang.pick("サーマルリレー", "Thermal relay"),
         Some(other) => other,
         None => "",
     }
@@ -67,6 +93,7 @@ fn sheet_names(project: &Project) -> BTreeMap<EntityId, String> {
 
 /// 保護機器ごとの1行。
 pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
+    let lang = project.lang;
     let analysis = analyze(project, true);
     let sheets = sheet_names(project);
     let mut rows: Vec<Vec<String>> = analysis
@@ -74,29 +101,32 @@ pub fn protection_table_rows(project: &Project) -> Vec<Vec<String>> {
         .iter()
         .enumerate()
         .map(|(i, g)| {
-            let mut notes: Vec<String> = g.notes.iter().map(|n| n.to_string()).collect();
-            if g.rating.is_none() && !notes.iter().any(|n| n.contains("定格電流")) {
-                notes.push("定格電流が未入力か読み取れません".into());
+            let mut notes: Vec<String> = g.notes.iter().map(|n| n.get(lang).to_string()).collect();
+            if g.rating.is_none() && !g.notes.iter().any(|n| n.contains("定格電流")) {
+                notes.push(lang.pick("定格電流が未入力か読み取れません", "Rated current is empty or cannot be read").into());
             }
             if g.wires == 0 {
-                notes.push("下流の電線をたどれません".into());
+                notes.push(lang.pick("下流の電線をたどれません", "The downstream wires cannot be traced").into());
             }
             if g.breaking_verdict == Some(Verdict::NotJudged) {
-                notes.push(analysis.breaking_note(i).into());
+                notes.push(analysis.breaking_note(i).get(lang).to_string());
             }
             vec![
                 sheets.get(&g.id).cloned().unwrap_or_default(),
                 g.reference.clone(),
-                kind_label(g.kind.as_deref()).to_string(),
+                kind_label(g.kind.as_deref(), lang).to_string(),
                 optional(g.rating),
                 optional(g.breaking_ka),
                 optional(g.short_circuit_ka),
-                format!("{}本", g.wires),
+                match lang {
+                    Lang::Ja => format!("{}本", g.wires),
+                    Lang::En => g.wires.to_string(),
+                },
                 optional(g.thinnest.map(|t| t.0)),
                 optional(g.thinnest.and_then(|t| t.1)),
-                verdict_label(g.wire_verdict).to_string(),
-                g.breaking_verdict.map_or(NOT_APPLICABLE, verdict_label).to_string(),
-                notes.join("。"),
+                verdict_label(g.wire_verdict, lang).to_string(),
+                g.breaking_verdict.map_or(lang.pick(NOT_APPLICABLE, "Not applicable"), |v| verdict_label(v, lang)).to_string(),
+                notes.join(lang.pick("。", ". ")),
             ]
         })
         .collect();
@@ -117,8 +147,9 @@ pub fn load_table_rows_with(project: &Project, exe: Option<&Path>) -> Vec<Vec<St
     );
     let sinks: BTreeMap<EntityId, &AcSink> = ac.sinks.iter().map(|sink| (sink.entity_id, sink)).collect();
     let mut reasons: BTreeMap<EntityId, Vec<&str>> = BTreeMap::new();
+    let lang = project.lang;
     for f in ac.findings.iter().filter(|f| f.code == AcCode::NotJudged) {
-        reasons.entry(f.entity_id).or_default().push(&f.message);
+        reasons.entry(f.entity_id).or_default().push(f.message.get(lang));
     }
     let dc = exe.map(|exe| crate::verify::dc_loads(project, exe));
     let mut rows = Vec::new();
@@ -136,7 +167,7 @@ pub fn load_table_rows_with(project: &Project, exe: Option<&Path>) -> Vec<Vec<St
             if !load && sink.is_none() {
                 continue;
             }
-            rows.push(load_row(&sheet.name, s, &def, coil, (sink, reasons.get(&s.id)), dc.as_ref(), limit, &opts));
+            rows.push(load_row(&sheet.name, s, &def, coil, (sink, reasons.get(&s.id)), dc.as_ref(), limit, &opts, lang));
         }
     }
     rows.sort_by(|a, b| natural_cmp(&a[1], &b[1]).then_with(|| a.cmp(b)));
@@ -153,6 +184,7 @@ fn load_row(
     dc: Option<&Result<BTreeMap<EntityId, DcLoad>, crate::lang::Text>>,
     limit: f64,
     opts: &DeckOptions,
+    lang: Lang,
 ) -> Vec<String> {
     let volts_key = if coil { "coil_v" } else { "rated_v" };
     // 値の欄は、電圧が書かれているときだけ使う (型番を定格電圧として載せない)
@@ -164,58 +196,64 @@ fn load_row(
     let mut row = vec![
         sheet.to_string(),
         if s.reference.is_empty() { def.id.clone() } else { s.reference.clone() },
-        def.name_ja.clone(),
+        match lang {
+            Lang::Ja => def.name_ja.clone(),
+            Lang::En => def.name.clone(),
+        },
         String::new(),
         rated_volts,
         optional(rated),
         String::new(),
         String::new(),
         String::new(),
-        NOT_JUDGED.to_string(),
+        lang.pick(NOT_JUDGED, "Not judged").to_string(),
         String::new(),
     ];
     if let Some(sink) = sink {
-        row[3] = "交流".into();
+        row[3] = lang.pick("交流", "AC").into();
         row[6] = optional(sink.amps);
         row[7] = optional(sink.volts.zip(sink.drop_percent).map(|(v, p)| v * (1.0 - p / 100.0)));
         row[8] = optional(sink.drop_percent);
         match sink.drop_percent {
-            Some(p) if p > limit + 1e-9 => row[9] = EXCESS.into(),
-            Some(_) if sink.amps.is_some() => row[9] = PASS.into(),
-            _ => row[10] = reasons.map(|r| r.join("。")).unwrap_or_default(),
+            Some(p) if p > limit + 1e-9 => row[9] = verdict_label(Verdict::Excess, lang).into(),
+            Some(_) if sink.amps.is_some() => row[9] = verdict_label(Verdict::Pass, lang).into(),
+            _ => row[10] = reasons.map(|r| r.join(lang.pick("。", ". "))).unwrap_or_default(),
         }
-        if row[9] == NOT_JUDGED && row[10].is_empty() {
+        if row[9] == verdict_label(Verdict::NotJudged, lang) && row[10].is_empty() {
             row[10] = if sink.amps.is_some() {
-                "同じ電源に電流の分からない負荷があるため、電圧降下は判定していません".into()
+                lang.pick("同じ電源に電流の分からない負荷があるため、電圧降下は判定していません", "Voltage drop is not judged because the same supply has a load with an unknown current").into()
             } else {
-                "電流が分からないため、電圧降下は判定していません".into()
+                lang.pick("電流が分からないため、電圧降下は判定していません", "Voltage drop is not judged because the current is unknown").into()
             };
         }
         return row;
     }
     let solved = match dc {
         None => {
-            row[10] = "直流の回路計算プログラム (ngspice) がないため、計算していません".into();
+            row[10] = lang.pick("直流の回路計算プログラム (ngspice) がないため、計算していません", "Not calculated because the DC circuit calculation program (ngspice) is not available").into();
             return row;
         }
         Some(Err(reason)) => {
-            row[10] = format!("直流の回路計算ができないため、判定していません ({reason})");
+            row[10] = match lang {
+                Lang::Ja => format!("直流の回路計算ができないため、判定していません ({})", reason.get(lang)),
+                Lang::En => format!("Not judged because the DC circuit calculation is not possible ({})", reason.get(lang)),
+            };
             return row;
         }
         Some(Ok(solved)) => solved,
     };
     let Some(dc) = solved.get(&s.id) else {
-        row[10] = "電源につながる回路として計算していません".into();
+        row[10] = lang.pick("電源につながる回路として計算していません", "Not calculated as a circuit connected to a supply").into();
         return row;
     };
-    row[3] = "直流".into();
+    row[3] = lang.pick("直流", "DC").into();
     let Some(rated) = rated else {
-        row[10] = "定格電流と消費電力が未入力のため、判定していません".into();
+        row[10] = lang.pick("定格電流と消費電力が未入力のため、判定していません", "Not judged because rated current and power consumption are empty").into();
         return row;
     };
     // 開いた回路でも計算上はわずかに流れるので、検証と同じ割合で「流れていない」とみなす
     if dc.amps < rated * crate::verify::ENERGIZED_RATIO || dc.volts.is_none() {
-        row[10] = "電流が流れていないか、電源までたどれないため、判定していません".into();
+        row[10] = lang.pick("電流が流れていないか、電源までたどれないため、判定していません", "Not judged because no current flows or the supply cannot be traced").into();
         return row;
     }
     row[6] = number(dc.amps);
@@ -224,15 +262,15 @@ fn load_row(
     match percent {
         Some(p) if p > limit + 1e-9 => {
             row[8] = number(p);
-            row[9] = EXCESS.into();
+            row[9] = verdict_label(Verdict::Excess, lang).into();
         }
-        _ if dc.gap == Some(DropReason::NoSize) => row[10] = "太さが未入力の電線があるため、電圧降下は判定していません".into(),
-        _ if dc.gap.is_some() => row[10] = "長さが未入力の電線があるため、電圧降下は判定していません".into(),
+        _ if dc.gap == Some(DropReason::NoSize) => row[10] = lang.pick("太さが未入力の電線があるため、電圧降下は判定していません", "Voltage drop is not judged because a wire has no size").into(),
+        _ if dc.gap.is_some() => row[10] = lang.pick("長さが未入力の電線があるため、電圧降下は判定していません", "Voltage drop is not judged because a wire has no length").into(),
         Some(p) => {
             row[8] = number(p);
-            row[9] = PASS.into();
+            row[9] = verdict_label(Verdict::Pass, lang).into();
         }
-        None => row[10] = "電源の電圧が分からないため、判定していません".into(),
+        None => row[10] = lang.pick("電源の電圧が分からないため、判定していません", "Not judged because the supply voltage is unknown").into(),
     }
     row
 }
@@ -253,9 +291,9 @@ fn csv(columns: &[&str], rows: Vec<Vec<String>>) -> String {
 }
 
 pub fn protection_table_csv(project: &Project) -> String {
-    csv(&PROTECTION_TABLE_COLUMNS, protection_table_rows(project))
+    csv(protection_table_columns(project.lang), protection_table_rows(project))
 }
 
 pub fn load_table_csv(project: &Project) -> String {
-    csv(&LOAD_TABLE_COLUMNS, load_table_rows(project))
+    csv(load_table_columns(project.lang), load_table_rows(project))
 }

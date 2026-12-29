@@ -4,6 +4,7 @@
 import { onMounted, ref, watch } from "vue";
 import { fitPreview } from "../canvas/templatePreview";
 import { macroEntities, macroSheet } from "../canvas/macroPreview";
+import { drawingLang } from "../canvas/drawingLang";
 import { renderSheet } from "../canvas/renderer";
 import { withSystemFont } from "../canvas/strokeFont";
 import type { Macro } from "../ipc";
@@ -45,7 +46,7 @@ function drawPreview() {
 
 onMounted(draw);
 watch(
-  () => [props.macro.id, props.variant, props.width, props.height, props.labels, doc.symbols.length],
+  () => [props.macro.id, props.variant, props.width, props.height, props.labels, doc.symbols.length, drawingLang.value],
   draw,
   { flush: "post" },
 );

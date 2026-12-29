@@ -706,7 +706,7 @@ impl LinkApi for HttpClient {
             }
             _ => json!({ "path": path }),
         };
-        self.post(kind.path(), body)
+        self.post(kind.path(), lang_body(body, self.lang))
     }
 
     fn export_report(
@@ -716,15 +716,13 @@ impl LinkApi for HttpClient {
         path: &str,
         entity_id: Option<&str>,
     ) -> Result<Value, CliError> {
-        self.post(
-            "/export/report",
-            json!({
-                "path": path,
-                "kind": kind.as_json(),
-                "format": format.as_json(),
-                "entity_id": entity_id,
-            }),
-        )
+        let body = json!({
+            "path": path,
+            "kind": kind.as_json(),
+            "format": format.as_json(),
+            "entity_id": entity_id,
+        });
+        self.post("/export/report", lang_body(body, self.lang))
     }
 
     fn export_pdf_book(
@@ -736,7 +734,7 @@ impl LinkApi for HttpClient {
         let include: Vec<&str> = reports.iter().map(|r| r.as_json()).collect();
         self.post(
             ExportKind::PdfBook.path(),
-            json!({ "path": path, "include_reports": include, "cover": cover }),
+            lang_body(json!({ "path": path, "include_reports": include, "cover": cover }), self.lang),
         )
     }
 }
@@ -907,5 +905,48 @@ mod tests {
         let msg = CliError::NotRunning { port: 9310 }.to_string();
         assert!(msg.contains("MadakeCADアプリが起動していません"));
         assert!(msg.contains("9310"));
+    }
+
+    /// 1回だけ応答する仮のアプリ。受け取った本文を返す。
+    fn posted(call: impl FnOnce(HttpClient)) -> Value {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = HttpClient::new(listener.local_addr().unwrap().port()).unwrap();
+        let app = std::thread::spawn(move || {
+            let mut reader = BufReader::new(listener.accept().unwrap().0);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            reader.get_mut().write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}").unwrap();
+            serde_json::from_slice(&body).unwrap()
+        });
+        call(client);
+        app.join().unwrap()
+    }
+
+    /// Every export asks for English when --lang en is given, and names no language otherwise.
+    /// 書き出しは、--lang en を指定するとどの種類でも英語を頼み、指定しなければ言語を付けない。
+    #[test]
+    fn exports_send_the_chosen_language() {
+        let sheet = |lang| posted(move |c| drop(c.lang(lang).export(ExportKind::Dxf, "a.dxf", None).unwrap()));
+        let bom = |lang| posted(move |c| drop(c.lang(lang).export(ExportKind::Bom, "a.csv", None).unwrap()));
+        let report = |lang| posted(move |c| drop(c.lang(lang).export_report(ReportKind::Bom, ReportFormat::Csv, "a.csv", None).unwrap()));
+        let book = |lang| posted(move |c| drop(c.lang(lang).export_pdf_book("a.pdf", &[], true).unwrap()));
+        for body in [sheet(Lang::En), bom(Lang::En), report(Lang::En), book(Lang::En)] {
+            assert_eq!(body["lang"], "en", "{body}");
+        }
+        for body in [sheet(Lang::Ja), bom(Lang::Ja), report(Lang::Ja), book(Lang::Ja)] {
+            assert!(body.get("lang").is_none(), "{body}");
+        }
     }
 }

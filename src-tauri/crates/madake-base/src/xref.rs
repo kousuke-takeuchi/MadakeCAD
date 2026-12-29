@@ -9,6 +9,7 @@
 //! - ゾーン = [`Sheet::zone_cols`]/[`Sheet::zone_rows`] の分割をラベル座標に当てたもの
 //!   (行=英字を上から、列=数字を左から)
 
+use crate::lang::Lang;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -225,7 +226,7 @@ pub fn sheet_xrefs(project: &Project, sheet_id: SheetId) -> BTreeMap<EntityId, S
         }
         if tagged {
             if sheet.xref_style == XrefStyle::SheetName {
-                if let Some(names) = dest_names_from(&sites, home, name) {
+                if let Some(names) = dest_names_from(&sites, home, name, project.lang) {
                     out.insert(l.id, names);
                 }
                 continue;
@@ -261,7 +262,7 @@ pub fn tag_dest_names(project: &Project, sheet_id: SheetId, label_name: &str) ->
     if name.is_empty() {
         return None;
     }
-    dest_names_from(&label_sites(project), home_sheet_of(project, sheet_id), name)
+    dest_names_from(&label_sites(project), home_sheet_of(project, sheet_id), name, project.lang)
 }
 
 /// ラベル名の所在 (`sites`) のうち、`sheet_id` 以外のシートの名前を、シート順に1回ずつ。シート名が空ならシート番号。
@@ -285,16 +286,21 @@ pub fn dest_sheet_names(project: &Project, sheet_id: SheetId, label_name: &str) 
 
 /// 行き先の名前の一覧を、旗に書くとおり (2枚までと、3枚以上なら「他」) につなぐ。空なら `None`。
 pub fn join_dest_names(names: &[String]) -> Option<String> {
+    join_dest_names_in(names, Lang::Ja)
+}
+
+fn join_dest_names_in(names: &[String], lang: Lang) -> Option<String> {
+    let (separator, more) = (lang.pick(DEST_SEPARATOR, ", "), lang.pick(DEST_MORE, " etc."));
     match names {
         [] => None,
         [a] => Some(a.clone()),
-        [a, b] => Some(format!("{a}{DEST_SEPARATOR}{b}")),
-        [a, b, ..] => Some(format!("{a}{DEST_SEPARATOR}{b}{DEST_MORE}")),
+        [a, b] => Some(format!("{a}{separator}{b}")),
+        [a, b, ..] => Some(format!("{a}{separator}{b}{more}")),
     }
 }
 
-fn dest_names_from(sites: &BTreeMap<String, Vec<NetSite>>, sheet_id: SheetId, name: &str) -> Option<String> {
-    join_dest_names(&dest_sheet_names_from(sites, sheet_id, name))
+fn dest_names_from(sites: &BTreeMap<String, Vec<NetSite>>, sheet_id: SheetId, name: &str, lang: Lang) -> Option<String> {
+    join_dest_names_in(&dest_sheet_names_from(sites, sheet_id, name), lang)
 }
 
 /// シート1枚の、ラベル名 → 旗の中に書く自動の行き先 ([`tag_dest_names`])。シートの書き方がシート名のときだけ中身がある。
@@ -309,7 +315,7 @@ pub fn sheet_tag_dests(project: &Project, sheet_id: SheetId) -> BTreeMap<String,
     for entity in sheet.entities.values() {
         let Entity::NetLabel(l) = entity else { continue };
         let name = l.name.trim();
-        if let Some(text) = dest_names_from(&sites, home_sheet_of(project, sheet_id), name) {
+        if let Some(text) = dest_names_from(&sites, home_sheet_of(project, sheet_id), name, project.lang) {
             out.insert(name.to_string(), text);
         }
     }
@@ -512,6 +518,17 @@ pub(crate) use crate::netlist::extract_netlist_project_with;
 /// クロスリファレンス表 (ネット所在一覧) の列見出し。
 pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "シート", "所在"];
 
+/// [`XREF_TABLE_COLUMNS`] の英語。
+const XREF_TABLE_COLUMNS_EN: [&str; 5] = ["Net", "Wire number", "Target", "Sheet", "Location"];
+
+/// `lang` の列見出し ([`XREF_TABLE_COLUMNS`] と同じ並び)。
+pub fn xref_table_columns(lang: Lang) -> &'static [&'static str; 5] {
+    match lang {
+        Lang::Ja => &XREF_TABLE_COLUMNS,
+        Lang::En => &XREF_TABLE_COLUMNS_EN,
+    }
+}
+
 /// クロスリファレンス表の行 ([`XREF_TABLE_COLUMNS`] と同じ並び)。
 ///
 /// プロジェクト全体の統合ネット ([`extract_netlist_project`]) 1本が1行。
@@ -592,7 +609,7 @@ fn join_natural(values: BTreeSet<String>) -> String {
 
 /// クロスリファレンス表のCSV。見出しは [`XREF_TABLE_COLUMNS`]、行は [`xref_table_rows`]。
 pub fn xref_table_csv(project: &Project) -> String {
-    let mut out = XREF_TABLE_COLUMNS.join(",");
+    let mut out = xref_table_columns(project.lang).join(",");
     out.push('\n');
     for row in xref_table_rows(project) {
         out.push_str(&crate::reports::csv_row(&row));

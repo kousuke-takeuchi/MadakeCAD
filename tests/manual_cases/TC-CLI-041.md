@@ -37,6 +37,11 @@ madake verify --lang en --json を実行する
 madake verify --json と同じJSONが表示される。指摘の内容は日本語のまま表示される
 
 ## Step
+madake --lang en export wire-list wires.csv を実行し、作成されたファイルを開く
+## Expect
+見出しの行が Sheet、From、To で始まり、標準の線色の名前が英語で書き出される
+
+## Step
 madake status を実行する
 ## Expect
 項目名が日本語で表示される

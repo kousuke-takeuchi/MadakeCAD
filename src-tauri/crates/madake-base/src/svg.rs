@@ -37,6 +37,7 @@ pub const RULE_STROKE: f64 = 0.25;
 pub const TITLE_FONT: f64 = 3.0;
 /// 改訂欄の列見出し (ISO 7200 / JIS Z 8311)。列幅は図枠テンプレートの`revision_block.col_w`。
 const REV_HEADERS: [&str; 4] = ["記号", "日付", "内容", "承認"];
+const REV_HEADERS_EN: [&str; 4] = ["Mark", "Date", "Description", "Approved"];
 /// 改訂欄に描く既定の最大行数 (図枠テンプレートの`revision_block.rows_max`が無いとき)。
 const REV_MAX_ROWS: usize = 6;
 /// 改訂欄の本文・列見出しの文字高さ (mm)。
@@ -642,7 +643,11 @@ fn revision_block(out: &mut String, sheet: &Sheet, t: &FrameTemplate, tx: f64, t
     let baseline = |row_top: f64, font: f64| row_top + row_h / 2.0 + font / 2.0;
     // 列見出しは最下段 (表題欄側)
     let head_top = ty - row_h;
-    for (i, label) in REV_HEADERS.iter().enumerate() {
+    let headers = match sheet.lang {
+        crate::lang::Lang::Ja => REV_HEADERS,
+        crate::lang::Lang::En => REV_HEADERS_EN,
+    };
+    for (i, label) in headers.iter().enumerate() {
         let cy = baseline(head_top, REV_HEADER_FONT);
         text_el(out, lefts[i] + CELL_PAD, cy, REV_HEADER_FONT, "#000", "start", label);
     }
@@ -700,7 +705,13 @@ fn revision_table(out: &mut String, sheet: &Sheet, t: &FrameTemplate, tx: f64, t
     if n_rows == 0 {
         return;
     }
-    let cols = t.revision_columns();
+    let mut cols = t.revision_columns();
+    // 列を書いていない図枠の見出しは、コードが持つ既定の見出し
+    if rb.columns.is_none() && sheet.lang == crate::lang::Lang::En {
+        for (col, header) in cols.iter_mut().zip(REV_HEADERS_EN) {
+            col.header = header.into();
+        }
+    }
     let row_h = t.revision_row_h();
     let width = t.title_block.w;
     let h = (n_rows as f64 + 1.0) * row_h;
@@ -1822,7 +1833,7 @@ fn render_legends(out: &mut String, sheet: &Sheet) {
         // 列見出し + 本文 (見出しの下は太めの罫線で区切る)
         line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE * k, "#000");
         let cells = std::iter::once(
-            crate::panel::LEGEND_COLUMNS
+            crate::panel::legend_columns(sheet.lang)
                 .iter()
                 .map(|s| s.to_string())
                 .collect::<Vec<_>>(),
@@ -1868,7 +1879,7 @@ fn render_wire_legends(out: &mut String, sheet: &Sheet, wire_parts: &[crate::mod
         }
         line_el(out, min.x, min.y + row_h, max.x, min.y + row_h, FRAME_STROKE * k, "#000");
         let cells = std::iter::once(
-            crate::wire_legend::LEGEND_COLUMNS
+            crate::wire_legend::legend_columns(sheet.lang)
                 .iter()
                 .map(|s| s.to_string())
                 .collect::<Vec<_>>(),
@@ -1938,7 +1949,7 @@ pub fn sheet_to_svg(sheet: &Sheet, symbols: &[SymbolDef], wire_parts: &[crate::m
     sheet_to_svg_with_frame(
         sheet,
         symbols,
-        crate::frame_template::default_template(),
+        &crate::frame_template::default_template_in(sheet.lang),
         wire_parts,
     )
 }

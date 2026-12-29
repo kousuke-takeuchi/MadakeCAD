@@ -1,6 +1,7 @@
 // Canvas2Dレンダラ本体。純関数でDOM非依存(ctxとviewportを受け取るだけ)。
 // 描画順: 背景 → グリッド → JIS図枠 → 配線 → シンボル → ジャンクション → ラベル → 選択
 
+import { shownWord } from "./drawingLang";
 import { inSheetSize, scaleFactor } from "./sheets";
 import { paperInSheetMm } from "./sheetFit";
 import type { WireNumberGroup, Point, Shape, Sheet, SymbolDef, SymbolInstance, WireLegend as WireLegendEntity, WirePart } from "../ipc";
@@ -1426,7 +1427,7 @@ function drawLegends(
 ): void {
   const legends = panelLegends(sheet);
   if (legends.length === 0) return;
-  const rows: string[][] = [LEGEND_COLUMNS.map((c) => c), ...legendRows(sheet)];
+  const rows: string[][] = [LEGEND_COLUMNS.map((c) => shownWord("panelLegend", c)), ...legendRows(sheet)];
   const k = scaleFactor(sheet);
   for (const legend of legends) {
     const rect = legendRect(sheet, legend);
@@ -1482,7 +1483,7 @@ function drawWireLegend(
   wireParts: WirePart[] | undefined,
   selected: boolean,
 ): void {
-  const rows: string[][] = [WIRE_LEGEND_COLUMNS.map((c) => c), ...wireLegendRows(sheet, wireParts)];
+  const rows: string[][] = [WIRE_LEGEND_COLUMNS.map((c) => shownWord("wireLegend", c)), ...wireLegendRows(sheet, wireParts)];
   const rect = wireLegendRect(sheet, wireParts, legend);
   const edge = selected ? theme.selection : theme.line;
   const k = scaleFactor(sheet);
