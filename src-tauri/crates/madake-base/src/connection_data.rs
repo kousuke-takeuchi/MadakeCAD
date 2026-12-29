@@ -999,11 +999,12 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
             entity_ids: vec![e.entity],
         };
         let max_wires = attr(MAX_WIRES_ATTR);
+        let noun = if max_wires == Some(1.0) { "wire" } else { "wires" };
         match max_wires {
             Some(max) if sqs.len() as f64 > max => out.push(diag(
                 Severity::Warning,
                 CONN_TERMINAL_OVERFILLED,
-                crate::t!("{} に接続できる電線は{}本ですが、{}本接続されています", "{} accepts {} wires, but {} wires are connected"; e.text, crate::reports::fmt_num(max), sqs.len()),
+                crate::t!("{} に接続できる電線は{}本ですが、{}本接続されています", "{} accepts {} {noun}, but {} wires are connected"; e.text, crate::reports::fmt_num(max), sqs.len()),
             )),
             None if sqs.len() > 2 => out.push(diag(
                 Severity::Info,
@@ -1028,10 +1029,11 @@ pub(crate) fn diagnostics(project: &Project, table: &ConnectionTable) -> Vec<Dia
     out.extend(crate::net_sequence::diagnostics(table));
     let orphans = orphan_entries(project, table).len();
     if let (true, Some(sheet_id)) = (orphans > 0, table.sheets.first()) {
+        let items = crate::lang::counted(orphans, "item", "items");
         out.push(Diagnostic {
             severity: Severity::Warning,
             code: CONN_DATA_ORPHANED.into(),
-            message: crate::t!("長さ、端末処理、線番のいずれかのデータが{orphans}件残っています", "{orphans} items of length, termination or wire number data are left over"),
+            message: crate::t!("長さ、端末処理、線番のいずれかのデータが{orphans}件残っています", "Length, termination or wire number data without a connection is left over ({items})"),
             sheet_id: *sheet_id,
             entity_ids: Vec::new(),
         });

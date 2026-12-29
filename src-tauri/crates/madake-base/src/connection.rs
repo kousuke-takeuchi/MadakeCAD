@@ -1978,7 +1978,7 @@ pub fn conflict_diagnostics(table: &ConnectionTable) -> Vec<Diagnostic> {
             Some(Diagnostic {
                 severity: Severity::Warning,
                 code: CONN_ATTRIBUTE_CONFLICT.into(),
-                message: crate::t!("{} と {} の接続の途中で、配線の線色・線径・品番が食い違っています", "The wire colour, size or part number of the wires differ within the connection between {} and {}"; table.ends[c.ends[0]].text, table.ends[c.ends[1]].text),
+                message: crate::t!("{} と {} の接続の途中で、配線の線色・線径・品番が食い違っています", "The wire color, size or part number of the wires differ within the connection between {} and {}"; table.ends[c.ends[0]].text, table.ends[c.ends[1]].text),
                 sheet_id,
                 entity_ids: c.data.spec_wires.iter().filter(|w| w.0 == sheet_id).map(|w| w.1).collect(),
             })

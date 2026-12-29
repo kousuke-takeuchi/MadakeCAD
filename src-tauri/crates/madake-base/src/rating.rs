@@ -67,7 +67,7 @@ pub(crate) fn unchecked_message(sq: f64, amps: f64) -> Text {
 
 /// 定格電流が未入力のヒューズの指摘。
 pub(crate) fn no_fuse_rating_message(label: &str) -> Text {
-    t!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical properties\"")
+    t!("{label}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical ratings\"")
 }
 
 /// 読み取る値の単位。
@@ -687,7 +687,7 @@ const ATTRIBUTES: &[(&str, Unit)] = &[
 /// メッセージで示す属性の名前。画面の「電気特性」に項目があればその名前、なければ属性名。
 fn shown_name(def: Option<&SymbolDef>, key: &str) -> Text {
     match def.and_then(|d| crate::electrical::attr_label(d, key)) {
-        Some(name) => Text::new(format!("「電気特性」の「{}」", name.get(Lang::Ja)), format!("\"{}\" in \"Electrical properties\"", name.get(Lang::En))),
+        Some(name) => Text::new(format!("「電気特性」の「{}」", name.get(Lang::Ja)), format!("\"{}\" in \"Electrical ratings\"", name.get(Lang::En))),
         None => Text::new(format!("属性 {key} "), format!("attribute {key}")),
     }
 }
@@ -791,7 +791,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         let value = s.value.as_str();
         if value.trim().is_empty() {
             if is_converter && filled("v_out").is_none() {
-                let message = t!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください", "{label}: the output voltage is empty, so the circuits with this converter are not calculated. Enter \"Output voltage\" in \"Electrical properties\"");
+                let message = t!("{label}: 出力電圧が未入力のため、この変換器がある回路を計算していません。「電気特性」の「出力電圧」を入力してください", "{label}: the output voltage is empty, so the circuits with this converter are not calculated. Enter \"Output voltage\" in \"Electrical ratings\"");
                 push("value", value, RatingError::NoQuantity, message);
             }
             continue;
@@ -804,12 +804,12 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
         if crate::spice::is_fuse(def) && filled("rating_a").is_none() {
             check_value(
                 rated_current(value),
-                t!("{label}: 値「{value}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current cannot be read from the value \"{value}\". Enter \"Rated current\" in \"Electrical properties\""),
+                t!("{label}: 値「{value}」から定格電流を読み取れません。「電気特性」の「定格電流」を入力してください", "{label}: the rated current cannot be read from the value \"{value}\". Enter \"Rated current\" in \"Electrical ratings\""),
             );
         }
         let source_message = |what: (&str, &str), key: (&str, &str)| {
             let ((what, what_en), (key, key_en)) = (what, key);
-            t!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。「電気特性」の「{key}」を入力してください", "{label}: the {what_en} cannot be read from the value \"{value}\", so the circuits with this part are not calculated. Enter \"{key_en}\" in \"Electrical properties\"")
+            t!("{label}: 値「{value}」から{what}を読み取れないため、この部品がある回路を計算していません。「電気特性」の「{key}」を入力してください", "{label}: the {what_en} cannot be read from the value \"{value}\", so the circuits with this part are not calculated. Enter \"{key_en}\" in \"Electrical ratings\"")
         };
         if is_source && filled("voltage").is_none() && !alternating {
             check_value(supply_voltage(value, SupplyKind::Source), source_message(("電源電圧", "supply voltage"), ("電圧", "Voltage")));
@@ -825,7 +825,7 @@ pub fn rating_issues(sheet: &Sheet, symbols: &[SymbolDef], opts: &crate::spice::
                     "value",
                     value,
                     error,
-                    t!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください", "{label}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical properties\""),
+                    t!("{label}: 値「{value}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください", "{label}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical ratings\""),
                 );
             }
         }

@@ -23581,7 +23581,7 @@ msgstr "Switch the variant of the macro being placed"
 #: reference/verification-messages
 #, python-brace-format
 msgid "1つのネットに異なるネットラベルが混在しています: {名前}"
-msgstr "Different net labels are mixed on one net: {name} (1つのネットに異なるネットラベルが混在しています: {名前})"
+msgstr "One net has different net labels: {name} (1つのネットに異なるネットラベルが混在しています: {名前})"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23644,22 +23644,22 @@ msgstr "In the approximate calculation used when ngspice is not available or the
 #: reference/verification-messages
 #, python-brace-format
 msgid "{ピン} は {ポート} ({接点}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く"
-msgstr "{pin} is connected to {port} ({contact}), but which contact it is cannot be determined. Use the contact name as the pin name, or draw each core with connect_cable ({ピン} は {ポート} ({接点}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く)"
+msgstr "{pin} is connected to {port} ({contact}), but the contact cannot be determined. Use a contact name as the pin name, or route each core with connect_cable ({ピン} は {ポート} ({接点}) につながっていますが、どの接点か分かりません。ピン名を接点名にするか、connect_cable で芯ごとに引く)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} ({数}極) と {相手} ({数}極) で嵌合相手の極数が一致しません"
-msgstr "The mating pole counts of {reference} ({count} poles) and {other} ({count} poles) do not match ({参照記号} ({数}極) と {相手} ({数}極) で嵌合相手の極数が一致しません)"
+msgstr "The pole counts of the mating connectors do not match: {reference} (poles: {count}) and {other} (poles: {count}) ({参照記号} ({数}極) と {相手} ({数}極) で嵌合相手の極数が一致しません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピン {ピン} を{数}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く"
-msgstr "Pin {pin} of {reference} is shown by {count} partial views. Put one pin in only one partial view ({参照記号} のピン {ピン} を{数}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く)"
+msgstr "{count} partial views show pin {pin} of {reference}. Place each pin on only one partial view ({参照記号} のピン {ピン} を{数}つの部分表示が出しています。1つのピンは1つの部分表示だけに置く)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} のピン {番号}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください"
-msgstr "Pin {number} of {reference}: it is connected by lying on the middle of a wire. Place a junction to connect it, or move the wire away if it should not be connected ({参照記号} のピン {番号}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください)"
+msgstr "{reference} pin {number}: connected in the middle of a wire. To connect it, place a junction. Otherwise move the wire away ({参照記号} のピン {番号}: 配線の途中に重なって接続されています。接続する場合は接続点を置き、接続しない場合は配線を離してください)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23684,12 +23684,12 @@ msgstr "The rated current {value}A of {reference} exceeds the ampacity {value}A 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} の部分表示で型番が食い違っています: {型番}"
-msgstr "The part numbers differ between the partial views of {reference}: {part numbers} ({参照記号} の部分表示で型番が食い違っています: {型番})"
+msgstr "The partial views of {reference} have different part numbers: {part numbers} ({参照記号} の部分表示で型番が食い違っています: {型番})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号} は {相手} を嵌合相手に指定していますが、{相手} 側には対応する指定がありません"
-msgstr "{reference} names {other} as its mating connector, but {other} has no matching setting ({参照記号} は {相手} を嵌合相手に指定していますが、{相手} 側には対応する指定がありません)"
+msgstr "{reference} names {other} as its mating connector, but {other} does not name {reference} ({参照記号} は {相手} を嵌合相手に指定していますが、{相手} 側には対応する指定がありません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23729,7 +23729,7 @@ msgstr "{reference}: the value \"{value}\" of \"Pick-up voltage\" in \"Electrica
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません"
-msgstr "{reference}: no current flows in the calculation under this condition. The circuit carries no current depending on the combination of contacts, so the wire size and voltage drop are not judged ({参照記号}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません)"
+msgstr "{reference}: no current flows in the calculation under these conditions. The contact combination keeps current from flowing in this circuit, so wire size and voltage drop are not judged ({参照記号}: この条件の計算では電流が流れていません。接点の組み合わせによって電流が流れない回路のため、電線の太さと電圧降下は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23739,32 +23739,32 @@ msgstr "{reference}: the coil operates no contacts ({参照記号}: コイルが
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: コイルの電圧 {値}V が、動作電圧 {値}V (定格 {値}V の{値}%) に届きません"
-msgstr "{reference}: the coil voltage {value}V does not reach the pick-up voltage {value}V ({value}% of the rated {value}V) ({参照記号}: コイルの電圧 {値}V が、動作電圧 {値}V (定格 {値}V の{値}%) に届きません)"
+msgstr "{reference}: the coil voltage {value} V does not reach the pick-up voltage {value} V ({value}% of the {value} V rating) ({参照記号}: コイルの電圧 {値}V が、動作電圧 {値}V (定格 {値}V の{値}%) に届きません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: シミュレーションの役割が使うピン{番号}が見つからないため、この部品を除きました"
-msgstr "{reference}: pin {number} used by the simulation role is not found, so this part is left out ({参照記号}: シミュレーションの役割が使うピン{番号}が見つからないため、この部品を除きました)"
+msgstr "{reference}: this part was left out because pin {number} used by its simulation role was not found ({参照記号}: シミュレーションの役割が使うピン{番号}が見つからないため、この部品を除きました)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 二次側の負荷 {値}VA が、定格容量 {値}VA を超えています"
-msgstr "{reference}: the secondary-side load {value}VA exceeds the rated capacity {value}VA ({参照記号}: 二次側の負荷 {値}VA が、定格容量 {値}VA を超えています)"
+msgstr "{reference}: the secondary load of {value} VA exceeds the rated capacity of {value} VA ({参照記号}: 二次側の負荷 {値}VA が、定格容量 {値}VA を超えています)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流のコイルのため、直流の回路では判定していません"
-msgstr "{reference}: it is an AC coil, so it is not judged in the DC circuit ({参照記号}: 交流のコイルのため、直流の回路では判定していません)"
+msgstr "{reference}: AC coil, so it is not judged in the DC circuit ({参照記号}: 交流のコイルのため、直流の回路では判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流のコイルのため、直流の計算では動作させていません"
-msgstr "{reference}: it is an AC coil, so it is not operated in the DC calculation ({参照記号}: 交流のコイルのため、直流の計算では動作させていません)"
+msgstr "{reference}: AC coil, so it is not operated in the DC calculation ({参照記号}: 交流のコイルのため、直流の計算では動作させていません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 交流の電源につながるため、電流と電圧は判定していません"
-msgstr "{reference}: it is connected to an AC supply, so the current and voltage are not judged ({参照記号}: 交流の電源につながるため、電流と電圧は判定していません)"
+msgstr "{reference}: connected to an AC supply, so current and voltage are not judged ({参照記号}: 交流の電源につながるため、電流と電圧は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23779,12 +23779,12 @@ msgstr "{reference}: the supply voltage cannot be read from the value \"{value}\
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 値「{値}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください"
-msgstr "{reference}: the current in the value \"{value}\" cannot be narrowed to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 値「{値}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください)"
+msgstr "{reference}: the current in the value \"{value}\" cannot be narrowed down to one, so this load is not included in the current calculation. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 値「{値}」の電流を1つに決められないため、この負荷は電流の計算に含めていません。「電気特性」の「定格電流」を入力してください)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 入力が計算できる電源につながっていないため、出力を計算していません"
-msgstr "{reference}: its input is not connected to a supply that can be calculated, so the output is not calculated ({参照記号}: 入力が計算できる電源につながっていないため、出力を計算していません)"
+msgstr "{reference}: the input is not connected to a supply that can be calculated, so the output is not calculated ({参照記号}: 入力が計算できる電源につながっていないため、出力を計算していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23794,7 +23794,7 @@ msgstr "{reference}: the output voltage is not entered, so circuits that contain
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています"
-msgstr "{reference}: the converter value cannot be read, so the ampacity and voltage drop of the input-side wires are judged without the input current of this converter ({参照記号}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています)"
+msgstr "{reference}: the converter value cannot be read, so the ampacity and voltage drop of the input side wires are judged without the input current of this converter ({参照記号}: 変換器の値を読み取れないため、入力側の電線の許容電流と電圧降下は、この変換器の入力電流を含めずに判定しています)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23804,17 +23804,17 @@ msgstr "{reference}: the converter output current {value}A exceeds the rating {v
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください"
-msgstr "{reference}: the rated current is not entered, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください)"
+msgstr "{reference}: the rated current is empty, so the fuse rating is not judged. Enter \"Rated current\" in \"Electrical ratings\" ({参照記号}: 定格電流が未入力のため、ヒューズの定格は判定していません。「電気特性」の「定格電流」を入力してください)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 実機ブロック表示のシンボルにはピングループ括弧を描けません"
-msgstr "{reference}: pin group brackets cannot be drawn on a symbol shown as a real-device block ({参照記号}: 実機ブロック表示のシンボルにはピングループ括弧を描けません)"
+msgstr "{reference}: pin group brackets cannot be drawn on a symbol shown as a physical device block ({参照記号}: 実機ブロック表示のシンボルにはピングループ括弧を描けません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください"
-msgstr "{reference}: the conducting pin pairs cannot be determined, so it is calculated as an open circuit. Specify the conducting pins in the simulation settings of the symbol ({参照記号}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください)"
+msgstr "{reference}: the conducting pin pair cannot be determined, so it is calculated as open. Specify the conducting pins in the simulation settings of the symbol ({参照記号}: 導通するピンの組を決められないため、開路として計算しています。シンボルのシミュレーションの設定で、導通するピンを指定してください)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23824,12 +23824,12 @@ msgstr "{reference}: it names itself as its mating connector ({参照記号}: �
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 嵌合相手の参照記号 {相手} が見つかりません"
-msgstr "{reference}: the reference designation {other} of the mating connector is not found ({参照記号}: 嵌合相手の参照記号 {相手} が見つかりません)"
+msgstr "{reference}: the mating connector {other} was not found ({参照記号}: 嵌合相手の参照記号 {相手} が見つかりません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点に対応するコイルがありません"
-msgstr "{reference}: there is no coil for the contact ({参照記号}: 接点に対応するコイルがありません)"
+msgstr "{reference}: there is no coil for the contacts ({参照記号}: 接点に対応するコイルがありません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23839,17 +23839,17 @@ msgstr "{reference}: current {value}A exceeds the contact rating {value}A ({参�
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点の端子番号 {番号} は、接点構成 ({値}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください"
-msgstr "{reference}: contact terminal number {number} is generated from the contact configuration ({value}). It is not a terminal number of the part, so check the part's datasheet ({参照記号}: 接点の端子番号 {番号} は、接点構成 ({値}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください)"
+msgstr "{reference}: the contact terminal numbers {number} were made from the contact configuration ({value}). They are not the terminal numbers of the part, so check the part data sheet ({参照記号}: 接点の端子番号 {番号} は、接点構成 ({値}) から作成した番号です。部品の端子番号ではないため、部品の仕様書で確認してください)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点構成「{値}」の実装数を超えて使っています: {内訳}"
-msgstr "{reference}: more contacts are used than the contact configuration \"{value}\" provides: {breakdown} ({参照記号}: 接点構成「{値}」の実装数を超えて使っています: {内訳})"
+msgstr "{reference}: more contacts are used than the contact configuration \"{value}\" has: {breakdown} ({参照記号}: 接点構成「{値}」の実装数を超えて使っています: {内訳})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 接点構成「{値}」を読み取れないので接点数を検証できません (例: 2NO+2NC)"
-msgstr "{reference}: the contact configuration \"{value}\" cannot be read, so the number of contacts cannot be verified (example: 2NO+2NC) ({参照記号}: 接点構成「{値}」を読み取れないので接点数を検証できません (例: 2NO+2NC))"
+msgstr "{reference}: the contact configuration \"{value}\" cannot be read, so the number of contacts cannot be verified (e.g. 2NO+2NC) ({参照記号}: 接点構成「{値}」を読み取れないので接点数を検証できません (例: 2NO+2NC))"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23864,22 +23864,22 @@ msgstr "{reference}: the terminal voltage {value}V is below the lower limit {val
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 給電する電源を1つに決められないため、電圧降下は判定していません"
-msgstr "{reference}: the supply that feeds it cannot be narrowed to one, so the voltage drop is not judged ({参照記号}: 給電する電源を1つに決められないため、電圧降下は判定していません)"
+msgstr "{reference}: the supply cannot be narrowed down to one, so voltage drop is not judged ({参照記号}: 給電する電源を1つに決められないため、電圧降下は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 計算できる電源につながっていないため、電流と電圧は判定していません"
-msgstr "{reference}: it is not connected to a supply that can be calculated, so the current and voltage are not judged ({参照記号}: 計算できる電源につながっていないため、電流と電圧は判定していません)"
+msgstr "{reference}: not connected to a supply that can be calculated, so current and voltage are not judged ({参照記号}: 計算できる電源につながっていないため、電流と電圧は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 遮断容量 {値}kA が、電源 {参照記号} の短絡電流 {値}kA より小さい値です"
-msgstr "{reference}: the breaking capacity {value}kA is smaller than the short-circuit current {value}kA of supply {reference} ({参照記号}: 遮断容量 {値}kA が、電源 {参照記号} の短絡電流 {値}kA より小さい値です)"
+msgstr "{reference}: the breaking capacity {value} kA is lower than the short-circuit current {value} kA of supply {reference} ({参照記号}: 遮断容量 {値}kA が、電源 {参照記号} の短絡電流 {値}kA より小さい値です)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 部品に空いた端子が無いので、端子番号を割り当てられません"
-msgstr "{reference}: the part has no free terminals, so terminal numbers cannot be assigned ({参照記号}: 部品に空いた端子が無いので、端子番号を割り当てられません)"
+msgstr "{reference}: the part has no free terminal, so no terminal number can be assigned ({参照記号}: 部品に空いた端子が無いので、端子番号を割り当てられません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23909,7 +23909,7 @@ msgstr "{reference}: the current is not entered, so the part is left out of the 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源から到達できません (断線または開路)"
-msgstr "{reference}: not reachable from the supply (broken or open circuit) ({参照記号}: 電源から到達できません (断線または開路))"
+msgstr "{reference}: cannot be reached from the supply (broken or open circuit) ({参照記号}: 電源から到達できません (断線または開路))"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23919,7 +23919,7 @@ msgstr "{reference}: the voltage drop {value}V ({percentage}%) from the supply t
 #: reference/verification-messages
 #, python-brace-format
 msgid "{参照記号}: 電源の電圧を読み取れないため、電圧降下は判定していません"
-msgstr "{reference}: the supply voltage cannot be read, so the voltage drop is not judged ({参照記号}: 電源の電圧を読み取れないため、電圧降下は判定していません)"
+msgstr "{reference}: the supply voltage cannot be read, so voltage drop is not judged ({参照記号}: 電源の電圧を読み取れないため、電圧降下は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23934,12 +23934,12 @@ msgstr "{reason}, so it is not judged ({理由}、判定していません)"
 #: reference/verification-messages
 #, python-brace-format
 msgid "{理由}、指定した接続順を使用していません"
-msgstr "{reason}, so the specified connection order is not used ({理由}、指定した接続順を使用していません)"
+msgstr "The specified connection order is not used {reason} ({理由}、指定した接続順を使用していません)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} と {端子} の接続の途中で、配線の線色・線径・品番が食い違っています"
-msgstr "The wire color, wire size, or part number differs along the connection between {terminal} and {terminal} ({端子} と {端子} の接続の途中で、配線の線色・線径・品番が食い違っています)"
+msgstr "The wire color, size or part number of the wires differ within the connection between {terminal} and {terminal} ({端子} と {端子} の接続の途中で、配線の線色・線径・品番が食い違っています)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -23949,7 +23949,7 @@ msgstr "{terminal} takes {count} wires, but {count} are connected / {terminal} t
 #: reference/verification-messages
 #, python-brace-format
 msgid "{端子} に電線が{数}本接続されています。部品に接続できる本数がないため、判定していません"
-msgstr "{count} wires are connected to {terminal}. The part has no wire count, so this is not judged ({端子} に電線が{数}本接続されています。部品に接続できる本数がないため、判定していません)"
+msgstr "{count} wires are connected to {terminal}. The part has no maximum wire count, so it is not judged ({端子} に電線が{数}本接続されています。部品に接続できる本数がないため、判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24014,12 +24014,12 @@ msgstr "**Maximum current** in **Electrical ratings** is exceeded."
 
 #: reference/verification-messages
 msgid "このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します"
-msgstr "This sheet has no supply, so currents and voltages are not calculated. Circuits fed from another sheet are calculated by a verification of the whole project (このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します)"
+msgstr "This sheet has no power supply, so current and voltage are not calculated. Circuits supplied from another sheet are calculated by the project-wide verification (このシートに電源がないため、電流と電圧は計算していません。別のシートから給電される回路は、プロジェクト全体の検証で計算します)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "どこにも接続されていないワイヤ端点があります ({数}箇所)"
-msgstr "There are wire ends connected to nothing ({count} places) (どこにも接続されていないワイヤ端点があります ({数}箇所))"
+msgstr "A wire has {count} ends connected to nothing (どこにも接続されていないワイヤ端点があります ({数}箇所))"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24041,7 +24041,7 @@ msgstr "A pin number that does not exist is specified."
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} に {数} 本の配線が割り当てられていますが、芯数は {数} です"
-msgstr "{count} wires are assigned to cable {name}, but it has {count} cores (ケーブル {名前} に {数} 本の配線が割り当てられていますが、芯数は {数} です)"
+msgstr "Cable {name} has {count} wires assigned, but its core count is {count} (ケーブル {名前} に {数} 本の配線が割り当てられていますが、芯数は {数} です)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24051,7 +24051,7 @@ msgstr "End {end} of the single line of cable {name} is {distance}mm away from {
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯} が同じネットに繋がっています (短絡)"
-msgstr "Cores {core} of cable {name} are connected to the same net (short circuit) (ケーブル {名前} の芯 {芯} が同じネットに繋がっています (短絡))"
+msgstr "Cores {core} of cable {name} are on the same net (short circuit) (ケーブル {名前} の芯 {芯} が同じネットに繋がっています (短絡))"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24076,7 +24076,7 @@ msgstr "Core {core} of cable {name} is used in two or more places (ケーブル 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ケーブル {名前} の芯 {芯}: {理由}"
-msgstr "Core {core} of cable {name}: {reason} (ケーブル {名前} の芯 {芯}: {理由})"
+msgstr "Cable {name} core {core}: {reason} (ケーブル {名前} の芯 {芯}: {理由})"
 
 #: reference/verification-messages
 msgid "ケーブルとポート"
@@ -24109,7 +24109,7 @@ msgstr "Place the coil, or change the reference designation of the contact."
 #: reference/verification-messages
 #, python-brace-format
 msgid "コネクタ {参照記号} の極 {番号} の接点が、別々の{数}つのネットにあります。極の番号を変えるか、同じネットにつなぐ"
-msgstr "The contacts of pole {number} of connector {reference} are on {count} separate nets. Change the pole number, or connect them to the same net (コネクタ {参照記号} の極 {番号} の接点が、別々の{数}つのネットにあります。極の番号を変えるか、同じネットにつなぐ)"
+msgstr "The contacts of pole {number} of connector {reference} are on {count} separate nets. Change the pole number or connect them to the same net (コネクタ {参照記号} の極 {番号} の接点が、別々の{数}つのネットにあります。極の番号を変えるか、同じネットにつなぐ)"
 
 #: reference/verification-messages
 msgid "シミュレーションの指摘"
@@ -24154,7 +24154,7 @@ msgstr "Terminals were added to or removed from the net, or the wiring changed, 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ネットラベル {名前} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません)"
-msgstr "Net label {name} is on neither a wire nor a pin (this label does not connect to any net) (ネットラベル {名前} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません))"
+msgstr "Net label {name} is on neither a wire nor a pin (this label is not connected to any net) (ネットラベル {名前} が配線にもピンにも載っていません (このラベルはどのネットにも繋がりません))"
 
 #: reference/verification-messages
 msgid "ヒューズの「定格電流」と値の欄が空欄です。"
@@ -24220,12 +24220,12 @@ msgstr "Check the part ratings, wire lengths and sizes, and wiring named in the 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ラベル {名前} は、別のシートのポート {ポート} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください"
-msgstr "Label {name} connects to a contact of port {port} on another sheet. If you mean a different signal name, change the label name (ラベル {名前} は、別のシートのポート {ポート} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください)"
+msgstr "Label {name} connects to the contact of port {port} on another sheet. If you mean a different signal name, rename the label (ラベル {名前} は、別のシートのポート {ポート} の接点につながります。別の信号名のつもりの場合は、ラベル名を変えてください)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "ラベル {名前} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {名前}.<接点> を使う"
-msgstr "Label {name} is a port net on another sheet, but the net on this sheet has no port. The sheets are not connected. Place a port here too, or use the label {name}.<contact> (ラベル {名前} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {名前}.<接点> を使う)"
+msgstr "Label {name} is a port net on another sheet, but the net on this sheet has no port. The sheets are not connected. Place a port here too, or use label {name}.<contact> (ラベル {名前} は別のシートではポートのネットですが、このシートのネットにはポートがありません。シートは繋がりません。ここにもポートを置くか、ラベル {名前}.<接点> を使う)"
 
 #: reference/verification-messages
 msgid "ラベルが配線から離れています。"
@@ -24238,7 +24238,7 @@ msgstr "Relays and contacts"
 #: reference/verification-messages
 #, python-brace-format
 msgid "レール{番号}: 充填率 {値}%"
-msgstr "Rail {number}: fill ratio {value}% (レール{番号}: 充填率 {値}%)"
+msgstr "Rail {number}: {value}% filled (レール{番号}: 充填率 {値}%)"
 
 #: reference/verification-messages
 msgid "レールの使用率です。"
@@ -24329,7 +24329,7 @@ msgstr "Review the protective device, or check the short-circuit current value."
 #: reference/verification-messages
 #, python-brace-format
 msgid "保護機器を通らずに電源の端子につながる電線 {数}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません)"
-msgstr "{count} wires that lead to supply terminals without passing through a protective device are not compared with a protective device rating (the output limit of a power supply unit is not regarded as a protective device) (保護機器を通らずに電源の端子につながる電線 {数}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません))"
+msgstr "Not compared with a protective device rating: {count} wires connected to supply terminals without passing through a protective device (the output limit of a power supply is not treated as a protective device) (保護機器を通らずに電源の端子につながる電線 {数}本は、保護機器の定格との比較を判定していません (電源装置の出力の制限値は保護機器とみなしません))"
 
 #: reference/verification-messages
 msgid "保護機器を配置するか、電線の太さを別途確認します。"
@@ -24402,7 +24402,7 @@ msgstr "Wire numbers specified separately have the same text."
 #: reference/verification-messages
 #, python-brace-format
 msgid "別々のネットの配線が、同じ直線の上で重なっています ({数}本)。つながっていませんが、図面では1本の線に見えます"
-msgstr "Wires of different nets overlap on the same straight line ({count} wires). They are not connected, but they look like one line on the drawing (別々のネットの配線が、同じ直線の上で重なっています ({数}本)。つながっていませんが、図面では1本の線に見えます)"
+msgstr "Wires of different nets overlap on the same straight line ({count} wires). They are not connected, but the drawing shows them as one line (別々のネットの配線が、同じ直線の上で重なっています ({数}本)。つながっていませんが、図面では1本の線に見えます)"
 
 #: reference/verification-messages
 msgid "別の機器に同じ参照記号があります。リレーのコイルと接点、配置したPLCモジュールとそのI/O図面のモジュールなどは除きます。"
@@ -24428,7 +24428,7 @@ msgstr "Cables with the same reference designation use one core twice."
 #: reference/verification-messages
 #, python-brace-format
 msgid "参照記号が未設定のシンボル ({シンボル})"
-msgstr "Symbol with no reference designation ({symbol}) (参照記号が未設定のシンボル ({シンボル}))"
+msgstr "Symbol with no reference ({symbol}) (参照記号が未設定のシンボル ({シンボル}))"
 
 #: reference/verification-messages
 msgid "参照記号を修正するか、盤から削除します。"
@@ -24620,7 +24620,7 @@ msgstr "The format or the range of the setting is wrong."
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点 {接点} は {ポート} にしかありません (同じネットのほかのポートには無い)"
-msgstr "Contact {contact} exists only on {port} (no other port on the same net has it) (接点 {接点} は {ポート} にしかありません (同じネットのほかのポートには無い))"
+msgstr "Contact {contact} exists only on {port} (other ports on the same net do not have it) (接点 {接点} は {ポート} にしかありません (同じネットのほかのポートには無い))"
 
 #: reference/verification-messages
 msgid "接点の参照記号がないため、同時に閉じない組み合わせを決められません。"
@@ -24637,12 +24637,12 @@ msgstr "A current exceeds a contact rating.<br>`sim.contact_rating`"
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の状態が {回数} 回の計算で落ち着かなかったため、最後の計算結果を表示しています"
-msgstr "The contact states did not settle in {count} calculations, so the result of the last calculation is shown (接点の状態が {回数} 回の計算で落ち着かなかったため、最後の計算結果を表示しています)"
+msgstr "The contact states did not settle after {count} calculations, so the last result is shown (接点の状態が {回数} 回の計算で落ち着かなかったため、最後の計算結果を表示しています)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の状態が安定しないため、{回数}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください"
-msgstr "The contact states are not stable, so the result of calculation {count} is shown (for example, a circuit in which a coil is switched off by its own contact). Operate a device to fix its state (接点の状態が安定しないため、{回数}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください)"
+msgstr "The contact states do not settle, so the result of calculation {count} is shown (for example a coil that opens its own contact). Set devices as operated to fix their states (接点の状態が安定しないため、{回数}回目の計算結果を表示しています (コイルが自分の接点で切れる回路など)。機器を操作指定して状態を固定してください)"
 
 #: reference/verification-messages
 msgid "接点の状態が定まりません。<br>`sim.contacts_unstable`"
@@ -24651,16 +24651,16 @@ msgstr "The contact states do not settle.<br>`sim.contacts_unstable`"
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点の組み合わせが多いため、一部の組み合わせを計算していません ({参照記号} を閉じた状態)。これらの接点を通る電流は判定していません"
-msgstr "There are too many contact combinations, so some are not calculated (state with {reference} closed). The current through these contacts is not judged (接点の組み合わせが多いため、一部の組み合わせを計算していません ({参照記号} を閉じた状態)。これらの接点を通る電流は判定していません)"
+msgstr "There are too many contact combinations, so some are not calculated (with {reference} closed). The current through these contacts is not judged (接点の組み合わせが多いため、一部の組み合わせを計算していません ({参照記号} を閉じた状態)。これらの接点を通る電流は判定していません)"
 
 #: reference/verification-messages
 msgid "接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています"
-msgstr "Closing all contacts would short the supply. The combinations that are never closed at the same time could not be determined, so it is calculated with all contacts closed (接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています)"
+msgstr "Closing all contacts shorts the supply. No combination of contacts that never close together could be determined, so the circuit is calculated with all contacts closed (接点をすべて閉じると電源が短絡します。同時に閉じない組み合わせを決められなかったため、すべて閉じた状態で計算しています)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {組み合わせ}。同時に閉じる可能性がある場合は、電源が短絡します"
-msgstr "Closing all contacts would short the supply, so the following contacts were treated as never closed at the same time (interlock) and calculated in separate combinations: {combinations}. If they can be closed at the same time, the supply is shorted (接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {組み合わせ}。同時に閉じる可能性がある場合は、電源が短絡します)"
+msgstr "Closing all contacts would short the supply, so the following contacts are treated as never closed at the same time (interlock) and calculated in separate combinations: {combinations}. If they can close at the same time, the supply is shorted (接点をすべて閉じると電源が短絡するため、次の接点は同時に閉じないもの (インターロック) として、組み合わせに分けて計算しました: {組み合わせ}。同時に閉じる可能性がある場合は、電源が短絡します)"
 
 #: reference/verification-messages
 msgid "接点をすべて閉じると電源が短絡する回路があります。<br>`elec.exclusive_contacts`"
@@ -24734,7 +24734,7 @@ msgstr "This occurs in circuits such as forward and reverse. A combination is sh
 #: reference/verification-messages
 #, python-brace-format
 msgid "注記「{文字}」の引き出し先が見つかりません (対象が削除されています)"
-msgstr "The leader target of the note \"{text}\" is not found (the target was deleted) (注記「{文字}」の引き出し先が見つかりません (対象が削除されています))"
+msgstr "The leader target of note \"{text}\" was not found (the target has been deleted) (注記「{文字}」の引き出し先が見つかりません (対象が削除されています))"
 
 #: reference/verification-messages
 msgid "注記を削除するか、作り直します。"
@@ -24764,7 +24764,7 @@ msgstr "Outside the paper ({width}×{height}mm) (用紙 ({幅}×{高さ}mm) の�
 #: reference/verification-messages
 #, python-brace-format
 msgid "盤に置かれている {参照記号} が回路図にありません (参照記号を直すか、盤から取り除いてください)"
-msgstr "{reference} placed on the panel is not in the schematic (correct the reference designation, or remove it from the panel) (盤に置かれている {参照記号} が回路図にありません (参照記号を直すか、盤から取り除いてください))"
+msgstr "{reference} placed on the panel is not on the schematic (fix the reference or remove it from the panel) (盤に置かれている {参照記号} が回路図にありません (参照記号を直すか、盤から取り除いてください))"
 
 #: reference/verification-messages
 msgid "直流と交流が混在しています。<br>`elec.voltage_class_mixed`"
@@ -24809,22 +24809,22 @@ msgstr "Move the end closer to the part."
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} のジャンパ「{指定}」: {理由}"
-msgstr "Jumper \"{setting}\" of terminal strip {reference}: {reason} (端子台 {参照記号} のジャンパ「{指定}」: {理由})"
+msgstr "Jumper \"{setting}\" of terminal block {reference}: {reason} (端子台 {参照記号} のジャンパ「{指定}」: {理由})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の付属品「{指定}」: {理由}"
-msgstr "Accessory \"{setting}\" of terminal strip {reference}: {reason} (端子台 {参照記号} の付属品「{指定}」: {理由})"
+msgstr "Accessory \"{setting}\" of terminal block {reference}: {reason} (端子台 {参照記号} の付属品「{指定}」: {理由})"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました)"
-msgstr "Terminal {number} in the inner/outer swap setting of terminal strip {reference} is not on this terminal strip (ignored) (端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました))"
+msgstr "Terminal {number} in the internal/external swap of terminal block {reference} is not on this terminal block (ignored) (端子台 {参照記号} の内外スワップ指定にある端子 {番号} はこの端子台にありません (無視しました))"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "端子台 {参照記号} の端子 {番号} は未結線です (予備端子)"
-msgstr "Terminal {number} of terminal strip {reference} is not wired (spare terminal) (端子台 {参照記号} の端子 {番号} は未結線です (予備端子))"
+msgstr "Terminal {number} of terminal block {reference} is not wired (spare) (端子台 {参照記号} の端子 {番号} は未結線です (予備端子))"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -24875,12 +24875,12 @@ msgstr "Use a larger wire size, or review the lengths."
 #: reference/verification-messages
 #, python-brace-format
 msgid "線番 {線番} が、別々の{数}つのネットに使われています"
-msgstr "Wire number {wire number} is used on {count} separate nets (線番 {線番} が、別々の{数}つのネットに使われています)"
+msgstr "Wire number {wire numbers} is used on {count} separate nets (線番 {線番} が、別々の{数}つのネットに使われています)"
 
 #: reference/verification-messages
 #, python-brace-format
 msgid "線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています"
-msgstr "Wires with wire number {wire number} are split into {count} separate nets (線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています)"
+msgstr "Wires with wire number {wire numbers} are split into {count} separate nets (線番 {線番} を持つ配線が、別々の{数}つのネットに分かれています)"
 
 #: reference/verification-messages
 msgid "線番のある2つのネットを接続したか、ジャンパやネットラベルで接続しています。"
@@ -25165,7 +25165,7 @@ msgstr "The wires of a connection that has a recorded length, end treatment, or 
 #: reference/verification-messages
 #, python-brace-format
 msgid "長さが未入力の電線が {数} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します"
-msgstr "{count} wires have no length entered. The voltage drop of these wires is not calculated. It is calculated when you enter the wire lengths (長さが未入力の電線が {数} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します)"
+msgstr "Wires with no length: {count}. Voltage drop is not calculated for them. Enter the wire lengths to calculate it (長さが未入力の電線が {数} 本あります。これらの電線の電圧降下は計算していません。電線の長さを入力すると計算します)"
 
 #: reference/verification-messages
 msgid "長さを入力した電線の電圧降下が、電源電圧の3%を超えています。近似計算では末尾に「(近似計算)」が付きます。"
@@ -25251,7 +25251,7 @@ msgstr "The value of a supply or converter cannot be read, so the circuit connec
 
 #: reference/verification-messages
 msgid "電源がないため、電流と電圧は計算していません"
-msgstr "There is no supply, so currents and voltages are not calculated (電源がないため、電流と電圧は計算していません)"
+msgstr "There is no power supply, so current and voltage are not calculated (電源がないため、電流と電圧は計算していません)"
 
 #: reference/verification-messages
 msgid "電源が交流だけの図面で、その電源につながっていない負荷です。"
@@ -25276,7 +25276,7 @@ msgstr "The voltage cannot be read from the value field of the supply. For a con
 #: reference/verification-messages
 #, python-brace-format
 msgid "電源の印に値 (ネット名) が入っていません ({シンボル})"
-msgstr "A power symbol has no value (net name) ({symbol}) (電源の印に値 (ネット名) が入っていません ({シンボル}))"
+msgstr "A power mark has no value (net name) ({symbol}) (電源の印に値 (ネット名) が入っていません ({シンボル}))"
 
 #: reference/verification-messages
 msgid "電源の印の値が空です。"
@@ -25298,11 +25298,11 @@ msgstr "{wire size}sq wire (current {value}A): outside the range of the ampacity
 #: reference/verification-messages
 #, python-brace-format
 msgid "電線 {線径}sq の許容電流 {値}A を、電流 {値}A が超えています ({条件})"
-msgstr "Current {value}A exceeds the ampacity {value}A of a {wire size}sq wire ({condition}) (電線 {線径}sq の許容電流 {値}A を、電流 {値}A が超えています ({条件}))"
+msgstr "The current {value} A exceeds the ampacity {value} A of the {wire size} sq wire ({condition}) (電線 {線径}sq の許容電流 {値}A を、電流 {値}A が超えています ({条件}))"
 
 #: reference/verification-messages
 msgid "電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません"
-msgstr "The wire size (sq) is not entered, so the ampacity and voltage drop are not judged (電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません)"
+msgstr "The wire size (sq) is empty, so ampacity and voltage drop are not judged (電線の太さ (sq) が未入力のため、許容電流と電圧降下は判定していません)"
 
 #: reference/verification-messages
 #, python-brace-format
@@ -25337,7 +25337,7 @@ msgstr "Enter the net name in **Part no. / value**."
 #: reference/verification-messages
 #, python-brace-format
 msgid "［検証結果］、［シミュレーション (DC動作点)］、`madake verify`、`madake sim` に表示される指摘の一覧です。`{ }` の部分には、参照記号や数値が入ります。画面には見出しとメッセージが表示されます。コードはコマンドラインの出力に表示されます。重大度が「未評価」の指摘は、判定できなかった項目です。「未評価」は画面の区分です。`madake verify` は、指摘ごとの内部の区分に応じて警告か情報として数えます。"
-msgstr "This page lists the findings shown in **Verification**, **Simulation (DC operating point)**, `madake verify`, and `madake sim`. Reference designations and values appear in the `{ }` parts. The screen shows the heading and the message. The message text is in Japanese, so this page gives its English meaning with the Japanese text in parentheses. The code is shown in the command-line output. A finding with the severity \"Not evaluated\" is an item that could not be judged. \"Not evaluated\" is a category on the screen. `madake verify` counts each such finding as a warning or as info, according to its internal category."
+msgstr "This page lists the findings shown in **Verification**, **Simulation (DC operating point)**, `madake verify`, and `madake sim`. Reference designations and values appear in the `{ }` parts. The screen shows the heading and the message. The message text is in Japanese when the display language is Japanese, and in English in every other display language. This page gives the English text with the Japanese text in parentheses. Messages made up of several parts can be worded slightly differently on the screen. The code is shown in the command-line output. A finding with the severity \"Not evaluated\" is an item that could not be judged. \"Not evaluated\" is a category on the screen. `madake verify` counts each such finding as a warning or as info, according to its internal category."
 
 #: reference/verification-messages
 msgid "［検証結果］と `madake verify` に表示します。"
