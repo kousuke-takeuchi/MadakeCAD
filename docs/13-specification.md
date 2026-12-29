@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7381 specification clauses** across 6 areas.
+**7385 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3911,6 +3911,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - POST /api/v1/simulate/op without sheet_id returns every sheet's parts; with sheet_id it returns that sheet's parts, calculated with the source on another sheet (requires ngspice; skipped otherwise). <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report writes the harness table, the mark tube data and the wire cut list, and counts the data rows without the notes. <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 - GET /api/v1/verify with lang=en returns the messages in English, and without lang in Japanese, with the same codes. <sub>`verify_returns_english_messages_when_asked`</sub>
+- POST /api/v1/export/report with lang=en writes the CSV headings in English, and without lang in Japanese, also after the Japanese one was cached. <sub>`export_report_writes_english_headings_when_asked`</sub>
 
 ### Circuit macros (REST)
 
@@ -4806,6 +4807,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - a collapsed device hides its unplaced rows too <sub>`未配置機能 (予約接点)`</sub>
 - the filter keeps devices with unplaced functions, or only fully placed ones <sub>`未配置機能 (予約接点)`</sub>
 - an unplaced row is named by its contact kind and terminals <sub>`未配置機能 (予約接点)`</sub>
+
+### drawingLang
+
+- keeps the Japanese words while the language is Japanese <sub>`drawing language`</sub>
+- draws the built-in frame labels and colour words in English <sub>`drawing language`</sub>
+- leaves a user-made frame and unknown words as written <sub>`drawing language`</sub>
 
 ### dynamicSymbol
 

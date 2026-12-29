@@ -78,6 +78,15 @@ fn samples() -> Vec<(String, Project)> {
     out
 }
 
+/// すべての配線の両端に端末処理が付く写し (電線リストの端末処理の列を出す)。
+fn with_treatments(project: &Project) -> Project {
+    let mut project = project.clone();
+    let treatment = serde_json::json!({ "kind": "ferrule", "strip_mm": 8.0 });
+    let rule = serde_json::json!({ "treatment": treatment });
+    project.termination_rules = vec![serde_json::from_value(rule).expect("termination rule")];
+    project
+}
+
 /// 見本図面を、指摘が多く出るように壊す。
 fn broken(project: &Project) -> Vec<(&'static str, Project)> {
     let edit = |f: &dyn Fn(usize, &mut Entity) -> bool| {
@@ -135,6 +144,7 @@ fn broken(project: &Project) -> Vec<(&'static str, Project)> {
             true
         })),
         ("alternating", attrs(&[("voltage", "AC100")])),
+        ("end treatments", with_treatments(project)),
     ]
 }
 

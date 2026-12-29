@@ -24,6 +24,9 @@ const EN: Record<string, string> = {
   線色: "Wire color",
   電線品番: "Wire part number",
   "使用長 m": "Length m",
+  // 行き先のシート名をつなぐ記号
+  "・": ", ",
+  他: " etc.",
   // 線色
   黒: "Black",
   白: "White",

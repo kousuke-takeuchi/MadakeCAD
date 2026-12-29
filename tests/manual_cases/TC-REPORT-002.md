@@ -8,6 +8,7 @@ howto: how-to/reports/terminal-chart
 ---
 # Setup
 - demo-conveyor.mdkproj を開いている
+- ［表示言語］が日本語である
 - 「制御回路」シートを表示している
 
 # Test

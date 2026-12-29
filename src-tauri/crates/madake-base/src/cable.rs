@@ -315,8 +315,8 @@ pub fn cable_list_rows(project: &Project) -> Vec<Vec<String>> {
                     used.to_string(),
                     c.core_count.saturating_sub(used).to_string(),
                     match &c.shield {
-                        Some(s) if s.grounded => "あり (接地)".to_string(),
-                        Some(_) => "あり".to_string(),
+                        Some(s) if s.grounded => project.lang.pick("あり (接地)", "Yes (grounded)").to_string(),
+                        Some(_) => project.lang.pick("あり", "Yes").to_string(),
                         None => String::new(),
                     },
                     sheet.name.clone(),

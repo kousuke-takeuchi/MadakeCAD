@@ -1352,3 +1352,37 @@ async fn verify_returns_english_messages_when_asked() {
     assert_eq!(answers[0], "R1: 未接続のピン: 1, 2");
     assert_eq!(answers[1], "R1: unconnected pins: 1, 2");
 }
+
+/// POST /api/v1/export/report with lang=en writes the CSV headings in English, and without lang in Japanese, also after the Japanese one was cached.
+/// POST /api/v1/export/report は lang=en を指定するとCSVの見出しを英語で書き出し、指定がなければ日本語で書き出します。先に日本語で書き出した後でも英語になります。
+#[tokio::test]
+async fn export_report_writes_english_headings_when_asked() {
+    let doc = SharedDoc::new(Engine::new(Project::new("帳票")));
+    let agent = madake_mcp::agent::manager(&doc, 9310);
+    agent.set_executable(Some(fake_claude()));
+    let parts = madake_mcp::open_parts(&unique_parts_db("report-lang")).expect("parts db");
+    let router = madake_mcp::link_api::router(doc, Arc::clone(&agent), parts);
+    let path = std::env::temp_dir().join(format!("madake-report-lang-{}.csv", std::process::id()));
+
+    let mut headings = Vec::new();
+    for lang in [None, Some("en"), None] {
+        let mut body = json!({ "kind": "cable-list", "format": "csv", "path": path });
+        if let Some(lang) = lang {
+            body["lang"] = json!(lang);
+        }
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/export/report")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let csv = std::fs::read_to_string(&path).unwrap();
+        headings.push(csv.trim_start_matches('\u{feff}').lines().next().unwrap().to_string());
+    }
+    std::fs::remove_file(&path).ok();
+    assert!(headings[0].starts_with("ケーブル,型番"), "{headings:?}");
+    assert!(headings[1].starts_with("Cable,Part number"), "{headings:?}");
+    assert_eq!(headings[2], headings[0]);
+}

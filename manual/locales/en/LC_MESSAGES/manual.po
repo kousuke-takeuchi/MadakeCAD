@@ -12671,8 +12671,8 @@ msgid "配線の線径"
 msgstr "Wire size of the wire"
 
 #: how-to/reports/panel-wiring how-to/reports/wire-list
-msgid "配線の線色。標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は日本語の色名で出力します。それ以外の線色は、入力した文字のまま出力します"
-msgstr "Wire color of the wire. Standard colors are written with their Japanese color names: red (赤), black (黒), white (白), blue (青), yellow (黄), green (緑), orange (橙), purple (紫), brown (茶), gray (灰), pink (桃) and light blue (水色). Other wire colors are written as entered"
+msgid "配線の線色。標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は表示言語の色名で出力します。日本語以外の表示言語では英語の色名です。それ以外の線色は、入力した文字のまま出力します"
+msgstr "The wire color of the wire. The standard colors (red, black, white, blue, yellow, green, orange, purple, brown, gray, pink and light blue) are written by their names in the display language. Any display language other than Japanese gets the English names. Any other wire color is written as you entered it"
 
 #: how-to/reports/panel-wiring reference/screen
 msgid "［盤内配線図］"
@@ -13024,8 +13024,8 @@ msgid "端子自身は接続先に出力しません。"
 msgstr "The terminal itself is not written as a target."
 
 #: how-to/reports/terminal-chart
-msgid "線色、線径、電線品番。線色は、標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は日本語の色名で出力します。それ以外の線色は、入力した文字のまま出力します"
-msgstr "Wire color, wire size and wire part number. Standard wire colors are written with their Japanese color names: red (赤), black (黒), white (白), blue (青), yellow (黄), green (緑), orange (橙), purple (紫), brown (茶), gray (灰), pink (桃) and light blue (水色). Other wire colors are written as entered"
+msgid "線色、線径、電線品番。線色は、標準の色（赤、黒、白、青、黄、緑、橙、紫、茶、灰、桃、水色）は表示言語の色名で出力します。日本語以外の表示言語では英語の色名です。それ以外の線色は、入力した文字のまま出力します"
+msgstr "The wire color, size and wire part number. The standard colors (red, black, white, blue, yellow, green, orange, purple, brown, gray, pink and light blue) are written by their names in the display language. Any display language other than Japanese gets the English names. Any other wire color is written as you entered it"
 
 #: how-to/reports/terminal-chart
 msgid "配線がなく、ネットラベルを置いただけでつながる端子も接続先に出力します。別のシートの端子も出力します。この端子は予備端子になりません。"
@@ -13780,6 +13780,10 @@ msgstr "The screens change to the selected language without a restart. They are 
 #: how-to/settings/language
 msgid "左側の［一般］（英語の表示では「General」）をクリックします。"
 msgstr "Click **General** on the left."
+
+#: how-to/settings/language
+msgid "帳票の見出し、同梱の図枠の見出し、標準の線色の名前も、表示言語で表示し、出力します。CSV、PDF、SVG、DXFが対象です。中国語、スペイン語、フランス語、ドイツ語では英語です。利用者が作った図枠の見出しは、登録した文字のまま出力します。"
+msgstr "Report headings, the labels of the built-in drawing frames and the names of the standard wire colors are also displayed and exported in the display language. This applies to CSV, PDF, SVG and DXF. For Chinese, Spanish, French and German they are in English. The labels of a frame that you made are written as you saved them."
 
 #: how-to/settings/language
 msgid "日本語"

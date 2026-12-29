@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7381仕様項目**。
+全6領域・**7385仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3911,6 +3911,7 @@
 - sheet_id の無い POST /api/v1/simulate/op は全シートの部品を返し、sheet_id を指定すると、別のシートの電源で計算したそのシートの部品を返します (ngspice必須。未導入時はスキップ)。 <sub>`simulate_op_filters_the_project_result_by_sheet`</sub>
 - POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。 <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 - GET /api/v1/verify は lang=en を指定すると指摘の文章を英語で返し、指定がなければ日本語で返します。コードは同じです。 <sub>`verify_returns_english_messages_when_asked`</sub>
+- POST /api/v1/export/report は lang=en を指定するとCSVの見出しを英語で書き出し、指定がなければ日本語で書き出します。先に日本語で書き出した後でも英語になります。 <sub>`export_report_writes_english_headings_when_asked`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4806,6 +4807,12 @@
 - 折りたたんだデバイスは未配置行も出さない <sub>`未配置機能 (予約接点)`</sub>
 - 絞り込み「未配置あり」は未配置機能のあるデバイスだけ、「配置済み」は未配置機能の無いデバイスだけを出す <sub>`未配置機能 (予約接点)`</sub>
 - 未配置行の名前は接点の種別と端子番号で読める (例「接点 23-24 NO」) <sub>`未配置機能 (予約接点)`</sub>
+
+### drawingLang
+
+- 表示言語が日本語なら、図枠の見出しと線色の名前は日本語のままです。 <sub>`drawing language`</sub>
+- 英語では、同梱の図枠の見出し、線色の名前、凡例の列見出しを英語で描きます。 <sub>`drawing language`</sub>
+- 利用者が作った図枠の文字と、対訳のない語は、英語でも変えません。 <sub>`drawing language`</sub>
 
 ### dynamicSymbol
 
