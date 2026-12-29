@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7327 specification clauses** across 6 areas.
+**7329 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -3424,6 +3424,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - For many generated sheets (a grid of parts joined by random diagonal wires), the reroute keeps every net's pin group. <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
 - A part turned by 90 degrees sends its wire out in the turned pin direction, so the wire first runs down from a pin that points down. <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
 - A pin that is not on the routing grid keeps a wire that starts exactly on the pin. <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- A pin off the grid gets a short lead, and every other point of the new wire is on the 2.5 mm grid. <sub>`only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid`</sub>
 - A net that is left unchanged stays where it is and the other nets route around it without touching it. <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
 - When a pin's lead would end on a junction of a net that is not rerouted, that net stays separate: the pin's net is left as it is. <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
 - When a pin's lead would run over a wire end of a net that is not rerouted, the pin's net is left as it is. <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
@@ -3750,6 +3751,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 ### auto_draw_samples
 
 - Rerouting any sheet of the bundled samples, the demo and the templates keeps every net, label and wire number, and one undo restores the drawing. <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- A reroute through the application keeps the old shape wherever a new one would have more corners or crossings. <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
 - The second reroute of any bundled sheet changes no wire and makes no edit. <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - Lengths and notes recorded on connections still belong to a connection after a reroute. <sub>`records_of_connections_survive_a_reroute`</sub>
 - Arranging the parts of any bundled sheet keeps the pins of every net together, and one undo restores the drawing; a sheet with a cable is refused unchanged. <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>

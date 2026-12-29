@@ -12,8 +12,9 @@ use madake_base::geometry::Point;
 use madake_base::leader::entity_bounds;
 use madake_base::model::{Entity, EntityId, NetLabel, Sheet, SheetKind, Wire};
 use madake_base::netlist::{extract_netlist, on_wire, CONNECT_EPS};
+use madake_base::tidy::label_overlaps;
 use crate::route::{
-    collect_route_units, emit, make_lead, pin_points, route_units, simplify, Collected, Dir, KeepReason, KeptCluster, PinPt, RouteUnit,
+    collect_route_units, corners, emit, make_lead, on_drawing_grid, on_drawing_point, pin_points, route_units, simplify, Collected, Dir, KeepReason, KeptCluster, PinPt, RouteUnit,
     RerouteOptions, RouteGrid, RouteOptions,
 };
 use madake_base::symbol::{DefIndex, SymbolDef};
@@ -22,6 +23,8 @@ use madake_base::symbol::{DefIndex, SymbolDef};
 pub const STEP_MM: f64 = 2.5;
 /// 近くの文字を部品の付属とみなす距離 (mm)。
 pub const SATELLITE_TEXT_MM: f64 = 3.0;
+/// `max_gap_mm`の上限 (mm)。これを指定すると、広い空きをほぼ詰めない。
+const MAX_GAP_LIMIT_MM: f64 = 200.0;
 
 /// 並べ直しの設定。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -49,7 +52,7 @@ impl ArrangeOptions {
         if !self.channel_mm.is_finite() || !(STEP_MM..=50.0).contains(&self.channel_mm) {
             return Err(format!("channel_mm は 2.5〜50 mm の範囲で指定してください (指定値: {})", self.channel_mm));
         }
-        if !self.max_gap_mm.is_finite() || self.max_gap_mm < self.channel_mm || self.max_gap_mm > 200.0 {
+        if !self.max_gap_mm.is_finite() || self.max_gap_mm < self.channel_mm || self.max_gap_mm > MAX_GAP_LIMIT_MM {
             return Err(format!(
                 "max_gap_mm は channel_mm 以上 200 mm 以下で指定してください (指定値: {})",
                 self.max_gap_mm
@@ -1301,10 +1304,10 @@ fn stretch_wires(
             let (a, b) = (pts[0], pts[1]);
             let horizontal = (w.points[0].y - w.points[1].y).abs() < 1e-6;
             pts = if horizontal {
-                let mx = rnd((a.x + b.x) / 2.0);
+                let mx = ((a.x + b.x) / 2.0 / STEP_MM).round() * STEP_MM;
                 vec![a, Point::new(mx, a.y), Point::new(mx, b.y), b]
             } else {
-                let my = rnd((a.y + b.y) / 2.0);
+                let my = ((a.y + b.y) / 2.0 / STEP_MM).round() * STEP_MM;
                 vec![a, Point::new(a.x, my), Point::new(b.x, my), b]
             };
         }
@@ -1922,10 +1925,44 @@ pub(crate) fn route_rounds(
 /// 接続が変わる計画は作らない (計画を写しに当てて、ピンの分け方とネットごとの名前を比べる)。
 /// 端子の単位が動かないかたまりは、元の配線をそのまま残す。
 pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ctx: &ArrangeContext) -> Result<ArrangePlan, String> {
+    let mut plan = plan_with(sheet, defs, opts, ctx, false)?;
+    // 通り道を詰めて文字の重なりが増えるときは、部品の名前や型式の文字も部品の広さに含めて並べ直す。
+    // それでも増えるなら、広い空きを詰めずに並べる。重なりがいちばん少ないものを使う
+    let overlaps = |p: &ArrangePlan| p.after.as_ref().map_or(0, |a| label_overlaps(a, defs));
+    let before = label_overlaps(sheet, defs);
+    for max_gap_mm in [opts.max_gap_mm, MAX_GAP_LIMIT_MM] {
+        if overlaps(&plan) <= before {
+            break;
+        }
+        if let Ok(other) = plan_with(sheet, defs, &ArrangeOptions { max_gap_mm, ..opts.clone() }, ctx, true) {
+            if overlaps(&other) < overlaps(&plan) && other.labelled.len() == plan.labelled.len() {
+                plan = other;
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// 部品の外接矩形に、その部品の文字の矩形を足す。
+fn widen_with_texts(us: &mut [Unit], sheet: &Sheet, defs: &[SymbolDef]) {
+    let texts = madake_base::tidy::home_text_boxes(sheet, defs);
+    for u in us {
+        for t in texts.iter().filter(|t| t.owner.is_some_and(|o| u.members.contains(&o))) {
+            u.bounds = union_bounds(Some(u.bounds), rect_tuple(&t.rect)).unwrap_or(u.bounds);
+        }
+    }
+}
+
+/// [`plan_arrange`] の1回分。`with_texts`なら、部品の文字も部品の広さに含める。
+fn plan_with(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ctx: &ArrangeContext, with_texts: bool) -> Result<ArrangePlan, String> {
     opts.validate()?;
+    let opts = &ArrangeOptions { route: on_drawing_grid(&opts.route), ..opts.clone() };
     refuse_unsupported(sheet)?;
     let c = collect(sheet, defs, opts, ctx)?;
-    let us = units(sheet, defs);
+    let mut us = units(sheet, defs);
+    if with_texts {
+        widen_with_texts(&mut us, sheet, defs);
+    }
     let idx = DefIndex::new(defs);
     let before = content_bounds(sheet, &idx);
     if us.is_empty() {
@@ -2127,6 +2164,37 @@ pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ct
         }
         (stub_lines[l0..].to_vec(), stub_spots[s0..].to_vec())
     });
+    // 引いた経路より、元の形を伸び縮みさせたほうが曲がりが少ないかたまりは、そちらを使う
+    let mut shapes: Vec<(Vec<Entity>, Vec<Vec<Point>>)> = route
+        .iter()
+        .zip(&outcome)
+        .map(|(u, r)| {
+            let es = r.as_ref().map_or_else(Vec::new, |r| emit(u, r));
+            let lines = es.iter().filter_map(|e| if let Entity::Wire(w) = e { Some(w.points.clone()) } else { None }).collect();
+            (es, lines)
+        })
+        .collect();
+    for i in 0..route.len() {
+        if outcome[i].is_none() || stub_parts.contains_key(&i) {
+            continue;
+        }
+        let (u, trip) = (&route[i], &trips[i]);
+        let mut lines = stub_lines.clone();
+        let mut spots = stub_spots.clone();
+        for (j, (es, l)) in shapes.iter().enumerate().filter(|(j, _)| *j != i) {
+            if !stub_parts.contains_key(&j) {
+                lines.extend(l.iter().cloned());
+                spots.extend(es.iter().filter_map(|e| if let Entity::Junction(j) = e { Some(j.at) } else { None }));
+            }
+        }
+        let own: BTreeSet<EntityId> = trip.iter().flat_map(|t| pins.iter().filter(move |q| near(q.pos, t.0)).map(|q| q.entity)).collect();
+        let Some((es, paths)) = stretch_wires(sheet, &u.wires, &u.junctions, &lay, trip, &lines, &spots, &bodies, &own) else { continue };
+        let count = |l: &[Vec<Point>]| corners(&l.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let on_grid = paths.iter().flatten().all(|p| on_drawing_point(*p) || trip.iter().any(|t| near(t.1, *p)));
+        if on_grid && count(&paths).zip(count(&shapes[i].1)).is_some_and(|(old, new)| old < new) {
+            shapes[i] = (es, paths);
+        }
+    }
     let mut routed: BTreeSet<String> = BTreeSet::new();
     let mut kept_shape: BTreeSet<String> = BTreeSet::new();
     for (i, u) in route.iter().enumerate() {
@@ -2146,8 +2214,8 @@ pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ct
             add.extend(es);
             stubs.extend(ss);
             labelled.push((u.net.clone(), name.name));
-        } else if let Some(r) = &outcome[i] {
-            add.extend(emit(u, r));
+        } else if outcome[i].is_some() {
+            add.append(&mut shapes[i].0);
             routed.insert(u.net.clone());
         }
     }

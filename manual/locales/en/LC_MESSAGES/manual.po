@@ -3236,6 +3236,10 @@ msgid "引き直すと、配線の交差が増えます。"
 msgstr "Rerouting would increase wire crossings."
 
 #: how-to/automation/cli-reroute
+msgid "引き直すと、配線の曲がりが増えます。"
+msgstr "Rerouting would add bends to the wires."
+
+#: how-to/automation/cli-reroute
 msgid "引き直すネットを指定します。繰り返し指定できます。省略すると全ネットです。"
 msgstr "Specifies the net to reroute. It can be given more than once. If omitted, all nets are rerouted."
 
@@ -21216,8 +21220,8 @@ msgid "一部の配線だけを引き直す場合は、先に配線を選択し�
 msgstr "To reroute only some wires, select the wires first."
 
 #: how-to/wiring/reroute
-msgid "交差が増える場合や経路が見つからない配線は、元のまま残します。残した配線がある場合は、通知の［対象を選択］で選択できます。盤レイアウトのシートでは実行できません。"
-msgstr "Wires whose crossings would increase, or for which no route is found, are left as they are. If there are wires that were left, you can select them with **Select them** in the notification. It cannot be run on panel layout sheets."
+msgid "交差や曲がりが増える場合と経路が見つからない場合は、その配線を元のまま残します。残した配線がある場合は、通知の［対象を選択］で選択できます。盤レイアウトのシートでは実行できません。"
+msgstr "Wires that would get more crossings or bends, or for which no route is found, are left as they are. If there are wires that were left, you can select them with **Select them** in the notification. It cannot be run on panel layout sheets."
 
 #: how-to/wiring/reroute
 msgid "変更した本数が通知されます。［元に戻す］1回で取り消せます。"
