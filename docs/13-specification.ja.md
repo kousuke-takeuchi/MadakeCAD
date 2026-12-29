@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7362仕様項目**。
+全6領域・**7376仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -3023,6 +3023,8 @@
 - 部品を並べ直しても、線番の固定の印は残る。印が元のどの配線に付いていても同じ。 <sub>`an_arranged_net_keeps_its_fixed_mark`</sub>
 - 配線の代わりにラベルでつないだとき、短い配線には同じ線番の固定の印が残り、別の線番が固定されることはない。 <sub>`label_stubs_keep_the_fixed_mark_of_their_number`</sub>
 - 部品の左右・上下の並び順は変わらない。 <sub>`order_is_kept_in_both_directions`</sub>
+- 元の形のまま残すと図枠からはみ出す配線は、新しく引き直して、図面を並べ直す。 <sub>`a_kept_shape_never_leaves_the_frame`</sub>
+- ピンの間隔が1.25mmのコネクタも、並べ直した後に配線でつながったままで、ラベルには置き換わらない。 <sub>`a_dense_connector_keeps_its_wires_when_arranged`</sub>
 - 同じ列で原点の差が2.5mmの部品は、同じxにそろう。 <sub>`nearly_aligned_parts_line_up`</sub>
 - ピンが重なる部品は1つの単位として動く。 <sub>`parts_joined_pin_to_pin_move_as_one_unit`</sub>
 - 電源マーク・タグのラベル・近くの注記は、部品と一緒に動く。 <sub>`satellites_move_with_their_part`</sub>
@@ -3424,6 +3426,16 @@
 - 部品を格子に並べてランダムに配線した多数の図面で、引き直した後もネットのピンのまとまりは元と同じになる。 <sub>`generated_sheets_keep_the_same_pin_groups`</sub>
 - 90度回した部品は、回したあとのピンの向きに配線を出す。下向きになったピンからは、まず下へ線が出る。 <sub>`a_rotated_part_sends_its_wire_out_in_the_turned_direction`</sub>
 - 格子の上にないピンにも、ピンの位置ぴったりから始まる配線がつく。 <sub>`a_wire_at_an_off_grid_pin_starts_exactly_on_the_pin`</sub>
+- グリッドから外れたピンへは短い引き出し線でつなぎ、新しい配線のそれ以外の点は2.5mmグリッドの上にある。 <sub>`only_the_lead_of_an_off_grid_pin_leaves_the_drawing_grid`</sub>
+- 部品を突き抜けている真っすぐな配線は、曲がりが増えても、部品を避けて引き直される。 <sub>`a_wire_through_a_part_is_rerouted_although_it_gets_more_bends`</sub>
+- 自分がつながる部品の本体を突き抜けている配線も、引き直される。 <sub>`a_wire_through_its_own_part_is_rerouted`</sub>
+- 別のネットどうしが重なって描かれているときは、曲がりが増えても、重ならないように引き直される。 <sub>`wires_of_two_nets_on_top_of_each_other_are_pulled_apart`</sub>
+- 別のネットの曲がり角どうしが触れていると、つながって見えるので、曲がりが増えても引き直される。 <sub>`touching_corners_of_two_nets_are_separated`</sub>
+- 別のネットのピンに触れて見えるほど近くを通る配線は、曲がりが増えても引き直される。 <sub>`a_wire_that_grazes_a_foreign_pin_is_rerouted`</sub>
+- 部品にもほかの配線にも触れていない配線は、引き直すと曲がりが増えるなら残し、その理由を返す。 <sub>`a_clean_wire_is_kept_when_the_new_route_has_more_bends`</sub>
+- 選んだネットだけを引き直す。名前の無いネットの自動の名前が途中で入れ替わっても、ほかのネットは変えない。 <sub>`only_the_selected_net_is_rerouted`</sub>
+- 部品を突き抜けている配線は、2.5mmグリッドの上に通り道がないとき、細かい格子で部品を避けて引き直される。 <sub>`a_wire_through_a_part_uses_the_finer_grid_when_nothing_else_is_clean`</sub>
+- ピンの間隔が1.25mmのコネクタの配線は全て引け、ほかの部品の配線は2.5mmグリッドの上に残る。 <sub>`a_dense_connector_is_wired_and_the_other_wires_stay_on_the_grid`</sub>
 - そのまま残すネットの配線は動かさず、ほかのネットはそれにつながらないように避けて引かれる。 <sub>`a_net_left_unchanged_is_avoided_by_the_other_nets`</sub>
 - ピンの引き出し線が、引き直さないネットのジャンクションの上で終わってしまうときは、2つのネットはつながらず、ピンのネットはそのまま残る。 <sub>`a_lead_never_ends_on_a_fixed_junction_of_another_net`</sub>
 - ピンの引き出し線が、引き直さないネットの配線の端の上を通ってしまうときは、ピンのネットはそのまま残る。 <sub>`a_lead_never_touches_a_fixed_wire_of_another_net`</sub>
@@ -3437,7 +3449,8 @@
 - すでに整っている配線を引き直すと、変更した配線は0本になる。 <sub>`a_second_reroute_changes_no_wire`</sub>
 - 同じ良さの経路が2通りある対称な交差でも、引き直しを繰り返して配線とそのidは変わらない。 <sub>`a_symmetric_crossing_stays_as_it_is_on_every_further_reroute`</sub>
 - 引き直した交差を上下に裏返した図も同じ良さなので、すでにその形の図面は変更しない。 <sub>`an_equally_good_drawing_is_left_alone`</sub>
-- 新しい経路では交差が増えてしまう配線は、部品の上を通っていても元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- 部品を突き抜けていない配線は、新しい経路では交差が増えてしまうなら元のまま残し、理由を返す。 <sub>`a_wire_that_would_add_a_crossing_is_kept`</sub>
+- 部品を突き抜けている配線は、部品を避ける経路がほかの配線と交差するときも、引き直される。 <sub>`a_wire_through_a_part_is_rerouted_although_it_adds_a_crossing`</sub>
 - かたまりの1本だけに付いたネットの名前は新しい配線に残し、違うネットの名前が付いたかたまりは引き直さない。 <sub>`a_net_name_on_one_wire_survives`</sub>
 - 外形のまわりのすき間が0でも、格子の線から0.008mmだけずれたピンは線の上にあるものとして扱い、新しい配線がそのピンにつながるほど近くを通らない。 <sub>`a_pin_a_hair_off_a_grid_line_is_still_avoided`</sub>
 - ケーブルの芯が割り当てられた配線 (定義線で描いたケーブル) は残し、ケーブルが配線を失わない。 <sub>`a_wire_assigned_to_a_cable_core_is_kept`</sub>
@@ -3750,6 +3763,7 @@
 ### auto_draw_samples
 
 - 同梱の見本、デモ、テンプレートのどのシートを引き直しても、ネット、ラベル、線番は変わらず、1回の「元に戻す」で元の図面に戻る。 <sub>`rerouting_any_bundled_sheet_keeps_every_net_and_number`</sub>
+- アプリの操作の引き直しは、部品やほかのネットに触れていない配線の交差が増える所と、交差が減らずに曲がりが増える所では、今の形を残す。 <sub>`a_reroute_through_the_application_keeps_the_simpler_shapes`</sub>
 - 同梱のどのシートも、2回目の引き直しでは配線が1本も変わらず、編集も発生しない。 <sub>`a_second_reroute_of_any_bundled_sheet_makes_no_edit`</sub>
 - 接続に記録した長さと備考は、引き直したあとも、どれも接続に当たったままになる。 <sub>`records_of_connections_survive_a_reroute`</sub>
 - 同梱のどのシートの部品を並べ直しても、ネットごとのピンの組は変わらず、1回の「元に戻す」で元の図面に戻る。ケーブルのあるシートは断り、図面は変わらない。 <sub>`arranging_any_bundled_sheet_keeps_every_net`</sub>

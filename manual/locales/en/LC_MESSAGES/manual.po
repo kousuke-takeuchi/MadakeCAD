@@ -3228,6 +3228,10 @@ msgid "引き直したネット名が表示されます。あわせて、交差�
 msgstr "The names of the rerouted nets are shown. The numbers of crossings and overlaps and the total wire length are also shown, with their values before and after the run. The routes avoid symbols, text, and other nets, and have few bends and crossings."
 
 #: how-to/automation/cli-reroute
+msgid "引き直しても配線の交差は減らず、曲がりが増えます。"
+msgstr "Rerouting would add bends to the wires without removing a crossing."
+
+#: how-to/automation/cli-reroute
 msgid "引き直しを実行"
 msgstr "Run the reroute"
 
@@ -3270,6 +3274,10 @@ msgstr "Reroute wires automatically"
 #: how-to/automation/cli-reroute
 msgid "電線長の出どころが混在しています。"
 msgstr "The wire lengths come from mixed sources."
+
+#: how-to/automation/cli-reroute how-to/wiring/reroute
+msgid "部品を突き抜ける配線、別のネットの配線に重なる配線、別のネットのピンや接続点に触れて見える配線は、交差や曲がりが増えても引き直します。"
+msgstr "Wires that run through a part, lie on top of a wire of another net, or look as if they touch a pin or junction of another net are rerouted even if this adds crossings or bends."
 
 #: how-to/automation/cli-sim
 msgid "`--case P24地絡`"
@@ -21211,6 +21219,10 @@ msgid "3 つ以上の端子をつなぐネットでは、分岐の位置が変�
 msgstr "In a net that connects three or more terminals, the branch position changes. The combinations of source and destination in the wire list may change."
 
 #: how-to/wiring/reroute
+msgid "それ以外の配線は、引き直すと交差が増える場合と、交差が減らずに曲がりが増える場合は、元のまま残します。経路が見つからない配線も元のまま残します。残した配線がある場合は、通知の［対象を選択］で選択できます。盤レイアウトのシートでは実行できません。"
+msgstr "Other wires are left as they are if rerouting would add crossings, or would add bends without removing a crossing. Wires for which no route is found are also left as they are. If there are wires that were left, you can select them with **Select them** in the notification. It cannot be run on panel layout sheets."
+
+#: how-to/wiring/reroute
 msgid "ケーブルの芯や引き出し線など、ほかの要素が参照している配線。"
 msgstr "Wires referenced by other elements, such as cable cores and leader lines."
 
@@ -21234,10 +21246,6 @@ msgstr "Enter net names separated by \",\". You cannot specify names that are no
 #: how-to/wiring/reroute
 msgid "一部の配線だけを引き直す場合は、先に配線を選択します。"
 msgstr "To reroute only some wires, select the wires first."
-
-#: how-to/wiring/reroute
-msgid "交差が増える場合や経路が見つからない配線は、元のまま残します。残した配線がある場合は、通知の［対象を選択］で選択できます。盤レイアウトのシートでは実行できません。"
-msgstr "Wires whose crossings would increase, or for which no route is found, are left as they are. If there are wires that were left, you can select them with **Select them** in the notification. It cannot be run on panel layout sheets."
 
 #: how-to/wiring/reroute
 msgid "変更した本数が通知されます。［元に戻す］1回で取り消せます。"

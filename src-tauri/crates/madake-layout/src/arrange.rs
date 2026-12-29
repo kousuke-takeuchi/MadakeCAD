@@ -12,8 +12,9 @@ use madake_base::geometry::Point;
 use madake_base::leader::entity_bounds;
 use madake_base::model::{Entity, EntityId, NetLabel, Sheet, SheetKind, Wire};
 use madake_base::netlist::{extract_netlist, on_wire, CONNECT_EPS};
+use madake_base::tidy::label_overlaps;
 use crate::route::{
-    collect_route_units, emit, make_lead, pin_points, route_units, simplify, Collected, Dir, KeepReason, KeptCluster, PinPt, RouteUnit,
+    collect_route_units, corners, emit, make_lead, on_drawing_grid, on_drawing_point, pin_points, route_units, simplify, Collected, Dir, KeepReason, KeptCluster, PinPt, RouteUnit,
     RerouteOptions, RouteGrid, RouteOptions,
 };
 use madake_base::symbol::{DefIndex, SymbolDef};
@@ -22,6 +23,8 @@ use madake_base::symbol::{DefIndex, SymbolDef};
 pub const STEP_MM: f64 = 2.5;
 /// 近くの文字を部品の付属とみなす距離 (mm)。
 pub const SATELLITE_TEXT_MM: f64 = 3.0;
+/// `max_gap_mm`の上限 (mm)。これを指定すると、広い空きをほぼ詰めない。
+const MAX_GAP_LIMIT_MM: f64 = 200.0;
 
 /// 並べ直しの設定。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -49,7 +52,7 @@ impl ArrangeOptions {
         if !self.channel_mm.is_finite() || !(STEP_MM..=50.0).contains(&self.channel_mm) {
             return Err(format!("channel_mm は 2.5〜50 mm の範囲で指定してください (指定値: {})", self.channel_mm));
         }
-        if !self.max_gap_mm.is_finite() || self.max_gap_mm < self.channel_mm || self.max_gap_mm > 200.0 {
+        if !self.max_gap_mm.is_finite() || self.max_gap_mm < self.channel_mm || self.max_gap_mm > MAX_GAP_LIMIT_MM {
             return Err(format!(
                 "max_gap_mm は channel_mm 以上 200 mm 以下で指定してください (指定値: {})",
                 self.max_gap_mm
@@ -1200,6 +1203,22 @@ fn path_hits_with(pts: &[Point], lines: &[Vec<Point>], spots: &[Point], exempt: 
     false
 }
 
+/// [`path_hits`] と同じだが、ほかの線をまっすぐ横切るだけなら触れたと数えない。
+fn path_touches(pts: &[Point], lines: &[Vec<Point>], spots: &[Point], exempt: &[Point]) -> bool {
+    let apart = |line: &Vec<Point>| -> bool {
+        let on = |q: Point, l: &[Point]| !exempt.iter().any(|e| near(*e, q)) && l.windows(2).any(|w| seg_dist(q, w[0], w[1]) < 0.3);
+        !line.iter().any(|&q| on(q, pts)) && !pts.iter().any(|&q| on(q, line))
+    };
+    path_hits(pts, &[], spots, exempt) || !lines.iter().all(apart)
+}
+
+/// 経路 `paths` が、ほかの線 `lines` を横切る数。
+fn cross_count(paths: &[Vec<Point>], lines: &[Vec<Point>]) -> usize {
+    let segs = |ls: &[Vec<Point>]| -> Vec<(Point, Point)> { ls.iter().flat_map(|l| l.windows(2)).map(|w| (w[0], w[1])).collect() };
+    let others = segs(lines);
+    segs(paths).iter().map(|s| others.iter().filter(|o| crosses(s.0, s.1, o.0, o.1)).count()).sum()
+}
+
 /// 軸に平行な2本の線分が、端以外で交わるか。
 fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
     let h1 = (a.y - b.y).abs() < 1e-9;
@@ -1218,6 +1237,7 @@ fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
 /// 引けなかったかたまりの元の配線を、形を保ったまま伸び縮みさせる。各点を列・行の写像で写し、端子に
 /// あった端は端子の新しい位置へ合わせ、隣の点を同じ向きにずらして直角を保つ (2点の線が斜めになるなら中ほどで折る)。
 /// 他の線・ピン・ラベルに触れるなら None。
+#[allow(clippy::too_many_arguments)]
 fn stretch_wires(
     sheet: &Sheet,
     wires: &[EntityId],
@@ -1229,7 +1249,34 @@ fn stretch_wires(
     bodies: &[(EntityId, Bounds)],
     own: &BTreeSet<EntityId>,
 ) -> Option<(Vec<Entity>, Vec<Vec<Point>>)> {
-    let map = |p: Point| Point::new(rnd(lay.wx.map(p.x)), rnd(lay.wy.map(p.y)));
+    stretch_wires_with(sheet, wires, junctions, lay, trip, lines, spots, bodies, own, Stretch::default())
+}
+
+/// 伸び縮みの仕方 ([`stretch_wires_with`])。
+#[derive(Debug, Clone, Copy, Default)]
+struct Stretch {
+    /// 図面のグリッドの上にあった点を、写した先でもグリッドの上に置く (写像は帯の間を比例で割るので、そのままでは外れる)。
+    snap: bool,
+    /// ほかの線をまっすぐ横切ってよい。
+    may_cross: bool,
+}
+
+/// [`stretch_wires`] に、伸び縮みの仕方を渡す版。
+#[allow(clippy::too_many_arguments)]
+fn stretch_wires_with(
+    sheet: &Sheet,
+    wires: &[EntityId],
+    junctions: &[EntityId],
+    lay: &Layout,
+    trip: &[(Point, Point, Option<Dir>)],
+    lines: &[Vec<Point>],
+    spots: &[Point],
+    bodies: &[(EntityId, Bounds)],
+    own: &BTreeSet<EntityId>,
+    how: Stretch,
+) -> Option<(Vec<Entity>, Vec<Vec<Point>>)> {
+    let snap = |new: f64, old: f64| if how.snap && near_step(old) { (new / STEP_MM).round() * STEP_MM } else { rnd(new) };
+    let map = |p: Point| Point::new(snap(lay.wx.map(p.x), p.x), snap(lay.wy.map(p.y), p.y));
     let to_term = |old: Point| trip.iter().find(|t| near(t.0, old)).map(|t| t.1);
     let mut olds: Vec<&Wire> = Vec::new();
     for id in wires {
@@ -1301,10 +1348,10 @@ fn stretch_wires(
             let (a, b) = (pts[0], pts[1]);
             let horizontal = (w.points[0].y - w.points[1].y).abs() < 1e-6;
             pts = if horizontal {
-                let mx = rnd((a.x + b.x) / 2.0);
+                let mx = ((a.x + b.x) / 2.0 / STEP_MM).round() * STEP_MM;
                 vec![a, Point::new(mx, a.y), Point::new(mx, b.y), b]
             } else {
-                let my = rnd((a.y + b.y) / 2.0);
+                let my = ((a.y + b.y) / 2.0 / STEP_MM).round() * STEP_MM;
                 vec![a, Point::new(a.x, my), Point::new(b.x, my), b]
             };
         }
@@ -1345,7 +1392,8 @@ fn stretch_wires(
         exempt.push(*at);
         out.push(Entity::Junction(madake_base::model::Junction { id: uuid::Uuid::new_v4(), at: *at }));
     }
-    if paths.iter().any(|p| path_hits(p, lines, spots, &exempt)) {
+    let hits = if how.may_cross { path_touches } else { path_hits };
+    if paths.iter().any(|p| hits(p, lines, spots, &exempt)) {
         return None;
     }
     // 端子の部品以外の部品の外形を横切らない
@@ -1826,6 +1874,11 @@ fn net_label_names(sheet: &Sheet, defs: &[SymbolDef]) -> BTreeMap<String, String
         .collect()
 }
 
+/// 座標が図面のグリッドの上にあるか。
+fn near_step(v: f64) -> bool {
+    on_drawing_point(Point::new(v, 0.0))
+}
+
 /// 引けた経路の形: 配線の点列とジャンクションの位置。
 fn route_shape(u: &RouteUnit, r: &crate::route::UnitRoute) -> (Vec<Vec<Point>>, Vec<Point>) {
     let mut lines = Vec::new();
@@ -1850,7 +1903,7 @@ fn route_touches(lines: &[Vec<Point>], dots: &[Point], new_lines: &[Vec<Point>],
     }) || dots.iter().any(|&q| new_lines.iter().any(|n| near_line(q, n, 0.3)))
 }
 
-/// 配線の引き直しを回に分けて行う。引けなかった単位ごとに `on_fail(i)` を呼び (ラベルの短い線・伸び縮みさせた
+/// 配線の引き直しを回に分けて行う。引けなかった単位ごとに `on_fail(i, 引けている経路の線, その接続点)` を呼び (ラベルの短い線・伸び縮みさせた
 /// 配線を置く)、置いた線と点を返してもらう。次の回は、その回に置いた線・点に触れる経路の単位だけを、置いたもの全てと
 /// 残した経路を避けて引き直す。新しく引けない単位が出なくなったら終わる。引けない単位は回ごとに1つ以上減るので、
 /// 回数は単位の数 + 1 以下。返り値は単位ごとの経路 (引けなければ None) と、回ごとに引いた単位の番号。
@@ -1859,7 +1912,7 @@ pub(crate) fn route_rounds(
     route: &[RouteUnit],
     fixed_lines: &[Vec<Point>],
     fixed_spots: &[Point],
-    mut on_fail: impl FnMut(usize) -> (Vec<Vec<Point>>, Vec<Point>),
+    mut on_fail: impl FnMut(usize, &[Vec<Point>], &[Point]) -> (Vec<Vec<Point>>, Vec<Point>),
 ) -> (Vec<Option<crate::route::UnitRoute>>, Vec<Vec<usize>>) {
     let mut outcome: Vec<Option<crate::route::UnitRoute>> = (0..route.len()).map(|_| None).collect();
     let mut extra_lines: Vec<Vec<Point>> = Vec::new();
@@ -1887,15 +1940,17 @@ pub(crate) fn route_rounds(
         let mut new_spots: Vec<Point> = Vec::new();
         let mut new_failed = false;
         for (&i, r) in todo.iter().zip(results) {
-            match r {
-                Ok(r) => outcome[i] = Some(r),
-                Err(_) => {
-                    new_failed = true;
-                    outcome[i] = None;
-                    let (l, s) = on_fail(i);
-                    new_lines.extend(l);
-                    new_spots.extend(s);
-                }
+            outcome[i] = r.ok();
+        }
+        let shapes: Vec<_> = outcome.iter().zip(route).filter_map(|(r, u)| r.as_ref().map(|r| route_shape(u, r))).collect();
+        let (drawn, dots): (Vec<_>, Vec<_>) = shapes.into_iter().unzip();
+        let (drawn, dots) = (drawn.concat(), dots.concat());
+        for &i in &todo {
+            if outcome[i].is_none() {
+                new_failed = true;
+                let (l, s) = on_fail(i, &drawn, &dots);
+                new_lines.extend(l);
+                new_spots.extend(s);
             }
         }
         if !new_failed {
@@ -1922,10 +1977,45 @@ pub(crate) fn route_rounds(
 /// 接続が変わる計画は作らない (計画を写しに当てて、ピンの分け方とネットごとの名前を比べる)。
 /// 端子の単位が動かないかたまりは、元の配線をそのまま残す。
 pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ctx: &ArrangeContext) -> Result<ArrangePlan, String> {
+    let mut plan = plan_with(sheet, defs, opts, ctx, false)?;
+    // 通り道を詰めて文字の重なりが増えるときは、部品の名前や型式の文字も部品の広さに含めて並べ直す。
+    // それでも増えるなら、広い空きを詰めずに並べる。重なりがいちばん少ないものを使う
+    let overlaps = |p: &ArrangePlan| p.after.as_ref().map_or(0, |a| label_overlaps(a, defs));
+    let before = label_overlaps(sheet, defs);
+    for max_gap_mm in [opts.max_gap_mm, MAX_GAP_LIMIT_MM] {
+        if overlaps(&plan) <= before {
+            break;
+        }
+        if let Ok(other) = plan_with(sheet, defs, &ArrangeOptions { max_gap_mm, ..opts.clone() }, ctx, true) {
+            if overlaps(&other) < overlaps(&plan) && other.labelled.len() == plan.labelled.len() {
+                plan = other;
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// 部品の外接矩形に、その部品の文字の矩形を足す。
+fn widen_with_texts(us: &mut [Unit], sheet: &Sheet, defs: &[SymbolDef]) {
+    let texts = madake_base::tidy::home_text_boxes(sheet, defs);
+    for u in us {
+        for t in texts.iter().filter(|t| t.owner.is_some_and(|o| u.members.contains(&o))) {
+            u.bounds = union_bounds(Some(u.bounds), rect_tuple(&t.rect)).unwrap_or(u.bounds);
+        }
+    }
+}
+
+/// [`plan_arrange`] の1回分。`with_texts`なら、部品の文字も部品の広さに含める。
+fn plan_with(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ctx: &ArrangeContext, with_texts: bool) -> Result<ArrangePlan, String> {
     opts.validate()?;
+    let wanted = &opts.route;
+    let opts = &ArrangeOptions { route: on_drawing_grid(wanted), ..opts.clone() };
     refuse_unsupported(sheet)?;
     let c = collect(sheet, defs, opts, ctx)?;
-    let us = units(sheet, defs);
+    let mut us = units(sheet, defs);
+    if with_texts {
+        widen_with_texts(&mut us, sheet, defs);
+    }
     let idx = DefIndex::new(defs);
     let before = content_bounds(sheet, &idx);
     if us.is_empty() {
@@ -2089,13 +2179,29 @@ pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ct
     // 動かない配線として置いてから、残りの単位を引き直す (新しく引けない単位が出なくなるまで)
     let mut names: BTreeMap<usize, FallbackName> = BTreeMap::new();
     let mut stub_parts: BTreeMap<usize, (Vec<Entity>, Vec<Stub>)> = BTreeMap::new();
-    let (outcome, _rounds) = route_rounds(&grid, &route, &fixed_lines, &fixed_spots, |i| {
+    // 図面の格子で引けないかたまりだけに使う、指定の細かい格子
+    let fine = (wanted.grid_mm < grid.opts.grid_mm).then(|| RouteGrid::build(&moved, defs, wanted));
+    let mut fine_routed: BTreeSet<usize> = BTreeSet::new();
+    let (outcome, _rounds) = route_rounds(&grid, &route, &fixed_lines, &fixed_spots, |i, drawn, dots| {
         let (l0, s0) = (stub_lines.len(), stub_spots.len());
         let u = &route[i];
         let trip = &trips[i];
-        // まず元の形のまま伸び縮みさせる。触れるならラベルでつなぐ
+        // まず元の形のまま伸び縮みさせる。触れるなら、指定の細かい格子で引く。それもできなければ、
+        // グリッドにこだわらずに伸び縮みさせるか、ラベルでつなぐ
         let own: BTreeSet<EntityId> = trip.iter().flat_map(|t| pins.iter().filter(move |q| near(q.pos, t.0)).map(|q| q.entity)).collect();
-        if let Some((es, paths)) = stretch_wires(sheet, &u.wires, &u.junctions, &lay, trip, &stub_lines, &stub_spots, &bodies, &own) {
+        let on_grid = Stretch { snap: true, may_cross: false };
+        let kept = stretch_wires_with(sheet, &u.wires, &u.junctions, &lay, trip, &stub_lines, &stub_spots, &bodies, &own, on_grid);
+        let kept = kept.or_else(|| {
+            let fine = fine.as_ref()?;
+            let lines = stub_lines.iter().chain(drawn).cloned().collect();
+            let placed = stub_parts.values().flat_map(|(es, _)| es).filter_map(|e| if let Entity::Junction(j) = e { Some(j.at) } else { None });
+            let spots = fixed_spots.iter().chain(dots).copied().chain(placed).collect();
+            let found = route_units(fine, &mut [u.clone()], lines, spots).pop()?.ok()?;
+            fine_routed.insert(i);
+            Some((emit(u, &found), route_shape(u, &found).0))
+        });
+        let raw = || stretch_wires(sheet, &u.wires, &u.junctions, &lay, trip, &stub_lines, &stub_spots, &bodies, &own);
+        if let Some((es, paths)) = kept.or_else(raw) {
             stub_lines.extend(paths);
             stub_spots.extend(es.iter().filter_map(|e| if let Entity::Junction(j) = e { Some(j.at) } else { None }));
             stub_parts.insert(i, (es, Vec::new()));
@@ -2127,15 +2233,51 @@ pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ct
         }
         (stub_lines[l0..].to_vec(), stub_spots[s0..].to_vec())
     });
+    // 引いた経路より、元の形を伸び縮みさせたほうが交差か (交差が同じなら) 曲がりが少ないかたまりは、そちらを使う
+    let mut shapes: Vec<(Vec<Entity>, Vec<Vec<Point>>)> = route
+        .iter()
+        .zip(&outcome)
+        .map(|(u, r)| {
+            let es = r.as_ref().map_or_else(Vec::new, |r| emit(u, r));
+            let lines = es.iter().filter_map(|e| if let Entity::Wire(w) = e { Some(w.points.clone()) } else { None }).collect();
+            (es, lines)
+        })
+        .collect();
+    for i in 0..route.len() {
+        if outcome[i].is_none() || stub_parts.contains_key(&i) {
+            continue;
+        }
+        let (u, trip) = (&route[i], &trips[i]);
+        let mut lines = stub_lines.clone();
+        let mut spots = stub_spots.clone();
+        for (j, (es, l)) in shapes.iter().enumerate().filter(|(j, _)| *j != i) {
+            if !stub_parts.contains_key(&j) {
+                lines.extend(l.iter().cloned());
+                spots.extend(es.iter().filter_map(|e| if let Entity::Junction(j) = e { Some(j.at) } else { None }));
+            }
+        }
+        let own: BTreeSet<EntityId> = trip.iter().flat_map(|t| pins.iter().filter(move |q| near(q.pos, t.0)).map(|q| q.entity)).collect();
+        let how = Stretch { snap: true, may_cross: true };
+        let Some((es, paths)) = stretch_wires_with(sheet, &u.wires, &u.junctions, &lay, trip, &lines, &spots, &bodies, &own, how) else { continue };
+        let count = |l: &[Vec<Point>]| corners(&l.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let on_grid = paths.iter().flatten().all(|p| on_drawing_point(*p) || trip.iter().any(|t| near(t.1, *p)));
+        let ends = paths.iter().flatten().fold(None, |b, q| union_bounds(b, (q.x, q.y, q.x, q.y)));
+        let better = count(&paths)
+            .zip(count(&shapes[i].1))
+            .is_some_and(|(old, new)| (cross_count(&paths, &lines), old) < (cross_count(&shapes[i].1, &lines), new));
+        if on_grid && fits(ends, ctx, hit_title) && better {
+            shapes[i] = (es, paths);
+        }
+    }
     let mut routed: BTreeSet<String> = BTreeSet::new();
     let mut kept_shape: BTreeSet<String> = BTreeSet::new();
     for (i, u) in route.iter().enumerate() {
         remove.extend(u.wires.iter().chain(&u.junctions).copied());
         if let Some((es, ss)) = stub_parts.remove(&i) {
             let Some(name) = names.remove(&i) else {
-                // 元の形のまま伸び縮みさせた配線
+                // 元の形のまま伸び縮みさせた配線か、細かい格子で引いた配線
                 add.extend(es);
-                kept_shape.insert(u.net.clone());
+                if fine_routed.contains(&i) { &mut routed } else { &mut kept_shape }.insert(u.net.clone());
                 continue;
             };
             if name.fresh {
@@ -2146,8 +2288,8 @@ pub fn plan_arrange(sheet: &Sheet, defs: &[SymbolDef], opts: &ArrangeOptions, ct
             add.extend(es);
             stubs.extend(ss);
             labelled.push((u.net.clone(), name.name));
-        } else if let Some(r) = &outcome[i] {
-            add.extend(emit(u, r));
+        } else if outcome[i].is_some() {
+            add.append(&mut shapes[i].0);
             routed.insert(u.net.clone());
         }
     }
@@ -2660,6 +2802,55 @@ mod tests {
         }
         assert_eq!(plan.columns, 3);
         assert_eq!(plan.rows, 3);
+    }
+
+    /// Keeping the old shape of a wire never pushes it out of the frame: the wire is routed anew and the drawing is still arranged.
+    /// 元の形のまま残すと図枠からはみ出す配線は、新しく引き直して、図面を並べ直す。
+    #[test]
+    fn a_kept_shape_never_leaves_the_frame() {
+        let mut sh = new_sheet();
+        place(&mut sh, "box2", (330.0, 50.0), "R0");
+        place(&mut sh, "box2", (365.0, 50.0), "R1");
+        place(&mut sh, "box2", (387.5, 50.0), "R2");
+        place(&mut sh, "cap", (365.0, 20.0), "C1");
+        place(&mut sh, "cap", (365.0, 80.0), "C2");
+        old_wire(&mut sh, &[(340.0, 50.0), (355.0, 50.0)]);
+        old_wire(&mut sh, &[(375.0, 50.0), (377.5, 50.0)]);
+        // 右端を回って、どの配線とも交差しない
+        old_wire(&mut sh, &[(365.0, 30.0), (365.0, 35.0), (405.0, 35.0), (405.0, 65.0), (365.0, 65.0), (365.0, 70.0)]);
+        let plan = arrange(&sh);
+        assert!(plan.moved > 0, "{plan:?}");
+        for e in &plan.add {
+            if let Entity::Wire(w) = e {
+                assert!(w.points.iter().all(|q| q.x <= ctx().frame.2), "{:?}", w.points);
+            }
+        }
+    }
+
+    /// A connector whose pins are 1.25 mm apart keeps real wires when the parts are arranged; no wire is replaced by labels.
+    /// ピンの間隔が1.25mmのコネクタも、並べ直した後に配線でつながったままで、ラベルには置き換わらない。
+    #[test]
+    fn a_dense_connector_keeps_its_wires_when_arranged() {
+        let dense = |id: &str, x: f64, dir: PinDir| {
+            let pins = (0..6).map(|i| pin(&(i + 1).to_string(), x, f64::from(i) * 1.25, dir)).collect();
+            let mut d = def(id, vec![rect(-5.0, -5.0, 5.0, 12.5)], pins);
+            d.free_pins = true;
+            d
+        };
+        let mut defs = defs();
+        defs.extend([dense("dense_r", 7.5, PinDir::Right), dense("dense_l", -7.5, PinDir::Left)]);
+        let mut sh = new_sheet();
+        place(&mut sh, "dense_r", (50.0, 50.0), "J1");
+        place(&mut sh, "dense_l", (110.0, 60.0), "J2");
+        for i in 0..6 {
+            // 斜めの線は、元の形のまま伸び縮みさせられない
+            let y = 50.0 + f64::from(i) * 1.25;
+            old_wire(&mut sh, &[(57.5, y), (65.0, y), (102.5, y + 10.0)]);
+        }
+        let plan = plan_arrange(&sh, &defs, &ArrangeOptions::default(), &ctx()).expect("plan");
+        assert!(plan.moved > 0, "{plan:?}");
+        assert!(plan.labelled.is_empty(), "{:?}", plan.labelled);
+        assert_eq!(pin_partition(&sh, &defs), pin_partition(&apply(&sh, &plan), &defs));
     }
 
     /// Parts in one column whose origins differ by 2.5 mm end on the same x.
@@ -4193,7 +4384,7 @@ mod tests {
         let seg = lines.iter().flat_map(|l| l.windows(2)).max_by(|a, b| a[0].distance_to(&a[1]).total_cmp(&b[0].distance_to(&b[1]))).expect("seg");
         let end = Point::new(rnd((seg[0].x + seg[1].x) / 2.0), rnd((seg[0].y + seg[1].y) / 2.0));
         let mut failed = Vec::new();
-        let (outcome, rounds) = route_rounds(&grid, &c.units, &[], &[], |i| {
+        let (outcome, rounds) = route_rounds(&grid, &c.units, &[], &[], |i, _, _| {
             failed.push(i);
             (vec![vec![end.translated(-15.0, 0.0), end]], vec![end])
         });

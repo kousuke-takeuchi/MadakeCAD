@@ -10,6 +10,8 @@ use madake_core::connection_content::ConnectionData;
 use madake_core::connection_data::{listing, recorded, ConnectionDataChange};
 use madake_core::model::{FaultTarget, Project, SimCase, SimFault};
 use madake_core::netlist::extract_netlist_project;
+use madake_core::route::{plan_reroute, RerouteOptions};
+use madake_core::symbol::sheet_symbol_defs;
 use madake_core::xref::NetMember;
 use madake_core::{Command, EditOrigin, Engine, Entity};
 use madake_mcp::SharedDoc;
@@ -116,6 +118,30 @@ fn rerouting_any_bundled_sheet_keeps_every_net_and_number() {
         }
     });
     assert!(changed >= 8, "ほとんどのシートで経路が変わるはず: {changed}");
+}
+
+/// A reroute through the application keeps the old shape of a clean wire wherever a new one would have more crossings, or more corners without fewer crossings.
+/// アプリの操作の引き直しは、部品やほかのネットに触れていない配線の交差が増える所と、交差が減らずに曲がりが増える所では、今の形を残す。
+#[test]
+fn a_reroute_through_the_application_keeps_the_simpler_shapes() {
+    let mut checked = 0;
+    on_every_sheet(|name, doc, before, sheet| {
+        if !name.starts_with("01-") {
+            return;
+        }
+        checked += 1;
+        let shapes = |wires: Vec<&Entity>| -> BTreeSet<String> {
+            wires.iter().filter_map(|e| if let Entity::Wire(w) = e { Some(format!("{:?}", w.points)) } else { None }).collect()
+        };
+        let drawing = before.sheet(sheet).unwrap();
+        let options = RerouteOptions { keep_simpler: true, ..Default::default() };
+        let plan = plan_reroute(drawing, &sheet_symbol_defs(drawing), &options, &[]).unwrap();
+        let kept = drawing.entities.iter().filter(|(id, _)| !plan.remove.contains(id)).map(|(_, e)| e);
+        let expected = shapes(kept.chain(&plan.add).collect());
+        reroute(doc, sheet);
+        assert_eq!(shapes(now(doc).sheet(sheet).unwrap().entities.values().collect()), expected, "{name}");
+    });
+    assert!(checked > 0);
 }
 
 /// The second reroute of any bundled sheet changes no wire and makes no edit.
