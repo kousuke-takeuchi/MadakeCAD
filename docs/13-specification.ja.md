@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7284仕様項目**。
+全6領域・**7297仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -768,6 +768,7 @@
 - 囲みが入れ子になっているときは、そのワイヤを囲む最も小さいハーネスに所属する。 <sub>`a_nested_harness_wins_over_the_outer_one`</sub>
 - ハーネスの「含む電線」本数は、その囲みが今いくつのワイヤを囲んでいるかを表す。 <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる。 <sub>`the_next_harness_name_continues_the_w_series`</sub>
+- 新しいハーネスの名前には、同じシートのケーブルが使っている番号を使わない。 <sub>`the_next_harness_name_skips_cable_references`</sub>
 - 矩形ドラッグはどの向きに引いても同じ4隅の頂点になる。 <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -950,6 +951,7 @@
 - 電線切断リストの1行は、接続1件の電線品番、線径、日本語の線色名、長さ、両端の端末処理を持つ。 <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
 - 長さのない接続は長さを空欄にし (0は書かない)、未入力の件数を示す。 <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
 - ケーブルの芯と端子台の渡りは単独の電線として切断しないので、電線切断リストに出さない。 <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- ケーブルの定義線で芯に割り当てた配線は、単独の電線として切断しないので電線切断リストに出さない。ケーブルの外の配線は出す。 <sub>`the_cut_list_leaves_out_wires_assigned_to_a_cable`</sub>
 - 2枚のシートの配線がネットラベルでつながる接続は、シートごとではなく1本の電線として出す。 <sub>`a_connection_across_sheets_is_one_wire`</sub>
 - 電源や接地のネットの配線は線番の代わりにネット名を書き、どちらもない配線は空欄にする。 <sub>`supply_names_stand_in_for_numbers`</sub>
 - 行は線番の番号の順に並び (2は10より前)、線番のない行は最後になる。 <sub>`cut_rows_are_sorted_by_wire_number`</sub>
@@ -2997,6 +2999,8 @@
 - 複製シートには元のシートと同じ相手先が表示され、元のシートは相手先にならない。 <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - クロスリファレンス表では、端子番号を振り直した端子が新しい端子番号で書かれる。 <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - クロスリファレンス表の接続先と線番は、番号の順に並ぶ (R2はR10より前、2は10より前)。 <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- クロスリファレンス表の接続先には部品だけを並べ、参照記号の無い電源の印は載せない。 <sub>`the_cross_reference_table_leaves_out_power_rail_marks`</sub>
+- ネット名を表す印には、同梱の電源の印とユーザーが作った接地の印が含まれ、ふつうの部品は含まれない。 <sub>`net_marks_include_marks_made_by_the_user`</sub>
 - 同じラベルの所在は、ゾーンの列を数の大きさで比べて並ぶので、2列目は10列目より前になる。 <sub>`label_places_are_ordered_by_zone_number`</sub>
 - 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。 <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
@@ -4982,7 +4986,8 @@
 - 囲みの外接矩形は左上と右下の点を返し、頂点が無ければnullになる <sub>`harness geometry`</sub>
 - 名前ラベルは囲みの左上角の外側(右へ1mm・上へ1mm)に置く <sub>`harness geometry`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる <sub>`harness naming`</sub>
-- ハーネス以外のエンティティ(参照記号など)は名前の採番に影響しない <sub>`harness naming`</sub>
+- 同じシートのケーブルが使っている番号は、新しいハーネスの名前に使わない <sub>`harness naming`</sub>
+- 部品の参照記号は名前の採番に影響しない <sub>`harness naming`</sub>
 - 矩形ドラッグはadd_entityコマンド1回(kind=harness・自動採番した名前)になる <sub>`harnessAddCommand`</sub>
 - つぶれた矩形(クリックしただけ)ではハーネスを作らない <sub>`harnessAddCommand`</sub>
 
@@ -5246,6 +5251,7 @@
 - 参照記号を隠してもジャンパバーは残る (参照記号の表示クラスには属さない) <sub>`jumper bar view-class gating (Task 3, フェーズ6積み残し)`</sub>
 - 注記の引き出し線の対象端に描く丸印は、配線の分岐点の丸印とぴったり同じ大きさで描かれる (図面上で同じ印に見える。Rust側 svg_leader_dot_is_the_size_of_a_wire_junction_dot とparity) <sub>`renderSheet dots`</sub>
 - 凡例ブロックは列見出しと、シートの配線から導出した行 (色・線径・品番・使用長) を表として描く <sub>`wire legend block drawing`</sub>
+- 参照記号を中央そろえで描く部品が同じシートにあっても、凡例の文字は列の左端にそろえて枠の中に描く <sub>`wire legend block drawing`</sub>
 - 選択中の凡例ブロックは、外形の矩形を選択色で描く <sub>`wire legend block drawing`</sub>
 - hide_reference="true" のシンボルは参照記号を画面に描かない (嵌合の組の片方が同じ記号を二重に描かない。svg.rsと同ルール) <sub>`hidden designator`</sub>
 - 太字の注記はキャンバスでも SVG と同じ bold の太さで描き、ストロークフォントでは線が通常の注記の1.5倍の太さになる <sub>`note weight`</sub>
@@ -6168,6 +6174,12 @@
 - 作図領域の入力欄は、日本語入力の変換中の Enter と Esc では確定も取り消しもしない <sub>`placement screens`</sub>
 - 入力欄は、入力を始めるまで表示しない <sub>`placement screens`</sub>
 
+### popoverFit
+
+- 端子台エディタの指定の画面は、すべて画面の中に収まる位置へ移動するので、ボタンが画面の外へ出ない <sub>`terminal editor popovers`</sub>
+- 端子台エディタのダイアログは、はみ出した指定の画面を切り取らない <sub>`terminal editor popovers`</sub>
+- 多段生成と予備挿入のプレビューは、シンボルの内部の名前ではなく表示用の名前を示す <sub>`terminal editor popovers`</sub>
+
 ### potential
 
 - 電圧は3桁区切りと「−」で表示する <sub>`potential text`</sub>
@@ -6736,6 +6748,10 @@
 - ダイアログの中で開いたポップアップは、Escキーでポップアップだけを閉じる <sub>`closing a popup`</sub>
 - 画面の座標に固定したポップアップは、ウィンドウの大きさを変えると閉じる <sub>`closing a popup`</sub>
 - ボタンに付いて動くポップアップは、ウィンドウの大きさを変えても開いたままにする <sub>`closing a popup`</sub>
+- 画面の右端と下端からはみ出すポップアップは、全体が見える位置まで左上へずらす <sub>`keeping an open popup inside the window`</sub>
+- 画面に収まっているポップアップは、ボタンの下の位置から動かさない <sub>`keeping an open popup inside the window`</sub>
+- 開いたまま行が増えて高くなったポップアップも、下のボタンが見える位置へずらす <sub>`keeping an open popup inside the window`</sub>
+- ポップアップを閉じると、大きさの監視を終える <sub>`keeping an open popup inside the window`</sub>
 
 ### settingsFailure
 

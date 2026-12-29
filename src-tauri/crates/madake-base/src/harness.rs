@@ -95,10 +95,17 @@ pub fn wire_count(sheet: &Sheet, harness: &Harness) -> usize {
 /// ハーネス名の接頭辞。参照記号と同じ命名規則 (W1, W2 …)。
 pub const HARNESS_PREFIX: &str = "W";
 
-/// 次に使うハーネス名 (既存の W番号 の最大+1)。1件も無ければ "W1"。
+/// 次に使うハーネス名 (このシートのハーネスとケーブルの W番号 の最大+1)。1件も無ければ "W1"。
 pub fn next_harness_name(sheet: &Sheet) -> String {
-    let max = harnesses(sheet)
-        .filter_map(|h| h.name.strip_prefix(HARNESS_PREFIX))
+    let max = sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Harness(h) => Some(h.name.as_str()),
+            Entity::Cable(c) => Some(c.reference.as_str()),
+            _ => None,
+        })
+        .filter_map(|name| name.strip_prefix(HARNESS_PREFIX))
         .filter_map(|n| n.parse::<u32>().ok())
         .max()
         .unwrap_or(0);
@@ -242,6 +249,15 @@ mod tests {
             Entity::Harness(harness("W3", 20.0, 0.0, 30.0, 10.0)),
         ]);
         assert_eq!(next_harness_name(&sheet), "W4");
+    }
+
+    /// A new harness does not take a number that a cable on the same sheet already uses.
+    /// 新しいハーネスの名前には、同じシートのケーブルが使っている番号を使わない。
+    #[test]
+    fn the_next_harness_name_skips_cable_references() {
+        let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
+        crate::cable::test_support::attach_breakout_core(&mut sheet, Uuid::new_v4(), "red", 2.0, "SAMPLE");
+        assert_eq!(next_harness_name(&sheet), "W2");
     }
 
     /// A rectangle drag produces four corner points regardless of the direction it was dragged in.

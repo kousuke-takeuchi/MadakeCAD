@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7284 specification clauses** across 6 areas.
+**7297 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -768,6 +768,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When harnesses are nested, a wire belongs to the smallest boundary that encloses it. <sub>`a_nested_harness_wins_over_the_outer_one`</sub>
 - The wire count of a harness reports how many wires it currently encloses. <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - A new harness is named W1 on an empty sheet and takes the next free number after existing ones. <sub>`the_next_harness_name_continues_the_w_series`</sub>
+- A new harness does not take a number that a cable on the same sheet already uses. <sub>`the_next_harness_name_skips_cable_references`</sub>
 - A rectangle drag produces four corner points regardless of the direction it was dragged in. <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -950,6 +951,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A row of the wire cut list carries the part number, size, Japanese colour name, length and both terminations of one connection. <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
 - A connection without a length leaves the length blank, never 0, and the list says how many are missing. <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
 - Cable cores and terminal strip jumpers are not cut as single wires, so the cut list leaves them out. <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- A drawn wire that a cable definition line turns into a cable core is not cut as a single wire, while a wire outside the cable is. <sub>`the_cut_list_leaves_out_wires_assigned_to_a_cable`</sub>
 - Wires on two sheets joined by a net label are one wire to cut, not one per sheet. <sub>`a_connection_across_sheets_is_one_wire`</sub>
 - A wire of a supply or ground net shows the net name in place of a number, and a wire with neither stays blank. <sub>`supply_names_stand_in_for_numbers`</sub>
 - Rows are sorted by wire number as numbers (2 before 10), and rows without a number come last. <sub>`cut_rows_are_sorted_by_wire_number`</sub>
@@ -2997,6 +2999,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A copy sheet shows the same cross-references as its original, and never points back to the original. <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - The cross-reference table writes a renumbered terminal with its new number. <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10). <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- The cross-reference table lists only parts as connections, so a power rail mark without a reference is left out. <sub>`the_cross_reference_table_leaves_out_power_rail_marks`</sub>
+- Marks that name a net include the built-in power rail and a ground mark made by the user, but not ordinary parts. <sub>`net_marks_include_marks_made_by_the_user`</sub>
 - Places of one label are listed by zone column number, so column 2 comes before column 10. <sub>`label_places_are_ordered_by_zone_number`</sub>
 - Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have. <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
@@ -4982,7 +4986,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns the bounding box of a harness and null when it has no points <sub>`harness geometry`</sub>
 - places the name label just outside the top-left corner of the boundary <sub>`harness geometry`</sub>
 - suggests W1 on an empty sheet and continues the W series afterwards <sub>`harness naming`</sub>
-- ignores non-harness entities when suggesting the next name <sub>`harness naming`</sub>
+- skips the numbers that cables on the sheet already use <sub>`harness naming`</sub>
+- ignores the references of parts when suggesting the next name <sub>`harness naming`</sub>
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
@@ -5246,6 +5251,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the jumper bar when only the reference-designator class is hidden <sub>`jumper bar view-class gating (Task 3, フェーズ6積み残し)`</sub>
 - draws a note's leader dot exactly the size of a wire junction dot <sub>`renderSheet dots`</sub>
 - draws the header row and the rows derived from the sheet's wires <sub>`wire legend block drawing`</sub>
+- draws the legend text from the left edge of each column after a part with a centred reference <sub>`wire legend block drawing`</sub>
 - outlines the legend block in the selection colour while it is selected <sub>`wire legend block drawing`</sub>
 - does not draw the designator when hide_reference is true <sub>`hidden designator`</sub>
 - draws a bold note with the bold weight, and with a stroke font 1.5 times as thick <sub>`note weight`</sub>
@@ -6168,6 +6174,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - leaves Enter and Escape to the input method while composing <sub>`placement screens`</sub>
 - draws no input until an entry starts <sub>`placement screens`</sub>
 
+### popoverFit
+
+- keeps every popover of the terminal editor inside the window <sub>`terminal editor popovers`</sub>
+- does not clip the popovers at the edge of the dialog <sub>`terminal editor popovers`</sub>
+- shows the display names of terminal blocks in the previews <sub>`terminal editor popovers`</sub>
+
 ### potential
 
 - writes volts with thousands separators and a real minus sign <sub>`potential text`</sub>
@@ -6736,6 +6748,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - closes only the popup when it was opened inside a dialog <sub>`closing a popup`</sub>
 - closes a popup fixed to the screen when the window is resized <sub>`closing a popup`</sub>
 - keeps a popup that moves with its button open when the window is resized <sub>`closing a popup`</sub>
+- moves a popup that leaves the right and bottom edges back into the window <sub>`keeping an open popup inside the window`</sub>
+- leaves a popup that already fits where it opened <sub>`keeping an open popup inside the window`</sub>
+- moves again when the popup grows while it is open <sub>`keeping an open popup inside the window`</sub>
+- stops watching the size when the popup closes <sub>`keeping an open popup inside the window`</sub>
 
 ### settingsFailure
 

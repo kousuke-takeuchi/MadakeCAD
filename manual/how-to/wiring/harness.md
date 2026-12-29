@@ -9,6 +9,8 @@
 3. 配線を引いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ハーネス］
 - 範囲をドラッグ
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-harness`: ハーネス境界を選択した状態。
-:::
+```{image} /_images/wiring-harness.png
+:alt: 端子台X1の上の配線を囲んだハーネス境界を選択した画面。手順5から7の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -28,7 +29,7 @@
 3. まとめる配線を囲むようにドラッグします。
 4. `Esc` キーで作図を終了します。
 5. ハーネス境界の破線をクリックします。
-6. ［プロパティ］の［名前］と［備考］を入力します。
+6. ［プロパティ］の［名前］と［備考］を入力します。名前には、同じシートのハーネスとケーブルが使っていない番号が自動で付いています。
 7. ［適用］をクリックします。
 :::
 
@@ -51,5 +52,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-WIRE-008 TC-WIRE-009 TC-WIRE-010
+```{testcase-links} TC-WIRE-008 TC-WIRE-009 TC-WIRE-010 TC-WIRE-051
 ```

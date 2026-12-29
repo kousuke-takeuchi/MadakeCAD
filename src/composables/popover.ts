@@ -6,7 +6,7 @@
 //    伝播して「開いた直後に閉じる」ため、あえてbackdrop方式で統一している。
 //  - Esc: keydownの購読はこのcomposableが持つ(開いている間だけ張る)。
 
-import { onScopeDispose, ref, watch } from "vue";
+import { onScopeDispose, ref, watch, type ObjectDirective } from "vue";
 import { openModalCount } from "../components/modalRegistry";
 
 export interface PopoverOptions {
@@ -44,6 +44,38 @@ export function positionInside(
     Math.max(EDGE_MARGIN, Math.min(value, limit - length - EDGE_MARGIN));
   return { x: fit(at.x, size.width, viewport.width), y: fit(at.y, size.height, viewport.height) };
 }
+
+/** 要素をいったん本来の位置へ戻して測り、画面からはみ出す分だけずらす。 */
+function shiftInside(el: HTMLElement): void {
+  el.style.translate = "none";
+  const rect = el.getBoundingClientRect();
+  const at = positionInside({ x: rect.left, y: rect.top }, rect, { width: window.innerWidth, height: window.innerHeight });
+  el.style.translate = `${at.x - rect.left}px ${at.y - rect.top}px`;
+}
+
+const insideWatchers = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * ボタンの下に開くポップアップを、画面の中に収める (`v-keep-inside`)。
+ * 開いたとき、中身の増減で大きさが変わったとき、ウィンドウの大きさが変わったときに位置を合わせる。
+ */
+export const vKeepInside: ObjectDirective<HTMLElement> = {
+  mounted(el) {
+    const refit = () => shiftInside(el);
+    const observer = new ResizeObserver(refit);
+    observer.observe(el);
+    window.addEventListener("resize", refit);
+    insideWatchers.set(el, () => {
+      observer.disconnect();
+      window.removeEventListener("resize", refit);
+    });
+    refit();
+  },
+  unmounted(el) {
+    insideWatchers.get(el)?.();
+    insideWatchers.delete(el);
+  },
+};
 
 export function usePopover(options: PopoverOptions = {}) {
   const open = ref(false);

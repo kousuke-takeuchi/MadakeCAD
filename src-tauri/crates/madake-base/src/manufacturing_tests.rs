@@ -119,6 +119,20 @@ fn the_cut_list_leaves_out_cable_cores_and_jumpers() {
     assert!(t.notes.is_empty(), "{:?}", t.notes);
 }
 
+/// A drawn wire that a cable definition line turns into a cable core is not cut as a single wire, while a wire outside the cable is.
+/// ケーブルの定義線で芯に割り当てた配線は、単独の電線として切断しないので電線切断リストに出さない。ケーブルの外の配線は出す。
+#[test]
+fn the_cut_list_leaves_out_wires_assigned_to_a_cable() {
+    let text = include_str!("../../../../manual/samples/04-motor-starter.mdkproj");
+    let p: Project = serde_json::from_str(text).unwrap();
+    let t = wire_cut_list(&p);
+    let ends: Vec<String> = t.rows.iter().map(|r| format!("{}-{}", r[1], r[2])).collect();
+    for core in ["PE2:1-X1:4", "M1:U-X1:1", "M1:V-X1:2", "M1:W-X1:3"] {
+        assert!(!ends.iter().any(|e| e == core), "{core}: {ends:?}");
+    }
+    assert!(ends.iter().any(|e| e.contains("K1:2")), "{ends:?}");
+}
+
 /// Wires on two sheets joined by a net label are one wire to cut, not one per sheet.
 /// 2枚のシートの配線がネットラベルでつながる接続は、シートごとではなく1本の電線として出す。
 #[test]

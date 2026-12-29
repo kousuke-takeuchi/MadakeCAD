@@ -1041,6 +1041,28 @@ describe("wire legend block drawing", () => {
     expect(drawn.filter((t) => t === "赤")).toHaveLength(1);
   });
 
+  // ja: 参照記号を中央そろえで描く部品が同じシートにあっても、凡例の文字は列の左端にそろえて枠の中に描く
+  it("draws the legend text from the left edge of each column after a part with a centred reference", () => {
+    const rec = legendRecorder();
+    const aligns = new Map<string, string>();
+    const ctx = rec.ctx;
+    ctx.fillText = (text: string) => void aligns.set(text, ctx.textAlign);
+    const sheet = legendSheet();
+    sheet.entities.s1 = {
+      kind: "symbol", id: "s1", symbol_id: "lamp", at: { x: 60, y: 60 }, rotation: 0, mirror: false,
+      reference: "L1", value: "", attrs: {},
+    } as unknown as Entity;
+    const lamp = {
+      id: "lamp", name: "Lamp", name_ja: "ランプ", category: "output", ref_prefix: "L",
+      primitives: [{ type: "line", pts: [{ x: -5, y: 0 }, { x: 5, y: 0 }] }],
+      pins: [],
+    } as unknown as SymbolDef;
+    renderSheet(ctx, sheet, [lamp], new Viewport(), { selection: new Set(), cursor: null });
+    expect(aligns.get("L1")).toBe("center");
+    expect(aligns.get("線色")).toBe("left");
+    expect(aligns.get("使用長 m")).toBe("left");
+  });
+
   // ja: 選択中の凡例ブロックは、外形の矩形を選択色で描く
   it("outlines the legend block in the selection colour while it is selected", () => {
     const rec = legendRecorder();

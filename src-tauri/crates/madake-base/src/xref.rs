@@ -515,12 +515,15 @@ pub const XREF_TABLE_COLUMNS: [&str; 5] = ["ネット", "線番", "接続先", "
 /// クロスリファレンス表の行 ([`XREF_TABLE_COLUMNS`] と同じ並び)。
 ///
 /// プロジェクト全体の統合ネット ([`extract_netlist_project`]) 1本が1行。
+/// 参照記号の無い電源の印はネット名そのものなので、接続先に並べない。
 /// 「接続先」はネットに繋がる全ピンの `参照記号:端子` ([`crate::conn::pin_ref`]。接点を運ぶピンは `/接点` も) で、
 /// 線番と接続先は番号の順 (K2はK10より前)。「シート」はネットが現れるシート番号、
 /// 「所在」はネットラベルの図面上の住所 (`/シート.ゾーン`)。行はネット名の昇順で決定的に並ぶ。
 pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
     // 接続ごとの書式では、ネットの接続すべての番号を並べる
     let per_wire = crate::connection_number::numbers_by_wire(project);
+    let marks: BTreeMap<SheetId, BTreeSet<EntityId>> =
+        project.sheets.iter().map(|s| (s.id, net_marks(s, &crate::symbol::sheet_symbol_defs(s)))).collect();
     let mut rows: Vec<Vec<String>> = extract_netlist_project(project)
         .nets
         .into_iter()
@@ -536,6 +539,9 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
                 wire_nos.extend(own.flatten().cloned());
                 let sheet = project.sheet(m.sheet_id);
                 for p in &m.net.pins {
+                    if p.reference.is_empty() && marks.get(&m.sheet_id).is_some_and(|ids| ids.contains(&p.entity_id)) {
+                        continue;
+                    }
                     pins.insert(match sheet {
                         Some(s) => end_ref(&project.devices, s, p.entity_id, &p.reference, &p.pin, p.contact.as_deref()),
                         None => p.to_string(),
@@ -562,6 +568,19 @@ pub fn xref_table_rows(project: &Project) -> Vec<Vec<String>> {
         .collect();
     rows.sort_by(|a, b| (&a[0], &a[2]).cmp(&(&b[0], &b[2])));
     rows
+}
+
+/// シートに置いた、ネット名を表す印 ([`crate::symbol::SymbolDef::is_net_mark`]。電源の印と、ユーザーが作った接地の印など)。
+fn net_marks(sheet: &Sheet, defs: &[crate::symbol::SymbolDef]) -> BTreeSet<EntityId> {
+    let ids: BTreeSet<&str> = defs.iter().filter(|d| d.is_net_mark()).map(|d| d.id.as_str()).collect();
+    sheet
+        .entities
+        .values()
+        .filter_map(|e| match e {
+            Entity::Symbol(s) if ids.contains(s.symbol_id.as_str()) => Some(s.id),
+            _ => None,
+        })
+        .collect()
 }
 
 /// 重複の無い文字の集まりを、番号の順 ([`natural_cmp`]) に並べて `, ` でつなぐ。
@@ -1456,6 +1475,35 @@ mod tests {
         }
         let rows = xref_table_rows(&project);
         assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("2, 10", "R2:2, R10:2"), "{rows:?}");
+    }
+
+    /// The cross-reference table lists only parts as connections, so a power rail mark without a reference is left out.
+    /// クロスリファレンス表の接続先には部品だけを並べ、参照記号の無い電源の印は載せない。
+    #[test]
+    fn the_cross_reference_table_leaves_out_power_rail_marks() {
+        let rows = xref_table_rows(&rail_project("V24", "V24", None));
+        let row = rows.iter().find(|r| r[0] == "V24").expect("V24");
+        assert!(row[2].contains("R1:") && row[2].contains("R2:"), "{rows:?}");
+        assert!(!row[2].split(", ").any(|pin| pin.starts_with(':')), "{rows:?}");
+    }
+
+    /// Marks that name a net include the built-in power rail and a ground mark made by the user, but not ordinary parts.
+    /// ネット名を表す印には、同梱の電源の印とユーザーが作った接地の印が含まれ、ふつうの部品は含まれない。
+    #[test]
+    fn net_marks_include_marks_made_by_the_user() {
+        let mut sheet = Sheet::new("1", PaperSize::A3, Orientation::Landscape);
+        let parts = [
+            symbol("power_rail", "", 50.0, 50.0),
+            symbol("test_ground_mark", "", 60.0, 50.0),
+            symbol("resistor", "R1", 70.0, 50.0),
+        ];
+        let ids = parts.each_ref().map(Entity::id);
+        for e in parts {
+            sheet.entities.insert(e.id(), e);
+        }
+        let mut defs = crate::symbol::builtin_symbols();
+        defs.push(crate::symbol::test_net_mark("test_ground_mark", "GND"));
+        assert_eq!(net_marks(&sheet, &defs), BTreeSet::from([ids[0], ids[1]]));
     }
 
     /// Places of one label are listed by zone column number, so column 2 comes before column 10.

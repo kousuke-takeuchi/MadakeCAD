@@ -1510,6 +1510,8 @@ function drawWireLegend(
   }
   ctx.stroke();
 
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   const fontMm = WIRE_LEGEND_FONT;
   rows.forEach((row, r) => {
     const baseline = rect.y + (WIRE_LEGEND_ROW_H * r + WIRE_LEGEND_ROW_H / 2 + WIRE_LEGEND_FONT / 2) * k;
