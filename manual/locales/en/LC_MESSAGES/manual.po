@@ -5904,6 +5904,10 @@ msgid "図面の下の位置に文字「運転表示回路」を入力してい�
 msgstr "The text \"Run indication circuit\" being entered near the bottom of the drawing. The number marks step 4."
 
 #: how-to/editing/text
+msgid "文字の入力中に新規作成やファイルを開く操作をすると、入力した文字を図面に確定してから、未保存の変更を確認します。"
+msgstr "If you create or open a file while you are typing text, the typed text is committed to the drawing before the unsaved changes are checked."
+
+#: how-to/editing/text
 msgid "文字の内容"
 msgstr "The content of the text"
 
@@ -15699,6 +15703,10 @@ msgid "属性の値やネットの短絡を入力する"
 msgstr "Enter attribute values and net shorts"
 
 #: how-to/simulation/conditions
+msgid "属性の条件は、属性の名前を「M1.定格電流=40」のように表示名で表示します。"
+msgstr "An attribute condition is shown with the display name of the attribute, such as \"M1.Rated current=40\"."
+
+#: how-to/simulation/conditions
 msgid "指定済みの電線、部品"
 msgstr "A wire or part that already has a condition"
 
@@ -16118,6 +16126,10 @@ msgstr "A rating in the **Part no. / value** field. For example, \"24V 5W\" or \
 #: how-to/simulation/electrical
 msgid "［条件］の欄で指定した値"
 msgstr "A value specified in the **Conditions** field"
+
+#: how-to/simulation/electrical
+msgid "［適用］していない入力は、同じ部品を選択している間は残ります。別の部品を選択すると破棄します。"
+msgstr "Values that you have not saved with **Apply** are kept while the same part stays selected. They are discarded when you select another part."
 
 #: how-to/simulation/electrical
 msgid "［適用］をクリック"
@@ -17527,6 +17539,10 @@ msgstr "Check the breakdown by segment"
 #: how-to/simulation/voltage-drop
 msgid "同じ理由の未評価が4件以上あるときは、理由と件数の1行にまとめて表示します。"
 msgstr "When 4 or more loads are not evaluated for the same reason, they are grouped into one row with the reason and the count."
+
+#: how-to/simulation/voltage-drop
+msgid "回路の計算に失敗した場合は、一覧に理由を表示します。［詳細］をクリックすると、計算プログラムの出力が表示されます。"
+msgstr "If the circuit calculation fails, the list shows the reason. Click **Details** to see the output of the calculation program."
 
 #: how-to/simulation/voltage-drop
 msgid "回路計算ができない場合は、近似計算の値を表示し、「判定」に「(近似計算)」と表示します。"
@@ -20220,6 +20236,10 @@ msgstr "Cables and drawn figures"
 #: how-to/wiring/cable
 msgid "ケーブルの線は、選択してドラッグで移動できます。`R` キーで回転、`X` キーまたは `Y` キーで反転もできます。芯線の割り当ては変わりません。配線だけを移動しても、ケーブルの線は追従しません。"
 msgstr "You can select the cable line and drag it to move it. You can also rotate it with the `R` key and flip it with the `X` or `Y` key. The core assignment does not change. If you move only the wires, the cable line does not follow."
+
+#: how-to/wiring/cable
+msgid "ケーブルの［適用］は、入力欄の内容を変更すると使用できます。"
+msgstr "**Apply** for a cable is available after you change the contents of a field."
 
 #: how-to/wiring/cable
 msgid "ケーブルを指定する"

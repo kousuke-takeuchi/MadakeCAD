@@ -25,7 +25,7 @@ howto: how-to/simulation/ratings
 ## Step
 ［条件］の入力欄に「F1.rating_a=2」を入力し、［追加］をクリックする
 ## Expect
-「F1.rating_a=2」の条件が表示される
+「F1.定格電流=2」の条件が表示される
 
 ## Step
 ［条件］の入力欄に「L1.current_a=3」を入力し、［追加］をクリックする
