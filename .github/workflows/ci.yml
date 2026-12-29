@@ -173,7 +173,7 @@ jobs:
       - run: python tools/manual/build.py
       # The public site (preview download links): checks its texts and its links into the manual.
       - run: python -m unittest discover -s tools/site/tests
-      - run: python tools/site/build.py --manual-ja manual/dist/madakecad-manual-*/
+      - run: python tools/site/build.py --manual-ja manual/dist/madakecad-manual-[0-9]*/ --manual-en manual/dist/madakecad-manual-en-*/
 
   bundle:
     name: Bundle build (${{ matrix.os }})

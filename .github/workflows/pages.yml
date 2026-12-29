@@ -68,10 +68,11 @@ jobs:
           cache: pip
           cache-dependency-path: release/manual/requirements*.txt
       - run: python -m pip install -r release/manual/requirements.txt
-      - run: python release/tools/manual/build.py --only manual
+      - run: python release/tools/manual/build.py
       - run: >-
           python tools/site/build.py --release "$RUNNER_TEMP/release.json"
-          --manual-ja release/manual/dist/madakecad-manual-*/ --samples release/manual/samples
+          --manual-ja release/manual/dist/madakecad-manual-[0-9]*/
+          --manual-en release/manual/dist/madakecad-manual-en-*/ --samples release/manual/samples
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist

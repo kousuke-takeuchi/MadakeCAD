@@ -17,7 +17,7 @@ python3 -m unittest discover -s tools/site/tests
 python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
 ```
 
-- `--manual-ja`、`--manual-en` に、`tools/manual/build.py` の出力フォルダを指定すると、取扱説明書を `/ja/manual/`、`/manual/` に置き、リンク先のページがあることを確認する。英語の取扱説明書がない間は、英語のページから日本語の取扱説明書へリンクする。
+- `--manual-ja`、`--manual-en` に、`tools/manual/build.py` の出力フォルダを指定すると（日本語は `madakecad-manual-<release>`、英語は `madakecad-manual-en-<release>`）、取扱説明書を `/ja/manual/`、`/manual/` に置き、リンク先のページがあることを確認する。`--manual-en` を省略すると、英語のページから日本語の取扱説明書へリンクする。
 - `--release` に `gh release view --json tagName,publishedAt,assets` の出力を指定すると、公開用のリンクになる。v0.5.0 以前のリリースと、インストーラーがそろっていないリリースではエラーになる（v0.5.0 はサンプル回路を開けない）。
 - 外部のファイルの読み込み、ないファイルやアンカーへのリンクもエラーになる。
 
