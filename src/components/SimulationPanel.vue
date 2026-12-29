@@ -11,6 +11,8 @@ import { useDocumentStore } from "../stores/document";
 import { hasNoSource, useSimulationStore, type SimConditionChip } from "../stores/simulation";
 import { formatAmps, formatNetVolts, formatProbe } from "../canvas/simOverlay";
 import { shownReference } from "../canvas/deviceTag";
+import { parseSimCondition } from "../stores/simConditions";
+import type { Entity } from "../ipc";
 import { drawingValue, roleAttributes, attributeLabelKey } from "../canvas/simCaseView";
 import { symbolName } from "../canvas/symbolLibrary";
 import { useAtRun } from "../composables/atRun";
@@ -25,7 +27,7 @@ import { inSheet, ratingRows, sheetOfEntity, viewSheets } from "./simPanel";
 
 const sim = useSimulationStore();
 const store = useDocumentStore();
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const controller = inject<EditorController>("controller")!;
 
 const draft = ref("");
@@ -197,10 +199,21 @@ function setValue(attr: string, ev: Event) {
   void sim.setOverride(reference, attr, v);
 }
 
+/** 値の変更の条件。属性は、値の欄と同じ表示名で示す。 */
+function setText(label: string): string {
+  const c = parseSimCondition(label);
+  if (c?.kind !== "set") return label;
+  const symbol = store.project?.sheets
+    .flatMap((s) => Object.values(s.entities))
+    .find((e): e is Extract<Entity, { kind: "symbol" }> => e.kind === "symbol" && shownReference(store.project, e) === c.reference);
+  const key = attributeLabelKey(symbol && store.resolveInstance(symbol), c.attr);
+  return `${c.reference}.${te(key) ? t(key) : c.attr}=${c.value}`;
+}
+
 /** 条件のチップの文字。 */
 function chipLabel(c: SimConditionChip): string {
   const target = c.wire ? t("simulation.wire") : t("simulation.pinTarget", { reference: c.reference ?? "", pin: c.pin ?? "" });
-  let text = c.label;
+  let text = c.kind === "set" ? setText(c.label) : c.label;
   if (c.kind === "short") text = t("simulation.shortChip", { net: target });
   else if (c.kind === "open") text = t("simulation.openChip", { label: target });
   else if (c.kind === "operate") text = t("simulation.operateChip", { reference: c.label });
@@ -511,7 +524,7 @@ function groupText(g: UnevaluatedGroup): string {
           </div>
           <div v-for="r in valueRows" :key="(selectedSymbol?.id ?? '') + r.attr" class="row">
             <!-- 条件の入力欄で使う属性の名前はツールチップに出す -->
-            <span class="attr" :title="r.attr">{{ r.label }}</span>
+            <span class="attr" :title="r.label">{{ r.label }}</span>
             <span class="mono drawing">{{ r.drawing }}</span>
             <input
               class="case-col case-value"
