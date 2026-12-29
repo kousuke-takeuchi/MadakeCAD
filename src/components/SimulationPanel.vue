@@ -519,7 +519,7 @@ function groupText(g: UnevaluatedGroup): string {
           </div>
           <div v-for="r in valueRows" :key="(selectedSymbol?.id ?? '') + r.attr" class="row">
             <!-- 条件の入力欄で使う属性の名前はツールチップに出す -->
-            <span class="attr" :title="r.label">{{ r.label }}</span>
+            <span class="attr" :title="r.attr">{{ r.label }}</span>
             <span class="mono drawing">{{ r.drawing }}</span>
             <input
               class="case-col case-value"

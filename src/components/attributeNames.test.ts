@@ -3,10 +3,12 @@ import { createPinia, setActivePinia, type Pinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
-import { createRenderer, proxyRefs, h, ssrContextKey, type Component } from "vue";
+import { createRenderer, createSSRApp, proxyRefs, h, ssrContextKey, type Component } from "vue";
+import { renderToString } from "vue/server-renderer";
 import { i18n } from "../i18n";
 import type { Project, Sheet, SymbolDef } from "../ipc";
 import { useDocumentStore } from "../stores/document";
+import { useSimulationStore } from "../stores/simulation";
 import MacroSaveDialog from "./MacroSaveDialog.vue";
 import SimulationPanel from "./SimulationPanel.vue";
 
@@ -70,5 +72,14 @@ describe("names of attributes on screen", () => {
     const chip = (label: string) => state.chipLabel({ key: label, label, kind: "set", missing: false });
     expect(chip("K1.current_a=40")).toBe("K1.コイル電流=40");
     expect(chip("K1.pin_rating_a=5")).toBe("K1.ピン定格=5");
+  });
+
+  // ja: 計算ケースの値の欄は表示名で示し、条件の入力欄で使う属性の名前はツールチップで示す
+  it("shows the attribute name to type into the condition field as the tooltip of a value", async () => {
+    useDocumentStore().selection = new Set(["k1"]);
+    useSimulationStore().panelOpen = true;
+    const app = createSSRApp({ render: () => h(SimulationPanel) }).use(pinia).use(i18n);
+    app.provide("controller", {});
+    expect(await renderToString(app)).toMatch(/title="current_a"[^>]*>コイル電流</);
   });
 });
