@@ -54,7 +54,8 @@ def test_settings_route_overrides_get_and_never_forwards_put():
         def __init__(self, method):
             self.request = Request(method)
 
-        def fetch(self):
+        def fetch(self, url=None):
+            calls["url"] = url
             calls["fetched"] = calls.get("fetched", 0) + 1
             return Response()
 
@@ -214,3 +215,98 @@ def test_open_project_sends_a_copy_and_reports_refusals(tmp_path, monkeypatch):
     monkeypatch.setattr(ms.urllib.request, "urlopen", refused)
     with pytest.raises(ms.ProjectNotOpened, match="a: a.mdkproj"):
         ms.open_project(settings, shot)
+
+
+def test_drawing_targets_are_validated():
+    assert ms.validate_target({"device": "K1", "symbol": "relay_coil", "n": 1}, "s", "m", ("n",)) == {
+        "device": "K1", "symbol": "relay_coil"
+    }
+    assert ms.is_drawing(ms.validate_target({"paper": [1, 2.5]}, "s", "m"))
+    assert not ms.is_drawing(ms.validate_target({"text": "a"}, "s", "m"))
+    for bad in ({"paper": [1]}, {"paper": [1, "2"]}, {"device": ""}, {"entity": "a", "nth": 1}, {"device": "K1", "text": "x"}):
+        with pytest.raises(ms.ShotFormatError):
+            ms.validate_target(bad, "s", "m")
+
+
+def test_pointer_view_and_script_steps_are_validated():
+    steps = ms.validate_steps(
+        [
+            {"right_click": {"device": "PB1"}},
+            {"drag": {"paper": [1, 2]}, "to": {"paper": [3, 4]}, "modifiers": ["Shift"]},
+            {"view": {"paper": [0, 0, 10, 10]}},
+            {"script": "store.selection = new Set()"},
+        ],
+        "s",
+    )
+    assert [s.action for s in steps] == ["right_click", "drag", "view", "script"]
+    assert steps[1].to == {"paper": [3, 4]} and steps[1].modifiers == ("Shift",)
+    for bad in (
+        [{"drag": {"paper": [1, 2]}}],
+        [{"click": {"text": "a"}, "to": {"text": "b"}}],
+        [{"view": {"text": "a"}}],
+        [{"fill": {"device": "K1"}, "value": "x"}],
+        [{"script": ""}],
+    ):
+        with pytest.raises(ms.ShotFormatError):
+            ms.validate_steps(bad, "s")
+
+
+def test_include_adds_the_shots_of_other_files(tmp_path):
+    (tmp_path / "part").mkdir()
+    (tmp_path / "part" / "b.yaml").write_text("- {id: b, url: /}\n", encoding="utf-8")
+    path = tmp_path / "shots.yaml"
+    path.write_text('include: ["part/*.yaml"]\nshots:\n  - {id: a, url: /}\n', encoding="utf-8")
+    assert [shot.id for shot in ms.load_shots(path)[1]] == ["a", "b"]
+    path.write_text('include: ["none/*.yaml"]\nshots: []\n', encoding="utf-8")
+    with pytest.raises(ms.ShotFormatError):
+        ms.load_shots(path)
+
+
+def test_api_route_sends_requests_to_the_chosen_app():
+    seen = []
+
+    class Route:
+        class request:  # noqa: N801
+            url = "http://localhost:9310/api/v1/parts?q=a"
+
+        def continue_(self, url):
+            seen.append(url)
+
+    ms.api_route("http://127.0.0.1:9312/api/v1")(Route())
+    assert seen == ["http://127.0.0.1:9312/api/v1/parts?q=a"]
+
+
+def test_a_mark_can_reach_to_a_second_element():
+    mark = ms.validate_marks([{"css": ".a", "n": 1, "to": {"css": ".b", "nth": 2}}], "a")[0]
+    assert mark.to == {"css": ".b", "nth": 2}
+    with pytest.raises(ms.ShotFormatError):
+        ms.validate_marks([{"css": ".a", "n": 1, "to": {"n": 2}}], "a")
+
+
+def test_the_app_in_daily_use_is_refused_unless_allowed(tmp_path, capsys):
+    path = tmp_path / "shots.yaml"
+    path.write_text("settings: {base_url: http://localhost:1}\nshots: [{id: a, url: /}]\n", encoding="utf-8")
+    assert ms.main(["--shots", str(path)]) == 2
+    assert "daily use" in capsys.readouterr().err
+    for allowed in (["--allow-daily-app"], ["--api", "http://127.0.0.1:9311/api/v1"]):
+        assert ms.main(["--shots", str(path), *allowed, "--only", "missing"]) == 2
+        assert "unknown shot id" in capsys.readouterr().err
+
+
+def test_padded_clip_grows_and_stays_inside_the_viewport():
+    assert ms.padded_clip({"x": 100, "y": 10, "width": 50, "height": 60}, 40, VIEWPORT) == {
+        "x": 60, "y": 0, "width": 130, "height": 110
+    }
+    assert ms.padded_clip({"x": 900, "y": 700, "width": 90, "height": 90}, 40, VIEWPORT)["width"] == 140
+    settings = ms.Settings()
+    assert ms.build_shot({"id": "a", "url": "/", "clip": ".x", "clip_pad": 4}, settings).clip_pad == 4
+    for bad in ({"clip_pad": 4}, {"clip": ".x", "clip_pad": -1}):
+        with pytest.raises(ms.ShotFormatError):
+            ms.build_shot({"id": "a", "url": "/", **bad}, settings)
+
+
+def test_clip_marks_covers_every_mark_and_needs_one():
+    rects = [{"left": 10, "top": 20, "width": 30, "height": 10}, {"left": 100, "top": 5, "width": 20, "height": 10}]
+    assert ms.around(rects) == {"x": 10, "y": 5, "width": 110, "height": 25}
+    with pytest.raises(ms.ShotFormatError):
+        ms.build_shot({"id": "a", "url": "/", "clip": "marks"}, ms.Settings())

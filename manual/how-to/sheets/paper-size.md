@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［用紙］
 - サイズと向きを指定
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-paper`: 用紙変更の画面。
-:::
+```{image} /_images/sheets-paper.png
+:alt: 用紙変更の画面。［サイズ］、［向き］、［保存］があります。
+```
 
 :::{div} steps
 1. 変更するシートのタブをクリックします。

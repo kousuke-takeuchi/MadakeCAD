@@ -21,7 +21,7 @@ import { checkTerminals } from "../composables/terminalCheck";
 import { useReveal } from "../composables/reveal";
 import { ipc } from "../ipc";
 import { useDocumentStore } from "../stores/document";
-import { usePopover } from "../composables/popover";
+import { usePopover, vKeepInside } from "../composables/popover";
 import { type Part } from "../ipc";
 import {
   ACCESSORY_END,
@@ -41,13 +41,17 @@ import { useToastsStore } from "../stores/toasts";
 import { useUiStore } from "../stores/ui";
 
 import { useModal } from "./modalRegistry";
+import { dynamicSymbol, symbolDisplayName } from "../canvas/dynamicSymbol";
 import { zoneAt } from "../canvas/xref";
 const terminals = useTerminalsStore();
 const doc = useDocumentStore();
 const ui = useUiStore();
 const toasts = useToastsStore();
 const reveal = useReveal();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+/** 端子台のシンボルの表示名。内部のidは画面に出さない。 */
+const blockName = (id: string) => symbolDisplayName(dynamicSymbol(id) ?? undefined, locale.value) ?? "";
 
 // 図面が変われば (undo/redo・AIチャット・CLIからの編集も含む) グリッドを取り直す
 watch(
@@ -645,7 +649,7 @@ watch(
           </button>
           <template v-if="jumperPop.open.value">
             <div class="backdrop" @click="jumperPop.close()" />
-            <div class="popover" @click.stop>
+            <div v-keep-inside class="popover" @click.stop>
               <div class="popover-title">{{ t("terminals.jumperKind.title") }}</div>
               <label v-for="k in JUMPER_KINDS" :key="k" class="popover-radio">
                 <input v-model="jumperKind" type="radio" :value="k" />
@@ -691,7 +695,7 @@ watch(
           </button>
           <template v-if="sidePop.open.value">
             <div class="backdrop" @click="sidePop.close()" />
-            <div class="popover" @click.stop>
+            <div v-keep-inside class="popover" @click.stop>
               <div class="popover-title">{{ t("terminals.internalSide.title") }}</div>
               <label v-for="side in (['left', 'right'] as const)" :key="side" class="popover-radio">
                 <input v-model="sideChoice" type="radio" :value="side" />
@@ -739,7 +743,7 @@ watch(
             <ListOrdered :size="12" class="tool-icon" />
             {{ t("terminals.autoNumber") }}
           </button>
-          <div v-if="showRenumber" ref="renumberPopover" class="popover" @click.stop>
+          <div v-if="showRenumber" ref="renumberPopover" v-keep-inside class="popover" @click.stop>
             <div class="popover-title">{{ t("terminals.autoNumber") }}</div>
             <div class="popover-desc">{{ t("terminals.renumber.description") }}</div>
             <label class="popover-field">
@@ -794,7 +798,7 @@ watch(
             <Layers :size="12" class="tool-icon" />
             {{ t("terminals.multiLevel") }}
           </button>
-          <div v-if="showLevels" ref="levelsPopover" class="popover" @click.stop>
+          <div v-if="showLevels" ref="levelsPopover" v-keep-inside class="popover" @click.stop>
             <div class="popover-title">{{ t("terminals.multiLevel") }}</div>
             <div class="popover-desc">{{ t("terminals.levels.description") }}</div>
             <label class="popover-field">
@@ -817,7 +821,7 @@ watch(
             <div v-if="levelsPreview" class="popover-preview">
               <span>{{ t("terminals.levels.preview") }}</span>
               <div class="popover-box" :class="{ invalid: levelsBlockers.length > 0 }">
-                <span class="mono map">{{ levelsPreview.symbolFrom }} → {{ levelsPreview.symbolTo }}</span>
+                <span class="map">{{ blockName(levelsPreview.symbolFrom) }} → {{ blockName(levelsPreview.symbolTo) }}</span>
                 <span class="mono map">
                   {{
                     t("terminals.levels.previewNumbers", {
@@ -873,7 +877,7 @@ watch(
             <SquareStack :size="12" class="tool-icon" />
             {{ t("terminals.insertSpare") }}
           </button>
-          <div v-if="showSpare" ref="sparePopover" class="popover" @click.stop>
+          <div v-if="showSpare" ref="sparePopover" v-keep-inside class="popover" @click.stop>
             <div class="popover-title">{{ t("terminals.spareInsert.title") }}</div>
             <div class="popover-desc">{{ t("terminals.spareInsert.description") }}</div>
             <label class="popover-field">
@@ -911,7 +915,7 @@ watch(
             <div v-if="sparePreview" class="popover-preview">
               <span>{{ t("terminals.spareInsert.previewLabel") }}</span>
               <div class="popover-box" :class="{ invalid: spareIssue !== null }">
-                <span class="mono map">{{ sparePreview.symbolFrom }} → {{ sparePreview.symbolTo }}</span>
+                <span class="map">{{ blockName(sparePreview.symbolFrom) }} → {{ blockName(sparePreview.symbolTo) }}</span>
                 <span class="mono map">
                   {{
                     t("terminals.spareInsert.previewLine", {
@@ -949,7 +953,7 @@ watch(
           </button>
           <template v-if="partPop.open.value">
             <div class="backdrop" @click="partPop.close()" />
-            <div class="popover wide" @click.stop>
+            <div v-keep-inside class="popover wide" @click.stop>
               <div class="popover-title">{{ t("terminals.assignPart.title") }}</div>
               <div class="popover-desc">{{ t("terminals.assignPart.description") }}</div>
               <input
@@ -994,7 +998,7 @@ watch(
           </button>
           <template v-if="accPop.open.value">
             <div class="backdrop" @click="accPop.close()" />
-            <div class="popover wide" @click.stop>
+            <div v-keep-inside class="popover wide" @click.stop>
               <div class="popover-title">{{ t("terminals.accessory.title") }}</div>
               <div class="popover-desc">{{ t("terminals.accessory.description") }}</div>
               <div class="acc-table">
@@ -1141,8 +1145,10 @@ watch(
   box-shadow: var(--shadow-panel-lg);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* ツールバーのポップオーバーがダイアログの外へ出るので overflow: hidden にしない。角は上下の帯で丸める */
 }
+.titlebar { border-radius: 7px 7px 0 0; }
+.footer { border-radius: 0 0 7px 7px; }
 
 /* --- タイトルバー --- */
 .titlebar {
@@ -1218,6 +1224,8 @@ watch(
   flex-direction: column;
   gap: 8px;
   width: 248px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   padding: 10px;
   background: var(--card-bg);
   border: 1px solid var(--ribbon-line);
@@ -1225,7 +1233,7 @@ watch(
   box-shadow: var(--shadow-panel-lg);
 }
 .popover-title { font-size: 11px; font-weight: 600; color: var(--ui-text); }
-.popover.wide { width: 420px; left: auto; right: 0; }
+.popover.wide { width: 420px; }
 .popover-input.full { width: 100%; box-sizing: border-box; }
 .backdrop { position: fixed; inset: 0; z-index: 9; }
 .part-list { display: flex; flex-direction: column; max-height: 180px; overflow-y: auto; border: 1px solid var(--ribbon-line); border-radius: 4px; }

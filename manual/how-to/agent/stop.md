@@ -7,6 +7,9 @@
 1. エージェントが回答中であること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+画面の回答の文は例です。
+
 :::{div} flow
 - ［停止］
 - 図面を確認
@@ -15,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-stop-button`: 回答中の入力欄の停止ボタン。手順1の位置に番号を付ける。
-:::
+```{image} /_images/agent-stop-button.png
+:alt: 回答中のエージェントの欄。入力欄の下に［停止］のボタンがあります。
+```
 
 :::{div} steps
 1. 入力欄の下の四角い形のボタン（［停止］）をクリックします。

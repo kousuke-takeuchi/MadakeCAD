@@ -1,7 +1,8 @@
 # FreeCAD連携
 
 FreeCADのワークベンチ「MadakeCAD Link」で、起動中のMadakeCADと部品、配線、配置を対応付けます。
-FreeCAD 1.0以降を使います。FreeCAD側の画面の表示は英語です。
+FreeCAD 1.0以降を使います。
+［MadakeCAD Link］パネルの表示は英語です。確認の画面の［はい］などのボタンは、FreeCADの表示言語に従います。
 
 ```{toctree}
 :maxdepth: 1

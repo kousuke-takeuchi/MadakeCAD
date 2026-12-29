@@ -8,6 +8,8 @@
 2. マクロが保存されていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［部品挿入］
 - ［マクロ］タブ
@@ -18,10 +20,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`macros-picker`: ［挿入する部品を選択］の［マクロ］タブ。手順3から5の位置に番号を付ける。
-:::
+```{image} /_images/macros-picker.png
+:alt: ［マクロ］タブで「自己保持回路」を選択し、右側にプレビューと配置のボタンを表示した状態。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。

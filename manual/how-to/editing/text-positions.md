@@ -8,6 +8,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - シンボルを配置
 - 配線を作図
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-text-positions`: 縦向きの三相の主回路。機器の左に参照記号と型番、配線に沿って線番と配線注記が表示されている状態。
-:::
+```{image} /_images/editing-text-positions.png
+:alt: 電動機の主回路。機器の左に参照記号と型番、配線に沿って線番と配線注記が表示されています。
+```
 
 :::{div} steps
 1. シンボルを配置し、配線を作図します。

@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［From-To電線リスト］
@@ -17,15 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-wire-list-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-wire-list-dialog`: ［帳票の生成］の画面。手順3、4、5の位置に番号を付ける。
-:::
+```{image} /_images/reports-wire-list-dialog.png
+:alt: ［帳票の生成］の画面で［帳票:］が［From-To電線リスト］の状態。出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -41,6 +37,14 @@
 :::
 
 1行は、端子から端子までの接続1件です。配線を何本に分けて描いても、ラベルを使ってシートをまたいでも、1件の接続は1行になります。3つ以上の端子がつながる場合は、端子の数より1つ少ない行数になります。ケーブルの芯は、芯の両端の端子をつなぐ1行になります。
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-wire-list-output.png
+:alt: From-To電線リストのPDFの1ページ目。
+```
 
 ## 列の意味
 

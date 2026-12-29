@@ -8,6 +8,8 @@
 2. 負荷の電流が分かること（下の「定格の指定方法」）。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開き、計算ケース「運転中」に条件「L1.current_a=3」を追加した状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 部品ごとの結果を確認
 - 行をクリック
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`simulation-ratings-findings`: 定格超過がある状態の［シミュレーション (DC動作点)］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/simulation-ratings-findings.png
+:alt: ヒューズF2が定格超過の結果の表。［判定］の列と、指摘の行の位置。
+```
 
 :::{div} steps
 1. 表の［判定］の列を確認します。

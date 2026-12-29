@@ -350,6 +350,8 @@ export interface AgentPaint {
   regions: Region[];
   /** ターン進行中か。領域が無くてもラベルチップだけ出す。 */
   active: boolean;
+  /** ラベルチップの文 (表示言語の文字列)。 */
+  label: string;
 }
 
 /**
@@ -939,7 +941,6 @@ export function symbolTopY(inst: SymbolInstance, def: SymbolDef): number {
 
 /** 領域の角丸 (px)。デザイン: border-radius 8px。 */
 const OVERLAY_RADIUS = 8;
-const CHIP_LABEL = "⚡ エージェントが編集中...";
 const CHIP_FONT = '600 11px "Noto Sans JP", system-ui, sans-serif';
 const CHIP_PAD_X = 9;
 const CHIP_PAD_Y = 5;
@@ -970,6 +971,7 @@ function roundRectPath(
 
 function drawAgentChip(
   ctx: CanvasRenderingContext2D,
+  label: string,
   x: number,
   y: number,
   alpha: number,
@@ -977,19 +979,19 @@ function drawAgentChip(
 ) {
   ctx.font = CHIP_FONT;
   ctx.textAlign = "left";
-  const textW = ctx.measureText(CHIP_LABEL).width;
+  const textW = ctx.measureText(label).width;
   const w = textW + CHIP_PAD_X * 2;
   ctx.fillStyle = agentRgba(alpha, color);
   roundRectPath(ctx, x, y, w, CHIP_HEIGHT, CHIP_HEIGHT / 2);
   ctx.fill();
   ctx.fillStyle = theme.agentInk;
-  ctx.fillText(CHIP_LABEL, x + CHIP_PAD_X, y + CHIP_HEIGHT / 2 + 4);
+  ctx.fillText(label, x + CHIP_PAD_X, y + CHIP_HEIGHT / 2 + 4);
 }
 
 /** チップの幅 (px)。fontを設定した状態で呼ぶこと。 */
-function chipWidth(ctx: CanvasRenderingContext2D): number {
+function chipWidth(ctx: CanvasRenderingContext2D, label: string): number {
   ctx.font = CHIP_FONT;
-  return ctx.measureText(CHIP_LABEL).width + CHIP_PAD_X * 2;
+  return ctx.measureText(label).width + CHIP_PAD_X * 2;
 }
 
 /** 編集中領域のパルスとラベルチップを、既存の描画の上に重ねる。 */
@@ -998,7 +1000,7 @@ export function drawAgentOverlay(
   vp: Viewport,
   paint: AgentPaint,
 ): void {
-  const { regions, active } = paint;
+  const { regions, active, label } = paint;
   if (!active && regions.length === 0) return;
   const { w, h } = canvasViewSize(ctx);
 
@@ -1022,7 +1024,7 @@ export function drawAgentOverlay(
   }
 
   if (!active) return;
-  const cw = chipWidth(ctx);
+  const cw = chipWidth(ctx, label);
   let cx: number;
   let cy: number;
   if (primary && primary.w >= cw + CHIP_INSET * 2 && primary.h >= CHIP_HEIGHT + CHIP_INSET * 2) {
@@ -1040,7 +1042,7 @@ export function drawAgentOverlay(
     cx = Math.max(4, (w - cw) / 2);
     cy = 16;
   }
-  drawAgentChip(ctx, cx, cy, 0.92, primary?.color ?? theme.agent);
+  drawAgentChip(ctx, label, cx, cy, 0.92, primary?.color ?? theme.agent);
 }
 
 /** 線番 (IEC 62491) か配線注記 (G2) を、labelPlacement が決めた場所へ描く (svg.rs の render_wire_texts と同じ)。 */
@@ -1510,6 +1512,8 @@ function drawWireLegend(
   }
   ctx.stroke();
 
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   const fontMm = WIRE_LEGEND_FONT;
   rows.forEach((row, r) => {
     const baseline = rect.y + (WIRE_LEGEND_ROW_H * r + WIRE_LEGEND_ROW_H / 2 + WIRE_LEGEND_FONT / 2) * k;

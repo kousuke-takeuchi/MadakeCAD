@@ -166,6 +166,14 @@ describe("デバイスの削除", () => {
     expect(batch).toHaveBeenCalledWith([{ type: "delete_entities", sheet_id: "sheet-1", ids: ["tb"] }]);
   });
 
+  // ja: 削除のあとの一覧の読み直しに失敗しても、削除は成功として扱う
+  it("a removal still succeeds when reloading the list afterwards fails", async () => {
+    const devices = useDevicesStore();
+    vi.spyOn(ipc, "executeBatch").mockResolvedValue({ revision: 1, ops: [] });
+    vi.spyOn(ipc, "getDeviceTree").mockRejectedValue(new Error("connection lost"));
+    expect(await devices.deleteDevice(relay())).toBe(2);
+  });
+
   // ja: 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す
   it("deleting the selected device clears the selection and reloads the tree", async () => {
     const devices = useDevicesStore();

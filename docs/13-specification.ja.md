@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7284仕様項目**。
+全6領域・**7327仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -768,6 +768,7 @@
 - 囲みが入れ子になっているときは、そのワイヤを囲む最も小さいハーネスに所属する。 <sub>`a_nested_harness_wins_over_the_outer_one`</sub>
 - ハーネスの「含む電線」本数は、その囲みが今いくつのワイヤを囲んでいるかを表す。 <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる。 <sub>`the_next_harness_name_continues_the_w_series`</sub>
+- 新しいハーネスの名前には、同じシートのケーブルが使っている番号を使わない。 <sub>`the_next_harness_name_skips_cable_references`</sub>
 - 矩形ドラッグはどの向きに引いても同じ4隅の頂点になる。 <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -950,6 +951,7 @@
 - 電線切断リストの1行は、接続1件の電線品番、線径、日本語の線色名、長さ、両端の端末処理を持つ。 <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
 - 長さのない接続は長さを空欄にし (0は書かない)、未入力の件数を示す。 <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
 - ケーブルの芯と端子台の渡りは単独の電線として切断しないので、電線切断リストに出さない。 <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- ケーブルの定義線で芯に割り当てた配線は、単独の電線として切断しないので電線切断リストに出さない。ケーブルの外の配線は出す。 <sub>`the_cut_list_leaves_out_wires_assigned_to_a_cable`</sub>
 - 2枚のシートの配線がネットラベルでつながる接続は、シートごとではなく1本の電線として出す。 <sub>`a_connection_across_sheets_is_one_wire`</sub>
 - 電源や接地のネットの配線は線番の代わりにネット名を書き、どちらもない配線は空欄にする。 <sub>`supply_names_stand_in_for_numbers`</sub>
 - 行は線番の番号の順に並び (2は10より前)、線番のない行は最後になる。 <sub>`cut_rows_are_sorted_by_wire_number`</sub>
@@ -2997,6 +2999,8 @@
 - 複製シートには元のシートと同じ相手先が表示され、元のシートは相手先にならない。 <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - クロスリファレンス表では、端子番号を振り直した端子が新しい端子番号で書かれる。 <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - クロスリファレンス表の接続先と線番は、番号の順に並ぶ (R2はR10より前、2は10より前)。 <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- クロスリファレンス表の接続先には部品だけを並べ、参照記号の無い電源の印は載せない。 <sub>`the_cross_reference_table_leaves_out_power_rail_marks`</sub>
+- ネット名を表す印には、同梱の電源の印とユーザーが作った接地の印が含まれ、ふつうの部品は含まれない。 <sub>`net_marks_include_marks_made_by_the_user`</sub>
 - 同じラベルの所在は、ゾーンの列を数の大きさで比べて並ぶので、2列目は10列目より前になる。 <sub>`label_places_are_ordered_by_zone_number`</sub>
 - 同じゾーンにある同じラベルの所在は、内部のidに関係なく、上から下、同じ高さなら左から右の順に並ぶ。 <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - 同じ参照記号の機器の所在も同じ順に並ぶ。ゾーンの列は数の大きさで、同じゾーンの中では位置で比べる。 <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
@@ -4982,7 +4986,8 @@
 - 囲みの外接矩形は左上と右下の点を返し、頂点が無ければnullになる <sub>`harness geometry`</sub>
 - 名前ラベルは囲みの左上角の外側(右へ1mm・上へ1mm)に置く <sub>`harness geometry`</sub>
 - 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる <sub>`harness naming`</sub>
-- ハーネス以外のエンティティ(参照記号など)は名前の採番に影響しない <sub>`harness naming`</sub>
+- 同じシートのケーブルが使っている番号は、新しいハーネスの名前に使わない <sub>`harness naming`</sub>
+- 部品の参照記号は名前の採番に影響しない <sub>`harness naming`</sub>
 - 矩形ドラッグはadd_entityコマンド1回(kind=harness・自動採番した名前)になる <sub>`harnessAddCommand`</sub>
 - つぶれた矩形(クリックしただけ)ではハーネスを作らない <sub>`harnessAddCommand`</sub>
 
@@ -5246,6 +5251,7 @@
 - 参照記号を隠してもジャンパバーは残る (参照記号の表示クラスには属さない) <sub>`jumper bar view-class gating (Task 3, フェーズ6積み残し)`</sub>
 - 注記の引き出し線の対象端に描く丸印は、配線の分岐点の丸印とぴったり同じ大きさで描かれる (図面上で同じ印に見える。Rust側 svg_leader_dot_is_the_size_of_a_wire_junction_dot とparity) <sub>`renderSheet dots`</sub>
 - 凡例ブロックは列見出しと、シートの配線から導出した行 (色・線径・品番・使用長) を表として描く <sub>`wire legend block drawing`</sub>
+- 参照記号を中央そろえで描く部品が同じシートにあっても、凡例の文字は列の左端にそろえて枠の中に描く <sub>`wire legend block drawing`</sub>
 - 選択中の凡例ブロックは、外形の矩形を選択色で描く <sub>`wire legend block drawing`</sub>
 - hide_reference="true" のシンボルは参照記号を画面に描かない (嵌合の組の片方が同じ記号を二重に描かない。svg.rsと同ルール) <sub>`hidden designator`</sub>
 - 太字の注記はキャンバスでも SVG と同じ bold の太さで描き、ストロークフォントでは線が通常の注記の1.5倍の太さになる <sub>`note weight`</sub>
@@ -5258,6 +5264,8 @@
 - 計算ケースの短絡と断線の印は、結果が古くても描く (条件そのものなので) <sub>`simulation overlay painting`</sub>
 - 尺度1:5では、記号と自由な文字の大きさは変わらず、位置だけが5分の1になる <sub>`panel sheet with a scale`</sub>
 - 部品は後ろのDINレールを隠す。塗りつぶした外形をレールの線の後に描く <sub>`panel sheet with a scale`</sub>
+- エージェントが編集している間は、表示言語の文でラベルを表示する <sub>`the label shown while an agent edits the drawing`</sub>
+- エージェントの編集が終わると、ラベルを表示しない <sub>`the label shown while an agent edits the drawing`</sub>
 
 ### search
 
@@ -5926,6 +5934,11 @@
 - 機能と位置に =、+、- は入力できない <sub>`device aspects`</sub>
 - 複数選択では部品のシンボルを数え、ケーブルや配線を除いたデバイスに、入力した欄だけを適用する <sub>`device aspects`</sub>
 
+### devicePanelKeys
+
+- デバイスの行だけでなく、その下の本体や接点の行、未配置の接点の行でも、F2で参照記号の変更に移る <sub>`keys on the rows of the device tab`</sub>
+- 行をクリックすると、macOSのアプリでもその行がキー入力を受け取り、続けて押したF2が効く <sub>`keys on the rows of the device tab`</sub>
+
 ### deviceReference
 
 - 同じ参照記号のシンボルが2個以上あるときだけ「変更の対象」を表示し、比較用のシートは数えない <sub>`reference row states`</sub>
@@ -5991,6 +6004,7 @@
 
 - 図面に置ける全てのエンティティ種別に「種類」行のラベルがある (電線品番凡例ブロックも盤の凡例表も含む)。 <sub>`entity kind labels`</sub>
 - ラベルが引くi18nキーは英語・日本語の両方に実体があり、空文字にならない。 <sub>`entity kind labels`</sub>
+- 配線を選ぶと、英語の画面では「Wire」、日本語の画面では「配線」と、画面の言語で種類を表示する <sub>`entity kind labels`</sub>
 - 電線品番凡例ブロックを選ぶと、種別の名前が出る (英語・日本語それぞれの短い名前)。 <sub>`entity kind labels`</sub>
 
 ### layoutFit
@@ -6167,6 +6181,12 @@
 - 電線種別のメニューは、最近使った電線、線色、線径、配線から取得の順に並ぶ <sub>`placement screens`</sub>
 - 作図領域の入力欄は、日本語入力の変換中の Enter と Esc では確定も取り消しもしない <sub>`placement screens`</sub>
 - 入力欄は、入力を始めるまで表示しない <sub>`placement screens`</sub>
+
+### popoverFit
+
+- 端子台エディタの指定の画面は、すべて画面の中に収まる位置へ移動するので、ボタンが画面の外へ出ない <sub>`terminal editor popovers`</sub>
+- 端子台エディタのダイアログは、はみ出した指定の画面を切り取らない <sub>`terminal editor popovers`</sub>
+- 多段生成と予備挿入のプレビューは、シンボルの内部の名前ではなく表示用の名前を示す <sub>`terminal editor popovers`</sub>
 
 ### potential
 
@@ -6421,6 +6441,8 @@
 - 計算の対象が無い合格では、図面の検査の項目数だけを出す。 <sub>`verification status band`</sub>
 - 計算していなければ帯を出さない。 <sub>`simulation status band`</sub>
 - 計算できなかったときは、赤い帯に理由を出す。 <sub>`simulation status band`</sub>
+- 計算プログラムが失敗したときは、帯に確認することを書き、プログラムの出力は「詳細」に入れる。 <sub>`simulation status band`</sub>
+- ブラウザで開いているときも、計算プログラムの失敗を同じように表示する。 <sub>`simulation status band`</sub>
 - 図面を変更したあとは「未実行」にする。 <sub>`simulation status band`</sub>
 - 結果があれば「計算済み」と、計算したシートと時刻を出す。 <sub>`simulation status band`</sub>
 - 交流の計算があるときは、直流の動作点だけとは表示しない <sub>`simulationBand with AC`</sub>
@@ -6519,6 +6541,12 @@
 - 部品の配置中に部品を右クリックしても選択は変わらず、配線の上では線番と接続の項目だけを出す <sub>`right click on the drawing area`</sub>
 - メニューを開いている間に配線が削除されたときは、接続の順序を選んでも何も起こらない <sub>`right click on the drawing area`</sub>
 
+### useSimProbe
+
+- 部品の上にマウスを置いたまま計算をやり直すと、吹き出しの値も新しい結果に変わる。 <sub>`simulation value callout`</sub>
+- 何もない場所へマウスを動かすか、シミュレーションのパネルを閉じると、吹き出しは表示されない。 <sub>`simulation value callout`</sub>
+- マウスを置いたまま部品を削除すると、吹き出しは表示されない。 <sub>`simulation value callout`</sub>
+
 ### wireCellText
 
 - 標準の線色のキーは、表示言語の色名で表示する <sub>`wire cell of the terminal editor`</sub>
@@ -6577,6 +6605,20 @@
 - 変換確定のEnterがkeyCode 229で届く環境 (WebKit) でも送信しない <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 - Enter以外のキーはCmd/Ctrlと一緒でも送信しない <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 
+### chipDrag
+
+- 同じ行では、要素の中央を越えると、その要素の後ろに入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- 2行目の先頭にポインタを置くと、1行目のすべての要素の後ろに入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- すべての行より下では、最後に入る <sub>`where a dragged element goes in wrapped rows`</sub>
+- 要素を移しても、ほかの要素の順は変わらない <sub>`where a dragged element goes in wrapped rows`</sub>
+- 要素をドラッグして離すと、示した位置へ移動する <sub>`dragging an element`</sub>
+- 元の位置で離すと、書式は変わらない <sub>`dragging an element`</sub>
+- ドラッグ中にEscを押すと、移動を取り消す <sub>`dragging an element`</sub>
+- ドラッグ中のEscはドラッグだけを取り消し、ダイアログを閉じる操作としては扱わない <sub>`dragging an element`</sub>
+- Escで取り消したあとウィンドウの外でボタンを離しても、次のクリックは通常どおり使える <sub>`dragging an element`</sub>
+- ダイアログの外でドラッグを離しても、背景のクリックとして扱わず、ダイアログは閉じない <sub>`dragging an element`</sub>
+- ドラッグせずにクリックしたときは、通常のクリックとして扱う <sub>`dragging an element`</sub>
+
 ### 閉じる・リロード時の未保存ガード
 
 - 未保存の編集を捨てないと答えると、ウィンドウは閉じない <sub>`close guard: アプリ (Tauri)`</sub>
@@ -6591,6 +6633,7 @@
 - 削除の前に、参照記号と削除する要素の件数、元に戻せることを示して確認する <sub>`removing a device from the device navigator`</sub>
 - 確認で「はい」を選ぶと、デバイスを削除する <sub>`removing a device from the device navigator`</sub>
 - デバイスを削除すると、参照記号と削除した要素の件数をログに残す <sub>`removing a device from the device navigator`</sub>
+- 削除に失敗すると、どのデバイスを削除できなかったかをトーストで伝え、削除のログは残さない <sub>`removing a device from the device navigator`</sub>
 - 確認でキャンセルすると、何も削除しない <sub>`removing a device from the device navigator`</sub>
 
 ### drawingContext
@@ -6623,6 +6666,14 @@
 - 失敗した操作が分からないときは、内部のエラー文字列ではなく「処理を完了できませんでした。」と表示する <sub>`settings dialog error`</sub>
 - APIキーが空のまま保存すると、入力を促す文を表示する <sub>`settings dialog error`</sub>
 - エラーが無いときは、設定ダイアログにエラーの文を表示しない <sub>`settings dialog error`</sub>
+
+### f2Key
+
+- 配線を選択してF2を押すと、プロパティの線番の欄へ移動し、シート名は変更しない <sub>`the F2 key`</sub>
+- 何も選択せずにF2を押すと、表示中のシートの名前を変更し、プロパティは開かない <sub>`the F2 key`</sub>
+- 配線と部品を一緒に選択しているときのF2は、表示中のシートの名前を変更する <sub>`the F2 key`</sub>
+- デバイスタブの行でF2を押したときは、参照記号の変更だけが動き、シート名や線番の操作は動かない <sub>`the F2 key`</sub>
+- 図面を開いていないときにF2を押しても、何も起こらない <sub>`the F2 key`</sub>
 
 ### ファイルメニュー (新規/開く/保存/名前を付けて保存)
 
@@ -6658,7 +6709,7 @@
 - 保存ダイアログをキャンセルすると何も書き出さない <sub>`file menu: シートの書き出し`</sub>
 - シートが無ければダイアログを出さずにログで案内する <sub>`file menu: シートの書き出し`</sub>
 - 書き出しに失敗したら理由をログに出す <sub>`file menu: シートの書き出し`</sub>
-- DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」をコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
+- DXF / KiCad書き出しは「何を何件書いたか」と「書けなかったもの」を、画面と同じ言語でコマンドログに出す <sub>`file menu: シートの書き出し`</sub>
 - 書き出せなかった要素は、トーストと同じ内容の行を重ねて追加せず、警告の行として一覧に残す <sub>`file menu: シートの書き出し`</sub>
 - DXFやKiCadへの書き出しで書き出せなかった要素があると、警告のトーストで内容を表示する <sub>`file menu: シートの書き出し`</sub>
 - すべて書き出せたときは、トーストを表示しない <sub>`file menu: シートの書き出し`</sub>
@@ -6736,6 +6787,10 @@
 - ダイアログの中で開いたポップアップは、Escキーでポップアップだけを閉じる <sub>`closing a popup`</sub>
 - 画面の座標に固定したポップアップは、ウィンドウの大きさを変えると閉じる <sub>`closing a popup`</sub>
 - ボタンに付いて動くポップアップは、ウィンドウの大きさを変えても開いたままにする <sub>`closing a popup`</sub>
+- 画面の右端と下端からはみ出すポップアップは、全体が見える位置まで左上へずらす <sub>`keeping an open popup inside the window`</sub>
+- 画面に収まっているポップアップは、ボタンの下の位置から動かさない <sub>`keeping an open popup inside the window`</sub>
+- 開いたまま行が増えて高くなったポップアップも、下のボタンが見える位置へずらす <sub>`keeping an open popup inside the window`</sub>
+- ポップアップを閉じると、大きさの監視を終える <sub>`keeping an open popup inside the window`</sub>
 
 ### settingsFailure
 
@@ -6830,6 +6885,11 @@
 - 地域や文字の指定が付いた言語は、言語の部分だけで選ぶ <sub>`system language`</sub>
 - 最優先の言語が未対応なら、次に優先する対応済みの言語で表示する <sub>`system language`</sub>
 - 対応済みの言語が1つも無いシステムでは、英語で表示する <sub>`system language`</sub>
+
+### sentences
+
+- 英語の画面では、結果のメッセージの文と文の間に空白を1つ入れる。空の文は飛ばす。 <sub>`joined sentences`</sub>
+- 日本語の画面では、文と文の間に空白を入れない。 <sub>`joined sentences`</sub>
 
 ### autoTools
 
@@ -6995,6 +7055,7 @@
 - 上の接点が別のデバイスへ移っても、選択は次の行へずれない <sub>`デバイスの削除`</sub>
 - デバイスの削除に失敗したときは、選択中の行をそのまま残す <sub>`デバイスの削除`</sub>
 - 1つのシンボルが複数の機能を持つ端子台でも、削除は1回だけ送る <sub>`デバイスの削除`</sub>
+- 削除のあとの一覧の読み直しに失敗しても、削除は成功として扱う <sub>`デバイスの削除`</sub>
 - 消したデバイスの行が選ばれていたら、選択も外してツリーを読み直す <sub>`デバイスの削除`</sub>
 - 図面が変わって読み直したあとに前の図面のツリーが届いても、新しい図面のツリーを表示したままにする <sub>`ツリーの応答が前後して届く場合`</sub>
 

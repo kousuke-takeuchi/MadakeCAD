@@ -10,7 +10,7 @@ howto: how-to/automation/cli-draft
 - MadakeCADを起動し、demo-conveyor.mdkproj を開いている
 - madake コマンドをインストールしている
 - <デモ> は madakecad-demo フォルダの絶対パスに置き換える
-- demo-draft.json は how-to の例と同じ内容（name が 電源まわり、columns が BT1 と F1、PB2）である
+- シードが作成した demo-draft.json（name が 電源まわり、columns が BT1 と F1、PB2、source_path が demo-conveyor.mdkproj）を使う
 - 開いているプロジェクトに保存していない変更がない
 
 # Test

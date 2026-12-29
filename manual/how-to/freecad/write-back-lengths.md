@@ -8,24 +8,25 @@ FreeCADの経路の長さを測定して、MadakeCADの配線の長さに書き�
 2. 経路のオブジェクトがあるFreeCADのドキュメントを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［Wires］タブ
 - ［Measure routes → write back lengths］
-- ［Yes］
+- ［はい］
 - MadakeCADで確認
 :::
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-writeback-confirm`: ［Write back wire lengths］の確認の画面。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/freecad-writeback-confirm.png
+:alt: ［Measure routes → write back lengths］をクリックして表示された確認の画面。
+```
 
 :::{div} steps
 1. ［Wires］タブをクリックします。
 2. ［Measure routes → write back lengths］をクリックします。
-3. 確認の画面で［Yes］をクリックします。
+3. 確認の画面で［はい］をクリックします。FreeCADの表示言語が英語の場合は［Yes］です。
 :::
 
 :::{admonition} 結果

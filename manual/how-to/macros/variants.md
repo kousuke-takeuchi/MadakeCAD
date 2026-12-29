@@ -8,6 +8,8 @@
 2. 追加する回路を描いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 回路を選択
 - ［マクロとして保存］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`macros-save-variant`: 既存のマクロを選んだ保存の画面。手順3から5の位置に番号を付ける。
-:::
+```{image} /_images/macros-save-variant.png
+:alt: 既存の「自己保持回路」を候補から選び、バリアント B が選択された保存の画面。
+```
 
 :::{div} steps
 1. 追加する回路を選択します。

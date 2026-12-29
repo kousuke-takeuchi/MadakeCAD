@@ -9,6 +9,8 @@
 3. MadakeCADを起動し、下書きの追加先のプロジェクトを開いていること。
 :::
 
+画面の例は、空のプロジェクトに、{download}`見本ファイル 01-push-button-lamp.mdkproj </samples/01-push-button-lamp.mdkproj>`を元の図面として下書きした状態です（{doc}`/tutorials/push-button-lamp`）。
+
 :::{div} flow
 - 依頼ファイルを作成
 - 下書きを実行
@@ -24,13 +26,13 @@
    madake open ~/madakecad-demo/demo-empty.mdkproj
    ```
 
-2. 依頼ファイル `demo-draft.json` を作成します。依頼ファイルは、シートに載せる内容を書いたJSONファイルです。
+2. 依頼ファイル `demo-draft.json` を作成します。依頼ファイルは、シートに載せる内容を書いたJSONファイルです。元の図面の見本ファイルは、依頼ファイルと同じフォルダ（例では `~/madakecad-demo`）に保存します。
 
    ```json
    {
-     "source_path": "demo-conveyor.mdkproj",
-     "name": "電源まわり",
-     "columns": [["BT1"], ["F1", "PB2"]],
+     "source_path": "01-push-button-lamp.mdkproj",
+     "name": "AND回路",
+     "columns": [["PS1"], ["PB1", "PB2"], ["L1"]],
      "power_nets": ["P24"],
      "ground_nets": ["N24"]
    }
@@ -45,9 +47,13 @@
 4. 元の図面とつながりを比べます。
 
    ```bash
-   madake draft-check ~/madakecad-demo/demo-conveyor.mdkproj
+   madake draft-check ~/madakecad-demo/01-push-button-lamp.mdkproj
    ```
 :::
+
+```{image} /_images/automation-draft-after.png
+:alt: 下書きで追加されたシート。PS1、PB1、PB2、L1が配線され、電源の印が付いています。
+```
 
 :::{admonition} 結果
 :class: result
@@ -68,7 +74,7 @@
 | `columns` | 必須 | 左から右へ並ぶ列です。1から8列です。各列には、上から下の順に参照記号を書きます。 |
 | `pins` | 任意 | 載せるピンを機器ごとに限定します。例は `{"PLC1": ["1", "2"]}` です。 |
 | `power_nets` | 任意 | 電源とするネット名の一覧です。配線せず、電源の印を付けます。 |
-| `ground_nets` | 任意 | 接地とするネット名の一覧です。省略すると、ネットの印を持つネットが対象です。 |
+| `ground_nets` | 任意 | 接地とするネット名の一覧です。省略すると、接地か電源の印を持つネットのうち、`power_nets` に指定していないものが対象です。 |
 | `destinations` | 任意 | 図の外へ続くネットの行き先です。例は `{"P24": "電源盤へ"}` です。 |
 | `paper` | 任意 | 用紙です。`A3`（既定）または `A4`（横）です。 |
 | `pitch_mm` | 任意 | ブロックのピンの間隔です。2.5または5.0（既定）です。 |
@@ -110,7 +116,7 @@
 比較から除外する参照記号は、`--ignore` で指定します。繰り返し指定できます。
 
 ```bash
-madake draft-check ~/madakecad-demo/demo-conveyor.mdkproj --ignore X1
+madake draft-check ~/madakecad-demo/01-push-button-lamp.mdkproj --ignore L2
 ```
 
 ## テストケース

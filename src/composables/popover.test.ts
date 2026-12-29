@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { resetModals, useModal } from "../components/modalRegistry";
-import { anchoredPosition, positionInside, usePopover, type PopoverOptions } from "./popover";
+import { anchoredPosition, positionInside, usePopover, vKeepInside, type PopoverOptions } from "./popover";
 
 describe("position of a popup fixed to the screen", () => {
   // ja: ポップアップは、押したボタンの左下にそろえて表示する
@@ -106,5 +106,66 @@ describe("closing a popup", () => {
     const popover = await opened();
     window.dispatchEvent(new Event("resize"));
     expect(popover.open.value).toBe(true);
+  });
+});
+
+describe("keeping an open popup inside the window", () => {
+  /** 本来の位置と大きさを決めた要素。ずらした量は `style.translate` に入る。 */
+  function popupAt(rect: { left: number; top: number; width: number; height: number }) {
+    return { style: { translate: "" }, getBoundingClientRect: () => rect } as unknown as HTMLElement;
+  }
+  const mounted = vKeepInside.mounted as unknown as (el: HTMLElement) => void;
+  const unmounted = vKeepInside.unmounted as unknown as (el: HTMLElement) => void;
+  let resized: () => void;
+  const disconnect = vi.fn();
+
+  beforeEach(() => {
+    disconnect.mockClear();
+    vi.stubGlobal("window", { innerWidth: 1000, innerHeight: 600, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  // ja: 画面の右端と下端からはみ出すポップアップは、全体が見える位置まで左上へずらす
+  it("moves a popup that leaves the right and bottom edges back into the window", () => {
+    const el = popupAt({ left: 800, top: 400, width: 420, height: 300 });
+    mounted(el);
+    expect(el.style.translate).toBe("-224px -104px");
+  });
+
+  // ja: 画面に収まっているポップアップは、ボタンの下の位置から動かさない
+  it("leaves a popup that already fits where it opened", () => {
+    const el = popupAt({ left: 100, top: 100, width: 248, height: 200 });
+    mounted(el);
+    expect(el.style.translate).toBe("0px 0px");
+  });
+
+  // ja: 開いたまま行が増えて高くなったポップアップも、下のボタンが見える位置へずらす
+  it("moves again when the popup grows while it is open", () => {
+    const rect = { left: 100, top: 350, width: 248, height: 200 };
+    const el = popupAt(rect);
+    mounted(el);
+    expect(el.style.translate).toBe("0px 0px");
+    rect.height = 300;
+    resized();
+    expect(el.style.translate).toBe("0px -54px");
+  });
+
+  // ja: ポップアップを閉じると、大きさの監視を終える
+  it("stops watching the size when the popup closes", () => {
+    const el = popupAt({ left: 0, top: 0, width: 10, height: 10 });
+    mounted(el);
+    unmounted(el);
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(window.removeEventListener).toHaveBeenCalledWith("resize", expect.any(Function));
   });
 });

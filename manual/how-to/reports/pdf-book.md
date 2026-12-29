@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［PDF一括］
@@ -17,15 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-pdf-book-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-pdf-book-dialog`: PDF一括の画面。手順3から6の位置に番号を付ける。
-:::
+```{image} /_images/reports-pdf-book-dialog.png
+:alt: PDF一括の画面。含める帳票、［表紙を付ける］、［参照...］、［出力］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -40,6 +36,14 @@
 :class: result
 指定した場所にPDFが作成され、画面下部のステータスバーにページ数と保存先が表示されます。
 :::
+
+## 出力例
+
+見本ファイル 10 を書き出したPDFの1ページ目（表紙）です。
+
+```{image} /_images/reports-pdf-book-output.png
+:alt: PDF一括で書き出したPDFの表紙。プロジェクト名、最新改訂、図面一覧が並びます。
+```
 
 ## ページの順番
 

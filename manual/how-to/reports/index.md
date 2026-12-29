@@ -2,7 +2,15 @@
 
 図面の内容を集計して、14種類の帳票をCSVまたはPDFに書き出せます。帳票は書き出すたびに図面から作成します。帳票の内容を直接編集することはできません。
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 ## 帳票の種類
+
+帳票のボタンは、主に［レポート］タブにあります。盤の帳票は［パネル］タブにあります。
+
+```{image} /_images/reports-index-ribbon.png
+:alt: ［レポート］タブのリボン。帳票、端子台、PLC I/O、出力のボタンが並びます。
+```
 
 | 帳票 | 開く操作 | 出力形式 |
 |---|---|---|

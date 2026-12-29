@@ -9,6 +9,9 @@
 3. 部品の［型番/値］が、部品DBの型番と一致していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+画面の3Dモデルは、撮影用に作成した直方体です。
+
 :::{div} flow
 - ［Parts］タブ
 - 部品の行を選択
@@ -20,10 +23,9 @@
 
 ## 3Dモデルを挿入する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-parts-insert`: ［Parts］タブ。手順1から3の位置に番号を付ける。
-:::
+```{image} /_images/freecad-parts-insert.png
+:alt: ［Parts］タブでCB1の行を選択し、［Insert 3D model］で3Dモデルを挿入した状態。
+```
 
 :::{div} steps
 1. ［Parts］タブをクリックします。
@@ -39,10 +41,9 @@
 
 ## 配置済みのオブジェクトを対応付ける
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-parts-link`: ［Parts］タブと3Dビューの選択。手順1から3の位置に番号を付ける。
-:::
+```{image} /_images/freecad-parts-link.png
+:alt: K1の行と3Dビューの直方体を選択し、［Link selected object］で対応付けた状態。
+```
 
 :::{div} steps
 1. ［Parts］タブで部品の行を選択します。

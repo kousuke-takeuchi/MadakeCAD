@@ -6,6 +6,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - ［部品挿入］
 - 記号を選択
@@ -24,12 +26,20 @@
 
 ## 配置する
 
+```{image} /_images/symbols-sensor-picker.png
+:alt: 部品を選択する画面で「近接」を検索し、近接スイッチの NPN と PNP を表示した状態。
+```
+
 :::{div} steps
 1. ［回路図］タブの［部品挿入］をクリックします。
 2. 記号を選択し、図面をクリックして配置します。
 3. `Esc` キーで配置を終了します。
 4. 端子どうしを配線します。
 :::
+
+```{image} /_images/symbols-sensor-wired.png
+:alt: PLC1 の入力に配線した直流3線式の近接スイッチ PX1 と PX2。
+```
 
 ## シミュレーションの扱い
 

@@ -1,0 +1,17 @@
+アドレス,信号名,コメント
+X0,Start button,PB1
+X1,Spare,
+X2,Stop button,PB2 NC contact
+X3,Spare,
+X4,E-stop,ES1 NC contact
+X5,Spare,
+X6,Auto run,SW1
+X7,Spare,
+X10,Part detected,PX1
+X11,Spare,
+X12,Spare,
+X13,Cylinder extended,PX2
+X14,Spare,
+X15,Spare,
+X16,Spare,
+X17,Spare,

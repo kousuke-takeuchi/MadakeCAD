@@ -102,7 +102,8 @@ export const useDevicesStore = defineStore("devices", {
         [...bySheet].map(([sheet_id, sheetIds]): Command => ({ type: "delete_entities", sheet_id, ids: sheetIds })),
       );
       if (this.selectedKey?.split("#")[0] === device.reference) this.selectedKey = null;
-      await this.load(true);
+      // 削除は済んでいるので、読み直しの失敗を削除の失敗として扱わない (次の読み込みで取り直す)
+      await this.load(true).catch(() => {});
       return ids.length;
     },
   },

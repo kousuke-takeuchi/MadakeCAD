@@ -9,6 +9,8 @@
 3. まとめる配線を引いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ケーブル］
 - 配線を横切ってドラッグ
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-cable`: ケーブルを選択した状態の図面と［プロパティ］。
-:::
+```{image} /_images/wiring-cable.png
+:alt: 電動機への配線に割り当てたケーブルW1を選択した画面。手順5から7の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -52,6 +53,10 @@
 型番の部品に芯の表が登録されている場合は、型番を変更すると、芯の線色が表のとおりになります。
 
 ## 芯を選び直す
+
+```{image} /_images/wiring-cable-core.png
+:alt: 芯線の配線を選択した［プロパティ］。手順2と3の位置に番号があります。
+```
 
 :::{div} steps
 1. 芯に割り当てた配線を1本選択します。

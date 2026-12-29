@@ -1,0 +1,54 @@
+# export の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# ［KiCad回路図...］は読み込みと書き出しの両方にある。nth: 1 が書き出し側
+- id: export-svg-ribbon
+  role: none
+  url: /
+  page: how-to/export/svg
+  project: samples/03-control-power-supply.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {css: ".file-tabs button.tab", has_text: "電源回路", n: 1, badge: bottom}
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2, badge: top}
+    - {role: "button", name: "SVG...", within: ".ribbon-body", n: 3, badge: right}
+- id: export-pdf-ribbon
+  role: none
+  url: /
+  page: how-to/export/pdf
+  project: samples/03-control-power-supply.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {css: ".file-tabs button.tab", has_text: "電源回路", n: 1, badge: bottom}
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2, badge: top}
+    - {role: "button", name: "PDF...", within: ".ribbon-body", n: 3, badge: right}
+- id: export-dxf-ribbon
+  role: none
+  url: /
+  page: how-to/export/dxf
+  project: samples/03-control-power-supply.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {css: ".file-tabs button.tab", has_text: "電源回路", n: 1, badge: bottom}
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2, badge: top}
+    - {role: "button", name: "DXF", within: ".ribbon-body", n: 3, badge: bottom}
+- id: export-kicad-ribbon
+  role: none
+  url: /
+  page: how-to/export/kicad
+  project: samples/03-control-power-supply.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {css: ".file-tabs button.tab", has_text: "電源回路", n: 1, badge: bottom}
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 2, badge: top}
+    - {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 1, n: 3, badge: right}

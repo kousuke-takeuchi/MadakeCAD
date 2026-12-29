@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［プロジェクト情報］
 - 値を入力
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-project-info`: プロジェクト情報の画面。
-:::
+```{image} /_images/sheets-project-info.png
+:alt: プロジェクト情報の画面に、見本のプロジェクト名、番号、会社名、図番、表題が表示された状態。
+```
 
 :::{div} steps
 1. ［プロジェクト］タブをクリックします。

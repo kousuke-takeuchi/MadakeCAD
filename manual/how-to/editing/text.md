@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［文字］
 - 位置をクリック
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-text`: 文字を選択した状態の［プロパティ］。
-:::
+```{image} /_images/editing-text.png
+:alt: 図面の下の位置に文字「運転表示回路」を入力している画面。手順4の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -46,6 +47,10 @@
 ## プロパティ
 
 文字を1個選択すると、［プロパティ］に次の項目が表示されます。変更した時点で図面に反映されます。空白だけの文字と、0以下の文字高は反映されず、元の値に戻ります。
+
+```{image} /_images/editing-text-properties.png
+:alt: 文字を選択した［プロパティ］。
+```
 
 | 項目 | 内容 |
 |---|---|

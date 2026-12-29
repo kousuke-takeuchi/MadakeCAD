@@ -1,0 +1,80 @@
+# automation の画面写真。コマンドで図面が変わる前後の図。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# script は、madake コマンドと同じ Link API (並べ直し、引き直し、編集コマンド、下書き) を呼ぶ。
+# 送信先は --api の指定に置き換わる。下書きは、見本のシートを空にしてから、同じ見本を元の図面にして作る。
+- id: automation-reroute-before
+  url: /
+  page: how-to/automation/cli-reroute
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; await post('/commands', [{type: 'transform_entities', sheet_id: '5a3c0000-0000-4000-8000-0000001e8481', ids: ['5a3c0000-0000-4000-8000-0000001e84e7'], transform: {kind: 'translate', dx: 0, dy: -10}}]);"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [75, 40, 305, 170]}}
+- id: automation-reroute-after
+  url: /
+  page: how-to/automation/cli-reroute
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; await post('/commands', [{type: 'transform_entities', sheet_id: '5a3c0000-0000-4000-8000-0000001e8481', ids: ['5a3c0000-0000-4000-8000-0000001e84e7'], transform: {kind: 'translate', dx: 0, dy: -10}}]); await post('/route/reroute', {nets: ['1', '2']});"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [75, 40, 305, 170]}}
+- id: automation-arrange-before
+  url: /
+  page: how-to/automation/cli-arrange
+  project: samples/08-emergency-stop-reset.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {view: {paper: [75, 40, 305, 210]}}
+- id: automation-arrange-after
+  url: /
+  page: how-to/automation/cli-arrange
+  project: samples/08-emergency-stop-reset.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; await post('/route/arrange', {});"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [75, 40, 305, 210]}}
+- id: automation-renumber-before
+  url: /
+  page: how-to/automation/cli-renumber
+  project: samples/01-push-button-lamp.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {view: {paper: [75, 40, 305, 170]}}
+- id: automation-renumber-after
+  url: /
+  page: how-to/automation/cli-renumber
+  project: samples/01-push-button-lamp.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; const p = await (await fetch(api + '/project')).json(); await post('/commands', [{type: 'renumber_wires', mode: 'renumber', start: 101}]);"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [75, 40, 305, 170]}}
+- id: automation-exec-after
+  url: /
+  page: how-to/automation/cli-exec
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; await post('/commands', [{type: 'add_entity', sheet_id: '5a3c0000-0000-4000-8000-0000001e8481', entity: {kind: 'symbol', id: '11111111-2222-4333-8444-555555555555', symbol_id: 'battery', at: {x: 50, y: 50}, reference: 'BT2', value: '24 V'}}]);"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [25, 30, 305, 170]}}
+- id: automation-transform-after
+  url: /
+  page: how-to/automation/cli-transform
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; await post('/commands', [{type: 'transform_entities', sheet_id: '5a3c0000-0000-4000-8000-0000001e8481', ids: ['5a3c0000-0000-4000-8000-0000001e84eb'], transform: {kind: 'translate', dx: 0, dy: 10}}]);"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [75, 40, 305, 180]}}
+- id: automation-draft-after
+  url: /
+  page: how-to/automation/cli-draft
+  project: samples/01-push-button-lamp.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {script: "const api = 'http://127.0.0.1:9310/api/v1'; const post = async (path, body) => { const r = await fetch(api + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error(await r.text()); return r.json(); }; const root = (await load('/src/components/RibbonBar.vue')).default.__file.split('/src/')[0]; const p = (await (await fetch(api + '/project')).json()).project; const sheet = p.sheets[0]; const ids = Array.isArray(sheet.entities) ? sheet.entities.map((e) => e.id) : Object.keys(sheet.entities); await post('/commands', [{type: 'delete_entities', sheet_id: sheet.id, ids}]); const r = await post('/draft/function-sheet', {source_path: root + '/manual/samples/01-push-button-lamp.mdkproj', name: 'AND回路の下書き', columns: [['PS1'], ['PB1', 'PB2'], ['L1']], power_nets: ['P24'], ground_nets: ['N24']}); const doc = (await load('/src/stores/document.ts')).useDocumentStore(); await new Promise((res) => setTimeout(res, 800)); doc.activeSheetId = doc.project.sheets[doc.project.sheets.length - 1].id;"}
+    - {wait: {css: ".canvas-wrap"}}
+    - {view: {paper: [15, 15, 175, 105]}}

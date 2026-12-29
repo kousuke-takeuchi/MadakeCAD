@@ -1,0 +1,29 @@
+# freecad の画面写真 (アプリ側の画面)。FreeCADアドオンの画面はこのスクリプトでは撮れない。
+# script は、FreeCADアドオンが書き戻すのと同じ編集コマンド (set_mech_link と set_wire_lengths) を Link API に送る。
+# ブラウザの操作だけでは作れない状態のため。値は架空のもの。送信先は --api の指定に置き換わる。
+- id: freecad-mad-part-link
+  url: /
+  page: how-to/freecad/check-in-madakecad
+  project: samples/04-motor-starter.mdkproj
+  clip: ".main-row"
+  steps:
+    - {script: "await fetch('http://127.0.0.1:9310/api/v1/commands', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify([{type: 'set_mech_link', link: {entity_id: '5a3c0000-0000-4000-8000-0000003d096a', fcstd_path: 'conveyor.FCStd', object_name: 'Motor001', synced_at: '2026-12-01T00:00:00Z', placement: {x_mm: 120, y_mm: 45.5, z_mm: 0, rotation_deg: 90}}}])})"}
+    - {view: {paper: [50, 140, 150, 260]}}
+    - {click: {device: "M1"}}
+    - {wait: {text: "3D対応付け"}}
+  marks:
+    - {device: "M1", n: 1, badge: left}
+    - {css: ".main-row > aside.panel .prow", has_text: "3D対応付け", n: 2, badge: left}
+- id: freecad-mad-wire-length
+  url: /
+  page: how-to/freecad/check-in-madakecad
+  project: samples/04-motor-starter.mdkproj
+  clip: ".main-row"
+  steps:
+    - {script: "await fetch('http://127.0.0.1:9310/api/v1/commands', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify([{type: 'set_wire_lengths', sheet_id: '5a3c0000-0000-4000-8000-0000003d0901', lengths: [{wire_id: '5a3c0000-0000-4000-8000-0000003d099a', length_m: 2.35, source: 'freecad'}]}])})"}
+    - {view: {paper: [190, 80, 400, 190]}}
+    - {click: {paper: [290, 150]}}
+    - {wait: {text: "FreeCAD計測"}}
+  marks:
+    - {paper: [260, 148, 340, 152], n: 3, badge: top}
+    - {css: ".main-row > aside.panel .prow", has_text: "長さ m", n: 4, badge: left}

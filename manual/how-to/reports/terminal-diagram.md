@@ -8,6 +8,8 @@
 2. 端子台を配置していること。
 :::
 
+画面の例は、{download}`見本ファイル 05-forward-reverse.mdkproj </samples/05-forward-reverse.mdkproj>`を開いた状態です（{doc}`/tutorials/forward-reverse`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［端子接続図］
@@ -17,15 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-terminal-diagram-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-terminal-diagram-dialog`: ［帳票の生成］の画面。手順3、4、5の位置に番号を付ける。
-:::
+```{image} /_images/reports-terminal-diagram-dialog.png
+:alt: ［帳票の生成］の画面で［帳票:］が［端子接続図］の状態。出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -39,6 +35,14 @@
 :class: result
 指定した場所にファイルが作成されます。画面下部のステータスバーに、書き出した帳票名、ページ数、保存先が表示されます。
 :::
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-terminal-diagram-output.png
+:alt: 端子接続図のPDFの1ページ目。
+```
 
 ## 図の内容
 

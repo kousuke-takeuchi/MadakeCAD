@@ -8,6 +8,8 @@
 2. 機器とピンの情報を持つ図面を、別のファイルに保存していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。元の図には{download}`04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を指定しています。
+
 :::{div} flow
 - ［機能シートの下書き...］
 - 元の図を指定
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-draft`: 元の図と機器の列を指定した、機能シートの下書きの画面。
-:::
+```{image} /_images/sheets-draft.png
+:alt: 元の図に 04-motor-starter.mdkproj を指定し、CB1、X1、M1 を1列目に追加した状態。
+```
 
 :::{div} steps
 1. ［プロジェクト］タブの［機能シートの下書き...］をクリックします。

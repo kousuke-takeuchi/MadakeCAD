@@ -28,6 +28,8 @@ const draft = reactive({ text: "", shown: "", state: "auto" as NumberState, show
 const duplicate = ref<string | null>(null);
 const confirm = ref<NumberConfirm | null>(null);
 const input = ref<HTMLInputElement | null>(null);
+/** 複数の配線では番号を入力できないので、F2は状態の欄へ移る。 */
+const manyInput = ref<HTMLSelectElement | null>(null);
 
 /** 表示している番号 (番号が2つあるネットでは、図面の答えの先頭) と状態。 */
 const entry = computed(() => {
@@ -68,7 +70,7 @@ watch(
   () => wireNumbers.focusRequest,
   async () => {
     await nextTick();
-    input.value?.focus();
+    (input.value ?? manyInput.value)?.focus();
     input.value?.select();
   },
 );
@@ -210,7 +212,7 @@ defineExpose({ apply });
     <div class="prow">
       <span class="plabel">{{ t("wireNumbers.stateRow") }}</span>
       <span class="pvalue">
-        <select v-model="manyState" class="bare" :disabled="!selectedEntries.length">
+        <select ref="manyInput" v-model="manyState" class="bare" :disabled="!selectedEntries.length">
           <option value="" disabled>{{ selectedEntries.length ? t("wireNumbers.varies") : t("wireNumbers.none") }}</option>
           <option v-for="s in STATES" :key="s" :value="s">{{ t(`wireNumbers.state.${s}`) }}</option>
         </select>

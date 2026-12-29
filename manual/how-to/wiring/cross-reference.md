@@ -8,6 +8,8 @@
 2. コイルと接点に同じ参照記号を指定していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 要素を `Alt` + クリック
 - 一覧から選択
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-surfer`: 所在の一覧が表示された状態。
-:::
+```{image} /_images/wiring-surfer.png
+:alt: K1のコイルを Option + クリックして所在の一覧を表示した画面。手順1と2の位置に番号があります。
+```
 
 :::{div} steps
 1. コイル、接点、配線のいずれかを `Alt`（macOSは `Option`）+ クリックします。

@@ -7,6 +7,8 @@
 1. {doc}`/how-to/verify/run`の手順で検証していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開き、配線を1本削除して検証した状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 件数を確認
 - 行をクリック
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`verify-results-panel`: エラーと警告がある状態の［検証結果］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/verify-results-panel.png
+:alt: ［検証結果］。件数のボタンと、一覧の行の位置。
+```
 
 :::{div} steps
 1. ［検証結果］の見出しで、区分ごとの件数を確認します。

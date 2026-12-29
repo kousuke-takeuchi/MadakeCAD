@@ -8,6 +8,8 @@ FreeCADで配置した位置と向きを、MadakeCADに書き込みます。
 2. 対応付けたオブジェクトがあるFreeCADのドキュメントを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［Parts］タブ
 - ［Sync placements］
@@ -16,10 +18,9 @@ FreeCADで配置した位置と向きを、MadakeCADに書き込みます。
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-placement-sync`: ［Parts］タブの［Sync placements］。手順2の位置に番号を付ける。
-:::
+```{image} /_images/freecad-placement-sync.png
+:alt: ［Parts］タブで［Sync placements］をクリックし、［Placement］の列に配置が表示された状態。
+```
 
 :::{div} steps
 1. ［Parts］タブをクリックします。

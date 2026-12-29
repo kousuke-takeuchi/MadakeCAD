@@ -8,6 +8,8 @@
 2. 直流の回路を計算する場合は、ngspiceを使えること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［帳票:］で［負荷・電圧降下一覧］を選択
@@ -17,6 +19,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/reports-load-table-dialog.png
+:alt: ［帳票の生成］の画面で［負荷・電圧降下一覧］を選択した状態。帳票、出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -31,6 +37,14 @@
 :class: result
 指定した場所にファイルが作成されます。
 :::
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-load-table-output.png
+:alt: 負荷・電圧降下一覧のPDFの1ページ目。
+```
 
 ## 列の意味
 

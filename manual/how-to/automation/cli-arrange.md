@@ -8,6 +8,8 @@
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 08-emergency-stop-reset.mdkproj </samples/08-emergency-stop-reset.mdkproj>`を開いた状態です（{doc}`/tutorials/emergency-stop`）。
+
 :::{div} flow
 - 並べ直しを実行
 - 結果と画面を確認
@@ -15,6 +17,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/automation-arrange-before.png
+:alt: `madake arrange` を実行する前の制御回路。
+```
 
 :::{div} steps
 1. 先頭のシートの部品を並べ直します。
@@ -30,6 +36,10 @@
    madake undo
    ```
 :::
+
+```{image} /_images/automation-arrange-after.png
+:alt: `madake arrange` の実行後。部品が列と行にそろい、配線が引き直されています。
+```
 
 :::{admonition} 結果
 :class: result

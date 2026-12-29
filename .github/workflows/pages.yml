@@ -68,7 +68,8 @@ jobs:
           cache: pip
           cache-dependency-path: release/manual/requirements*.txt
       - run: python -m pip install -r release/manual/requirements.txt
-      - run: python release/tools/manual/build.py
+      - run: python release/tools/manual/build.py --only manual
+      - run: python release/tools/manual/build.py --only manual-en
       - run: >-
           python tools/site/build.py --release "$RUNNER_TEMP/release.json"
           --manual-ja release/manual/dist/madakecad-manual-[0-9]*/

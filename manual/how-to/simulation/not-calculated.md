@@ -7,6 +7,8 @@
 1. {doc}`/how-to/simulation/run`の手順で［シミュレーション (DC動作点)］を表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［計算していない部品］を選択
 - 理由を開く
@@ -15,14 +17,13 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`simulation-not-calculated`: ［計算していない部品］の一覧。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/simulation-not-calculated.png
+:alt: ［計算していない部品］の一覧。タブ、理由の行、部品の行の位置。
+```
 
 :::{div} steps
 1. ［計算していない部品］をクリックします。
-2. 理由の行をクリックします。
+2. 理由の行が閉じている場合は、クリックして開きます。
 3. 部品の行をクリックします。
 :::
 

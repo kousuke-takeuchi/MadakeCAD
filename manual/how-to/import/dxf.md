@@ -8,6 +8,8 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 2. 表示中のプロジェクトが必要な場合は、保存していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［読み込み/書き出し］タブ
 - ［DXF (ACADE/EPLAN)...］
@@ -18,10 +20,9 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`import-dxf-ribbon`: ［読み込み/書き出し］タブの［DXF (ACADE/EPLAN)...］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/import-dxf-ribbon.png
+:alt: ［読み込み/書き出し］タブと［DXF (ACADE/EPLAN)...］に番号を付けています。
+```
 
 :::{div} steps
 1. ［読み込み/書き出し］タブをクリックします。
@@ -34,7 +35,7 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 
 :::{admonition} 結果
 :class: result
-シートが1枚のプロジェクトが表示されます。シート名はファイル名です。タイトルには「*」が付き、保存先は未定です。
+シートが1枚のプロジェクトが表示されます。シート名はファイル名です。タイトルに［未保存の変更があります］と表示されます。保存先は未定です。
 :::
 
 :::{warning}
@@ -47,10 +48,11 @@ AutoCAD ElectricalやEPLANから書き出したDXFファイルを読み込みま
 
 このとき、リボンに［配線レイヤ］が追加され、線分があるレイヤ名がボタンになります。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`import-dxf-wire-layer`: ［配線レイヤ］のボタン。手順1の位置に番号を付ける。
-:::
+次の画面は、配線のレイヤ名が `CONNECT` のDXFを読み込んだ例です。
+
+```{image} /_images/import-dxf-wire-layer.png
+:alt: リボンに追加された［配線レイヤ］のグループ。レイヤ名のボタンが並びます。
+```
 
 :::{div} steps
 1. ［配線レイヤ］で、配線があるレイヤ名をクリックします。
@@ -99,6 +101,12 @@ UTF-8とShift_JISのDXFを読み込めます。UTF-8でないファイルは、�
 盤レイアウトを続けて編集する場合は、プロジェクトファイル（`.mdkproj`）を使ってください。
 
 ## 読み込みの結果
+
+次の画面は、見本ファイル 04 を書き出したDXFを読み込んだ例です。
+
+```{image} /_images/import-dxf-result.png
+:alt: 読み込んだ図面と、右下の通知「ファイルを読み込みました」。
+```
 
 読み込みが終わると、図面の右下に通知「ファイルを読み込みました」が表示されます。通知には「シンボル n 個、配線 n 本、ラベル n 個を読み込みました。」と件数が表示されます。
 

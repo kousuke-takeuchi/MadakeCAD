@@ -7,6 +7,8 @@
 1. 盤レイアウトシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［盤筐体］
 - ［DINレール］
@@ -16,10 +18,9 @@
 
 ## 盤の外形を描く
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-draw-tools`: ［パネル］タブの［盤］グループ。［盤筐体］の位置に番号を付ける。
-:::
+```{image} /_images/panel-draw-tools.png
+:alt: ［パネル］タブを開いたリボンと、［盤］グループの［盤筐体］。
+```
 
 :::{div} steps
 1. ［パネル］タブをクリックします。
@@ -59,9 +60,17 @@
 斜線の入ったダクトが描かれます。
 :::
 
+```{image} /_images/panel-enclosure-drawn.png
+:alt: 盤の外形、DINレール、配線ダクトを描き、部品を配置した盤レイアウトシート。
+```
+
 ## 大きさを数値で指定する
 
 図形を選択し、右側のプロパティで値を入力して［適用］をクリックします。
+
+```{image} /_images/panel-rail-properties.png
+:alt: DINレールを選択したときのプロパティ。［取付線 y］、［左端 x］、［右端 x］と［適用］が表示されています。
+```
 
 | 図形 | 指定できる項目 |
 |---|---|

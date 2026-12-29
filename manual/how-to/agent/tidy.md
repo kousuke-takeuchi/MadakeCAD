@@ -9,6 +9,8 @@
 3. エージェントが回答中でないこと。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 対象を選択
 - ［整える］
@@ -18,10 +20,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-tidy-menu`: ［自動で整える］のメニュー。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/agent-tidy-menu.png
+:alt: ［自動で整える］のメニュー。［反復モード］の3つのボタンと［バリアント数］があります。
+```
 
 :::{div} steps
 1. 一部だけを整える場合は、図面で対象を選択します。

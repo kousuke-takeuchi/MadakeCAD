@@ -1,0 +1,152 @@
+# sheets の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: sheets-add
+  role: none
+  url: /
+  page: how-to/sheets/add-delete-sheet
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".add-menu"
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "シートを追加", within: ".file-tabs"}}
+  marks:
+    - {role: "button", name: "シートを追加", within: ".file-tabs", n: 1, badge: left}
+    - {role: "button", name: "回路図", within: ".file-tabs .add-wrap", n: 2, badge: left}
+- id: sheets-paper
+  role: none
+  url: /
+  page: how-to/sheets/paper-size
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "用紙", within: ".ribbon-body"}}
+  marks:
+    - {text: "サイズ", within: ".dialog", nth: -1, n: 4}
+    - {text: "向き", within: ".dialog", nth: -1, n: 5}
+    - {role: "button", name: "保存", within: ".dialog", n: 7}
+- id: sheets-project-info
+  role: none
+  url: /
+  page: how-to/sheets/project-info
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "プロジェクト情報", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "保存", within: ".dialog", n: 4}
+- id: sheets-properties
+  role: none
+  url: /
+  page: how-to/sheets/sheet-properties
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シートのプロパティ", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "OK", within: ".dialog", n: 3}
+- id: sheets-draft
+  role: none
+  url: /
+  page: how-to/sheets/draft-sheet
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "機能シートの下書き...", within: ".ribbon-body"}}
+    - {prompt: "manual/samples/04-motor-starter.mdkproj"}
+    - {click: {role: "button", name: "参照...", within: ".dialog"}}
+    - {wait: {role: "button", name: "CB1", within: ".dialog"}}
+    - {click: {role: "button", name: "CB1", within: ".dialog"}}
+    - {click: {role: "button", name: "列に追加", within: ".dialog"}}
+    - {click: {role: "button", name: "X1", within: ".dialog"}}
+    - {click: {role: "button", name: "列に追加", within: ".dialog"}}
+    - {click: {role: "button", name: "M1", within: ".dialog"}}
+    - {click: {role: "button", name: "列に追加", within: ".dialog"}}
+  marks:
+    - {role: "button", name: "参照...", within: ".dialog", n: 2}
+    - {text: "シート名", within: ".dialog", nth: 0, n: 3}
+    - {text: "電源のネット", within: ".dialog", nth: 0, n: 4}
+    - {role: "button", name: "列に追加", within: ".dialog", n: 5}
+    - {role: "button", name: "下書きを作成", within: ".dialog", n: 6}
+- id: sheets-frame-template
+  role: none
+  url: /
+  page: how-to/sheets/frame-template
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "図枠テンプレート", within: ".ribbon-body"}}
+  marks:
+    - {text: "適用範囲:", within: ".dialog", n: 4}
+    - {role: "button", name: "OK", within: ".dialog", n: 5}
+- id: sheets-revisions
+  role: none
+  url: /
+  page: how-to/sheets/revisions
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "改訂欄", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "+ 改訂を追加", within: ".dialog"}}
+  marks:
+    - {role: "button", name: "+ 改訂を追加", within: ".dialog", n: 4}
+    - {role: "button", name: "保存", within: ".dialog", n: 6}
+- id: sheets-templates
+  role: none
+  url: /
+  page: how-to/sheets/templates
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "回路テンプレート", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "このテンプレートで開始", within: ".dialog", n: 4}
+- id: sheets-frame-editor
+  role: none
+  url: /
+  page: how-to/sheets/frame-editor
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog >> nth=-1"
+  clip_pad: 20
+  steps:
+    - {click: {role: "button", name: "プロジェクト", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "図枠テンプレート", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "編集…", within: ".dialog"}}
+    - {wait: {role: "button", name: "別名で保存…"}}
+  marks:
+    - {role: "button", name: "保存", exact: True, within: ".dialog >> nth=-1", n: 5, badge: top}
+- id: sheets-delete
+  role: none
+  url: /
+  page: how-to/sheets/add-delete-sheet
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {css: ".file-tabs button.tab", has_text: "PLC PLC2"}}
+    - {click: {css: ".file-tabs button.tab.active .close"}}
+  marks:
+    - {role: "button", name: "削除", within: ".dialog", n: 3}
+- id: sheets-organize-menu
+  role: none
+  url: /
+  page: how-to/sheets/organize-sheets
+  project: samples/10-conveyor-panel.mdkproj
+  clip: ".menu"
+  clip_pad: 130
+  steps:
+    - {right_click: {css: ".file-tabs button.tab", has_text: "制御電源"}}
+  marks:
+    - {css: ".menu button.item", has_text: "名前の変更", n: 1, badge: right}

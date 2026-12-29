@@ -8,6 +8,8 @@ APIキーを使うプロバイダのキーを登録します。CLIを使う場�
 2. プロバイダが発行したAPIキーを用意していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［設定］＞［エージェント］
 - ［APIキー:］に入力
@@ -19,10 +21,9 @@ APIキーを使うプロバイダのキーを登録します。CLIを使う場�
 
 対象は［Anthropic Claude (APIキー)］、［OpenAI互換API (Ollama含む)］、［Google Gemini (APIキー)］です。
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-credentials-apikey`: 設定の画面の［APIキー:］欄。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/agent-credentials-apikey.png
+:alt: 設定の画面の［APIキー:］の入力欄と［保存］。
+```
 
 :::{div} steps
 1. 画面右上の［設定］をクリックし、［エージェント］を選択します。

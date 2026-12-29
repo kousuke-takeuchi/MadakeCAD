@@ -99,11 +99,12 @@ export function harnessWireCount(sheet: Sheet, harnessId: string): number {
   ).length;
 }
 
-/** 次に使うハーネス名 (既存の W番号 の最大+1)。1件も無ければ "W1"。 */
+/** 次に使うハーネス名 (このシートのハーネスとケーブルの W番号 の最大+1)。1件も無ければ "W1"。 */
 export function nextHarnessName(sheet: Sheet): string {
   let max = 0;
-  for (const h of harnesses(sheet)) {
-    const m = /^W(\d+)$/.exec(h.name ?? "");
+  for (const e of Object.values(sheet.entities)) {
+    const name = e.kind === "harness" ? e.name : e.kind === "cable" ? e.reference : "";
+    const m = /^W(\d+)$/.exec(name ?? "");
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `${HARNESS_PREFIX}${max + 1}`;

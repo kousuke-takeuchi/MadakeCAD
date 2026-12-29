@@ -7,6 +7,8 @@
 1. 盤レイアウトシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［銘板］
 - 部品か空いた位置をクリック
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-nameplate`: 「銘板の挿入」の画面。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/panel-nameplate.png
+:alt: PB1に銘板を付けるときの「銘板の挿入」の画面。1行目には回路図の機能ラベル「リセット」が入っています。
+```
 
 :::{div} steps
 1. ［パネル］タブの［銘板］をクリックします。

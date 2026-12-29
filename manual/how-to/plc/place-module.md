@@ -8,6 +8,8 @@
 2. 部品DBに、分類がPLCのモジュールが登録されていること。
 :::
 
+画面の例は、{download}`見本ファイル 09-plc-io.mdkproj </samples/09-plc-io.mdkproj>`を開いた状態です（{doc}`/tutorials/plc-io`）。
+
 :::{div} flow
 - ［回路図］タブ
 - ［部品挿入］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`plc-picker-parts`: ［挿入する部品を選択］の画面。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/plc-picker-parts.png
+:alt: 検索欄に「MDK-PLC」と入力し、部品DBの PLC モジュールを表示した状態。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -30,6 +31,10 @@
 5. 配置する位置をクリックします。
 6. `Esc` キーで配置を終了します。
 :::
+
+```{image} /_images/plc-module-placed.png
+:alt: 配置したPLC入力モジュール PLC1 と、その左側の配線。
+```
 
 :::{admonition} 結果
 :class: result

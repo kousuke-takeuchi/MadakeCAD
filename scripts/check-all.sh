@@ -6,7 +6,7 @@
 #   scripts/check-all.sh --fast     skip the Rust tests of the API and agent crates and the
 #                                   compile check of the Tauri shell
 #
-# The manual checks (manual-tools, manual-build) run when manual/.venv exists and are reported as
+# The manual checks (manual-tools, manual-build, manual-english) run when manual/.venv exists and are reported as
 # SKIP otherwise.
 #
 # Not covered: the installers of the `bundle` job (`npx tauri build` on three platforms).
@@ -75,9 +75,11 @@ manual_steps() {
   if [ -x manual/.venv/bin/python ]; then
     step manual-tools manual/.venv/bin/python -m pytest -q -p no:cacheprovider tools/manual/tests
     step manual-build manual/.venv/bin/python tools/manual/build.py
+    step manual-english manual/.venv/bin/python tools/manual/translate.py --check
   else
     skip manual-tools "manual/.venv not set up; see tools/manual/README.md"
     skip manual-build "manual/.venv not set up; see tools/manual/README.md"
+    skip manual-english "manual/.venv not set up; see tools/manual/README.md"
   fi
 }
 
@@ -89,8 +91,8 @@ misc_lane() {
   manual_steps
 }
 
-EXPECTED=10
-[ "$FAST" = 1 ] && EXPECTED=9
+EXPECTED=11
+[ "$FAST" = 1 ] && EXPECTED=10
 
 echo "logs: $LOG_DIR"
 start=$(date +%s)

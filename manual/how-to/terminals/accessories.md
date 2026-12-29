@@ -8,6 +8,8 @@
 2. 端子台エディタの開き方は{doc}`/how-to/terminals/open-editor`を参照してください。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 端子台エディタ
 - ［付属品］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`terminals-accessory-popover`: ［付属品］を開いた状態。手順2、3、5の位置に番号を付ける。
-:::
+```{image} /_images/terminals-accessory-popover.png
+:alt: 端子台エディタの［付属品］の画面。手順2から5の位置に番号があります。
+```
 
 :::{div} steps
 1. 端子台エディタを開きます。
@@ -47,5 +48,5 @@
 
 ## テストケース
 
-```{testcase-links} TC-TERM-015
+```{testcase-links} TC-TERM-015 TC-TERM-031
 ```

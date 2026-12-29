@@ -16,10 +16,10 @@ howto: how-to/freecad/write-back-lengths
 ## Step
 ［Wires］タブで［Measure routes → write back lengths］をクリックする
 ## Expect
-［Write back wire lengths］の確認の画面が表示される
+「measured length(s) to MadakeCAD?」を含む確認の画面が表示される
 
 ## Step
-［Yes］をクリックする
+［はい］（FreeCADの表示言語が英語の場合は［Yes］）をクリックする
 ## Expect
 対象の行の［Length m］が0.5、［Source］が freecad になる
 

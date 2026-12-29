@@ -7,6 +7,7 @@ import {
   JUNCTION_DOT_R_MM,
   REV_COL_W,
   REV_HEADERS,
+  drawAgentOverlay,
   drawDeviceBlock,
   drawSimFaults,
   drawSimLabels,
@@ -1041,6 +1042,28 @@ describe("wire legend block drawing", () => {
     expect(drawn.filter((t) => t === "赤")).toHaveLength(1);
   });
 
+  // ja: 参照記号を中央そろえで描く部品が同じシートにあっても、凡例の文字は列の左端にそろえて枠の中に描く
+  it("draws the legend text from the left edge of each column after a part with a centred reference", () => {
+    const rec = legendRecorder();
+    const aligns = new Map<string, string>();
+    const ctx = rec.ctx;
+    ctx.fillText = (text: string) => void aligns.set(text, ctx.textAlign);
+    const sheet = legendSheet();
+    sheet.entities.s1 = {
+      kind: "symbol", id: "s1", symbol_id: "lamp", at: { x: 60, y: 60 }, rotation: 0, mirror: false,
+      reference: "L1", value: "", attrs: {},
+    } as unknown as Entity;
+    const lamp = {
+      id: "lamp", name: "Lamp", name_ja: "ランプ", category: "output", ref_prefix: "L",
+      primitives: [{ type: "line", pts: [{ x: -5, y: 0 }, { x: 5, y: 0 }] }],
+      pins: [],
+    } as unknown as SymbolDef;
+    renderSheet(ctx, sheet, [lamp], new Viewport(), { selection: new Set(), cursor: null });
+    expect(aligns.get("L1")).toBe("center");
+    expect(aligns.get("線色")).toBe("left");
+    expect(aligns.get("使用長 m")).toBe("left");
+  });
+
   // ja: 選択中の凡例ブロックは、外形の矩形を選択色で描く
   it("outlines the legend block in the selection colour while it is selected", () => {
     const rec = legendRecorder();
@@ -1405,5 +1428,38 @@ describe("panel sheet with a scale", () => {
     const rail = calls.indexOf("line 300 120");
     expect(rail).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("fill 100 100 20 40")).toBeGreaterThan(rail);
+  });
+});
+
+describe("the label shown while an agent edits the drawing", () => {
+  /** エージェントが編集中の領域を1つ描き、書いた文字を返す。 */
+  function drawnTexts(active: boolean, label: string): string[] {
+    const texts: string[] = [];
+    const nothing = () => {};
+    const ctx = {
+      canvas: { width: 800, height: 600 },
+      beginPath: nothing,
+      moveTo: nothing,
+      lineTo: nothing,
+      arcTo: nothing,
+      closePath: nothing,
+      fill: nothing,
+      stroke: nothing,
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      fillText: (text: string) => texts.push(text),
+    } as unknown as CanvasRenderingContext2D;
+    const region = { key: "e1", min: { x: 20, y: 20 }, max: { x: 60, y: 60 }, opacity: 0.2, strength: 1, color: "" };
+    drawAgentOverlay(ctx, new Viewport(), { regions: [region], active, label });
+    return texts;
+  }
+
+  // ja: エージェントが編集している間は、表示言語の文でラベルを表示する
+  it("is written in the display language while the agent is editing", () => {
+    expect(drawnTexts(true, "The agent is editing...")).toEqual(["The agent is editing..."]);
+  });
+
+  // ja: エージェントの編集が終わると、ラベルを表示しない
+  it("disappears once the agent has finished", () => {
+    expect(drawnTexts(false, "The agent is editing...")).toEqual([]);
   });
 });

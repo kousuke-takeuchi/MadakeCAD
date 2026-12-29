@@ -1,0 +1,75 @@
+# import の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# ［KiCad回路図...］の1つ目 (nth: 0) が読み込み側。
+# 読み込む2ファイルは、見本 04 の写しから次のコマンドで作る (実行するユーザーの ~/madakecad-demo/ に置く)。
+#   madake export kicad ~/madakecad-demo/04-motor-starter.kicad_sch
+#   madake export dxf ~/madakecad-demo/04-motor-starter.dxf
+# 配線レイヤのボタンは、名前に WIRE を含むレイヤが無い DXF で表示される。2つ目の DXF は次のように作る。
+#   sed 's/^WIRES\(\r\{0,1\}\)$/CONNECT\1/' 04-motor-starter.dxf > 04-motor-starter-nolayer.dxf
+- id: import-ribbon
+  role: none
+  url: /
+  page: how-to/import/kicad
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 0, n: 2, badge: bottom}
+- id: import-dxf-ribbon
+  role: none
+  url: /
+  page: how-to/import/dxf
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs", n: 1, badge: top}
+    - {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body", n: 2, badge: bottom}
+- id: import-kicad-result
+  role: none
+  url: /
+  page: how-to/import/kicad
+  project: samples/04-motor-starter.mdkproj
+  clip: ".center-col"
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+    - {prompt: "~/madakecad-demo/04-motor-starter.kicad_sch"}
+    - {click: {role: "button", name: "KiCad回路図...", within: ".ribbon-body", nth: 0}}
+    - {wait: {text: "ファイルを読み込みました"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: import-dxf-result
+  role: none
+  url: /
+  page: how-to/import/dxf
+  project: samples/04-motor-starter.mdkproj
+  clip: ".center-col"
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+    - {prompt: "~/madakecad-demo/04-motor-starter.dxf"}
+    - {click: {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body"}}
+    - {wait: {text: "ファイルを読み込みました"}}
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "全体表示"}}
+  marks: []
+- id: import-dxf-wire-layer
+  role: none
+  url: /
+  page: how-to/import/dxf
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "読み込み/書き出し", within: ".ribbon-tabs"}}
+    - {prompt: "~/madakecad-demo/04-motor-starter-nolayer.dxf"}
+    - {click: {role: "button", name: "DXF (ACADE/EPLAN)...", within: ".ribbon-body"}}
+    - {wait: {text: "配線レイヤ", exact: True, within: ".ribbon-body"}}
+  marks:
+    - {css: ".ribbon-body .ribbon-group", has_text: "配線レイヤ", n: 1, badge: bottom}

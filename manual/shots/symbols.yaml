@@ -1,0 +1,239 @@
+# symbols の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+- id: symbols-picker
+  role: none
+  url: /
+  page: how-to/symbols/place
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "ランプ"}
+    # 部品DBの検索は200ms後に反映される。待つ手順が無いので script で待つ
+    - {script: "await new Promise((r) => setTimeout(r, 1000))"}
+  marks:
+    - {placeholder: "検索 (名称・記号)", n: 3, badge: right}
+    - {role: "button", name: "ランプ", within: ".dialog", n: 4}
+- id: symbols-devices
+  role: none
+  url: /
+  page: how-to/symbols/devices-panel
+  project: samples/04-motor-starter.mdkproj
+  steps:
+    - {click: {role: "tab", name: "デバイス"}}
+    - {click: {css: ".left-panel button.row.fn", has_text: "コイル"}}
+    - {view: {paper: [180, 70, 390, 175]}}
+  marks:
+    - {role: "tab", name: "デバイス", n: 1}
+    - {css: ".left-panel button.row.device", has_text: "K1", n: 2, badge: right}
+    - {css: ".left-panel button.row.fn", has_text: "コイル", n: 3, badge: right}
+- id: symbols-editor
+  role: none
+  url: /
+  page: how-to/symbols/symbol-editor
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "管理", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シンボルエディタ", within: ".ribbon-body"}}
+    - {click: {css: ".dialog .picker-anchor > button"}}
+  marks:
+    - {css: ".dialog .picker-anchor > button", n: 3}
+    - {text: "ID", exact: True, within: ".dialog", n: 4}
+    - {role: "button", name: "ユーザーライブラリへ保存", within: ".dialog", n: 8}
+- id: symbols-properties
+  role: none
+  url: /
+  page: how-to/symbols/edit-attributes
+  project: samples/04-motor-starter.mdkproj
+  steps:
+    - {view: {paper: [200, 70, 390, 130]}}
+    - {click: {device: "PB2"}}
+  marks:
+    - {device: "PB2", n: 1}
+    - {css: ".main-row > aside.panel .prow", has_text: "参照記号", n: 2, badge: left}
+    - {role: "button", name: "適用", within: ".main-row > aside.panel", n: 3}
+- id: symbols-first-steps-picker
+  role: none
+  url: /
+  page: tutorials/first-steps
+  # ブラウザでは［新規］を使えないため、新規作成と同じ空の図面を開く
+  project: shots/first-steps-empty.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+  marks:
+    - {role: "button", name: "直流電源", within: ".dialog", n: 3}
+- id: symbols-block-pins
+  role: none
+  url: /
+  page: how-to/symbols/blocks
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "ブロック(汎用機器)"}}
+    - {hover: {role: "button", name: "ピンを追加", within: ".dialog"}}
+  marks:
+    - {role: "button", name: "ピンを追加", within: ".dialog", n: 4, badge: right}
+    - {role: "button", name: "配置", within: ".dialog", n: 5}
+
+- id: symbols-first-steps-wired
+  role: none
+  url: /
+  page: tutorials/first-steps
+  # ブラウザでは［新規］を使えないため、新規作成と同じ空の図面を開く
+  project: shots/first-steps-empty.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "直流電源", within: ".dialog"}}
+    - {click: {paper: [120, 100]}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "ランプ", within: ".dialog"}}
+    - {click: {paper: [220, 100]}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "配線", within: ".ribbon-body"}}
+    - {click: {paper: [127.5, 100]}}
+    - {click: {paper: [212.5, 100]}}
+    - {click: {paper: [112.5, 100]}}
+    - {click: {paper: [112.5, 130]}}
+    - {click: {paper: [227.5, 130]}}
+    - {click: {paper: [227.5, 100]}}
+    - {press: "Escape"}
+    - {view: {paper: [95, 80, 245, 145]}}
+  marks:
+    - {paper: [126, 98.5, 129, 101.5], n: 2}
+    - {paper: [211, 98.5, 214, 101.5], n: 3}
+    - {paper: [111, 98.5, 114, 101.5], n: 4}
+    - {paper: [111, 128.5, 114, 131.5], n: 5}
+    - {paper: [226, 128.5, 229, 131.5], n: 6, badge: right}
+    - {paper: [226, 98.5, 229, 101.5], n: 7, badge: right}
+- id: symbols-first-steps-verify
+  role: none
+  url: /
+  page: tutorials/first-steps
+  # ブラウザでは［新規］を使えないため、新規作成と同じ空の図面を開く
+  project: shots/first-steps-empty.mdkproj
+  clip: ".center-col"
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "直流電源", within: ".dialog"}}
+    - {click: {paper: [120, 100]}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "ランプ", within: ".dialog"}}
+    - {click: {paper: [220, 100]}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "配線", within: ".ribbon-body"}}
+    - {click: {paper: [127.5, 100]}}
+    - {click: {paper: [212.5, 100]}}
+    - {click: {paper: [112.5, 100]}}
+    - {click: {paper: [112.5, 130]}}
+    - {click: {paper: [227.5, 130]}}
+    - {click: {paper: [227.5, 100]}}
+    - {press: "Escape"}
+    - {click: {role: "button", name: "検証", within: ".ribbon-body"}}
+    - {wait: {text: "検証結果", exact: True, within: ".center-col"}}
+    - {view: {paper: [95, 80, 245, 145]}}
+  marks: []
+- id: symbols-block-edit
+  role: none
+  url: /
+  page: how-to/symbols/blocks
+  project: samples/04-motor-starter.mdkproj
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "ブロック(汎用機器)"}}
+    - {click: {role: "button", name: "配置", within: ".dialog"}}
+    - {click: {paper: [160, 60]}}
+    - {press: "Escape"}
+    - {click: {paper: [160, 60]}}
+    - {view: {paper: [105, 25, 230, 100]}}
+  marks:
+    - {paper: [150, 52, 170, 68], n: 1}
+    - {css: "button", has_text: "ピン表を編集", n: 2, badge: left}
+- id: symbols-timer
+  role: none
+  url: /
+  page: how-to/symbols/timer
+  project: samples/06-timer-flicker.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {view: {paper: [185, 70, 370, 165]}}
+  marks:
+    - {device: "K1", symbol: "timer_on_coil", n: 2, badge: right}
+    - {device: "K1", symbol: "timer_on_contact_co", n: 3}
+- id: symbols-thermal
+  role: none
+  url: /
+  page: how-to/symbols/thermal-relay
+  project: samples/04-motor-starter.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {view: {paper: [55, 70, 320, 200]}}
+  marks:
+    - {device: "F1", symbol: "thermal_overload_3p", n: 2}
+    - {device: "F1", symbol: "thermal_overload_contact_nc", n: 3}
+    - {device: "F1", symbol: "thermal_overload_contact_no", n: 4}
+- id: symbols-sensor-picker
+  role: none
+  url: /
+  page: how-to/symbols/sensors-valves
+  project: samples/09-plc-io.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {fill: {placeholder: "検索 (名称・記号)"}, value: "近接"}
+    # 部品DBの検索は200ms後に反映される。待つ手順が無いので script で待つ
+    - {script: "await new Promise((r) => setTimeout(r, 1000))"}
+  marks:
+    - {css: ".dialog button", has_text: "NPN", n: 2}
+- id: symbols-sensor-wired
+  role: none
+  url: /
+  page: how-to/symbols/sensors-valves
+  project: samples/09-plc-io.mdkproj
+  clip: ".canvas-wrap"
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {css: ".file-tabs button.tab", has_text: "PLC PLC1"}}
+    - {view: {paper: [110, 125, 285, 200]}}
+  marks:
+    - {device: "PX1", n: 4}
+- id: symbols-block-edit-dialog
+  role: none
+  url: /
+  page: how-to/symbols/blocks
+  project: samples/04-motor-starter.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {css: ".dialog button", has_text: "ブロック(汎用機器)"}}
+    - {click: {role: "button", name: "配置", within: ".dialog"}}
+    - {click: {paper: [160, 60]}}
+    - {press: "Escape"}
+    - {click: {paper: [160, 60]}}
+    - {view: {paper: [105, 25, 230, 100]}}
+    - {click: {css: "button", has_text: "ピン表を編集"}}
+  marks:
+    - {role: "button", name: "適用", within: ".dialog", n: 4}

@@ -7,6 +7,8 @@
 1. 配線の両端を、部品の端子に接続していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 配線を右クリック
 - ［接続順の編集...］
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-connection-dialog`: ［接続順の編集］の画面。手順3から5の位置に番号を付ける。
-:::
+```{image} /_images/wiring-connection-dialog.png
+:alt: 線番11の［接続順の編集］の画面。長さと端末処理を入力した状態で、手順3から5の位置に番号があります。
+```
 
 :::{div} steps
 1. 配線を右クリックします。
@@ -55,6 +56,10 @@
 配線の削除や接続先の変更で接続がなくなった場合、内容は削除されずに残ります。ほかの接続には適用しません。同じ2つの端子をもう一度接続すると、内容が再び適用されます。
 
 ## 接続がなくなったデータを削除する
+
+```{image} /_images/wiring-connection-orphan.png
+:alt: ［接続がなくなったデータの削除］の画面。［削除］の位置に手順3の番号があります。
+```
 
 :::{div} steps
 1. ［検証］を実行します。

@@ -1303,6 +1303,7 @@
     "jumpLog": "Navigateur de renvois : saut vers {address} de {title}"
   },
   "chat": {
+    "editingChip": "L'agent modifie le schéma...",
     "tidy": {
       "button": "Ranger",
       "title": "Ranger automatiquement",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "Impossible de charger les modèles de cadre",
     "frameTemplatesFallback": "Le dessin est affiché avec le cadre standard JIS A3.",
     "macroInsertFailed": "Impossible d'insérer la macro",
+    "deviceDeleteFailed": "Impossible de supprimer {reference}",
     "undoFailed": "Impossible d'annuler la modification",
     "redoFailed": "Impossible de rétablir la modification"
   },
@@ -2166,7 +2168,9 @@
       "solvedAcTextProject": "Calcul CA. Projet entier, {time}.",
       "notEvaluatedAcProject": "Aucune charge CA n'a de courant calculé. Les motifs figurent comme non évalués. Projet entier, {time}.",
       "notCalculated": "Non calculé",
-      "noSource": "Aucune alimentation calculable."
+      "noSource": "Aucune alimentation calculable.",
+      "solverFailed": "Le calcul du circuit a échoué. Vérifiez le raccordement des sources et des charges.",
+      "solverNotStarted": "Impossible de démarrer le programme de calcul (ngspice). Relancez la simulation."
     },
     "noResult": "Aucun résultat. Les valeurs de tension et de courant ne sont pas affichées.",
     "warnings": "Remarques ({count})",

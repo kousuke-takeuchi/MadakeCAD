@@ -151,3 +151,34 @@
 .tc-links {
   font-size: 0.93em;
 }
+
+/* 画像の拡大表示（zoom.js） */
+img.zoomable {
+  cursor: zoom-in;
+}
+.image-zoom {
+  max-width: 96vw;
+  max-height: 94vh;
+  padding: 12px;
+  border: 1px solid var(--manual-line);
+  border-radius: 8px;
+  overflow: auto;
+}
+.image-zoom img {
+  max-width: none;
+}
+.image-zoom::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.image-zoom button {
+  display: block;
+  position: sticky;
+  top: 0;
+  left: 0;
+  margin-bottom: 8px;
+}
+@media print {
+  .image-zoom {
+    display: none;
+  }
+}

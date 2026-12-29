@@ -8,6 +8,8 @@
 2. 同じパソコンでMadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［MadakeCAD Link］を選択
 - ［Port］を確認
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-connect-panel`: ［MadakeCAD Link］のパネル。手順2から4の位置に番号を付ける。
-:::
+```{image} /_images/freecad-connect-panel.png
+:alt: 接続後の［MadakeCAD Link］パネル。［Port］、［Connect］、［Sheet］の位置と、［Netlist］タブのネットの一覧。
+```
 
 :::{div} steps
 1. FreeCADでワークベンチ［MadakeCAD Link］を選択します。

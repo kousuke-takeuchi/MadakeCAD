@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［部品挿入］
 - シンボルを選択
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`symbols-picker`: 部品を選択する画面。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/symbols-picker.png
+:alt: 部品を選択する画面で、検索欄に「ランプ」と入力し、［ランプ］を表示した状態。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。

@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［エージェント］タブ
 - ［履歴］
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-history-popup`: ［会話履歴］の一覧。手順2、3の位置に番号を付ける。
-:::
+```{image} /_images/agent-history-popup.png
+:alt: ［会話履歴］の一覧と［新規会話］。
+```
 
 :::{div} steps
 1. 画面左の［エージェント］タブをクリックします。

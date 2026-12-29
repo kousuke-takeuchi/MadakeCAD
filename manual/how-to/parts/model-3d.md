@@ -9,6 +9,8 @@
 3. 3Dモデルのファイルがあること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 部品を選択
 - ［設定...］をクリック
@@ -18,13 +20,12 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-model-dialog`: ［3Dモデルの設定］の画面。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/parts-model-dialog.png
+:alt: ［3Dモデルの設定］の画面。型番は MDK-RLY-24V で、ファイルは未指定です。
+```
 
 :::{div} steps
-1. 回路図のシンボル、または盤レイアウトのフットプリントを1つ選択します。
+1. 回路図のシンボル、または盤レイアウトのフットプリントを1つ選択します。例では、部品DBから配置した MDK-RLY-24V を選択しています。
 2. ［プロパティ］の［3Dモデル］の行で［設定...］をクリックします。
 3. ［参照...］をクリックしてファイルを選択します。パスは直接入力もできます。
 4. ［保存］をクリックします。

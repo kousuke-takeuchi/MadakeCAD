@@ -1,0 +1,99 @@
+# macros の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# 回路の代わりに K1 の1要素を選んで画面を開く (ドラッグでの範囲選択は手順にできない)
+- id: macros-save-dialog
+  role: none
+  url: /
+  page: how-to/macros/save
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {drag: {paper: [100, 70]}, to: {paper: [275, 128]}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持回路"}
+    - {fill: {placeholder: "例: モータ制御 (任意)"}, value: "モータ制御"}
+    # 保存先は撮影用の一時フォルダになるため、利用者の既定の場所の表示に置き換える
+    - {script: "const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) n.textContent = n.textContent.replace(/\\/(private|tmp|var)\\/\\S*?MadakeCAD\\/macros/g, '~/MadakeCAD/macros')"}
+  marks:
+    - {placeholder: "例: モータ起動回路", n: 4, badge: left}
+    - {placeholder: "例: モータ制御 (任意)", n: 5, badge: left}
+    - {role: "button", name: "保存", within: ".dialog", n: 6}
+- id: macros-save-variant
+  role: none
+  url: /
+  page: how-to/macros/variants
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {drag: {paper: [100, 70]}, to: {paper: [275, 128]}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持回路"}
+    - {fill: {placeholder: "例: モータ制御 (任意)"}, value: "モータ制御"}
+    - {click: {role: "button", name: "保存", within: ".dialog"}}
+    # 保存が終わって画面が閉じるのを待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 1500))"}
+    - {drag: {paper: [100, 70]}, to: {paper: [275, 128]}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "自己"}
+    - {click: {css: ".dialog li button", has_text: "自己保持回路"}}
+    # 保存先は撮影用の一時フォルダになるため、利用者の既定の場所の表示に置き換える
+    - {script: "const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) n.textContent = n.textContent.replace(/\\/(private|tmp|var)\\/\\S*?MadakeCAD\\/macros/g, '~/MadakeCAD/macros')"}
+  marks:
+    - {placeholder: "例: モータ起動回路", n: 3, badge: left}
+    - {text: "バリアント", exact: True, within: ".dialog", n: 4}
+    - {role: "button", name: "バリアントBとして保存", within: ".dialog", n: 5}
+- id: macros-picker
+  role: none
+  url: /
+  page: how-to/macros/insert
+  project: samples/02-self-holding-relay.mdkproj
+  clip: ".dialog"
+  clip_pad: 40
+  steps:
+    - {drag: {paper: [100, 70]}, to: {paper: [275, 128]}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "マクロとして保存", within: ".ribbon-body"}}
+    - {wait: {text: "回路マクロとして保存", exact: True, within: ".dialog"}}
+    - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持回路"}
+    - {fill: {placeholder: "例: モータ制御 (任意)"}, value: "モータ制御"}
+    - {click: {role: "button", name: "保存", within: ".dialog"}}
+    # 保存が終わって画面が閉じるのを待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 1500))"}
+    - {click: {role: "button", name: "部品挿入", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "マクロ", within: ".dialog"}}
+    - {click: {css: ".dialog button", has_text: "自己保持回路"}}
+  marks:
+    - {role: "button", name: "マクロ", within: ".dialog", n: 3, badge: right}
+    - {css: ".dialog button", has_text: "自己保持回路", n: 4, badge: right}
+    - {role: "button", name: "配置 (R=回転 / Tab=バリアント)", within: ".dialog", n: 5}
+- id: macros-select
+  role: none
+  url: /
+  page: how-to/macros/save
+  project: samples/02-self-holding-relay.mdkproj
+  steps:
+    - {drag: {paper: [100, 70]}, to: {paper: [275, 128]}}
+    - {view: {paper: [90, 55, 300, 140]}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {paper: [100, 70, 275, 128], n: 1}
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 2, badge: top}
+    - {role: "button", name: "マクロとして保存", within: ".ribbon-body", n: 3, badge: bottom}
+- id: macros-folder
+  role: none
+  url: /
+  page: how-to/macros/delete
+  project: samples/02-self-holding-relay.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "管理", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "マクロのフォルダ", within: ".ribbon-body", n: 1, badge: bottom}

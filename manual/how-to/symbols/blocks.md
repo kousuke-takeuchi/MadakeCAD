@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［部品挿入］
 - ［ブロック(汎用機器)］
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`symbols-block-pins`: ピン表を入力する画面。
-:::
+```{image} /_images/symbols-block-pins.png
+:alt: 部品を選択する画面で［ブロック(汎用機器)］を選択し、下にピン表を表示した状態。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -39,12 +40,20 @@
 
 ## ピン表を変更する
 
+```{image} /_images/symbols-block-edit.png
+:alt: 配置したブロック U1 を選択し、［プロパティ］の［ピン表を編集…］を示した画面。
+```
+
 :::{div} steps
 1. ブロックを選択します。
 2. ［プロパティ］の［ピン表を編集…］をクリックします。
 3. ピン表を変更します。
 4. ［適用］をクリックします。
 :::
+
+```{image} /_images/symbols-block-edit-dialog.png
+:alt: U1 のピン表を編集する画面。下に［適用］と［キャンセル］があります。
+```
 
 :::{admonition} 結果
 :class: result

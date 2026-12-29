@@ -7,6 +7,8 @@
 1. 盤レイアウトシートに部品を配置していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［バルーン採番］
 - 番号を確認
@@ -16,10 +18,9 @@
 
 ## アイテム番号を付ける
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-balloon`: ［パネル］タブの［バルーン採番］と番号の付いた部品。手順2の位置に番号を付ける。
-:::
+```{image} /_images/panel-balloon.png
+:alt: ［バルーン採番］をクリックし、部品の左上にアイテム番号のバルーンが付いた盤レイアウトシート。
+```
 
 :::{div} steps
 1. ［パネル］タブをクリックします。
@@ -46,6 +47,10 @@
 :class: result
 「No」、「参照記号」、「型番」の表が配置されます。内容はシートの部品から自動で作成されます。
 :::
+
+```{image} /_images/panel-legend.png
+:alt: 配置した凡例表。「No」、「参照記号」、「型番」の列があります。
+```
 
 ## テストケース
 

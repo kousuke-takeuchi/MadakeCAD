@@ -354,7 +354,7 @@
   "wireLegend": {
     "ribbonButton": "Wire legend",
     "kindLabel": "Wire legend",
-    "ribbonHint": "Places a wire part-number legend block: colour, gauge, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
+    "ribbonHint": "Places a wire part-number legend block: color, gauge, part number and total length, derived from this sheet's wires every time it is drawn. It never reaches the netlist, the checks or the parts list.",
     "startLog": "Wire legend: click on the schematic sheet to place the block (Esc to cancel)",
     "placedLog": "Wire legend: placed the legend block (undo with Cmd+Z)",
     "prop": {
@@ -588,8 +588,8 @@
       "select": "Select (click to grab, drag to move, Delete to remove)",
       "line": "Line (drag once)",
       "rect": "Rectangle (drag corner to corner)",
-      "circle": "Circle (drag from the centre for the radius)",
-      "arc": "Arc (drag from the centre; spans 90 degrees clockwise)",
+      "circle": "Circle (drag from the center for the radius)",
+      "arc": "Arc (drag from the center; spans 90 degrees clockwise)",
       "text": "Text (places the text from the coordinate bar)",
       "slot": "Attribute text (places the unplaced keys in order)",
       "pin": "Connection point (direction is chosen automatically)"
@@ -834,7 +834,7 @@
     "close": "Close",
     "search": "Search (name or symbol)",
     "pinsLabel": "Poles",
-    "pinsHint": "1-{max} (5 mm pitch, centred)",
+    "pinsHint": "1-{max} (5 mm pitch, centered)",
     "levelsLabel": "Levels",
     "levelsHint": "1-{max} (level letter added to pin numbers: 1a, 1b, ...)",
     "place": "Place",
@@ -1303,6 +1303,7 @@
     "jumpLog": "Reference surfer: jumped to {address} of {title}"
   },
   "chat": {
+    "editingChip": "The agent is editing...",
     "tidy": {
       "button": "Tidy up",
       "title": "Tidy up automatically",
@@ -1516,7 +1517,7 @@
     "texts": "Notes",
     "frame": "Drawing frame",
     "grid": "Grid",
-    "wireNotesHint": "Gauge, colour and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
+    "wireNotesHint": "Gauge, color and cut length printed along every wire. Always exported to SVG/PDF; this toggle only hides it on screen.",
     "shapesHint": "Rectangles, lines, circles and polylines drawn as pure graphics. They carry no electrical meaning."
   },
   "annotationText": {
@@ -1541,17 +1542,17 @@
     "anchorHint": "Which part of the text sits on the note's coordinate. Use \"Right\" for notes against devices on the right-hand side so their right edges line up whatever the text length.",
     "anchor": {
       "start": "Left",
-      "middle": "Centre",
+      "middle": "Center",
       "end": "Right"
     },
-    "colorRow": "Colour",
-    "colorHint": "Pick the note colour from a fixed set of names. Screen and paper each get a colour that reads well there, so raw colour codes are not accepted.",
+    "colorRow": "Color",
+    "colorHint": "Pick the note color from a fixed set of names. Screen and paper each get a color that reads well there, so raw color codes are not accepted.",
     "color": {
       "default": "Default (black)",
       "accent": "Accent (blue)",
       "warning": "Warning (red)",
       "success": "Good (green)",
-      "muted": "Muted (grey)"
+      "muted": "Muted (gray)"
     },
     "boldRow": "Weight",
     "boldLabel": "Bold",
@@ -1646,7 +1647,7 @@
       "duct": "Duct: drag a rectangle for the wiring duct (Esc to cancel)",
       "panel_legend": "Legend table: click on the panel sheet to place the table (Esc to cancel)",
       "nameplate": "Panel: click a part or a place for the nameplate",
-      "dimension": "Dimension: click the first point (on a part = its centre)"
+      "dimension": "Dimension: click the first point (on a part = its center)"
     },
     "added": {
       "panel_outline": "Panel: added an enclosure (undo with Cmd+Z)",
@@ -1702,7 +1703,7 @@
   "wireParts": {
     "section": "Wire part number",
     "autoRow": "Part no. (auto)",
-    "autoHint": "The part number looked up from the wire-part table by colour and gauge. A wire with an empty part number is listed with this one.",
+    "autoHint": "The part number looked up from the wire-part table by color and gauge. A wire with an empty part number is listed with this one.",
     "autoNone": "Not in the table",
     "manualHint": "A part number written here wins over the wire-part table. Leave it empty to take the number from the table.",
     "ribbonButton": "Wire part table...",
@@ -1712,24 +1713,24 @@
     "exportedLog": "Wire part table: written to {path}",
     "title": "Wire part table",
     "close": "Close",
-    "caption": "Register a wire part number for each pair of colour and gauge. A wire with an empty part number appears in the wire list with the number from this table. A part number entered on the wire takes priority over this table.",
+    "caption": "Register a wire part number for each pair of color and gauge. A wire with an empty part number appears in the wire list with the number from this table. A part number entered on the wire takes priority over this table.",
     "addRow": "Add row",
     "importCsv": "Import CSV...",
     "exportCsv": "Export CSV...",
     "exportPrompt": "Save the CSV to",
-    "color": "Colour",
+    "color": "Color",
     "sq": "Gauge (sq)",
     "partNo": "Wire part no.",
     "note": "Note",
     "used": "In drawing",
     "usedYes": "Yes",
     "deleteRow": "Delete row",
-    "chooseColor": "Choose a colour",
+    "chooseColor": "Choose a color",
     "empty": "No wire part numbers are registered yet. Use Add row or Import CSV to register them.",
-    "errColor": "Row {row}: enter a colour.",
+    "errColor": "Row {row}: enter a color.",
     "errSq": "Row {row}: enter a gauge greater than 0.",
     "errPartNo": "Row {row}: enter a wire part number.",
-    "duplicate": "Row {row} has the same colour and gauge as row {first}. The part number of row {first} is used.",
+    "duplicate": "Row {row} has the same color and gauge as row {first}. The part number of row {first} is used.",
     "imported": "Imported {count} rows and replaced the table. Select Save to apply.",
     "importFailed": "The CSV could not be imported. {reason}",
     "save": "Save",
@@ -1757,7 +1758,7 @@
     "startLog": {
       "rect": "Rectangle: drag to draw (Esc to cancel)",
       "line": "Line: drag from one end to the other (Esc to cancel)",
-      "circle": "Circle: drag from the centre outwards (Esc to cancel)",
+      "circle": "Circle: drag from the center outwards (Esc to cancel)",
       "polyline": "Polyline: click each corner, double-click or Enter to finish (Esc to cancel)"
     },
     "added": {
@@ -1767,8 +1768,8 @@
       "polyline": "Graphics: added a polyline (undo with Cmd+Z)"
     },
     "polylineHint": "Click each corner in turn, then double-click or press Enter to finish.",
-    "strokeRow": "Line colour",
-    "strokeHint": "Pick the colour from a fixed set of names, the same ones the notes use. Screen and paper each get a colour that reads well there, so raw colour codes are not accepted.",
+    "strokeRow": "Line color",
+    "strokeHint": "Pick the color from a fixed set of names, the same ones the notes use. Screen and paper each get a color that reads well there, so raw color codes are not accepted.",
     "widthRow": "Line width",
     "fillRow": "Fill",
     "fillNone": "None",
@@ -1799,6 +1800,7 @@
     "frameTemplatesLoadFailed": "The frame templates could not be loaded",
     "frameTemplatesFallback": "The drawing is shown with the standard JIS A3 frame.",
     "macroInsertFailed": "The macro could not be inserted",
+    "deviceDeleteFailed": "{reference} could not be deleted",
     "undoFailed": "The edit could not be undone",
     "redoFailed": "The edit could not be redone"
   },
@@ -2042,7 +2044,7 @@
     "selectedCount": "{count} selected",
     "none": "Nothing selected",
     "general": "General",
-    "color": "Colour",
+    "color": "Color",
     "lineType": "Line type",
     "electrical": "Electrical",
     "gauge": "Gauge",
@@ -2166,7 +2168,9 @@
       "solvedAcTextProject": "AC calculation. Whole project, {time}.",
       "notEvaluatedAcProject": "No AC load has a calculated current. The reasons are listed as not evaluated. Whole project, {time}.",
       "notCalculated": "Not calculated",
-      "noSource": "There is no power supply that can be calculated."
+      "noSource": "There is no power supply that can be calculated.",
+      "solverFailed": "The circuit calculation failed. Check how the sources and loads are connected.",
+      "solverNotStarted": "The calculation program (ngspice) could not be started. Run the simulation again."
     },
     "noResult": "There is no result. Voltage and current values are not shown.",
     "warnings": "Notes ({count})",
@@ -2463,7 +2467,7 @@
     "lengthRow": "Length m",
     "coresSection": "Core assignment",
     "colCore": "Core",
-    "colColor": "Colour",
+    "colColor": "Color",
     "colWire": "Wire",
     "colEndA": "End A",
     "colEndB": "End B",
@@ -2502,7 +2506,7 @@
     },
     "dimension": {
       "kindLabel": "Dimension",
-      "ribbonHint": "Click two points (on a part = its centre) to place an associative dimension that follows the parts",
+      "ribbonHint": "Click two points (on a part = its center) to place an associative dimension that follows the parts",
       "secondLog": "Dimension: click the second point",
       "placedLog": "Dimension: placed (Cmd+Z to undo)",
       "valueRow": "Value",
@@ -2523,10 +2527,10 @@
       "distributedLog": "Panel: distributed {count} parts (Cmd+Z to undo)",
       "mode": {
         "left": "Align left",
-        "center_x": "Centre horizontally",
+        "center_x": "Center horizontally",
         "right": "Align right",
         "top": "Align top",
-        "center_y": "Centre vertically",
+        "center_y": "Center vertically",
         "bottom": "Align bottom"
       }
     }
@@ -2579,7 +2583,7 @@
       "size": "Text height",
       "align": "Align",
       "alignStart": "Left",
-      "alignMiddle": "Centre",
+      "alignMiddle": "Center",
       "alignEnd": "Right",
       "weightNormal": "Normal",
       "weightBold": "Bold",
@@ -2965,7 +2969,7 @@
         "core": "This order does not agree with the cable cores between {list}.",
         "stacked": "Keep {list} next to each other. They are placed on top of each other.",
         "length": "{list} are joined by a wire with an entered length. Keep them next to each other.",
-        "mixed": "The order cannot be changed because the wires differ in colour, size, part number or wire number.",
+        "mixed": "The order cannot be changed because the wires differ in color, size, part number or wire number.",
         "other": "This order cannot be set."
       }
     },
@@ -3243,7 +3247,7 @@
       "junction": "Junction: click a wire crossing or a wire. Esc to finish",
       "net_label": "Net label: click a wire or a point and enter the net name. Enter confirms, Esc finishes",
       "text": "Text: click a point and enter the text. Enter confirms, Esc finishes",
-      "wire_pick": "Pick from wire: click the wire whose colour and size you want. Esc to finish"
+      "wire_pick": "Pick from wire: click the wire whose color and size you want. Esc to finish"
     },
     "placeholder": {
       "net_label": "Net name",
@@ -3264,7 +3268,7 @@
     "wireType": {
       "title": "Current wire type",
       "recent": "Recently used",
-      "color": "Colour",
+      "color": "Color",
       "sq": "Size (sq)",
       "pick": "Pick from wire"
     }

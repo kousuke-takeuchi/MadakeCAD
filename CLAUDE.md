@@ -26,7 +26,7 @@
 MadakeCADは、利用者向けの取扱説明書と手動テストケースを常に網羅した状態で持つ。
 
 - **機能を追加・変更したコミットに、その説明のページ(`manual/`)と手動テストケース(`tests/manual_cases/TC-<領域>-<番号>.md`)を含める**。画面の文言(`src/locales/ja.json`)を変えたら、説明書とテストケースの引用も同じコミットで直す
-- 説明書は日本語だけで書く(上の「英語を正本」の規則は`docs/`のもので、説明書には適用しない)。文章はmanual-kitの`ja-help-writing`、ページの組み立ては`user-manual`に従う
+- 説明書は日本語を原文とし、同じコミットで英語版も更新する(訳は`manual/locales/en/`、画像は`manual/_images/en/`。`tools/manual/translate.py --check`が訳の抜けを検出する。手動テストケースは日本語だけ。上の「英語を正本」の規則は`docs/`のもので、説明書には適用しない)。文章はmanual-kitの`ja-help-writing`、ページの組み立ては`user-manual`に従う
 - 画面のない機能、押しても動かないボタンを、動くものとして書かない。確認できなかった事実は「未確認」と書く
 - ビルドと検査: `manual/.venv/bin/python tools/manual/build.py`(警告は失敗。`scripts/check-all.sh`が`manual/.venv`のあるときに実行する)。環境の作り方、書き方、画面写真の予定は`tools/manual/README.md`
 - `tools/manual/`のツールとそのテストはmanual-kitから取り込んだもので、「テスト=詳細仕様設計書ルール」(仕様文、`gen_spec.py`)の対象外

@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ネットラベル］
 - 配線か位置をクリック
@@ -17,10 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-net-label`: ネットラベルの名前を入力している画面。
-:::
+```{image} /_images/wiring-net-label.png
+:alt: L1への配線にネットラベルの名前「RUN」を入力している画面。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。

@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ヒータを主回路に配置
 - 接点を制御回路に配置
@@ -17,10 +19,9 @@
 
 ## 配置する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`symbols-thermal`: ヒータとb接点が同じ参照記号になっている状態。
-:::
+```{image} /_images/symbols-thermal.png
+:alt: 主回路のサーマルリレーのヒータ F1 と、制御回路の同じ参照記号 F1 の b接点、a接点。
+```
 
 :::{div} steps
 1. ［回路図］タブの［部品挿入］をクリックします。

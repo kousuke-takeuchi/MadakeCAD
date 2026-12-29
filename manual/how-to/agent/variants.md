@@ -9,6 +9,8 @@
 3. 比較中の整え案がないこと。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［整える］
 - 案の数を選択
@@ -19,10 +21,9 @@
 
 ## 案を作成する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-variants-start`: ［自動で整える］の［バリアント数］。手順1から3の位置に番号を付ける。
-:::
+```{image} /_images/agent-variants-start.png
+:alt: ［自動で整える］の［バリアント数］で「3」を選択した状態。
+```
 
 :::{div} steps
 1. 入力欄の下の［整える］をクリックします。
@@ -39,10 +40,9 @@
 
 ## 案を採用する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`agent-variants-panel`: ［整え案の比較］。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/agent-variants-panel.png
+:alt: 画面下部の［整え案の比較］。案A、案B、案Cの状態と指標が表示され、シートのタブに各案が追加されています。
+```
 
 :::{div} steps
 1. 案の行の［表示］をクリックして、図面を確認します。

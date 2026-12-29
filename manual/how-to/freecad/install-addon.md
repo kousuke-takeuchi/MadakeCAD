@@ -25,10 +25,9 @@ FreeCADにワークベンチ「MadakeCAD Link」を追加します。
 5. ワークベンチの一覧から［MadakeCAD Link］を選択します。
 :::
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-install-workbench`: FreeCADのワークベンチの一覧。手順5の位置に番号を付ける。
-:::
+```{image} /_images/freecad-install-workbench.png
+:alt: FreeCADのワークベンチの一覧で［MadakeCAD Link］を選ぶところと、画面右側の［MadakeCAD Link］パネル。
+```
 
 :::{admonition} 結果
 :class: result

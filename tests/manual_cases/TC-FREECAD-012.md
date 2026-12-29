@@ -25,7 +25,7 @@ howto: how-to/freecad/write-back-lengths
 確認の画面に表示される件数が1件になる
 
 ## Step
-［Yes］をクリックする
+［はい］（FreeCADの表示言語が英語の場合は［Yes］）をクリックする
 ## Expect
 - 解除した行の［Route object］は空のままになる
 - 解除した行の［Length m］と［Source］は変わらない

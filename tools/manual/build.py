@@ -1,6 +1,6 @@
-"""Build the manual (for users) and the testkit (manual + test-run page) into dist/.
+"""Build the manual (Japanese and English) and the testkit (manual + test-run page) into dist/.
 
-Usage: python tools/manual/build.py [--only manual|testkit]
+Usage: python tools/manual/build.py [--only manual|testkit|manual-en]
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ SOURCE = ROOT / "manual"
 # The repository root keeps dist/ for the frontend build, so the manual output stays under manual/.
 DIST = SOURCE / "dist"
 DOCTREES = SOURCE / "build" / "doctrees"
-VARIANTS = ("manual", "testkit")
+VARIANTS = ("manual", "testkit", "manual-en")
+TAGS = {"testkit": "testkit", "manual-en": "en"}
 # Worker processes of one Sphinx run. The variants are built at the same time, so two runs share the CPU.
 SPHINX_JOBS = 4
 
@@ -82,8 +83,8 @@ def build_variant(variant: str, project: str, release: str, dist: Path) -> Path:
         sys.executable, "-m", "sphinx", "-E", "-W", "--keep-going", "-j", str(SPHINX_JOBS),
         "-b", "html", "-d", str(DOCTREES / variant),
     ]
-    if variant == "testkit":
-        command += ["-t", "testkit"]
+    if variant in TAGS:
+        command += ["-t", TAGS[variant]]
     command += [str(SOURCE), str(out)]
     done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(done.stdout, end="", flush=True)  # in one piece: the other variant prints too

@@ -8,6 +8,8 @@
 2. 回路図のシートを表示していること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［回路図］タブ
 - 図形の種類
@@ -16,10 +18,9 @@
 
 ## 矩形、線、円を作図する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-shapes`: ［回路図］タブの［図形］グループ。
-:::
+```{image} /_images/editing-shapes.png
+:alt: 図面に矩形を作図した画面。手順1から3の位置に番号があります。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -69,6 +70,10 @@
 :::
 
 ## 見た目を変更する
+
+```{image} /_images/editing-shapes-properties.png
+:alt: 矩形を選択した［プロパティ］。
+```
 
 作図した図形を選択すると、［プロパティ］で［線の色］、［線幅］、［塗り］、［破線］を変更できます。図形は電気的な意味を持たないため、検証と帳票の対象外です。
 

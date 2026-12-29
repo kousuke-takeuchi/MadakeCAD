@@ -7,6 +7,8 @@
 1. MadakeCADを起動していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ホーム］タブ
 - ［新規］
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`file-home-ribbon`: ［ホーム］タブのリボン。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/file-home-ribbon.png
+:alt: ［ホーム］タブのリボン。［ホーム］タブと［新規］に番号を付けています。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

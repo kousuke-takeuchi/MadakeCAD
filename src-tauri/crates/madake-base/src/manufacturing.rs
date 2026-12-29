@@ -217,13 +217,14 @@ pub fn mark_tube_data(project: &Project) -> ManufacturingTable {
     })
 }
 
-/// 電線切断リスト: 配線の接続1件につき1行。ケーブルの芯は単独の電線として切断しないので出さない。
+/// 電線切断リスト: 配線の接続1件につき1行。ケーブルの芯は、描いた配線に割り当てたものも含めて、
+/// 単独の電線として切断しないので出さない。
 pub fn wire_cut_list(project: &Project) -> ManufacturingTable {
     Source::with(project, |s| {
         let mut rows: Vec<Vec<String>> = s
             .strands()
             .into_iter()
-            .filter(|c| c.conductor == Conductor::Wire)
+            .filter(|c| c.conductor == Conductor::Wire && c.data.cores.is_empty())
             .map(|c| {
                 let part = s.part(&c);
                 let [from_end, to_end] = c.treatments;

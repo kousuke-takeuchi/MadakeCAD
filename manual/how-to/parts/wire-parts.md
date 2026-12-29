@@ -10,12 +10,13 @@
 
 電線品番表はプロジェクトごとに 1 つです。盤レイアウトシートを表示中も開けます。
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 ## 電線品番表を編集する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-wire-table`: ［電線品番表］の画面。手順2から手順4の位置に番号を付ける。
-:::
+```{image} /_images/parts-wire-table.png
+:alt: ［電線品番表］の画面に、赤 0.75 sq の電線品番を1行入力した状態。
+```
 
 :::{div} steps
 1. ［回路図］タブの［線番とラベル］で、［電線品番表...］をクリックします。
@@ -70,10 +71,9 @@
 
 ## 電線の品番を確認する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-wire-properties`: 電線を選択した状態の［プロパティ］。手順2の位置に番号を付ける。
-:::
+```{image} /_images/parts-wire-properties.png
+:alt: 電線品番表の保存後に電線を選択し、［品番 (自動)］に SAMPLE0001 が表示された画面。
+```
 
 :::{div} steps
 1. 図面の電線を選択します。

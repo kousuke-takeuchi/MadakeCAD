@@ -106,6 +106,8 @@ const band = computed(() =>
 );
 /** 「計算の前提」と「注意」の開閉。注意は3行までなら最初から開く。 */
 const showAssumptions = ref(false);
+/** 計算プログラムの出力 (「詳細」) の開閉。 */
+const showDetail = ref(false);
 const showWarnings = ref(false);
 const assumptions = computed(() => sim.result?.assumptions ?? []);
 /** 安定しない接点の注意は専用の欄で示すので、「注意」には重ねない。 */
@@ -384,10 +386,12 @@ function groupText(g: UnevaluatedGroup): string {
       <button v-if="sim.conditions.length" class="link muted" @click="sim.clearConditions()">{{ t("simulation.clearConditions") }}</button>
     </div>
     <SolveBand v-if="band" :kind="band.kind" :title="t(band.titleKey)" :text="band.textKey ? t(band.textKey, band.params ?? {}) : band.text">
+      <button v-if="band.detail" :aria-expanded="showDetail" @click="showDetail = !showDetail">{{ t("verification.detail") }}</button>
       <button v-if="assumptions.length" :aria-expanded="showAssumptions" @click="showAssumptions = !showAssumptions">
         {{ t("verification.assumptions") }}
       </button>
     </SolveBand>
+    <div v-if="showDetail && band?.detail" class="assumptions solver-output">{{ band.detail }}</div>
     <ul v-if="showAssumptions && assumptions.length" class="assumptions">
       <li v-for="(a, i) in assumptions" :key="i">{{ a }}</li>
     </ul>
@@ -683,6 +687,7 @@ span.badge { cursor: default; }
 .no-result { padding: 10px 12px; font-size: 11px; color: var(--ui-muted); }
 .assumptions, .warnings { flex: none; max-height: 80px; overflow-y: auto; border-bottom: 1px solid var(--ribbon-line); font-size: 10px; color: var(--ui-muted); }
 .assumptions { margin: 0; padding: 4px 10px 4px 26px; }
+.solver-output { padding-left: 10px; font-family: var(--mono-font); white-space: pre-wrap; }
 .warnings { padding: 3px 10px; }
 .warnings-head { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 0; font-size: 10px; font-weight: 600; color: var(--warn-fg); cursor: pointer; }
 .warning-line { display: flex; gap: 6px; }

@@ -8,6 +8,8 @@
 2. MadakeCADを起動し、プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 引き直しを実行
 - 結果と画面を確認
@@ -15,6 +17,10 @@
 :::
 
 ## 手順
+
+```{image} /_images/automation-reroute-before.png
+:alt: PB2を上へ移動した後の制御回路。PB2の前後の配線に段差があります。
+```
 
 :::{div} steps
 1. 先頭のシートの全配線を引き直します。
@@ -30,6 +36,10 @@
    madake undo
    ```
 :::
+
+```{image} /_images/automation-reroute-after.png
+:alt: `madake reroute --net 1 --net 2` の実行後。PB2とK1の接点の前後の配線が、曲がりの少ない経路に引き直されています。
+```
 
 :::{admonition} 結果
 :class: result
@@ -63,7 +73,7 @@ madake reroute --net P24 --net N24
 | `another entity points at a wire or junction here (cable core, note leader, dimension, FreeCAD link, simulation fault or recorded connection data)` | ケーブルの芯、引き出し線、寸法、FreeCADの対応付け、シミュレーションのケースの故障が参照しています。または、引き直すと、接続に記録した長さや端末処理が使用されなくなります。 |
 | `no route found; the old wires are kept` | 経路が見つかりません。 |
 | `the new route would cross more wires; the old wires are kept` | 引き直すと、配線の交差が増えます。 |
-| `the current route is already as good` | 今の経路と同じか、それより良い経路がありません。 |
+| `the current route is already as good` | 今の経路より良い経路がありません。 |
 
 すべての変更は1回の編集です。元に戻す操作1回で、実行前の図面に戻ります。
 

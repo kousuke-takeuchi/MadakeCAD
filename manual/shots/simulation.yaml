@@ -1,0 +1,278 @@
+# simulation の画面写真。書き方は ../shots.yaml と tools/manual/README.md を参照。
+# どの項目も見本ファイルを開いて撮る（見本ファイルは書き換わらない。追加した計算ケースと長さは、次の読み込みで消える）。
+- id: simulation-run-ribbon
+  role: none
+  url: /
+  page: how-to/simulation/run
+  project: samples/04-motor-starter.mdkproj
+  clip: marks
+  clip_pad: 90
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+  marks:
+    - {role: "button", name: "回路図", within: ".ribbon-tabs", n: 1, badge: left}
+    - {role: "button", name: "シミュレーション", within: ".ribbon-body", n: 2}
+- id: simulation-run-panel
+  role: none
+  url: /
+  page: how-to/simulation/run
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+  marks:
+    - {css: ".panel.simulation > button.all-bar", n: 3}
+- id: simulation-run-result
+  role: none
+  url: /
+  page: how-to/simulation/run
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+  marks: []
+- id: simulation-operate-menu
+  role: none
+  url: /
+  page: how-to/simulation/operate
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.canvas-wrap'
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [200, 75, 390, 130]}}
+    - {right_click: {device: "PB2"}}
+  marks:
+    - {device: "PB2", n: 1}
+    - {role: "button", name: "操作した状態にする", within: ".menu", n: 2, badge: right}
+- id: simulation-conditions-input
+  role: none
+  url: /
+  page: how-to/simulation/conditions
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {fill: {placeholder: "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24"}, value: "短絡 P24"}
+  marks:
+    - {placeholder: "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24", n: 1}
+    - {role: "button", name: "追加", within: ".panel.simulation", n: 2}
+- id: simulation-conditions-menu
+  role: none
+  url: /
+  page: how-to/simulation/conditions
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.canvas-wrap'
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {view: {paper: [195, 45, 395, 125]}}
+    - {right_click: {paper: [200, 70]}}
+  marks:
+    - {paper: [198, 66, 202, 74], n: 1}
+    - {css: ".menu", n: 2, badge: right}
+- id: simulation-conditions-values
+  role: none
+  url: /
+  page: how-to/simulation/conditions
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 1440, height: 1000}
+  clip: '.center-col'
+  steps:
+    - {click: {role: "tab", name: "エージェント"}}
+    - {click: {role: "button", name: "パネルを折りたたむ"}}
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+    - {click: {device: "L1"}}
+  marks:
+    - {device: "L1", n: 1}
+    - {css: ".panel.simulation input.case-value", nth: 0, n: 2}
+- id: simulation-cases-head
+  role: none
+  url: /
+  page: how-to/simulation/study-cases
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation .head'
+  clip_pad: 34
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+  marks:
+    - {role: "button", name: "新しいケース", n: 1}
+    - {role: "button", name: "ケースの名前を変える", n: 2, badge: bottom}
+    - {css: ".panel.simulation .cases", n: 4}
+- id: simulation-ratings-findings
+  role: none
+  url: /
+  page: how-to/simulation/ratings
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+    - {fill: {placeholder: "例: M1.current_a=40 / 操作 K1 / 開路 SW1 / 短絡 P24"}, value: "L1.current_a=3"}
+    - {click: {role: "button", name: "追加", within: ".panel.simulation"}}
+    - {wait: {css: ".panel.simulation [data-code=\"sim.fuse_rating\"]"}}
+  marks:
+    - {css: ".panel.simulation th", has_text: "判定", n: 1, badge: right}
+    - {css: ".panel.simulation tr.result-row", nth: 0, n: 2, badge: left}
+# 見本の電線には長さが無いので、撮影の前に L1 の経路の8本へ 5 m を入力する
+- id: simulation-voltage-drop
+  role: none
+  url: /
+  page: how-to/simulation/voltage-drop
+  project: samples/01-push-button-lamp.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {paper: [130, 50]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [80, 70]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [100, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [150, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [210, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [280, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [300, 70]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [250, 50]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {css: ".panel.simulation button.tab", has_text: "電圧降下"}}
+    - {click: {css: ".panel.simulation tr.result-row", has_text: "L1"}}
+    - {wait: {css: ".panel.simulation .section.total"}}
+    - {click: {css: ".panel.simulation .warnings-head"}}
+  marks:
+    - {css: ".panel.simulation button.tab", has_text: "電圧降下", n: 1, badge: bottom}
+    - {css: ".panel.simulation tr.result-row", has_text: "L1", n: 2, badge: left}
+- id: simulation-voltage-drop-sections
+  role: none
+  url: /
+  page: how-to/simulation/voltage-drop
+  project: samples/01-push-button-lamp.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {paper: [130, 50]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [80, 70]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [100, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [150, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [210, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [280, 90]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [300, 70]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {paper: [250, 50]}}
+    - {fill: {css: "input[placeholder='0.4']"}, value: "5"}
+    - {click: {role: "button", name: "適用"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {css: ".panel.simulation .view"}}
+    - {click: {css: ".panel.simulation button.tab", has_text: "電圧降下"}}
+    - {click: {css: ".panel.simulation tr.result-row", has_text: "L1"}}
+    - {wait: {css: ".panel.simulation .section.total"}}
+    - {click: {css: ".panel.simulation .warnings-head"}}
+    - {hover: {css: ".panel.simulation .section.total"}}
+  marks: []
+- id: simulation-electrical-section
+  role: none
+  url: /
+  page: how-to/simulation/electrical
+  project: samples/04-motor-starter.mdkproj
+  viewport: {width: 1440, height: 900}
+  clip: 'aside.panel:has(input[aria-label="コイル電流"])'
+  clip_pad: 40
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {view: {paper: [320, 70, 390, 110]}}
+    - {click: {device: "K1", symbol: "relay_coil"}}
+    - {wait: {css: ".elec-title, .sec", has_text: "電気特性"}}
+  marks:
+    - {css: 'aside.panel input[aria-label="コイル電流"]', n: 2, badge: left}
+    - {role: "button", name: "適用", n: 3, badge: left}
+- id: simulation-not-calculated
+  role: none
+  url: /
+  page: how-to/simulation/not-calculated
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  clip_pad: 30
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {click: {css: ".panel.simulation button.tab", has_text: "計算していない部品"}}
+  marks:
+    - {css: ".panel.simulation button.tab", has_text: "計算していない部品", n: 1, badge: bottom}
+    - {css: ".panel.simulation button.group-head", nth: 0, n: 2, badge: left}
+    - {css: ".panel.simulation tr.result-row", nth: 0, n: 3, badge: left}
+- id: simulation-ac-result
+  role: none
+  url: /
+  page: how-to/simulation/ac
+  project: samples/04-motor-starter.mdkproj
+  clip: '.panel.simulation'
+  steps:
+    - {click: {role: "button", name: "回路図", within: ".ribbon-tabs"}}
+    - {click: {role: "button", name: "シミュレーション", within: ".ribbon-body"}}
+    - {click: {role: "button", name: "運転中", within: ".panel.simulation"}}
+    - {wait: {text: "操作指定: K1", within: ".panel.simulation"}}
+  marks: []

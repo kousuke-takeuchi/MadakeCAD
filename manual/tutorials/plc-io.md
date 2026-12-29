@@ -8,6 +8,8 @@ PLC I/Oの割付表をCSVから読み込み、I/O図面を生成します。生�
 2. {doc}`/tutorials/push-button-lamp`を確認していること。
 :::
 
+途中の手順の画面の例は、完成した見本ファイルを開いた状態です。
+
 :::{div} flow
 - 電源を作図
 - PLCモジュールを配置
@@ -75,6 +77,10 @@ PLC I/Oの割付表をCSVから読み込み、I/O図面を生成します。生�
 - {download}`09-plc-io-PLC1.csv </samples/09-plc-io-PLC1.csv>`
 - {download}`09-plc-io-PLC2.csv </samples/09-plc-io-PLC2.csv>`
 
+```{image} /_images/tutorials-plc-io-table.png
+:alt: PLC I/O割付表の画面。アドレスごとの信号名が表示されています。
+```
+
 :::{div} steps
 1. ［レポート］タブの［PLC I/O割付表］をクリックします。
 2. ［モジュール:］の一覧で、PLC1を選択します。
@@ -93,6 +99,10 @@ PLC I/Oの割付表をCSVから読み込み、I/O図面を生成します。生�
 ## 4. I/O図面を生成する
 
 PLC1を選択した状態で、次の手順を操作します。続けて、PLC2も同じ手順で生成します。
+
+```{image} /_images/tutorials-plc-io-generate.png
+:alt: I/O図面の生成設定の画面。ラング間隔に12.5を入力して［生成］をクリックします。
+```
 
 :::{div} steps
 1. ［レポート］タブの［I/O図面を生成］をクリックします。

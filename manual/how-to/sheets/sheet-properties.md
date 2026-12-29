@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［シートのプロパティ］
 - 値を入力
@@ -26,10 +28,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-properties`: シートのプロパティの画面。
-:::
+```{image} /_images/sheets-properties.png
+:alt: 始動回路の［シートのプロパティ］の画面。
+```
 
 :::{div} steps
 1. 画面を開きます。

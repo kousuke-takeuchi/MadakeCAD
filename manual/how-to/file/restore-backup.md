@@ -8,6 +8,8 @@
 2. そのプロジェクトを一度以上保存していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［ホーム］タブ
 - ［バックアップから復元...］
@@ -17,10 +19,13 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`file-backup-restore`: ［バックアップから復元］の画面。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/file-backup-ribbon.png
+:alt: ［ホーム］タブのリボン。［ホーム］タブと［バックアップから復元...］に番号を付けています。
+```
+
+```{image} /_images/file-backup-restore.png
+:alt: ［バックアップから復元］の画面の例。復元する種類と［復元して開く］に番号を付けています。
+```
 
 :::{div} steps
 1. ［ホーム］タブをクリックします。

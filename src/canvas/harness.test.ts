@@ -125,8 +125,14 @@ describe("harness naming", () => {
     ).toBe("W4");
   });
 
-  // ja: ハーネス以外のエンティティ(参照記号など)は名前の採番に影響しない
-  it("ignores non-harness entities when suggesting the next name", () => {
+  // ja: 同じシートのケーブルが使っている番号は、新しいハーネスの名前に使わない
+  it("skips the numbers that cables on the sheet already use", () => {
+    const cable = { kind: "cable", id: "c1", reference: "W1" } as unknown as Entity;
+    expect(nextHarnessName(sheetWith([cable]))).toBe("W2");
+  });
+
+  // ja: 部品の参照記号は名前の採番に影響しない
+  it("ignores the references of parts when suggesting the next name", () => {
     const symbol: Entity = {
       kind: "symbol",
       id: "s1",

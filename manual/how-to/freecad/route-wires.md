@@ -8,8 +8,9 @@ FreeCADに配線の経路を作成し、図面の配線と対応付けます。
 2. 両端の部品のオブジェクトを、別の位置に配置していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
-- シートを選択
 - ［Wires］タブ
 - ［Create route stubs］
 - 経路を編集
@@ -17,16 +18,14 @@ FreeCADに配線の経路を作成し、図面の配線と対応付けます。
 
 ## 経路の下書きを作成する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`freecad-wires-stubs`: ［Wires］タブと作成された直線。手順1から3の位置に番号を付ける。
-:::
+```{image} /_images/freecad-wires-stubs.png
+:alt: ［Wires］タブの［Create route stubs］で作成した直線が、3Dビューと［Route object］の列に表示された状態。
+```
 
 :::{div} steps
-1. ［Sheet］の一覧で、対象のシートを選択します。
-2. ［Wires］タブをクリックします。
-3. ［Create route stubs］をクリックします。
-4. 作成された直線を、実際の経路の形に編集します。
+1. ［Wires］タブをクリックします。
+2. ［Create route stubs］をクリックします。
+3. 作成された直線を、実際の経路の形に編集します。
 :::
 
 :::{admonition} 結果
@@ -35,6 +34,7 @@ FreeCADに配線の経路を作成し、図面の配線と対応付けます。
 :::
 
 下書きは、プロジェクトのすべての接続が対象です。接続の一覧に対応していない以前のMadakeCADに接続した場合は、選択中のシートの配線ごとに作成します。
+［Sheet］の一覧の選択に関係なく、［Wires］タブにはすべてのシートの配線が表示されます。
 すでに経路がある接続は、作成しません。
 両端の部品が同じ位置にある接続は作成されず、状態の行に表示されます。
 直線を別のDraft Wireに置き換える場合は、次の手順で対応付けます。

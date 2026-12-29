@@ -37,6 +37,12 @@ describe("entity kind labels", () => {
     }
   });
 
+  // ja: 配線を選ぶと、英語の画面では「Wire」、日本語の画面では「配線」と、画面の言語で種類を表示する
+  it("names a selected wire in the language of the screen", () => {
+    expect(entityKindLabels(lookup(en as unknown as Record<string, unknown>)).wire).toBe("Wire");
+    expect(entityKindLabels(lookup(ja as unknown as Record<string, unknown>)).wire).toBe("配線");
+  });
+
   // ja: 電線品番凡例ブロックを選ぶと、種別の名前が出る (英語・日本語それぞれの短い名前)。
   it("names the wire legend block in both languages", () => {
     expect(entityKindLabels(lookup(en as unknown as Record<string, unknown>)).wire_legend).toBe(

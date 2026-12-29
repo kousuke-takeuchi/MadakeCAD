@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7284 specification clauses** across 6 areas.
+**7327 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -768,6 +768,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - When harnesses are nested, a wire belongs to the smallest boundary that encloses it. <sub>`a_nested_harness_wins_over_the_outer_one`</sub>
 - The wire count of a harness reports how many wires it currently encloses. <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - A new harness is named W1 on an empty sheet and takes the next free number after existing ones. <sub>`the_next_harness_name_continues_the_w_series`</sub>
+- A new harness does not take a number that a cable on the same sheet already uses. <sub>`the_next_harness_name_skips_cable_references`</sub>
 - A rectangle drag produces four corner points regardless of the direction it was dragged in. <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -950,6 +951,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A row of the wire cut list carries the part number, size, Japanese colour name, length and both terminations of one connection. <sub>`a_cut_row_has_part_size_colour_length_and_both_terminations`</sub>
 - A connection without a length leaves the length blank, never 0, and the list says how many are missing. <sub>`a_missing_length_stays_blank_and_is_counted`</sub>
 - Cable cores and terminal strip jumpers are not cut as single wires, so the cut list leaves them out. <sub>`the_cut_list_leaves_out_cable_cores_and_jumpers`</sub>
+- A drawn wire that a cable definition line turns into a cable core is not cut as a single wire, while a wire outside the cable is. <sub>`the_cut_list_leaves_out_wires_assigned_to_a_cable`</sub>
 - Wires on two sheets joined by a net label are one wire to cut, not one per sheet. <sub>`a_connection_across_sheets_is_one_wire`</sub>
 - A wire of a supply or ground net shows the net name in place of a number, and a wire with neither stays blank. <sub>`supply_names_stand_in_for_numbers`</sub>
 - Rows are sorted by wire number as numbers (2 before 10), and rows without a number come last. <sub>`cut_rows_are_sorted_by_wire_number`</sub>
@@ -2997,6 +2999,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A copy sheet shows the same cross-references as its original, and never points back to the original. <sub>`a_copy_sheet_shows_the_cross_references_of_its_original`</sub>
 - The cross-reference table writes a renumbered terminal with its new number. <sub>`the_cross_reference_table_uses_renumbered_terminal_numbers`</sub>
 - Pins and wire numbers in the cross-reference table are listed in number order (R2 before R10, 2 before 10). <sub>`the_cross_reference_table_lists_pins_and_numbers_in_number_order`</sub>
+- The cross-reference table lists only parts as connections, so a power rail mark without a reference is left out. <sub>`the_cross_reference_table_leaves_out_power_rail_marks`</sub>
+- Marks that name a net include the built-in power rail and a ground mark made by the user, but not ordinary parts. <sub>`net_marks_include_marks_made_by_the_user`</sub>
 - Places of one label are listed by zone column number, so column 2 comes before column 10. <sub>`label_places_are_ordered_by_zone_number`</sub>
 - Places of one label inside the same zone are listed from top to bottom, then from left to right, whatever internal ids they have. <sub>`label_places_in_one_zone_are_ordered_by_position`</sub>
 - Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
@@ -4982,7 +4986,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - returns the bounding box of a harness and null when it has no points <sub>`harness geometry`</sub>
 - places the name label just outside the top-left corner of the boundary <sub>`harness geometry`</sub>
 - suggests W1 on an empty sheet and continues the W series afterwards <sub>`harness naming`</sub>
-- ignores non-harness entities when suggesting the next name <sub>`harness naming`</sub>
+- skips the numbers that cables on the sheet already use <sub>`harness naming`</sub>
+- ignores the references of parts when suggesting the next name <sub>`harness naming`</sub>
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
@@ -5246,6 +5251,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - keeps the jumper bar when only the reference-designator class is hidden <sub>`jumper bar view-class gating (Task 3, フェーズ6積み残し)`</sub>
 - draws a note's leader dot exactly the size of a wire junction dot <sub>`renderSheet dots`</sub>
 - draws the header row and the rows derived from the sheet's wires <sub>`wire legend block drawing`</sub>
+- draws the legend text from the left edge of each column after a part with a centred reference <sub>`wire legend block drawing`</sub>
 - outlines the legend block in the selection colour while it is selected <sub>`wire legend block drawing`</sub>
 - does not draw the designator when hide_reference is true <sub>`hidden designator`</sub>
 - draws a bold note with the bold weight, and with a stroke font 1.5 times as thick <sub>`note weight`</sub>
@@ -5258,6 +5264,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - draws a mark for each fault of the case, also when the result is stale <sub>`simulation overlay painting`</sub>
 - keeps the text size on paper while positions shrink <sub>`panel sheet with a scale`</sub>
 - draws a filled device over the DIN rail behind it <sub>`panel sheet with a scale`</sub>
+- is written in the display language while the agent is editing <sub>`the label shown while an agent edits the drawing`</sub>
+- disappears once the agent has finished <sub>`the label shown while an agent edits the drawing`</sub>
 
 ### search
 
@@ -5926,6 +5934,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - rejects the signs in function and location <sub>`device aspects`</sub>
 - applies only the filled fields to the devices of the selected parts <sub>`device aspects`</sub>
 
+### devicePanelKeys
+
+- starts the change of the reference with F2 on every kind of row <sub>`keys on the rows of the device tab`</sub>
+- gives the clicked row the keyboard focus, also in the macOS app <sub>`keys on the rows of the device tab`</sub>
+
 ### deviceReference
 
 - shows the scope row only for two or more symbols, not counting comparison sheets <sub>`reference row states`</sub>
@@ -5991,6 +6004,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 - has a label for every entity kind that can be placed on a sheet <sub>`entity kind labels`</sub>
 - resolves every label through keys that exist in both languages <sub>`entity kind labels`</sub>
+- names a selected wire in the language of the screen <sub>`entity kind labels`</sub>
 - names the wire legend block in both languages <sub>`entity kind labels`</sub>
 
 ### layoutFit
@@ -6167,6 +6181,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - orders the wire type menu as designed <sub>`placement screens`</sub>
 - leaves Enter and Escape to the input method while composing <sub>`placement screens`</sub>
 - draws no input until an entry starts <sub>`placement screens`</sub>
+
+### popoverFit
+
+- keeps every popover of the terminal editor inside the window <sub>`terminal editor popovers`</sub>
+- does not clip the popovers at the edge of the dialog <sub>`terminal editor popovers`</sub>
+- shows the display names of terminal blocks in the previews <sub>`terminal editor popovers`</sub>
 
 ### potential
 
@@ -6421,6 +6441,8 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - counts only the drawing checks when there is nothing to calculate <sub>`verification status band`</sub>
 - shows no band before the first run <sub>`simulation status band`</sub>
 - shows a red band with the message when the calculation failed <sub>`simulation status band`</sub>
+- says what to check and keeps the program output as the details when the solver failed <sub>`simulation status band`</sub>
+- shows a solver failure the same way in the browser <sub>`simulation status band`</sub>
 - shows not run after the drawing changed <sub>`simulation status band`</sub>
 - shows solved with the sheet and time of the result <sub>`simulation status band`</sub>
 - does not call an AC calculation a DC operating point <sub>`simulationBand with AC`</sub>
@@ -6519,6 +6541,12 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not select parts by a right click while placing <sub>`right click on the drawing area`</sub>
 - ignores the connection item when its wire is gone <sub>`right click on the drawing area`</sub>
 
+### useSimProbe
+
+- shows the values of the new result when the simulation runs again under a resting pointer <sub>`simulation value callout`</sub>
+- hides the callout away from parts and when the simulation panel closes <sub>`simulation value callout`</sub>
+- hides the callout when the part under a resting pointer is deleted <sub>`simulation value callout`</sub>
+
 ### wireCellText
 
 - shows a standard colour key as the colour name of the UI language <sub>`wire cell of the terminal editor`</sub>
@@ -6577,6 +6605,20 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not send when the Enter is reported as keyCode 229 by the IME <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 - does not send on keys other than Enter <sub>`isSendShortcut (チャット入力の送信キー)`</sub>
 
+### chipDrag
+
+- goes behind an element once the pointer passes its middle <sub>`where a dragged element goes in wrapped rows`</sub>
+- goes behind the whole first row at the start of the second row <sub>`where a dragged element goes in wrapped rows`</sub>
+- goes to the end below all rows <sub>`where a dragged element goes in wrapped rows`</sub>
+- keeps the order of the other elements <sub>`where a dragged element goes in wrapped rows`</sub>
+- moves the element to the marked position when released <sub>`dragging an element`</sub>
+- changes nothing when released where it was <sub>`dragging an element`</sub>
+- moves nothing after Esc <sub>`dragging an element`</sub>
+- uses Esc only to cancel the drag, so the dialog stays open <sub>`dragging an element`</sub>
+- does not swallow a later click when the button was released outside the window after Esc <sub>`dragging an element`</sub>
+- does not count the release as a click, so the dialog stays open <sub>`dragging an element`</sub>
+- keeps an ordinary click when the element was not dragged <sub>`dragging an element`</sub>
+
 ### Unsaved guard when closing or reloading
 
 - answering no to the discard confirmation keeps the window open <sub>`close guard: アプリ (Tauri)`</sub>
@@ -6591,6 +6633,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - asks first, naming the designator, the number of elements and that it can be undone <sub>`removing a device from the device navigator`</sub>
 - removes the device when the question is confirmed <sub>`removing a device from the device navigator`</sub>
 - logs the designator and the number of removed elements after a removal <sub>`removing a device from the device navigator`</sub>
+- tells which device could not be deleted when the removal fails <sub>`removing a device from the device navigator`</sub>
 - removes nothing when the question is cancelled <sub>`removing a device from the device navigator`</sub>
 
 ### drawingContext
@@ -6623,6 +6666,14 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - shows a general sentence instead of the raw error when the failed operation is unknown <sub>`settings dialog error`</sub>
 - asks for the API key when it is empty <sub>`settings dialog error`</sub>
 - shows nothing without an error <sub>`settings dialog error`</sub>
+
+### f2Key
+
+- goes to the wire number of the selected wire and leaves the sheet name alone <sub>`the F2 key`</sub>
+- renames the sheet shown when nothing is selected, without opening the properties <sub>`the F2 key`</sub>
+- renames the sheet shown when a wire and a part are selected together <sub>`the F2 key`</sub>
+- does nothing more when a device row has already taken the key <sub>`the F2 key`</sub>
+- does nothing without a drawing <sub>`the F2 key`</sub>
 
 ### File menu (new / open / save / save as)
 
@@ -6658,7 +6709,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - cancelling the save dialog exports nothing <sub>`file menu: シートの書き出し`</sub>
 - without an open sheet the export logs a hint and shows no dialog <sub>`file menu: シートの書き出し`</sub>
 - a failed export is logged with its reason <sub>`file menu: シートの書き出し`</sub>
-- a DXF or KiCad export logs what it wrote per kind and what it could not write <sub>`file menu: シートの書き出し`</sub>
+- a DXF or KiCad export logs what it wrote per kind and what it could not write, in the language of the screen <sub>`file menu: シートの書き出し`</sub>
 - lists what an export could not write once, as warning rows <sub>`file menu: シートの書き出し`</sub>
 - an export that could not write everything shows what was left out in a warning toast <sub>`file menu: シートの書き出し`</sub>
 - an export that wrote everything shows no toast <sub>`file menu: シートの書き出し`</sub>
@@ -6736,6 +6787,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - closes only the popup when it was opened inside a dialog <sub>`closing a popup`</sub>
 - closes a popup fixed to the screen when the window is resized <sub>`closing a popup`</sub>
 - keeps a popup that moves with its button open when the window is resized <sub>`closing a popup`</sub>
+- moves a popup that leaves the right and bottom edges back into the window <sub>`keeping an open popup inside the window`</sub>
+- leaves a popup that already fits where it opened <sub>`keeping an open popup inside the window`</sub>
+- moves again when the popup grows while it is open <sub>`keeping an open popup inside the window`</sub>
+- stops watching the size when the popup closes <sub>`keeping an open popup inside the window`</sub>
 
 ### settingsFailure
 
@@ -6830,6 +6885,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - matches on the language part of a regional tag <sub>`system language`</sub>
 - falls through to the next preferred language that is supported <sub>`system language`</sub>
 - starts in English when no system language is supported <sub>`system language`</sub>
+
+### sentences
+
+- puts one space between the sentences of a message in English and skips empty ones <sub>`joined sentences`</sub>
+- puts no space between the sentences of a message in Japanese <sub>`joined sentences`</sub>
 
 ### autoTools
 
@@ -6995,6 +7055,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - does not move the selection to the next row when a contact leaves the device <sub>`デバイスの削除`</sub>
 - keeps the selected row when deleting the device fails <sub>`デバイスの削除`</sub>
 - a terminal block whose one symbol carries several functions is deleted only once <sub>`デバイスの削除`</sub>
+- a removal still succeeds when reloading the list afterwards fails <sub>`デバイスの削除`</sub>
 - deleting the selected device clears the selection and reloads the tree <sub>`デバイスの削除`</sub>
 - keeps the tree of the newer drawing when an older answer arrives later <sub>`ツリーの応答が前後して届く場合`</sub>
 

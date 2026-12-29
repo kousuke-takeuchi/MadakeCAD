@@ -12,6 +12,6 @@ howto: how-to/panel/clearance-check
 
 # Test
 ## Step
-［パネル］タブの［間隔チェック］をクリックする
+［パネル］タブの［間隔の検証］をクリックする
 ## Expect
 ［検証結果］に K1 と F1 が盤面で重なっている警告が表示される

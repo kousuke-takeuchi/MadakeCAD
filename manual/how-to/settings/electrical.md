@@ -2,7 +2,17 @@
 
 電線の許容電流の低減係数、電圧降下の限度、既定の電源電圧を、プロジェクトごとに設定します。検証とシミュレーションは、この値を使用します。アプリ全体の［設定］とは別の画面です。
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 ## 手順
+
+```{image} /_images/settings-electrical-ribbon.png
+:alt: ［プロジェクト］タブのリボン。［電気の設定...］に番号を付けています。
+```
+
+```{image} /_images/settings-electrical-dialog.png
+:alt: ［電気の設定］の画面。［低減係数:］の入力欄と［適用］に番号を付けています。
+```
 
 :::{div} steps
 1. ［プロジェクト］タブの［電気の設定...］をクリックします。

@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - ［レポート］タブ
 - ［ケーブル一覧］
@@ -17,15 +19,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-cable-list-ribbon`: ［レポート］タブ。手順1、2の位置に番号を付ける。
-:::
-
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`reports-cable-list-dialog`: ［帳票の生成］の画面。手順3、4、5の位置に番号を付ける。
-:::
+```{image} /_images/reports-cable-list-dialog.png
+:alt: ［帳票の生成］の画面で［帳票:］が［ケーブル一覧］の状態。出力形式、［参照...］、［生成］に番号を付けています。
+```
 
 :::{div} steps
 1. ［レポート］タブをクリックします。
@@ -39,6 +35,14 @@
 :class: result
 指定した場所にファイルが作成されます。画面下部のステータスバーに、書き出した帳票名、件数（CSVは行数、PDFはページ数）、保存先が表示されます。
 :::
+
+## 出力例
+
+［図面シート (PDF)］で書き出したPDFの1ページ目です。
+
+```{image} /_images/reports-cable-list-output.png
+:alt: ケーブル一覧のPDFの1ページ目。
+```
 
 ## 列の意味
 

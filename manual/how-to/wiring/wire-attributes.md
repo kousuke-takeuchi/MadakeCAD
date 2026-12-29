@@ -8,6 +8,8 @@
 2. 配線を引いていること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 配線を選択
 - 値を指定
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`wiring-properties`: 配線を選択した状態の［プロパティ］。
-:::
+```{image} /_images/wiring-properties.png
+:alt: 配線を選択して［プロパティ］を表示した画面。手順1から4の位置に番号があります。
+```
 
 :::{div} steps
 1. 配線を1本クリックします。

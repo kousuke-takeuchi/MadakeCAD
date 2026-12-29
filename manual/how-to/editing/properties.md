@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - 要素を1つ選択
 - 値を変更
@@ -15,10 +17,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`editing-properties`: 配線を選択した状態の［プロパティ］。
-:::
+```{image} /_images/editing-properties.png
+:alt: 表示灯L1を選択して［プロパティ］を表示した画面。手順1から3の位置に番号があります。
+```
 
 :::{div} steps
 1. 要素を1つクリックします。
@@ -44,6 +45,10 @@
 ネットラベルは名前と［タグ形状］を変更できます。文字の項目は{doc}`/how-to/editing/text`を参照してください。
 
 ## 複数の要素をまとめて変更する
+
+```{image} /_images/editing-properties-multi.png
+:alt: 見本ファイル 04-motor-starter.mdkproj の表示灯2個を選択した［プロパティ］。手順1から3の位置に番号があります。
+```
 
 :::{div} steps
 1. 変更する要素を2つ以上選択します。

@@ -7,6 +7,8 @@
 1. 盤レイアウトシートに部品を2つ以上配置していること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - 部品を選択
 - ［整列］
@@ -15,10 +17,9 @@
 
 ## 部品を整列する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`panel-align`: 整列の小画面。手順3の位置に番号を付ける。
-:::
+```{image} /_images/panel-align.png
+:alt: 3つの部品を選択して［整列］を開いた画面と、揃え方のアイコン。
+```
 
 :::{div} steps
 1. 基準にする部品をクリックします。
@@ -33,6 +34,10 @@
 :::
 
 ## 部品を等間隔に並べる
+
+```{image} /_images/panel-distribute.png
+:alt: ［等間隔］の小画面。［ピッチ］の入力欄と、等間隔に並べるアイコンがあります。
+```
 
 :::{div} steps
 1. 並べる部品を3つ以上選択します。

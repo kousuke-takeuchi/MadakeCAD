@@ -45,8 +45,8 @@ async function apply() {
 </template>
 
 <style scoped>
-.core-select { flex: 1; display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--card-bg); color: var(--ui-text); }
+.core-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--card-bg); color: var(--ui-text); }
 .bare { flex: 1; min-width: 0; border: none; background: transparent; font-size: 10px; color: var(--ui-text); }
-.apply { border: none; background: transparent; padding: 0; font-size: 10px; color: var(--acad-blue); cursor: pointer; }
+.apply { flex: none; border: none; background: transparent; padding: 0; font-size: 10px; color: var(--acad-blue); cursor: pointer; }
 .apply:disabled { color: var(--ui-placeholder); cursor: default; }
 </style>

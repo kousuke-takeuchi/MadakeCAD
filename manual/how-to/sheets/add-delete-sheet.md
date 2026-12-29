@@ -7,6 +7,8 @@
 1. プロジェクトを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 10-conveyor-panel.mdkproj </samples/10-conveyor-panel.mdkproj>`を開いた状態です（{doc}`/tutorials/conveyor-panel`）。
+
 :::{div} flow
 - ［シートを追加］
 - 種類を選択
@@ -14,10 +16,9 @@
 
 ## シートを追加する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`sheets-add`: シートのタブと追加のメニュー。
-:::
+```{image} /_images/sheets-add.png
+:alt: タブの右の追加ボタンを押して、種類を選ぶメニューを表示した状態。
+```
 
 :::{div} steps
 1. 図面の上にあるタブの右の追加ボタン（［シートを追加］）をクリックします。
@@ -41,6 +42,10 @@
 | ［プロジェクト マネージャー］の［シートを追加］ボタン | 回路図のシートを追加します。種類は選択できません。 |
 
 ## シートを削除する
+
+```{image} /_images/sheets-delete.png
+:alt: PLC PLC2 の［シートの削除］の画面。含まれる部品と配線の数が表示されています。
+```
 
 :::{div} steps
 1. 削除するシートのタブをクリックします。

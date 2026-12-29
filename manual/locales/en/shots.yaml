@@ -1,0 +1,43 @@
+# English texts for the picture run (tools/manual/manual_shots.py --lang en).
+# Only the texts that neither src/locales nor manual/samples/en/strings.json gives, or that they give twice.
+# In css, clip and script values the texts are replaced where they occur; elsewhere the whole value is.
+自己保持回路の動作を説明して: Explain how the self-holding circuit works
+ランプの表示名を整えて: Tidy up the display names of the lamps
+制御回路シートの24V系にヒューズを追加して: Add a fuse to the 24 V supply on the control circuit sheet
+添付の表の内容でI/O割付表を作成して: Fill in the I/O table from the attached list
+24V系の電源の直後にヒューズF1を追加しました。: I added fuse F1 directly after the 24 V supply.
+回路のつながりを確認しています。: Checking the connections of the circuit.
+AND回路の下書き: Draft of the AND circuit
+電動機の直入れ始動: Direct-On-Line Motor Starter
+自己保持回路: Self-holding circuit
+モータ制御: Motor control
+運転表示回路: Run lamp circuit
+正転の起動回路: Forward start circuit
+自己: Self
+ランプ: Lamp
+近接: Proximity
+無題: Untitled
+参照記号: Designator
+定格電流: Rated current
+コイル電流: Coil current
+やり直し: Redo
+貼り付ける位置: position to paste
+引き直せません: not rerouted
+バリアントBとして保存: Save as variant B
+ピン表を編集: Edit the pin table
+取付線: mounting line
+重なって: overlap
+3Dモデル: 3D model
+下へ移動: Move down
+型番/値: Part no. / value
+'has-text("線番")': 'has-text("Wire no.")'
+個の要素をコピーしました: "items: Cmd+V"
+/ 情報: note(s)
+リレー接点(a接点): Relay contact (NO)
+直流電源: DC source / Battery
+# The app gives the notes of the calculation in Japanese in every language.
+"操作指定: K1": "操作指定: K1"
+短絡 P24: short P24
+操作 K1: operate K1
+5-6 バー: 5-6 bar
+確定: Issued

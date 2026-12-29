@@ -7,6 +7,8 @@
 1. MadakeCADを起動していること。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - 画面右上の歯車ボタン
 - 左側の分類を選択
@@ -16,10 +18,9 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`settings-dialog`: 設定の画面全体。手順1、2、3の位置に番号を付ける。
-:::
+```{image} /_images/settings-dialog.png
+:alt: 設定の画面の［一般］。分類、［保存］の設定、［OK］に番号を付けています。
+```
 
 :::{div} steps
 1. 画面右上の歯車ボタン（［設定］）をクリックします。

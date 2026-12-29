@@ -8,6 +8,8 @@
 2. 前回、自動保存のあとに、保存しないままアプリが終了したこと。
 :::
 
+画面の例は、{download}`見本ファイル 04-motor-starter.mdkproj </samples/04-motor-starter.mdkproj>`を開いた状態です（{doc}`/tutorials/motor-starter`）。
+
 :::{div} flow
 - MadakeCADを起動
 - ［図面の復元］でファイルを選択
@@ -41,10 +43,9 @@
 
 ## 起動時に復元する
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`file-recovery-dialog`: ［図面の復元］の画面。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/file-recovery-dialog.png
+:alt: ［図面の復元］の画面の例。復元するファイルの行と［復元して開く］に番号を付けています。
+```
 
 :::{div} steps
 1. ［図面の復元］の画面で、復元するファイルの行をクリックします。

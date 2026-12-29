@@ -7,6 +7,8 @@
 1. 回路図のシートを開いていること。
 :::
 
+画面の例は、{download}`見本ファイル 02-self-holding-relay.mdkproj </samples/02-self-holding-relay.mdkproj>`を開いた状態です（{doc}`/tutorials/self-holding`）。
+
 :::{div} flow
 - ［部品挿入］
 - 部品を検索
@@ -16,15 +18,13 @@
 
 ## 手順
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-place-ribbon`: ［回路図］タブ。手順1、2の位置に番号を付ける。
-:::
+```{image} /_images/parts-place-ribbon.png
+:alt: ［回路図］タブの左端にある［部品挿入］。
+```
 
-:::{admonition} 画面写真（準備中）
-:class: shot-todo
-`parts-place-dialog`: ［挿入する部品を選択］の部品DBの一覧。手順3、4の位置に番号を付ける。
-:::
+```{image} /_images/parts-place-dialog.png
+:alt: 検索欄に「MDK-RLY-24V」と入力し、部品DBの一覧に1件表示された状態。
+```
 
 :::{div} steps
 1. ［回路図］タブをクリックします。
@@ -51,7 +51,7 @@
 | 接点構成（リレーなど） | 属性 `contact_config`。接点数の確認と端子番号に使います（{doc}`/how-to/parts/contact-terminals`）。 |
 | 端子の定義（リレーなど） | 属性 `function_template`。端子番号に使います。 |
 
-一致する部品がないときは、部品DBの一覧は表示されません。部品のシンボルが設定されていないときは、ステータスバーに「部品 {型番}: 既定シンボルが未設定または不明です」と表示され、配置できません。
+一致する部品がないときは、部品DBの一覧は表示されません。部品のシンボルが設定されていないときは、ステータスバーに「部品 {型番}: 既定のシンボルが未設定か、見つかりません (シンボル: {シンボル})」と表示され、配置できません。
 
 ## テストケース
 
