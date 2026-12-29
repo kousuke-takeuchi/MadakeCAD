@@ -11,6 +11,7 @@
 #     MDK-PLC-DI16-MITSUBISHI と MDK-PLC-DO16-MITSUBISHI を SAMPLE-PLC-DI16 と SAMPLE-PLC-DO16 に置き換えた
 #   harness: 見本 04 の写しに、制御回路を囲むハーネス境界 H1 (用紙の 200,40 から 395,200) を
 #     madake exec の add_entity で追加した (見本にはハーネス境界がない)
+# 英語版 (_images/en) は、manual/samples/en の写しを開き、madake に --lang en を付けて同じ手順で作った。
 - id: reports-index-ribbon
   role: none
   url: /

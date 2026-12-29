@@ -160,7 +160,7 @@ function isBetter(v: VariantEntry): boolean {
 }
 .row.active { background: var(--sel-blue); }
 .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
-.label { font-size: 11px; font-weight: 600; color: var(--ui-text); width: 40px; }
+.label { font-size: 11px; font-weight: 600; color: var(--ui-text); min-width: 40px; white-space: nowrap; }
 .status { font-size: 10px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
 .status.running { color: var(--warn-fg); background: var(--warn-bg); }
 .status.done { color: var(--ok-fg); background: var(--ok-bg); }

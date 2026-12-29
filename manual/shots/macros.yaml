@@ -15,7 +15,7 @@
     - {fill: {placeholder: "例: モータ起動回路"}, value: "自己保持回路"}
     - {fill: {placeholder: "例: モータ制御 (任意)"}, value: "モータ制御"}
     # 保存先は撮影用の一時フォルダになるため、利用者の既定の場所の表示に置き換える
-    - {script: "const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) n.textContent = n.textContent.replace(/\\/(private|tmp|var)\\/\\S*?MadakeCAD\\/macros/g, '~/MadakeCAD/macros')"}
+    - {script: "await new Promise((r) => setTimeout(r, 800)); (await load('/src/stores/macros.ts')).useMacrosStore().user_dir = null;"}
   marks:
     - {placeholder: "例: モータ起動回路", n: 4, badge: left}
     - {placeholder: "例: モータ制御 (任意)", n: 5, badge: left}
@@ -44,7 +44,7 @@
     - {fill: {placeholder: "例: モータ起動回路"}, value: "自己"}
     - {click: {css: ".dialog li button", has_text: "自己保持回路"}}
     # 保存先は撮影用の一時フォルダになるため、利用者の既定の場所の表示に置き換える
-    - {script: "const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) n.textContent = n.textContent.replace(/\\/(private|tmp|var)\\/\\S*?MadakeCAD\\/macros/g, '~/MadakeCAD/macros')"}
+    - {script: "await new Promise((r) => setTimeout(r, 800)); (await load('/src/stores/macros.ts')).useMacrosStore().user_dir = null;"}
   marks:
     - {placeholder: "例: モータ起動回路", n: 3, badge: left}
     - {text: "バリアント", exact: True, within: ".dialog", n: 4}

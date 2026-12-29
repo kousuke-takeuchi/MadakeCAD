@@ -451,6 +451,8 @@
     - {right_click: {paper: [200, 160]}}
     - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
     - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    # 計算のあとの描画が終わるのを待つ (待つ手順が無いので script)
+    - {script: "await new Promise((r) => setTimeout(r, 1200))"}
   marks:
     - {device: "SW1", n: 3}
     - {paper: [192, 154, 208, 166], n: 5}
@@ -507,6 +509,7 @@
     - {right_click: {device: "PB1"}}
     - {click: {role: "button", name: "操作した状態にする", within: ".menu"}}
     - {wait: {text: "計算済み", within: ".panel.simulation"}}
+    - {wait: {css: ".panel.simulation", has_text: "K1 (コイルにより動作)"}}
     - {right_click: {paper: [155, 90]}}
   marks:
     - {paper: [152, 87, 158, 93], n: 3}
@@ -522,6 +525,7 @@
     - {click: {role: "button", name: "レポート", within: ".ribbon-tabs"}}
     - {click: {role: "button", name: "PLC I/O割付表", within: ".ribbon-body"}}
     - {wait: {text: "モジュール:", exact: True, within: ".dialog"}}
+    - {wait: {css: ".dialog .row.head ~ .row, .dialog .row:nth-child(6)"}}
   marks:
     - {text: "モジュール:", exact: True, within: ".dialog", n: 2}
     - {role: "button", name: "CSV読み込み…", within: ".dialog", n: 3, badge: left}

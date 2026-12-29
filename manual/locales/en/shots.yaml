@@ -31,6 +31,8 @@ AND回路の下書き: Draft of the AND circuit
 下へ移動: Move down
 型番/値: Part no. / value
 'has-text("線番")': 'has-text("Wire no.")'
+'has-text("型番")': 'has-text("Part no.")'
+K1 (コイルにより動作): K1 (operated by its coil)
 個の要素をコピーしました: "items: Cmd+V"
 / 情報: note(s)
 リレー接点(a接点): Relay contact (NO)

@@ -298,6 +298,8 @@
   - click:
       paper: [72, 199.2]
   - wait: {css: .main-row > aside.panel, has_text: 芯線割当}
+  - fill: {css: '.main-row > aside.panel .prow:has-text("型番") input', nth: 0}
+    value: 'SAMPLE-CVV4C'
   marks:
   - paper: [70, 190, 95, 200]
     n: 5
