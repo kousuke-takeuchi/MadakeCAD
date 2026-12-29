@@ -1,8 +1,9 @@
+import { cableAddCommand, nextCableReference } from "./cable";
 // ハーネス境界の幾何計算とコマンド組み立ての仕様
 // (docs/internal/specs/m2-drawing-parity.md §3)。Rust側 madake-base/src/harness.rs と同一ルール。
 import { describe, expect, it } from "vitest";
 
-import type { Entity, Sheet } from "../ipc";
+import type { Device, Entity, Sheet } from "../ipc";
 import {
   harnessAddCommand,
   harnessBounds,
@@ -145,6 +146,20 @@ describe("harness naming", () => {
       attrs: {},
     };
     expect(nextHarnessName(sheetWith([symbol]))).toBe("W1");
+  });
+});
+
+describe("names free in the whole drawing", () => {
+  // ja: ハーネスとケーブルの次の名前は、ほかのシートのハーネスとケーブル、ケーブルの機器で使っているW番号を飛ばす
+  it("skips W numbers used by harnesses and cables on other sheets and by cable devices", () => {
+    const here = sheetWith([harness("h1", "W1", 0, 0, 10, 10)]);
+    const other = sheetWith([harness("h2", "W4", 0, 0, 10, 10)]);
+    const device = { d: { id: "d", tag: { product: "W6" }, kind: "cable" } as unknown as Device };
+    expect(nextHarnessName(here, {}, [other])).toBe("W5");
+    expect(nextHarnessName(here, device, [other])).toBe("W7");
+    expect(nextCableReference(here, {}, [other])).toBe("W5");
+    expect(harnessAddCommand(here, { x: 50, y: 50 }, { x: 90, y: 90 }, {}, [other])).toMatchObject({ entity: { name: "W5" } });
+    expect(cableAddCommand(here, { x: 0, y: 0 }, { x: 10, y: 20 }, {}, [other])).toMatchObject({ cable: { reference: "W5" } });
   });
 });
 

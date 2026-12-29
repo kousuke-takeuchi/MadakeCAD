@@ -552,6 +552,33 @@ async fn connect_cable_draws_a_breakout_harness_in_one_edit() {
     assert_eq!(doc.engine.lock().unwrap().project().sheets[0].entities.len(), 2);
 }
 
+/// connect_cable without a reference does not take a number that a harness on another sheet already uses.
+/// connect_cable で参照記号を省くと、ほかのシートのハーネスが使っている番号は付けない。
+#[tokio::test]
+async fn connect_cable_names_are_free_in_the_whole_project() {
+    let (doc, bridge) = fixture();
+    let sheet = first_sheet(&doc);
+    {
+        let mut engine = doc.engine.lock().unwrap();
+        engine.execute(serde_json::from_value(json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"})).unwrap()).unwrap();
+        let other = engine.project().sheets[1].id;
+        let harness = json!({"type": "add_entity", "sheet_id": other, "entity": {"kind": "harness",
+            "id": "00000000-0000-0000-0000-000000000077", "name": "W1",
+            "points": [{"x": 10.0, "y": 10.0}, {"x": 30.0, "y": 10.0}, {"x": 30.0, "y": 30.0}, {"x": 10.0, "y": 30.0}]}});
+        engine.execute(serde_json::from_value(harness).unwrap()).unwrap();
+    }
+    call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "connector_4p", "x": 50.0, "y": 100.0, "reference": "J1"})).await;
+    call(&bridge, "place_symbol", json!({"sheet_id": sheet, "symbol_id": "connector_4p", "x": 200.0, "y": 100.0, "rotation": 180, "reference": "J2"})).await;
+    let out = call(
+        &bridge,
+        "connect_cable",
+        json!({"sheet_id": sheet, "cores": ["1", "2", "3", "4"],
+               "a": {"part": "J1", "style": "multi"}, "b": {"part": "J2", "style": "single"}}),
+    )
+    .await;
+    assert_eq!(out["reference"], "W2");
+}
+
 /// connect_cable with labels on the board side draws a labelled wire per core in one edit, answers the label names as the core ends, joins each core to its label net, refuses labels with single or a wrong count, and its description mentions labels.
 /// 基板側にlabelsを指定した connect_cable は、芯ごとにラベル付きの配線を1回の編集で描き、芯の端としてラベル名を返し、芯ごとにそのラベルのネットへ繋ぎ、single との併用や数違いは断り、説明にlabelsを載せる。
 #[tokio::test]

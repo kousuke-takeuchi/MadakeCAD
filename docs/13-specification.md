@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7409 specification clauses** across 6 areas.
+**8012 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -351,6 +351,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A revert is a normal edit in the history, so undoing it brings the agent's work back. <sub>`revert_range_is_itself_undoable`</sub>
 - If the agent's edit cannot be undone against the current drawing (the user deleted the target), the whole revert is refused and nothing changes. <sub>`revert_range_refuses_conflicting_reverts_without_partial_changes`</sub>
 - A turn in which the agent deleted an object and then a note pointing at it can be reverted, and both come back as they were. <sub>`revert_range_restores_a_note_deleted_after_its_leader_target`</sub>
+- Reverting the agent's cable keeps the cable's device while a cable the user drew afterwards still uses it. <sub>`reverting_a_cable_keeps_a_device_another_cable_uses`</sub>
 - When the user already deleted an object the agent had linked to FreeCAD, the agent's turn can still be reverted: the link is already gone and the rest of the turn is rolled back. <sub>`revert_range_accepts_a_mech_link_that_is_already_gone`</sub>
 - Reverting a turn whose changes are all gone already changes nothing and adds no undo step. <sub>`revert_range_with_nothing_left_to_revert_adds_no_history`</sub>
 - When an agent moved, deleted or edited a PLC continuation note or its module and the user then removed a sheet, reverting the agent's turn writes the current sheet number in the note, sends it to the screen, and can be undone and redone. <sub>`reverting_an_edit_of_a_continuation_note_writes_the_current_sheet_number`</sub>
@@ -776,6 +777,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The wire count of a harness reports how many wires it currently encloses. <sub>`wire_count_reports_the_enclosed_wires`</sub>
 - A new harness is named W1 on an empty sheet and takes the next free number after existing ones. <sub>`the_next_harness_name_continues_the_w_series`</sub>
 - A new harness does not take a number that a cable on the same sheet already uses. <sub>`the_next_harness_name_skips_cable_references`</sub>
+- A new harness does not take a number that a harness or a cable on another sheet already uses. <sub>`the_next_harness_name_is_free_in_the_whole_project`</sub>
 - A rectangle drag produces four corner points regardless of the direction it was dragged in. <sub>`rect_points_normalize_the_drag_direction`</sub>
 
 ### history
@@ -1819,6 +1821,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### DC simulation
 
+- The stated assumptions say that the circuit analysis is DC only while single-phase and balanced three-phase AC are calculated by formulas, and never that AC or three-phase is not calculated. <sub>`the_assumptions_do_not_deny_the_ac_calculation`</sub>
 - A coil whose entered voltage is a bare number takes AC or DC from the value field. <sub>`a_bare_coil_voltage_takes_the_kind_from_the_value`</sub>
 - Simulation with an invalid ngspice binary fails with an explicit error (no silent fallback). <sub>`missing_ngspice_is_an_explicit_error`</sub>
 - With the switch operated, the DC operating point reports per-net voltages (0-24 V here) and per-component current and power (a 2 A lamp shows ~2 A / ~48 W). <sub>`op_reports_net_voltages_and_component_currents`</sub>
@@ -2619,6 +2622,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A wire selected with a part stays on the pin of a part that is not moved; without following, or alone, it moves as it is. <sub>`a_selected_wire_stays_on_a_part_that_stays`</sub>
 - A pin that stays on the middle of a wire between two moved parts (a connector contact) keeps its connection. <sub>`a_staying_pin_on_the_middle_of_a_wire_stays_connected`</sub>
 - A net label placed directly on a pin moves with the part; with a wire on the same pin, the label stays on the wire. <sub>`a_label_on_a_pin_moves_with_the_part`</sub>
+- Turning or flipping a selection is refused when it would join separate nets, and nothing changes. <sub>`turning_a_selection_never_changes_the_net_list`</sub>
+- A definition line of a cable follows the terminal strip its wires are on when the strip is moved, so it still crosses every core; one undo restores it. <sub>`a_cable_definition_line_follows_the_moved_terminal_strip`</sub>
+- Turning a selection is still refused for a wire end that joins another net when a part in the selection only swaps its own two pins. <sub>`a_part_that_swaps_its_pins_does_not_excuse_a_joining_wire`</sub>
+- Turning a wire away from the wire it branched from is allowed, because it joins nothing. <sub>`turning_a_branch_away_from_its_wire_is_allowed`</sub>
 
 ### Tidy variants (sheet copies / adopt)
 
@@ -3023,6 +3030,436 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Places of one device are ordered in the same way: by zone column number, then by position. <sub>`device_places_are_ordered_by_zone_number_and_position`</sub>
 - In the project netlist, the label places of one net are also listed by zone column number, even when the net carries several label names. <sub>`net_places_are_ordered_by_zone_number_across_label_names`</sub>
 - On a panel sheet at 1:5 the zone of a point is taken on the paper, not in real millimetres. <sub>`zones_follow_the_scale_of_a_panel_sheet`</sub>
+
+### cable_across_sheets
+
+- Automatic numbering gives the wires on both ends of a core across sheets one wire number, and verification accepts it. <sub>`numbering_follows_a_core_to_another_sheet`</sub>
+- Append numbering takes the number that is already written on the other sheet. <sub>`append_numbering_takes_the_number_of_the_other_sheet`</sub>
+- Writing a wire number by hand writes it on every wire of the net, on the other sheet too, and undo restores both. <sub>`a_manual_number_reaches_the_other_sheet`</sub>
+- A wire without a number prints the number of the wire at the other end of the core. <sub>`a_blank_wire_prints_the_number_of_the_other_sheet`</sub>
+- The simulation and the verification follow cores to a part on another sheet, whichever sheet is shown. <sub>`the_calculation_follows_cores_to_another_sheet`</sub>
+- Verification of one sheet does not report a part that a core from another sheet reaches as unconnected. <sub>`a_pin_reached_from_another_sheet_is_connected`</sub>
+- A cable drawn on a third sheet joins parts on two other sheets. <sub>`both_ends_may_be_on_other_sheets`</sub>
+- Deleting the part on the other sheet leaves the core reported as unassigned, and undo restores the drawing exactly. <sub>`deleting_the_far_part_is_reported`</sub>
+- A core that names a pin or a contact the far part does not have is reported, and joins nothing. <sub>`a_far_contact_that_does_not_exist_is_reported`</sub>
+- Comparing layouts keeps the cores that go to other sheets: the copy is not reported, and adopting it changes nothing else. <sub>`a_layout_proposal_keeps_cores_to_other_sheets`</sub>
+- Every report shows a core across sheets once: one wire-list row for the core and no doubled part or terminal. <sub>`reports_count_a_core_across_sheets_once`</sub>
+- A core used on two wires of one drawing is reported. <sub>`a_core_used_twice_in_one_drawing_is_reported`</sub>
+- The cable list counts only cores that still have a wire, also when the cable is drawn in several places. <sub>`the_cable_list_counts_only_connected_cores`</sub>
+- The same entity ids never appear twice in the project netlist when a core crosses sheets. <sub>`a_pin_is_in_one_net_only`</sub>
+- A cable alone on a sheet connects two parts that have no wires, and verification takes both pins as connected. <sub>`unwired_parts_joined_from_a_third_sheet_are_connected`</sub>
+- The alternating-current calculation follows cores to a load on another sheet and uses the size of each core. <sub>`the_ac_calculation_follows_cores_to_another_sheet`</sub>
+- Adding a cable and its core table in one step is undone and redone as one step. <sub>`adding_a_cable_with_its_core_table_is_one_step`</sub>
+- A duplicated sheet does not connect its copy of a cable to the part on another sheet; the open end is reported. <sub>`a_duplicated_sheet_does_not_reach_the_same_far_part`</sub>
+- The cable of a duplicated sheet can still be edited while its far end is open. <sub>`the_cable_of_a_duplicated_sheet_stays_editable`</sub>
+- Pasting a cable without the part on the other sheet leaves that end open, so the copy never joins the original circuit. <sub>`a_pasted_cable_does_not_reach_the_same_far_part`</sub>
+
+### cable_devices
+
+- A new cable with a reference gets a cable device that holds its part number, core count and length. <sub>`a_new_cable_gets_a_device`</sub>
+- A cable without a reference has no device. <sub>`a_cable_without_a_reference_has_no_device`</sub>
+- Two drawings with the same reference, the same data and different cores are one cable. <sub>`drawings_with_different_cores_are_one_cable`</sub>
+- Drawings that would use one core twice stay separate cables, and verification warns about each drawing. <sub>`a_core_used_twice_is_never_merged_and_is_reported`</sub>
+- Changing the part number of one drawing changes every drawing of the cable, and undo restores all of them. <sub>`data_edits_reach_every_drawing_and_undo_exactly`</sub>
+- Renaming the only drawing of a cable renames its device. <sub>`renaming_a_lone_drawing_renames_the_device`</sub>
+- Renaming one of two drawings takes it out of the cable; renaming it back joins them again. <sub>`renaming_one_drawing_splits_and_joins`</sub>
+- Deleting the last drawing removes the cable device, and undo brings it back unchanged. <sub>`the_device_goes_with_its_last_drawing`</sub>
+- Renaming the cable device renames every drawing of the cable. <sub>`renaming_the_device_renames_the_drawings`</sub>
+- Setting the core table sets the colours and sizes of the drawn cores and the core count. <sub>`the_core_table_gives_the_colours`</sub>
+- An empty core table goes back to the table collected from the drawn cores. <sub>`an_empty_core_table_is_collected_from_the_drawings`</sub>
+- A drawn core that is not in the core table stays on the drawing and is reported. <sub>`a_core_outside_the_table_is_reported_and_kept`</sub>
+- A core table with a blank or repeated core name is refused. <sub>`a_core_table_needs_unique_names`</sub>
+- Assigning a core of a single-line cable sets where it goes, and leaving out both ends frees the core. <sub>`a_core_of_a_single_line_cable_is_assigned_and_freed`</sub>
+- Adding a cable with the reference of an existing one continues that cable with the unused cores. <sub>`adding_a_cable_with_an_existing_reference_takes_the_unused_cores`</sub>
+- A shield drain core does not count against the core count. <sub>`the_drain_core_is_not_counted`</sub>
+- Duplicating a sheet copies the cable as a second cable with the same reference and the same core table. <sub>`duplicating_a_sheet_copies_the_cable`</sub>
+- A proposal sheet points at the same cable and never changes it. <sub>`a_variant_sheet_never_changes_the_cable`</sub>
+- A saved macro carries no cable device, and inserting it makes a new cable with a new reference. <sub>`a_macro_inserts_a_new_cable`</sub>
+- A saved and reopened drawing keeps its cable devices byte for byte. <sub>`a_reopened_drawing_keeps_the_devices`</sub>
+- Opening an older drawing keeps every cable drawing as it was and links it to a cable device. <sub>`an_older_drawing_keeps_every_cable`</sub>
+- Opening an older drawing merges the drawings of one cable and keeps a core used twice apart, and says so. <sub>`an_older_drawing_reports_what_was_merged`</sub>
+- A core of a single-line cable can end on a part on another sheet, and both pins are then in one net. <sub>`a_core_across_sheets_joins_the_two_pins_into_one_net`</sub>
+- The connection table and the wire list show a core across sheets as one connection. <sub>`a_core_across_sheets_is_one_connection`</sub>
+- The cable list names the part on the other sheet, and verification reports neither a detached end nor an unconnected pin. <sub>`a_core_across_sheets_is_not_reported_as_loose`</sub>
+- A cable drawn twice is one row in the cable list and is counted once in the parts list. <sub>`a_cable_drawn_twice_is_one_report_row`</sub>
+- The parts database keeps the core table of a cable part; saving the part without one keeps it, and an empty one removes it. <sub>`a_cable_part_keeps_its_core_table`</sub>
+- A parts database made before core tables opens with its parts and gains the column, and a copy of the old database stays next to it. <sub>`an_older_parts_database_gains_the_core_table`</sub>
+- A pasted copy of a drawing with the same reference stays a separate cable, and keeps the core table. <sub>`a_pasted_copy_is_another_cable`</sub>
+- An older file with cables that share a reference opens without losing or silently joining any of them, saves next to a copy of the old file, and reopens unchanged. <sub>`an_older_file_is_converted_safely`</sub>
+- A panel outline stays linked to its part when a cable has the same reference. <sub>`a_cable_with_the_reference_of_a_part_keeps_the_panel_link`</sub>
+- After any series of cable edits every drawing agrees with its device, and undoing everything restores the start exactly. <sub>`random_cable_edits_stay_consistent_and_undo_exactly`</sub>
+- A core with its own size in the core table shows that size on its connection. <sub>`a_core_size_reaches_its_connection`</sub>
+
+### connection_data
+
+- A length and an end treatment can be recorded for one connection, and undo takes them away again. <sub>`length_and_treatment_are_recorded_per_connection`</sub>
+- The recorded data stays with its connection when a part is moved and its wire is drawn again. <sub>`data_stays_when_a_part_moves_and_the_wire_is_redrawn`</sub>
+- The recorded data stays with its connection when the wire is split into two drawn pieces. <sub>`data_stays_when_the_wire_is_split`</sub>
+- The recorded data stays with its connection when the terminals of the strip are numbered again. <sub>`data_stays_when_terminals_are_renumbered`</sub>
+- The recorded data stays with its connection when the device is renamed and From and To change places. <sub>`data_stays_with_its_terminals_when_a_device_is_renamed`</sub>
+- The recorded data stays with its connection when the parts are mirrored with their wire. <sub>`data_stays_when_the_drawing_is_rotated`</sub>
+- When a connection disappears, its data is kept and listed as having no connection, and is not moved to another one. <sub>`data_of_a_removed_connection_is_kept_and_not_given_to_another`</sub>
+- Connecting the same two terminals again brings the recorded data back. <sub>`data_applies_again_when_the_same_terminals_are_connected_again`</sub>
+- Deleting data without a connection removes only that data, and undo brings it back. <sub>`pruning_removes_only_the_data_without_a_connection`</sub>
+- Deleting data without a connection when there is none changes nothing and adds no undo step. <sub>`pruning_without_orphans_does_nothing`</sub>
+- Data cannot be recorded for two terminals that are not connected. <sub>`data_for_terminals_without_a_connection_is_refused`</sub>
+- A length or a stripping length that is not above zero is refused and nothing changes. <sub>`a_length_that_is_not_above_zero_is_refused`</sub>
+- The two ends of a key can be given in either order, and each treatment follows its own terminal. <sub>`a_key_given_in_the_other_order_keeps_each_treatment_on_its_terminal`</sub>
+- Writing lengths keeps the end treatments that were recorded before. <sub>`writing_lengths_keeps_the_treatments`</sub>
+- Duplicating a sheet copies the recorded data to the copy, and undo removes the copy and its data. <sub>`duplicating_a_sheet_copies_the_data`</sub>
+- Copying connected parts and pasting them copies the recorded data to the pasted connection. <sub>`pasting_copies_the_data_to_the_pasted_connection`</sub>
+- Pasting part of a connection pastes the parts without any leftover data. <sub>`pasting_one_end_of_a_connection_leaves_no_data_behind`</sub>
+- The wire list prints the recorded length, and the wire keeps the same length so the drawing agrees. <sub>`a_single_wire_connection_and_its_wire_hold_the_same_length`</sub>
+- Removing a recorded length also removes it from the single wire of the connection, and undo restores both. <sub>`removing_a_recorded_length_also_removes_it_from_the_wire`</sub>
+- Writing an empty length by key removes the length that was drawn on the wire. <sub>`an_empty_length_written_by_key_removes_the_wire_length`</sub>
+- Changing the number of levels of a terminal strip keeps the recorded data on the connection, and undo restores the drawing exactly. <sub>`changing_the_levels_of_a_strip_keeps_the_data`</sub>
+- Deleting recorded data does not delete a different length that was entered on the wire later. <sub>`deleting_a_record_keeps_a_different_length_of_the_wire`</sub>
+- Moving a wire to another terminal together with a new length leaves the data of the old connection as it was. <sub>`a_wire_moved_to_another_terminal_does_not_change_the_old_record`</sub>
+- Writing through another drawing of the same terminal replaces the data of that connection instead of adding a second record. <sub>`a_terminal_drawn_twice_keeps_one_record`</sub>
+- When one drawn wire passes a terminal, the parts list adds the lengths recorded for the connections on both sides. <sub>`lengths_of_connections_that_share_a_wire_are_added`</sub>
+- A length recorded for one part of a drawn wire does not replace the length entered for the whole wire. <sub>`a_recorded_part_does_not_replace_the_length_of_the_whole_wire`</sub>
+- The drawing prints a recorded length once, on the longest wire of the connection, and the list for the screen names the same wires. <sub>`the_drawing_prints_the_recorded_length_once`</sub>
+- Duplicating a sheet does not copy data that has no connection. <sub>`duplicating_a_sheet_leaves_data_without_a_connection_behind`</sub>
+- Changing the length of the wire changes the length of its connection too. <sub>`editing_the_wire_length_updates_the_connection`</sub>
+- A drawing without connection data keeps the wire lengths it had, in the list and in the parts list. <sub>`wire_lengths_of_a_drawing_without_data_are_unchanged`</sub>
+- The parts list adds up the recorded length of a connection that runs over two drawn wires. <sub>`the_parts_list_counts_a_recorded_length_over_two_wires`</sub>
+- The wire list gets the two end treatment columns once a treatment exists. <sub>`the_wire_list_shows_the_end_treatments`</sub>
+- The first rule that matches the size and the kind of terminal proposes the treatment, and a recorded one wins. <sub>`a_rule_proposes_a_treatment_until_one_is_recorded`</sub>
+- A wire without a size gets no treatment from a rule that asks for a size. <sub>`a_rule_with_a_size_range_does_not_apply_to_a_wire_without_a_size`</sub>
+- A rule whose size range is reversed or negative is refused. <sub>`a_rule_with_a_broken_size_range_is_refused`</sub>
+- The wires of a star drawn at one terminal are chained, so only a terminal that really holds them all is counted. <sub>`more_wires_than_the_part_allows_are_reported`</sub>
+- A wire thicker than the part allows is reported. <sub>`a_thicker_wire_than_the_part_allows_is_reported`</sub>
+- Three wires on a terminal whose part has no capacity data give an information message, not a judgement. <sub>`three_wires_without_capacity_data_are_only_announced`</sub>
+- Data without a connection is reported once by the drawing check. <sub>`the_check_reports_data_without_a_connection`</sub>
+- A saved drawing opens with the same connection data and rules. <sub>`saving_and_opening_keeps_the_data`</sub>
+- A drawing of the previous format opens with no connection data and the same wire list. <sub>`an_older_drawing_opens_without_data`</sub>
+- Over many generated edits of the drawing and of connection data, alone or in batches, a refused edit changes nothing, undo and redo are exact, and a saved drawing opens the same. <sub>`generated_connection_edits_are_exact`</sub>
+- A length recorded on a connection drawn with two wires is used by the circuit calculation. <sub>`the_calculation_uses_a_recorded_length_over_two_wires`</sub>
+
+### derived_cost
+
+- Measurement only: how long the values worked out from the drawing take after one edit on large multi-sheet projects. <sub>`measure_the_work_repeated_after_an_edit`</sub>
+
+### device_aspects
+
+- With the default style, adding function and location keeps the reference on the drawing as it was. <sub>`plain_style_prints_the_reference_only`</sub>
+- Choosing the style with function and location rewrites every reference, leaving out empty parts, and undo restores the drawing. <sub>`the_aspect_style_rewrites_every_reference_and_undoes`</sub>
+- Changing the location in the aspect style rewrites the references, and the study cases follow. <sub>`a_new_location_is_printed_and_followed_by_study_cases`</sub>
+- In the aspect style a reference typed without signs joins the device with that reference, and a full one is read back into its parts. <sub>`typed_references_are_read_in_the_aspect_style`</sub>
+- A new part gets the next number counted over references of every function and location. <sub>`numbering_counts_references_with_aspects`</sub>
+- The same reference is allowed in two locations, and the same function, location and reference twice is refused. <sub>`the_identity_of_a_device_is_the_triple`</sub>
+- Function and location that contain =, + or - are refused. <sub>`signs_are_refused_in_function_and_location`</sub>
+- Going back to reference only is refused while two devices would print the same reference. <sub>`plain_style_is_refused_while_references_repeat`</sub>
+- Two relays with one reference in two locations keep their own contacts, parts list count and no duplicate error. <sub>`devices_in_two_locations_are_never_merged`</sub>
+- With the Japanese prefix set, new contactors, relays, breakers and lamps start with MC, CR, MCCB and PL, and placed parts keep theirs. <sub>`the_japanese_prefix_set_numbers_new_parts_only`</sub>
+- Setting the location of several devices in one operation is one undo step. <sub>`several_devices_change_in_one_step`</sub>
+- A file with the aspect style opens as it was saved. <sub>`an_aspect_project_reloads_unchanged`</sub>
+- With K1 at two locations, a new contact typed as K1 joins neither of them by chance: it is a separate device without a location. <sub>`an_ambiguous_reference_never_joins_a_device_by_chance`</sub>
+- The full name printed in the reports can be typed as it is, and the drawing goes on showing the reference alone. <sub>`a_name_copied_from_a_report_finds_the_device`</sub>
+- Moving one contact to K1 asks for the location while K1 is used at two of them, and moves it in one step when the location is given. <sub>`moving_a_contact_to_an_ambiguous_reference_needs_the_location`</sub>
+- Moving one contact to a reference and location nobody uses makes that device in the same step. <sub>`moving_a_contact_to_a_new_location_is_one_step`</sub>
+- A copied relay keeps the location of the original, in both display styles, and two copied relays stay two. <sub>`copies_keep_the_location_of_the_original`</sub>
+- When a second K1 appears at another location, the panel part, PLC table, mating connector and study case go on pointing at the first one by its full name, and return to the short name when it is unique again. <sub>`what_points_at_a_device_by_name_keeps_pointing_at_it`</sub>
+- Swapping the locations of two relays in one step takes the study case and the panel part along with their own relay. <sub>`swapping_two_locations_keeps_every_pointer_on_its_own_device`</sub>
+- Copying a sheet with two connector pairs that share a reference pairs each copy with the copied partner at the same location. <sub>`copied_connectors_pair_with_the_copied_partner`</sub>
+- Two contacts without a coil that share a reference in two locations stay two devices when other parts are edited, copied or removed. <sub>`contacts_in_two_locations_are_not_joined_by_later_edits`</sub>
+- The chart of a terminal strip drawn with two symbols is headed by its location when another strip has the same reference. <sub>`a_strip_drawn_with_two_symbols_is_named_by_its_location`</sub>
+
+### device_edit
+
+- Renaming a device rewrites the reference of all its symbols on every sheet in one step that undo restores. <sub>`renaming_a_device_rewrites_every_symbol`</sub>
+- A rename also updates the footprint, the PLC rows, the mating reference and the study cases that name the device. <sub>`a_rename_follows_the_references_elsewhere`</sub>
+- A reference that another device uses is refused, and nothing changes. <sub>`a_used_reference_is_refused`</sub>
+- An empty reference is refused. <sub>`an_empty_reference_is_refused`</sub>
+- Changing the part number writes the new one on the symbols that carried a part number. <sub>`a_new_part_number_is_written_on_the_symbols`</sub>
+- Only this symbol moves to another device: it takes a free contact and the part of that device. <sub>`a_contact_moves_to_another_device`</sub>
+- A device with no free contact of the kind refuses the symbol. <sub>`a_full_device_refuses_the_contact`</sub>
+- Moving a symbol to an unused reference makes a new device. <sub>`moving_to_an_unused_reference_makes_a_device`</sub>
+- A part that cannot share a device cannot be moved onto a used reference. <sub>`a_part_cannot_move_onto_an_unrelated_device`</sub>
+- A symbol placed without a reference gets the next number of its prefix over the whole project. <sub>`a_symbol_without_a_reference_is_numbered_over_the_project`</sub>
+- Renumbering follows the reading order, keeps fixed references and does not reuse their numbers; undo restores all. <sub>`renumbering_skips_fixed_references`</sub>
+- Two devices can swap their references in one renumbering. <sub>`renumbering_can_swap_references`</sub>
+- The preview marks a new reference that collides with a fixed one or with another row, and the command refuses it. <sub>`a_colliding_override_is_marked_and_refused`</sub>
+- Renumbering only the selected parts leaves the others and does not take their numbers. <sub>`renumbering_a_selection_avoids_the_other_numbers`</sub>
+- The preview of an empty scope has no rows. <sub>`a_sheet_without_parts_has_no_rows`</sub>
+- An old file with two devices of one reference opens unchanged, reports device.tag_duplicate, and either one can be renamed. <sub>`an_old_duplicate_is_reported_and_can_be_renamed`</sub>
+- Undoing an agent turn brings a renamed device back to its old reference. <sub>`reverting_a_turn_restores_the_reference`</sub>
+- A symbol without a reference does not take a number that a later command of the same edit gives. <sub>`a_new_number_avoids_the_references_of_the_same_edit`</sub>
+- Symbols placed without a reference on a comparison sheet get different numbers. <sub>`numbers_on_a_comparison_sheet_do_not_repeat`</sub>
+- A copied sheet gives a reference without a number and a numbered one of the same letters different references. <sub>`a_copied_sheet_keeps_bare_and_numbered_references_apart`</sub>
+- Changing the part number of a mated connector keeps the different part number of the other half. <sub>`a_new_part_number_keeps_a_different_value`</sub>
+- A contact that moves to a device without a part number does not bring the part number of its old device. <sub>`a_moved_contact_leaves_the_old_part_number`</sub>
+- An agent turn is not reverted when a later edit gave the old reference to another device. <sub>`a_turn_is_not_reverted_onto_a_used_reference`</sub>
+- A start number at the upper limit still gives every device its own number. <sub>`the_largest_start_number_does_not_repeat`</sub>
+- Renaming a device to the reference of a device it could share is refused too, so a rename never joins two devices. <sub>`a_rename_never_joins_two_devices`</sub>
+- A reference used only on a comparison sheet can be given on a real sheet. <sub>`a_comparison_sheet_does_not_hold_a_reference`</sub>
+- Changing a device's part number, or moving a symbol to another device, drops the ratings copied from the old part, and undo brings them back. <sub>`ratings_of_the_old_part_do_not_stay_on_another_part`</sub>
+
+### device_functions
+
+- Opening a drawing of the previous format gives the contacts the numbers their contact table already showed, and the wire list prints them. <sub>`a_drawing_of_the_previous_format_gets_the_numbers_of_its_contact_table`</sub>
+- The user is told to check the relays that print other numbers after opening the drawing, and only once. <sub>`opening_an_old_drawing_tells_which_numbers_changed`</sub>
+- The first save after opening an old drawing keeps the old file, because the printed numbers changed. <sub>`the_first_save_keeps_the_file_of_the_previous_format`</sub>
+- Opening, saving and opening again gives the same terminals every time. <sub>`a_converted_drawing_reopens_unchanged`</sub>
+- A drawing without a relay that has a contact configuration is converted without a notice. <sub>`a_drawing_without_configured_relays_gives_no_notice`</sub>
+- A circuit macro with a relay inserts a new relay with its own terminals and does not touch the one it was made from. <sub>`a_macro_inserts_a_relay_with_its_own_terminals`</sub>
+- A template draws its relay with terminals of its own, the same ones every time it is applied to an empty drawing. <sub>`a_template_draws_a_relay_with_terminals`</sub>
+- Renaming a relay symbol by symbol ends with the terminals it started with. <sub>`renaming_a_relay_symbol_by_symbol_keeps_the_terminals`</sub>
+- Contacts drawn before their coil join it when it is drawn, and one that leaves gives its pole back. <sub>`joining_and_leaving_a_relay_takes_and_frees_a_pole`</sub>
+- A drawing exported to KiCad and read back prints the same terminal at every contact. <sub>`a_kicad_round_trip_keeps_the_terminals`</sub>
+- A drawing exported to DXF and read back prints the same terminal at every contact. <sub>`a_dxf_round_trip_keeps_the_terminals`</sub>
+- Terminals that differ only in a sign get their own KiCad symbol, so each contact keeps its own pin numbers. <sub>`similar_terminals_do_not_share_a_kicad_symbol`</sub>
+- A symbol whose terminals equal its own pin numbers is written as the plain symbol, and the file is the same every time. <sub>`a_coil_with_plain_terminals_keeps_its_kicad_symbol`</sub>
+- A timer and the other symbols added for the tutorial circuits come back from KiCad and DXF as the same symbols with the same terminals. <sub>`the_tutorial_symbols_survive_a_kicad_and_a_dxf_round_trip`</sub>
+
+### device_kinds
+
+- A contactor with its main contacts, coil and auxiliary contact is one device and one unit in the bill of materials. <sub>`a_contactor_is_one_device`</sub>
+- A circuit breaker and its auxiliary contact are one device, and the contact needs no coil. <sub>`a_breaker_with_an_auxiliary_contact_is_one_device`</sub>
+- Push button symbols form one device when one of them carries a contact configuration, and are refused otherwise. <sub>`a_push_button_with_contact_blocks_is_one_device`</sub>
+- The bill of materials lists every part of a device with its quantity. <sub>`every_part_of_a_device_is_listed`</sub>
+- In an old file with two coils of one reference, the bill of materials counts two relays. <sub>`two_relays_with_one_reference_are_two_units`</sub>
+- Opening an old file joins a contactor's coil and main contacts into one device. <sub>`an_old_contactor_becomes_one_device`</sub>
+- In an old file, switches and breakers that repeat a reference are counted one by one with their own part numbers. <sub>`old_duplicates_are_counted_with_their_own_parts`</sub>
+- The further parts of a device that one symbol draws are listed, and a quantity of two or more stays in one row. <sub>`the_parts_of_a_single_symbol_device_are_listed`</sub>
+- Two old push buttons with one reference become one device when one of them gets a contact configuration. <sub>`a_contact_configuration_joins_old_push_buttons`</sub>
+
+### device_table
+
+- A coil and three contacts of one relay on two sheets become one relay device carrying the coil's part. <sub>`migration_joins_a_coil_and_its_contacts_into_one_device`</sub>
+- Two unrelated resistors that share a reference stay two devices with the same tag, and neither symbol is renamed. <sub>`migration_keeps_unrelated_parts_that_share_a_reference_apart`</sub>
+- Two coils with one reference are two separate devices. <sub>`migration_keeps_two_coils_with_one_reference_apart`</sub>
+- A layout comparison sheet adds no device: its symbols belong to the devices of the sheet it copies. <sub>`migration_puts_comparison_sheet_symbols_into_the_original_devices`</sub>
+- The two halves of a mated connector become one device with a plug function and a socket function. <sub>`migration_makes_the_halves_of_a_mated_connector_two_functions_of_one_device`</sub>
+- Partial views of one block are one device. <sub>`migration_joins_the_views_of_a_block`</sub>
+- A terminal block becomes a terminal strip device and keeps its terminal numbers on the symbol. <sub>`migration_keeps_the_terminal_numbers_of_a_terminal_block`</sub>
+- Symbols without a reference and power rail marks get no device. <sub>`migration_gives_no_device_to_empty_references_and_net_marks`</sub>
+- A panel footprint and a PLC assignment get the id of the only device with their tag, and none when two devices share it. <sub>`migration_links_footprints_and_plc_rows_to_the_only_device_with_the_tag`</sub>
+- Opening the same old file twice gives the same devices, ids included, and a saved file reopens byte for byte. <sub>`migration_is_the_same_every_time_and_a_saved_file_reopens_unchanged`</sub>
+- A link to a device that does not exist is replaced on loading by a device found or made from the reference. <sub>`loading_replaces_a_link_to_a_missing_device`</sub>
+- When a script changed only the reference in the file, loading keeps the changed reference and renames the device, with its id and part. <sub>`loading_keeps_a_reference_changed_outside_and_renames_the_device`</sub>
+- When a script renamed one contact of a relay in the file, only that contact leaves the relay. <sub>`loading_moves_only_the_contact_renamed_outside`</sub>
+- Swapping two references in the file swaps the names of the two devices and leaves each part where it was. <sub>`loading_two_references_swapped_outside_swaps_the_names`</sub>
+- Clearing a reference in the file leaves it empty on loading and removes the device it was the only symbol of. <sub>`loading_keeps_a_reference_cleared_outside`</sub>
+- A value changed in the file by a script becomes the part of the device on loading. <sub>`loading_follows_a_value_changed_outside`</sub>
+- An unrelated lamp that also says K1 does not take the relay apart: coil and contacts are one device, the lamp is another. <sub>`migration_keeps_a_relay_together_beside_a_stray_symbol_with_its_reference`</sub>
+- The main poles, coil and auxiliary contact of a contactor are one contactor device, and a breaker and its auxiliary contact are one breaker device. <sub>`migration_joins_a_contactor_and_a_breaker_with_its_auxiliary_contact`</sub>
+- After the duplicate coil that kept a relay apart is renamed, the coil and the contacts left with the reference become one device, and undo brings back the exact drawing. <sub>`removing_the_conflict_joins_the_symbols_it_kept_apart`</sub>
+- Reverting an agent's rename that joined other symbols keeps what the user changed on those symbols afterwards. <sub>`reverting_a_rename_that_joined_symbols_keeps_later_moves`</sub>
+- Swapping two references in one edit keeps each symbol on its device and each part with its symbol. <sub>`swapping_two_references_in_one_edit_swaps_only_the_names`</sub>
+- Renumbering R1, R2, R3 to R2, R3, R4 in one edit keeps the three devices and their parts. <sub>`shifting_references_in_one_edit_keeps_every_device`</sub>
+- Renaming a relay to the reference of a coil that already exists is refused. <sub>`renaming_a_relay_to_a_used_reference_is_refused`</sub>
+- Renaming a part to the reference of a deleted part does not hand it the deleted part's number. <sub>`renaming_to_the_reference_of_a_deleted_part_does_not_take_its_part_number`</sub>
+- Changing a contact into a second coil is refused, because one reference would then name two devices. <sub>`a_contact_changed_into_a_second_coil_is_refused`</sub>
+- References that differ only in surrounding spaces are one tag and the text on the drawing stays as typed; upper and lower case are different tags. <sub>`spaces_around_a_reference_are_ignored_and_case_is_not`</sub>
+- Renaming a part while a comparison sheet still shows the old reference keeps the device with the real part, and discarding the comparison leaves no device behind. <sub>`renaming_beside_a_comparison_sheet_keeps_the_device_and_leaves_nothing_behind`</sub>
+- A batch refused halfway leaves the drawing, the device table and the history as they were. <sub>`a_refused_batch_leaves_the_device_table_unchanged`</sub>
+- A device kept only for its part is counted by none of the parts list, the device tree, the panel list and the checks. <sub>`a_device_without_symbols_is_not_counted_anywhere`</sub>
+- A file of the previous format that already has fields of another format change, or that already has devices, opens with its devices intact. <sub>`migration_works_beside_the_fields_of_another_format_change`</sub>
+- Adding a symbol with only a reference creates a device, and a contact added later joins the relay of its coil. <sub>`adding_by_reference_creates_a_device_and_contacts_join_the_coil`</sub>
+- A second resistor with a used reference is refused, and nothing is renamed. <sub>`a_second_part_with_a_used_reference_is_refused`</sub>
+- A power mark has no device, and the patch of an added part carries its device. <sub>`the_patch_carries_the_device_and_an_unnamed_symbol_has_none`</sub>
+- Renaming the only symbol of a device renames the device, keeping its id and part. <sub>`renaming_the_only_symbol_renames_its_device`</sub>
+- Renaming a relay one symbol at a time moves each symbol to the new device and leaves no empty device. <sub>`renaming_a_relay_symbol_by_symbol_ends_with_one_device`</sub>
+- Renaming every symbol of a device in one edit keeps the device id. <sub>`renaming_all_symbols_of_a_device_at_once_keeps_the_device`</sub>
+- A client that drops the device id on an update keeps the symbol on its device. <sub>`an_update_without_a_device_id_keeps_the_device`</sub>
+- Clearing the reference takes the symbol off its device and removes the emptied device. <sub>`clearing_the_reference_removes_the_link_and_the_emptied_device`</sub>
+- Deleting the last symbol keeps a device that has a part and removes one without, and undo restores both exactly. <sub>`deleting_the_last_symbol_keeps_a_device_only_when_it_has_a_part`</sub>
+- A newly placed part that reuses the reference of a deleted one does not take over the ratings typed for the old part, and undo brings them back exactly. <sub>`a_new_part_does_not_take_over_the_ratings_of_a_deleted_one`</sub>
+- A symbol put back with the device id of the deleted one (cut and paste) keeps the ratings typed for it. <sub>`a_part_pasted_back_on_its_device_keeps_the_ratings`</sub>
+- A copy of a contact joins the relay, while a copy of a resistor with the same reference is refused. <sub>`copies_join_only_where_a_device_can_be_shared`</sub>
+- Symbols brought from another drawing with unknown device ids are attached by their reference. <sub>`foreign_device_ids_are_replaced_by_the_reference`</sub>
+- Duplicating a sheet gives the copied relay one new device and leaves the original's device alone. <sub>`duplicating_a_sheet_gives_the_copies_their_own_devices`</sub>
+- Comparison variants of a sheet keep the device ids, and adopting one keeps them too. <sub>`comparison_variants_and_their_adoption_keep_the_devices`</sub>
+- A footprint follows its device when the tag is given to a symbol, renamed or taken away, and undo restores it. <sub>`a_footprint_follows_the_device_with_its_tag`</sub>
+- The command that restores the device table cannot be sent by a client. <sub>`restore_devices_is_refused_from_outside`</sub>
+- Reverting an agent's rename keeps a later edit of the user and gives back the old device. <sub>`reverting_an_agent_edit_restores_the_device_and_keeps_later_edits`</sub>
+- A relay copied under a new reference stays together: the copied coil and contact share one new device. <sub>`a_relay_added_with_a_new_reference_stays_together`</sub>
+- A drawing handed to the engine without devices, as an importer builds it, gets them by the same grouping as an old file. <sub>`a_replaced_drawing_without_devices_gets_them`</sub>
+- Placing a reserved contact of a relay whose symbols were all deleted keeps the ratings typed for that relay. <sub>`placing_a_contact_keeps_the_ratings_of_its_relay`</sub>
+- A new switch does not take over the contact rating typed for a deleted switch with the same reference. <sub>`a_new_switch_drops_the_rating_of_a_deleted_one`</sub>
+- Moving a part to another sheet in one edit, as a deletion and an addition without a device id, keeps its typed ratings; replacing it with another part number does not. <sub>`a_part_moved_to_another_sheet_in_one_edit_keeps_its_ratings`</sub>
+- Cutting a part and pasting it on another sheet keeps the ratings typed for it. <sub>`a_part_cut_and_pasted_keeps_its_ratings`</sub>
+
+### device_table_user_symbols
+
+- Connector contacts drawn with the user's own symbol are one connector device when an old file is opened. <sub>`contacts_drawn_with_a_user_symbol_are_one_device`</sub>
+- A file first opened where the user's symbols are missing keeps the contacts apart, and they become one device once it is opened where the symbols exist. No reference changes. <sub>`devices_split_without_the_user_symbols_join_where_the_symbols_exist`</sub>
+- A ground mark drawn with the user's own symbol gets no device, also when the file was first opened where the symbol was missing. <sub>`a_user_ground_mark_has_no_device`</sub>
+
+### engine_copy_cost
+
+- Measurement only: how long one edit takes with and without the whole-project copy, for small to very large projects. <sub>`measure_the_cost_of_the_whole_project_copy`</sub>
+
+### label_place
+
+- Every sample circuit, from a motor starter to a sheet with no free room, gets exactly the text places recorded in the file that the canvas is also checked against (rewrite it with MADAKE_UPDATE_GOLDEN=1). <sub>`every_sample_matches_the_places_shared_with_the_canvas`</sub>
+- A text that was moved never lies on a wire or on another moved text. <sub>`a_moved_text_is_free_of_wires_and_of_other_moved_texts`</sub>
+- In a motor starter and a star-delta main circuit with wires 5 mm apart, no wire note and no wire number is left on a wire. <sub>`main_circuits_have_no_wire_text_left_on_a_wire`</sub>
+- The reference, the part number and the function label of a contactor on vertical wires move together to its left, one below the other in the same order. <sub>`the_text_block_of_a_vertical_part_moves_to_the_left_in_order`</sub>
+- When a wire runs down the left side of the part, its text block goes to the right side instead. <sub>`the_text_block_goes_to_the_right_when_the_left_is_taken`</sub>
+- A part on horizontal wires keeps its text above, whichever way it is mirrored. <sub>`parts_on_horizontal_wires_keep_their_text_above`</sub>
+- A text position set by the user, and a name written inside the outline, stay where they are even when a wire crosses them. <sub>`positions_set_by_the_user_always_win`</sub>
+- A drawing without crossed texts keeps every text where it was. <sub>`a_drawing_without_crossed_texts_does_not_change`</sub>
+- A text that has no free place anywhere is still drawn, at its usual place. <sub>`a_text_without_a_free_place_is_still_drawn`</sub>
+- The places do not depend on the internal ids or on the direction in which a wire was drawn. <sub>`the_places_do_not_depend_on_ids_or_drawing_direction`</sub>
+- Between vertical wires 5 mm apart, the number and the note are turned to run along their own wire: the number on its left, the note on its right. <sub>`texts_between_close_vertical_wires_run_along_their_wire`</sub>
+- Between three vertical wires 5 mm apart with one-character wire numbers, every wire note finds a place off the wires, for sizes from 0.75 to 100 mm², and every text that was moved lies nearer to its own wire than to any other wire. <sub>`notes_beside_one_character_numbers_find_a_place_near_their_own_wire`</sub>
+- Wires 2.5 mm apart have no room for texts of the default height, but a smaller annotation text height of the sheet makes them fit. <sub>`a_smaller_annotation_text_height_fits_narrower_gaps`</sub>
+- A sheet that hides wire numbers and wire notes places none, and they take no room from other texts. <sub>`hidden_numbers_and_notes_are_not_placed`</sub>
+- Inside a harness outline that leaves no room beside the part, the text block still moves off the wires, across the outline. <sub>`a_harness_outline_does_not_keep_the_text_on_the_wires`</sub>
+- When the note of a short wire has no free place and stays over the number of a long wire beside it, the number moves along its own wire, so the two are not printed on top of each other. <sub>`a_number_moves_away_from_a_note_that_has_to_stay`</sub>
+- A moved text does not land in the title block, the revision table or the wire legend, nor on the name of a harness or a cable or on the destination of a net tag. <sub>`moved_texts_keep_off_tables_and_names_on_the_page`</sub>
+- Wire numbers and wire notes that a cable line, a drawn shape or the page frame runs through move to a free place. <sub>`a_cable_line_or_a_shape_through_a_wire_text_moves_it`</sub>
+- When the project's stroke font draws the letters wider than the usual estimate, the wire number is measured with the drawn width and moves off the wire that it would touch. <sub>`a_text_is_measured_with_the_font_it_is_drawn_with`</sub>
+- A sheet without wires keeps every text in place, and an empty sheet has nothing to place. <sub>`a_sheet_without_wires_changes_nothing`</sub>
+- A wire with a single point or with all its points in one place does not stop the drawing. <sub>`a_degenerate_wire_is_harmless`</sub>
+- The contact table of a coil moves up under the outline when its function label has moved to the side, and the reference to another sheet stays beside the reference. <sub>`the_contact_table_and_the_sheet_reference_follow_the_moved_block`</sub>
+
+### manual_junction
+
+- A junction placed on a crossing joins the two nets without changing the wire numbers or lengths. The check reports the two numbers, and one undo restores the drawing. <sub>`a_junction_on_a_crossing_keeps_numbers_and_lengths_and_is_undone_at_once`</sub>
+- A net label with a name that is already in use joins the two nets in the same way. <sub>`a_label_with_a_used_name_keeps_numbers_and_lengths_and_is_undone_at_once`</sub>
+
+### mech_links
+
+- A link sent with the id of any symbol of a part is stored for the device, so one part is linked once. <sub>`a_symbol_id_links_the_device`</sub>
+- A link can be removed by the device id or by the id of one of its symbols, and undo brings it back. <sub>`a_link_is_removed_by_either_id`</sub>
+- Deleting one symbol of a linked part keeps the link, deleting the whole part removes it, and undo restores it. <sub>`the_link_goes_with_the_device`</sub>
+- When a linked part is moved to another device, its link moves with it. <sub>`the_link_follows_a_symbol_to_its_new_device`</sub>
+- A file of format 43 moves the links of symbols to their devices, keeps one link per device and tells which were dropped. <sub>`a_format_43_file_keys_part_links_by_device`</sub>
+- Several links changed by one edit come back in their old order: undo restores the exact list, and redo repeats the edit. <sub>`many_links_changed_in_one_edit_are_undone_exactly`</sub>
+- Opening a format 43 drawing keeps a link to a deleted symbol and a link to a symbol without a device as they were, and saving over the file leaves a copy of the old version. <sub>`a_format_43_file_keeps_links_without_a_device_and_leaves_a_copy`</sub>
+
+### net_sequences
+
+- A specified order makes the consecutive terminals the connections, with the earlier one as From. <sub>`a_specified_order_decides_the_connections`</sub>
+- The wire list prints the pairs of the specified order, From and To in that order. <sub>`the_wire_list_follows_the_order`</sub>
+- Returning to the drawing order restores the wire list exactly as before. <sub>`removing_the_order_restores_the_drawing_order`</sub>
+- Setting an order is one step that undo and redo restore exactly. <sub>`undo_and_redo_of_an_order_are_exact`</sub>
+- An order of a net with two terminals, or one that names only some terminals, is refused. <sub>`an_order_needs_every_terminal_of_a_net_of_three_or_more`</sub>
+- When a terminal joins the net the drawing order is used, no connection is missing, and the check reports it. <sub>`an_added_terminal_makes_the_order_stale`</sub>
+- When a terminal is deleted the drawing order is used and the check reports it; undo brings the order back. <sub>`a_removed_terminal_makes_the_order_stale_until_it_returns`</sub>
+- When the net splits in two the stored order attaches to neither part and is reported once. <sub>`a_split_net_does_not_take_the_order`</sub>
+- When two ordered nets are joined the drawing order is used for all terminals. <sub>`joined_nets_use_the_drawing_order`</sub>
+- Renaming, moving and rerouting keep the order on the same terminals. <sub>`the_order_survives_edits_that_keep_the_net`</sub>
+- Duplicating a sheet copies the order to the copied net. <sub>`duplicating_a_sheet_copies_the_order`</sub>
+- Pasting parts and wires as a macro carries their order to the pasted net. <sub>`pasting_copies_the_order`</sub>
+- Data of a pair the order no longer connects is kept, reported and never moved to another pair. <sub>`data_of_a_pair_that_is_no_longer_connected_is_kept`</sub>
+- The length mirrored on a wire leaves the drawing with its pair and returns with the drawing order. <sub>`a_mirrored_wire_length_follows_its_pair`</sub>
+- A wire with a length of its own that joins two terminals keeps them next to each other. <sub>`a_wire_with_its_own_length_keeps_its_pair`</sub>
+- A net whose wires differ in colour cannot be reordered, and a colour change later drops a stored order. <sub>`differing_wires_keep_the_drawing_order`</sub>
+- A terminal that holds one conductor cannot be put in the middle. <sub>`a_one_conductor_terminal_is_refused_in_the_middle`</sub>
+- Without a stored order, a one-conductor terminal drawn in the middle is moved to an end of the chain. <sub>`the_drawing_order_puts_a_one_conductor_terminal_at_an_end`</sub>
+- An order whose terminals are all gone is removed by pruning. <sub>`pruning_removes_an_order_without_terminals`</sub>
+- Saving and opening keeps the order. <sub>`saving_and_opening_keeps_the_order`</sub>
+- A drawing saved before orders existed opens without any, with the same wire list. <sub>`an_older_drawing_opens_without_orders`</sub>
+- The order view lists the terminals of the net in the order in use, with the part and where it is drawn. <sub>`the_order_view_lists_the_terminals`</sub>
+- A preview shows the connections of a new order and how many change, without editing the drawing. <sub>`previewing_an_order_changes_nothing`</sub>
+- A preview of an order that cannot be used still shows its connections, with the reason. <sub>`previewing_a_broken_order_names_the_reason`</sub>
+- The view of a stale order marks the added terminal and says why the order is not used. <sub>`the_view_of_a_stale_order_marks_the_added_terminal`</sub>
+- An order and the data of its new connections can be recorded together as one step. <sub>`an_order_and_its_data_are_one_step`</sub>
+- A one-conductor terminal in the middle stays there while the pair it is drawn with has recorded data, so no length is lost; the check reports the terminal instead. <sub>`a_recorded_pair_keeps_a_one_conductor_terminal_in_place`</sub>
+- A wire with its own length keeps its two terminals together also when it reaches one of them through a net label. <sub>`a_wire_with_its_own_length_through_a_label_keeps_its_pair`</sub>
+- After a net splits in two and one part gets a new order, the check still reports the other part until it is confirmed too. <sub>`both_parts_of_a_split_net_are_reported_until_they_are_ordered`</sub>
+- A stale order of a net whose wires are all gone can still be opened from the check result and removed. <sub>`a_stale_order_without_wires_opens_from_the_finding`</sub>
+- The check result of a stale order opens the net with its added terminal, ready to be confirmed. <sub>`a_stale_order_opens_from_the_finding_and_is_confirmed`</sub>
+- The two sides of a strip terminal have their own orders; a wire opens the order of its side. <sub>`the_sides_of_a_strip_are_ordered_separately`</sub>
+- Changing the number of levels of a strip keeps the order on the same terminal under its new name, and undo is exact. <sub>`the_order_survives_a_change_of_strip_levels`</sub>
+- The two ends of a cable core stay next to each other in an order. <sub>`a_cable_core_keeps_its_pair`</sub>
+- Terminals placed on top of each other stay next to each other in an order. <sub>`stacked_terminals_keep_their_pair`</sub>
+- An order covers a net joined by labels over two sheets, and a second wire between two terminals stays listed. <sub>`an_order_spans_sheets_and_keeps_a_parallel_wire`</sub>
+- Trying drafts of a sheet side by side and taking one over keeps the order of the original net. <sub>`adopting_a_draft_keeps_the_order`</sub>
+- The check says that an order is not part of the circuit calculation, only while an order is in use. <sub>`the_assumptions_say_that_the_order_is_not_calculated`</sub>
+
+### screen47
+
+- Each of the 15 symbols added for screen 47 matches the approved values: category, reference prefix, position of the reference designator, pins, roles in calculation and every drawn shape. <sub>`the_fifteen_symbols_match_the_approved_screen`</sub>
+- Every pin of the 15 symbols lies on the 2.5 mm grid. <sub>`the_pins_of_the_fifteen_symbols_are_on_the_grid`</sub>
+
+### screen47_examples
+
+- The timer lamp circuit of screen 47 gives the table of the screen: the timed contacts switch only when the timer itself is operated, not when its coil gets voltage. <sub>`the_timer_lamp_circuit`</sub>
+- The off-delay contacts follow the coil and stay switched when the timer is operated without voltage. <sub>`an_off_delay_timer`</sub>
+- A flicker circuit of two on-delay timers settles for every combination of operated timers. <sub>`a_flicker_circuit_settles`</sub>
+- In the starter of screen 47, operating the thermal relay opens 95-96 so the contactor drops out, and closes 97-98 so the fault lamp lights. <sub>`the_motor_starter_with_overload`</sub>
+- The star-delta circuit of screen 47 gives the table of the screen before and after the set time. <sub>`the_star_delta_circuit`</sub>
+- A detected PNP proximity switch connects its output to the plus rail and a detected NPN one to the minus rail. <sub>`the_proximity_inputs`</sub>
+- The valve on the relay contact draws the entered current when the relay is operated, and the one on the PLC output is not calculated. <sub>`the_valve_outputs`</sub>
+- The six-terminal motor of the star-delta circuit is not calculated in direct current, and the result says why. <sub>`the_six_terminal_motor_is_left_out_of_the_direct_current`</sub>
+- The six-terminal motor is in the list of parts that are not calculated, with the reason, also in direct current. <sub>`the_six_terminal_motor_is_listed_as_not_calculated`</sub>
+- A timer held operated whose immediate break contact cuts its own coil never settles, and the finding names the timer. <sub>`an_operated_timer_that_cuts_its_own_coil_is_named`</sub>
+- The notice about the set time follows the contacts: a contactor with an on-delay timer block gets it, and an on-delay coil with only immediate contacts does not. <sub>`the_notice_before_the_set_time_follows_the_contacts`</sub>
+- In the star-delta circuit, the star and the delta contactor are never on together in any combination of start, stop, set time and overload, and each combination gives the expected coils. <sub>`the_star_delta_interlock_in_every_combination`</sub>
+
+### terminal_strips
+
+- Converting a drawing of the previous format keeps every terminal chart, the wire list and the netlist. <sub>`old_drawing_keeps_charts_wire_list_and_netlist`</sub>
+- The converted drawing stores terminal numbers, jumpers, accessories and sides on the strip device, not on the symbols. <sub>`saved_drawing_keeps_the_strip_content_on_the_device_only`</sub>
+- Saving, reopening and saving again writes the same file. <sub>`saving_twice_writes_the_same_file`</sub>
+- Opening a drawing of the previous format tells what moved and names the jumpers that were never connected. <sub>`opening_an_old_drawing_reports_the_change`</sub>
+- Mirroring or rotating a strip symbol does not swap the inside and the outside of its terminals. <sub>`mirroring_does_not_swap_inside_and_outside`</sub>
+- Changing which side is internal swaps the two columns of every terminal and undo restores it. <sub>`setting_the_internal_side_swaps_the_columns`</sub>
+- Terminal numbers set on the strip appear on the symbol and in the chart, and undo restores them exactly. <sub>`set_strip_terminals_has_an_exact_inverse`</sub>
+- A duplicate or empty terminal number is refused and nothing changes. <sub>`set_strip_terminals_refuses_bad_numbers`</sub>
+- A strip command on a device that is not a terminal strip, or on a missing device, is refused. <sub>`strip_commands_refuse_other_devices`</sub>
+- A jumper may join terminals that are not next to each other, and the netlist joins them. <sub>`a_jumper_joins_any_two_terminals`</sub>
+- Setting jumpers on the strip is undone exactly and keeps the kind of each jumper. <sub>`set_strip_jumpers_has_an_exact_inverse`</sub>
+- A jumper to a terminal the strip does not have is reported and connects nothing. <sub>`a_jumper_to_an_unknown_terminal_is_reported`</sub>
+- Accessories set on the strip appear on the symbol and in the chart, and undo restores them. <sub>`set_strip_accessories_has_an_exact_inverse`</sub>
+- Two symbols with the same reference and different terminal ranges are one strip with one chart. <sub>`two_symbols_draw_one_strip`</sub>
+- A jumper between two symbols of one strip on different sheets joins the two nets. <sub>`a_jumper_joins_terminals_on_different_sheets`</sub>
+- A jumper written on one symbol may name a terminal drawn by the other symbol. <sub>`a_symbol_jumper_may_reach_another_symbol`</sub>
+- Deleting one symbol of a strip drops only its terminals, and undo brings the content back. <sub>`deleting_a_symbol_drops_only_its_content`</sub>
+- A second symbol whose terminal range overlaps the first is refused as a duplicated reference. <sub>`overlapping_ranges_are_not_one_strip`</sub>
+- An edit that rewrites the old symbol attributes (MCP, Link API, CLI) changes the strip device. <sub>`writing_the_old_attributes_changes_the_device`</sub>
+- Renumbering one symbol of a strip renumbers the whole strip. <sub>`renumbering_covers_the_whole_strip`</sub>
+- Inserting spare terminals into the first symbol of a strip gives them unused terminal keys and shifts the later numbers. <sub>`inserting_a_spare_terminal_shifts_the_later_symbols`</sub>
+- An agent's edits to strip content can be reverted as one range. <sub>`a_range_of_strip_edits_can_be_reverted`</sub>
+- The terminal check of a split strip points at the symbol and sheet of each unconnected terminal. <sub>`check_messages_point_at_the_right_symbol`</sub>
+- A copy of a strip symbol under a new reference becomes its own strip with the same numbers, jumpers and accessories, and is not wired to the original. <sub>`a_copy_becomes_its_own_strip`</sub>
+- Clearing the reference of one symbol takes it out of the strip, and its jumpers to the other symbols connect nothing. <sub>`a_symbol_without_a_reference_leaves_its_crossing_jumpers`</sub>
+- Removing a jumper attribute on one symbol leaves the jumper that reaches another symbol. <sub>`clearing_a_symbol_attribute_keeps_the_crossing_jumper`</sub>
+- Changing the number of levels on one symbol of a strip changes every symbol of the strip in one undo step. <sub>`levels_cover_the_whole_strip`</sub>
+- Jumpers and terminal numbers set together in one batch are both kept, in either order, and one undo restores both. <sub>`a_batch_keeps_both_the_strip_command_and_the_symbol_command`</sub>
+- A terminal number that another terminal of the strip already shows is refused, on one symbol and across symbols. <sub>`a_number_used_by_another_terminal_is_refused`</sub>
+- Changing the range a symbol draws to one that overlaps another symbol of the strip is refused. <sub>`a_range_that_starts_to_overlap_is_refused`</sub>
+- Two old strips with the same reference stay two strips with their own jumpers, and become one strip when their ranges no longer overlap. <sub>`old_duplicates_join_when_their_ranges_stop_overlapping`</sub>
+- Moving a symbol to another range of terminals takes its numbers, jumpers and accessories along. <sub>`changing_the_range_moves_the_content`</sub>
+- A new spare terminal never takes over a jumper that was left behind by a deleted symbol. <sub>`a_new_terminal_does_not_inherit_a_leftover_jumper`</sub>
+- Accessories and side swaps on terminals that a smaller symbol no longer has are reported, not hidden. <sub>`content_of_vanished_terminals_is_reported`</sub>
+- Adopting a comparison sheet keeps the accessory at the end of the strip. <sub>`adopting_a_comparison_sheet_keeps_the_end_accessory`</sub>
+- The same jumper listed twice between two symbols still appears as a jumper in the connection table. <sub>`a_repeated_crossing_jumper_still_connects`</sub>
+- A jumper kept unconnected from the previous version stays through other jumper edits, and naming the same terminals again connects it. <sub>`an_unconnected_old_jumper_stays_until_it_is_set_again`</sub>
+- A strip without a reference keeps an old jumper between distant terminals unconnected and reports it. <sub>`an_old_strip_without_a_reference_gains_no_connection`</sub>
+- A symbol moved to another strip keeps the kind of its jumpers. <sub>`a_symbol_moved_to_another_strip_keeps_the_jumper_kind`</sub>
+- Copying every symbol of a strip under a new reference copies the jumper between the symbols too. <sub>`copying_all_symbols_copies_the_crossing_jumper`</sub>
+- A jumper written before the symbol of its other terminal is placed connects once that symbol is placed. <sub>`a_jumper_connects_when_its_other_symbol_is_placed`</sub>
+- A file whose symbol reference was edited outside the application keeps the numbers of that symbol. <sub>`a_reference_edited_in_the_file_keeps_the_numbers`</sub>
+- The row order set on the listed symbol applies to the whole strip even when the first terminals are drawn on a later sheet. <sub>`the_listed_symbol_controls_the_row_order`</sub>
+- Automatic wire numbering gives both sides of a jumper between two sheets one wire number. <sub>`wire_numbering_follows_a_crossing_jumper`</sub>
+- A jumper connects two terminals of a multi-level strip even when the terminal numbers carry no level letter. <sub>`a_multilevel_strip_with_plain_numbers_connects_its_jumpers`</sub>
+- Swapped sides stay on their terminal when the strip gains or loses levels. <sub>`swapped_sides_follow_a_level_change`</sub>
+- Removing the sheet of one symbol drops its terminals from the strip, and undo restores them. <sub>`removing_a_sheet_drops_the_content_of_its_symbol`</sub>
+- Over many generated terminal strip edits, alone or in batches, a refused edit changes nothing, undo and redo are exact, a saved file opens to the same drawing, and the chart lists exactly the jumpers of the strip. <sub>`generated_strip_edits_are_exact`</sub>
+- A jumper between two symbols of one strip carries current in the calculation, on one sheet and across sheets. <sub>`a_jumper_between_symbols_carries_current_in_the_calculation`</sub>
+- The unconnected pin finding of a strip symbol names the terminals of the strip, not the pin numbers of the symbol. <sub>`the_unconnected_pin_finding_names_the_terminals_of_the_strip`</sub>
+
+### thermal_device
+
+- The heater and both contacts of one reference designator are one device in any placing order, with no duplicate or orphan finding and one line in the bill of materials. <sub>`the_heater_and_its_contacts_are_one_device`</sub>
+- A second heater with the same reference designator is refused, and undo after adding the contacts removes them one by one. <sub>`a_second_heater_is_refused`</sub>
+- The heater is shown with the thermal relay as its kind of protective device without anything being typed, and no attribute is written to the drawing. <sub>`the_kind_of_protective_device_is_the_thermal_relay`</sub>
+- A thermal relay has one break and one make contact, so a second one of the same kind is an error that names it; one of each is no finding. <sub>`a_second_contact_of_one_kind_is_an_error`</sub>
+
+### timer_device
+
+- A timer with a contact configuration numbers its timed contacts 15-16/18 and 25-26/28, and an immediate contact of the same reference designator keeps the numbers of a relay contact. <sub>`timed_and_immediate_contacts_are_numbered_separately`</sub>
+- Timed a contacts end in 7 and 8 and timed b contacts in 5 and 6, the unused contacts of the configuration are listed with timed numbers, and undo restores the numbers. <sub>`timed_make_and_break_contacts_and_spares`</sub>
+- Without a contact configuration the contact table numbers the timed and the immediate contacts each from one, in reading order. <sub>`a_timer_without_a_configuration_counts_each_kind_from_one`</sub>
+- A part template may name the delay of each function; a timed symbol only takes a function of its own delay. <sub>`a_template_names_the_delay_of_each_function`</sub>
+- A drawing of the previous format opens with the same terminal numbers, and the first save keeps the old file under a name with its version. <sub>`a_drawing_of_format_45_is_converted_and_kept`</sub>
+- When a part with a terminal definition replaces the contact configuration, each drawn contact moves to the terminal of its own delay, whatever the order of the definition. <sub>`a_definition_set_later_keeps_the_order_within_each_delay`</sub>
 
 ### arrange
 
@@ -3482,6 +3919,15 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - Collecting the wires of a sheet sorts two simple clusters into routable units and keeps none. <sub>`collecting_finds_simple_clusters_as_units`</sub>
 - A cluster with a free end is kept, and the kept record lists its wire and the reason. <sub>`collecting_records_a_free_end_cluster`</sub>
 
+### samples_tidy
+
+- Rerouting any sample sheet keeps every wire point and part on the 2.5 mm grid. <sub>`rerouting_a_sample_stays_on_the_grid`</sub>
+- Rerouting any sample sheet gives no net more corners, adds no crossing and keeps every connection. <sub>`rerouting_a_sample_never_makes_it_worse`</sub>
+- Arranging any sample sheet keeps the grid, the connections and texts that do not overlap; a sheet with a cable is refused. <sub>`arranging_a_sample_keeps_the_grid_the_connections_and_readable_texts`</sub>
+- Arranging the relay samples adds no jog to their wires. <sub>`arranging_the_relay_samples_adds_no_jog`</sub>
+- Arranging the push-button and star-delta samples adds no bend and no crossing. <sub>`arranging_the_motor_and_button_samples_adds_no_bend_or_crossing`</sub>
+- The report of a reroute matches the drawing: a wire reported as kept is still there, and every net with a new wire is named. <sub>`the_report_of_a_reroute_matches_the_drawing`</sub>
+
 ### DXF interop (AutoCAD Electrical / EPLAN)
 
 - The DXF export writes the terminal numbers of the contact's pole in the TERM attributes. <sub>`the_dxf_terminals_are_the_numbers_of_the_contact_pole`</sub>
@@ -3547,6 +3993,10 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - children(name) iterates every child list with the given head symbol. <sub>`children_iterates_all_matches`</sub>
 - Unbalanced parentheses and unterminated strings are reported as syntax errors with a position. <sub>`syntax_errors_are_reported`</sub>
 - The KiCad export numbers the contact's pins with its terminals, and reading the file back gives the same symbols. <sub>`the_kicad_pins_are_the_numbers_of_the_contact_pole`</sub>
+- Exporting only the sheet of the contacts, with the coil on another sheet, and reading it back keeps the terminal numbers such as 13 and 14. <sub>`contact_numbers_survive_a_round_trip_without_the_coil`</sub>
+- Terminal numbers typed by hand for a relay come back unchanged from a KiCad export and import. <sub>`hand_typed_contact_numbers_survive_a_round_trip`</sub>
+- A changeover contact keeps which pin is common, NO and NC when the file was saved again by KiCad with the pins listed in another order, and a file without the numbers keeps the numbers of the relay. <sub>`a_changeover_contact_keeps_its_terminals_whatever_the_pin_order`</sub>
+- A contact numbered like the coil of its relay stays a contact after a KiCad export and import. <sub>`a_contact_numbered_like_its_coil_stays_a_contact`</sub>
 - Only the endings added for terminal numbers are removed when a file is read; the user's own symbol names stay whole. <sub>`a_user_symbol_name_is_not_cut`</sub>
 - The KiCad export writes a label with the symbol's net name at the pin of every ground mark, so the marks stay connected in KiCad. <sub>`the_kicad_export_writes_a_label_at_each_ground_mark_pin`</sub>
 - The KiCad export writes a label named after the value at the pin of every power rail, so rails with the same value stay connected in KiCad and a blank value writes no label. <sub>`power_rails_are_written_as_labels_named_by_their_values`</sub>
@@ -3714,6 +4164,259 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - The terminal diagram is offered as a report named terminal-diagram, spelled the same way in the CLI, Link API and MCP. <sub>`the_terminal_diagram_is_a_report_named_terminal_diagram`</sub>
 - A project without any terminal block still yields one page, so the report is never empty. <sub>`a_project_without_terminal_blocks_still_yields_one_page`</sub>
 
+### demo_seed
+
+- The demo project has the sheets 制御回路, 入出力 and 盤レイアウト in that order, all A3 landscape, the last one a panel sheet. <sub>`the_demo_has_three_sheets_in_order`</sub>
+- The project information is 搬送コンベヤ制御盤, DEMO-001, サンプル電機 and SD-0001. <sub>`the_demo_carries_the_project_information`</sub>
+- The 制御回路 sheet holds BT1, F1, PB1, PB2, the K1 coil, the K1 contact, L1, M1 and the terminal block X1, with their values. <sub>`the_control_sheet_has_the_listed_devices`</sub>
+- X1 has one jumper between terminals 1 and 2, only terminals 3 and 4 are wired, and terminals 5 and 6 stay spare. <sub>`the_terminal_block_has_one_jumper_and_two_wired_terminals`</sub>
+- The control circuit connects the way the demo page describes: the contact of K1 holds PB1, L1 is parallel to the coil, and M1 is fed through terminals 3 and 4. <sub>`the_control_circuit_is_wired_as_described`</sub>
+- The K1 contact is saved as operated (the conveyor is running), so L1 is energised when the circuit is calculated. <sub>`the_k1_contact_is_saved_as_running`</sub>
+- The net names P24 and N24 are on the control sheet and the cross reference table lists both. <sub>`the_demo_has_the_p24_and_n24_nets`</sub>
+- Every wire of the circuit sheets already has its number starting at 1, so numbering again changes nothing. <sub>`wire_numbers_start_at_one_and_are_complete`</sub>
+- The 入出力 sheet has PLC1 (8 inputs) with PB3 and PB4 on points 1 and 2, and PLC2 (8 outputs) with L2 on point 1. <sub>`the_io_sheet_connects_the_listed_points`</sub>
+- The panel sheet is a 300 by 200 mm enclosure with one DIN rail, K1 to the left of F1 on the rail, and no balloons yet. <sub>`the_panel_sheet_has_k1_and_f1_on_one_rail`</sub>
+- The device F1 carries one FreeCAD link with a placement, and exactly one wire has a length measured in FreeCAD. <sub>`the_demo_has_one_freecad_link_and_one_measured_length`</sub>
+- The three calculation cases 通常運転, PB2を開く and P24地絡 are saved, the last one as a short on a P24 wire. <sub>`the_demo_saves_three_calculation_cases`</sub>
+- Verifying the demo project reports no errors. <sub>`verifying_the_demo_reports_no_errors`</sub>
+- Running the seed writes all nine files of the demo page, and the two projects load again with the same content. <sub>`the_seed_writes_every_file_and_the_projects_load_again`</sub>
+- Running the seed twice gives byte-identical files. <sub>`the_seed_is_deterministic`</sub>
+- demo-commands.json adds the DC source BT2 to the 制御回路 sheet of the demo project. <sub>`the_command_file_adds_bt2_to_the_control_sheet`</sub>
+- The wire part file registers SAMPLE0001 as the red 0.75 sq wire. <sub>`the_wire_part_file_registers_the_sample_wire`</sub>
+- The PLC CSV file is read as the two assignments X0 手動送り and X1 リセット with the comment 盤面. <sub>`the_plc_csv_reads_as_two_assignments`</sub>
+- The KiCad file imports as the two resistors R1 and R2 joined by wiring. <sub>`the_kicad_file_imports_two_joined_resistors`</sub>
+- demo-import.dxf gives wires from the WIRES layer and keeps its Japanese text. <sub>`the_dxf_file_imports_wires_and_text`</sub>
+- demo-import-nolayer.dxf has no WIRE layer, so all lines of LINES and OUTLINE become wires, and LINES alone can be chosen. <sub>`the_dxf_without_a_wire_layer_imports_every_line`</sub>
+- The draft request of the how-to page drafts a sheet into the empty project, and checking that one sheet against the demo reports missing pins. <sub>`the_draft_request_drafts_into_the_empty_project`</sub>
+- Comparing the demo project with its own file reports that the connections match. <sub>`the_demo_matches_itself_in_the_draft_check`</sub>
+- The app data option registers the three DEMO parts, and searching DEMO finds only those three. <sub>`app_data_registers_the_three_demo_parts`</sub>
+- The app data option saves the macro 自己保持回路 in the category デモ, and inserting it into the demo gives K2, PB5 and PB6. <sub>`app_data_saves_the_self_holding_macro`</sub>
+- Registering the app data never overwrites a part or macro that someone changed, reports it, and leaves the rest registered. <sub>`app_data_never_overwrites_a_different_entry`</sub>
+
+### english_output
+
+- No Japanese is left in verification, terminal check and simulation results asked for in English, for the sample drawings and broken copies of them. <sub>`verification_and_simulation_texts_have_no_japanese`</sub>
+
+### migration
+
+- Every project file kept with the tests opens with the same contents as before the table of format changes was introduced. <sub>`the_fixture_files_open_with_the_same_contents_as_before`</sub>
+- A file of every format version so far opens with the same contents as before, including a fixed mark left on a wire without a number being removed. <sub>`a_file_of_every_format_version_opens_with_the_same_contents_as_before`</sub>
+
+### number_connection
+
+- Switching back to one number per net keeps every connection number on the drawing and in the reports until the next run. <sub>`switching_back_to_nets_keeps_the_numbers_until_a_run`</sub>
+- A per-net run after switching back leaves one number per net and no leftovers, and undo brings the connection numbers back. <sub>`a_net_run_after_switching_back_leaves_one_number`</sub>
+- An issued connection number survives a full per-net run after switching back, and becomes the number of the net. <sub>`an_issued_connection_number_survives_a_net_run`</sub>
+- After switching back to nets, numbering one net does not reuse a number that a connection of another net still has. <sub>`a_partial_net_run_skips_numbers_of_other_connections`</sub>
+- A full per-net run also clears the number of a connection made of a cable core only. <sub>`a_net_run_clears_the_number_of_a_core_only_connection`</sub>
+- Numbers written by an older client or by editing a wire directly reach the drawing and the reports alike. <sub>`numbers_written_directly_agree_on_drawing_and_reports`</sub>
+- With through_terminal set to change, a number on one side of a terminal is not listed for the wire on the other side. <sub>`a_number_is_not_lent_across_a_terminal`</sub>
+- Verifying one sheet reports no conflict for the two sides of a terminal that have different numbers on purpose. <sub>`verifying_one_sheet_accepts_different_numbers_across_a_terminal`</sub>
+- Verifying one sheet finds a connection number that is used twice. <sub>`verifying_one_sheet_finds_a_repeated_connection_number`</sub>
+- Numbering one selected wire gives it a new number when an unselected connection already uses the automatic one, and undo is exact. <sub>`numbering_a_selected_wire_does_not_share_a_number`</sub>
+- Numbering one sheet numbers only its connections, avoids the numbers of the other sheet, and undo and redo are exact. <sub>`numbering_one_sheet_leaves_the_other_alone`</sub>
+- Typing a connection number is one undo step in each state, and undo and redo restore the drawing exactly. <sub>`typing_a_connection_number_undoes_exactly`</sub>
+- The label of a connection number names its wires and its entry, so it can be fixed from the drawing. A full run then keeps it. <sub>`a_connection_number_can_be_fixed_from_its_label`</sub>
+- A number for wires of two nets or for a missing wire is refused, and the drawing does not change. <sub>`a_number_for_unrelated_wires_is_refused`</sub>
+- A wire that reaches no terminal cannot take a number that a connection already uses. <sub>`an_open_wire_cannot_repeat_a_connection_number`</sub>
+- Removing one connection does not hand its number to the rest of the net. A typed number is kept for reconnecting and not issued again. <sub>`a_removed_connection_keeps_its_typed_number_for_itself`</sub>
+- PLC I/O, panel wiring and harness tables show the number of each connection. <sub>`other_tables_show_the_number_of_each_connection`</sub>
+- A short circuit given by a connection number is applied to the net of that connection. <sub>`a_short_can_be_given_by_a_connection_number`</sub>
+- Whatever is edited, numbered or switched, the drawing and the reports show the same numbers, a refused edit changes nothing, and undo and redo are exact. <sub>`random_edits_keep_drawing_reports_and_undo_in_step`</sub>
+
+### number_potential
+
+- The potential name element writes the name of the label that defines the potential of the net. <sub>`potential_name_is_the_name_of_the_defining_label`</sub>
+- A net without a potential name gets the number without that element and its separator. <sub>`a_net_without_a_potential_name_leaves_the_element_out`</sub>
+- A net behind a fuse carries the potential name of the net in front of it, and the counter continues per potential. <sub>`a_potential_followed_through_a_fuse_keeps_its_name`</sub>
+- When one net carries several potential names, the first in natural order is used on every run, whatever the drawing order. <sub>`the_first_of_several_potential_names_is_used`</sub>
+- Supply nets stay unnumbered in both scopes, and their name is shown instead of a number. <sub>`supply_nets_stay_unnumbered_in_both_scopes`</sub>
+- By default both sides of a strip terminal carry one number. <sub>`both_sides_of_a_strip_terminal_share_a_number_by_default`</sub>
+- With through_terminal set to change, a strip terminal starts a new number, and saving the setting alone changes nothing. <sub>`a_strip_terminal_starts_a_new_number_when_asked`</sub>
+- With through_terminal set to change, a number typed on one side does not reach the other side. <sub>`a_typed_number_stays_on_its_side_of_the_terminal`</sub>
+- Saving the per-connection setting changes nothing on the drawing or in the reports. <sub>`saving_the_connection_setting_changes_nothing`</sub>
+- Numbering per connection gives each conductor of a branched net its own number in the wire list and on the drawing. <sub>`each_connection_of_a_branch_gets_its_own_number`</sub>
+- Undo of a per-connection run restores the drawing exactly, and a second run changes nothing. <sub>`a_connection_run_undoes_exactly_and_is_stable`</sub>
+- An automatic number shared by two connections stays on the first one and the other gets a new number. <sub>`a_shared_automatic_number_stays_on_the_first_connection`</sub>
+- A typed number shared by the connections of a net stays until all numbers are renumbered, and an issued one never changes. <sub>`typed_and_issued_numbers_follow_the_mode_table`</sub>
+- A number typed on a branch wire goes to that connection only, and a text used by another connection is refused. <sub>`a_typed_number_goes_to_the_connection_of_the_wire`</sub>
+- Entering a length for a connection keeps its number. <sub>`a_connection_length_keeps_the_number`</sub>
+- Removing a branch leaves no leftover automatic number after the next run. <sub>`a_run_drops_numbers_of_removed_connections`</sub>
+- The number dialog counts connections, previews one number per connection and reports the number of the chosen wire. <sub>`queries_count_and_preview_per_connection`</sub>
+- A saved per-connection drawing opens with the same numbers. <sub>`connection_numbers_survive_saving`</sub>
+- A format 43 drawing opens with its wire numbers unchanged, and the default per-net rule numbers it as before. <sub>`a_format_43_drawing_keeps_its_numbers`</sub>
+- With numbering per connection, the wire list, terminal chart, mark tube data and wire cut list show the number of each conductor. <sub>`reports_show_the_number_of_each_connection`</sub>
+- Search finds a connection number, KiCad export reports that it leaves connection numbers out, and the netlist carries the potential name. <sub>`search_kicad_and_netlist_handle_the_new_data`</sub>
+
+### number_query
+
+- The information for a wire lists every number of its net, the one that is shown first, and counts the wires of the net. <sub>`a_wire_reports_the_numbers_of_its_net_and_the_wire_count`</sub>
+- Typing a number that another net uses is reported as a duplicate, while the net's own number is not. <sub>`a_number_used_elsewhere_is_a_duplicate`</sub>
+- A number held by two nets that are not connected is reported as shared on both. <sub>`a_number_on_two_nets_is_reported_as_shared`</sub>
+- The information names the supply name of a supply net that has no number, and fails for an id that is not a wire. <sub>`a_supply_net_reports_its_name`</sub>
+- The counts give the nets of the target per state, leaving out supply nets; a net with a signal label counts like any other net. <sub>`counts_are_per_state_and_skip_nets_a_run_leaves_alone`</sub>
+- Numbering only the chosen wires numbers their nets and leaves the other nets as they are. <sub>`a_run_on_chosen_wires_touches_only_their_nets`</sub>
+- Renumbering one of two nets that share an automatic number, chosen by its wire, gives that net a new number. <sub>`renumbering_one_of_two_nets_sharing_a_number_gives_it_a_new_one`</sub>
+- Changing or clearing an issued number is refused with its number in the message unless the edit says that issued numbers may change; undo restores the issued number. <sub>`an_issued_number_changes_only_with_permission`</sub>
+- On a net with two numbers, an edit from the wire with the automatic number does not silently remove the issued one. <sub>`an_issued_number_elsewhere_on_the_net_is_protected`</sub>
+- The answer "something to number" agrees with what the run changes, for the project, a sheet and chosen wires, also when only two automatic numbers of one net are left to unify. <sub>`the_count_says_whether_a_run_changes_anything`</sub>
+
+### number_sheets
+
+- Appending numbers gives a net that continues on another sheet through a label one number on both sheets, printed once on each of them, and lists it once in the wire list. <sub>`a_net_over_two_sheets_gets_one_number_printed_once_per_sheet`</sub>
+- Renumbering the whole project gives a net that continues on two sheets one new number. <sub>`renumbering_all_gives_a_net_over_two_sheets_one_number`</sub>
+- Numbering only one sheet also writes the number on the other sheet of a continuing net, avoids every number already used in the project, and matches its preview. <sub>`numbering_one_sheet_covers_the_whole_net_and_matches_the_preview`</sub>
+- Two label stubs with the same name on one sheet print the number once on that sheet. <sub>`one_net_is_printed_once_on_a_sheet`</sub>
+- Adding a label that joins two sheets with different typed numbers changes no number, and the check names both numbers and their sheets. <sub>`joining_two_numbers_changes_nothing_and_names_both`</sub>
+- An issued number is not replaced by append or except-manual numbering when another sheet of the net carries a different number. <sub>`numbering_never_unifies_against_a_manual_or_issued_number`</sub>
+- When joining leaves two automatic numbers on one net, append numbering keeps the one issued first on every sheet, and undo restores both. <sub>`append_unifies_two_automatic_numbers`</sub>
+- A typed number wins over an automatic one when two sheets are joined, and append numbering replaces the automatic one. <sub>`a_typed_number_wins_over_an_automatic_one`</sub>
+- Numbering except typed numbers replaces automatic numbers only, keeps typed and issued numbers, and gives no kept number to another net. <sub>`except_manual_replaces_only_automatic_numbers`</sub>
+- The numbering modes can also be written as new, all and except_manual. <sub>`the_new_mode_names_are_accepted`</sub>
+- A wire without its own number on another sheet of a net shows that number on the drawing, the netlist and the wire list, without the file storing anything new. <sub>`a_number_is_borrowed_from_another_sheet`</sub>
+- A net that only shares a sheet's symbol with another net borrows nothing from a layout comparison copy. <sub>`comparison_sheets_neither_lend_nor_borrow_numbers`</sub>
+- Removing the label that joins two sheets leaves the number on both, reports it, and a new numbering run renumbers only the cut-off part. <sub>`a_split_across_sheets_keeps_the_first_part_and_renumbers_the_other`</sub>
+- A typed number that is split by removing a label is never replaced by append numbering. <sub>`a_split_typed_number_is_left_for_the_user`</sub>
+- Removing a sheet keeps the number of the net on the remaining sheets, and undo brings the removed sheet back with the same number. <sub>`removing_a_sheet_keeps_the_number_on_the_others`</sub>
+- A duplicated sheet starts without wire numbers, shows the number of a net it continues, and takes new numbers for its other nets. <sub>`a_duplicated_sheet_shows_the_continued_number`</sub>
+- A wire added with the same number text on another sheet of a net points at the same number. <sub>`a_written_number_on_another_sheet_joins_the_same_entry`</sub>
+- The state of chosen wire numbers can be changed together, each wire of the net follows, undo restores it, and an unknown id is refused. <sub>`the_state_of_chosen_numbers_can_be_set`</sub>
+- Undo takes back a numbering over two sheets in one step, and undo of adding a label takes the borrowed number away again. <sub>`undo_takes_back_numbering_and_joining_over_sheets`</sub>
+- A wire that arrives without a number, as from a paste, a macro or a drafted sheet, shows the number of the net it continues, and append numbering writes that number on it. <sub>`a_wire_that_arrives_without_a_number_shows_and_then_takes_the_number_of_its_net`</sub>
+- A numbering run tells which numbers that were already there it changed, in every mode, and stays silent when it only added numbers. <sub>`numbering_reports_the_numbers_it_changed`</sub>
+- Numbering one sheet names the other sheets whose wires got a number because a net continues there. <sub>`numbering_one_sheet_names_the_other_sheets_it_wrote_on`</sub>
+- Typing a new number on a wire that shows a number from another sheet changes that number everywhere it is written, also when the net carries a second number. <sub>`editing_a_number_shown_from_another_sheet_changes_that_number`</sub>
+- When all numbers are renumbered, a net with two fixed numbers or two names keeps the one that was issued first, not the one that sorts first as text. <sub>`renumbering_all_prefers_the_number_issued_first`</sub>
+- Numbering that starts at the largest possible start number gives every net its own number. <sub>`numbering_from_the_largest_start_number_ends`</sub>
+- Deleting the sheet or the wire that carries a number leaves the number on the wires that showed it, in the same undo step. <sub>`deleting_the_wire_that_carries_a_number_keeps_it_on_the_wires_that_showed_it`</sub>
+- Deleting a wire writes nothing on the wires that show its number while another wire still carries it, and replacing the wire in one edit writes nothing either. <sub>`a_shown_number_is_written_only_when_its_last_wire_goes`</sub>
+- Removing a sheet that only links two others keeps the number that the other sheets show. <sub>`removing_the_sheet_in_between_keeps_the_shown_number`</sub>
+- Opening a file of an older format names the sheets whose wires without a number now print the number of another sheet, and says nothing when there are none. <sub>`opening_an_older_file_names_the_sheets_that_print_borrowed_numbers`</sub>
+- Searching for a wire number also finds the wires that show it from another wire or sheet. <sub>`searching_finds_a_number_shown_from_another_sheet`</sub>
+- A connection made only by labels placed on two terminals is listed with the number of its net, not with the label name. <sub>`terminals_joined_only_by_labels_are_listed_with_the_number_of_the_net`</sub>
+- Over many generated edits of drawings whose nets run over several sheets, the screen, the drawing, DXF, the netlist, the wire list, the terminal charts, the panel wiring and the check always agree on the number of each wire, and an edit changes no number of a net it does not touch. <sub>`every_output_shows_the_same_number_and_untouched_nets_keep_theirs`</sub>
+
+### numbering_rule
+
+- A project starts with plain sequential numbers from 1. <sub>`a_new_project_numbers_sequentially_from_one`</sub>
+- The sheet and line format writes the sheet number, the zone row and a counter that restarts on each sheet. <sub>`sheet_and_line_restarts_the_counter_on_each_sheet`</sub>
+- Fixed text and a column element are written as given, and the counter is padded with zeros. <sub>`text_and_column_are_written_and_the_counter_is_padded`</sub>
+- Numbering starts at the start number, advances by the step and jumps over excluded numbers and ranges. <sub>`start_step_and_exclusions_are_applied`</sub>
+- A start number given to a run is used instead of the start number of the format. <sub>`a_run_can_override_the_start_number`</sub>
+- When duplicates are forbidden per sheet, two sheets may use the same number. <sub>`per_sheet_uniqueness_lets_sheets_repeat_a_number`</sub>
+- With numbers unique in the project, restarting the counter on each sheet still gives no duplicate. <sub>`project_uniqueness_holds_when_the_counter_restarts`</sub>
+- Saving a format keeps the existing numbers, and undo restores the old format. <sub>`saving_a_format_keeps_numbers_and_can_be_undone`</sub>
+- A format without exactly one counter, with a zero step or start, a wrong digit count, an empty text or a reversed range is refused. <sub>`invalid_formats_are_refused`</sub>
+- The preview lists up to five numbers in the order a run issues them, with the sheet and position, without changing the drawing. <sub>`the_preview_shows_numbers_without_changing_the_drawing`</sub>
+- Verification reports a number on two sheets as a duplicate only when numbers are unique in the project. <sub>`verification_follows_the_uniqueness_scope`</sub>
+- A drawing saved by the previous file format opens with the sequential format and its numbers. <sub>`a_drawing_of_the_previous_format_gets_the_sequential_rule`</sub>
+- With "every wire", the number is printed beside each wire of a net in SVG and DXF instead of once per sheet. <sub>`every_wire_prints_the_number_beside_each_wire`</sub>
+
+### power_symbols
+
+- The three-phase source is drawn in SVG, DXF and KiCad with its mark, and KiCad gives the same symbol and terminals back. <sub>`the_three_phase_source_is_exported`</sub>
+
+### supply_nets
+
+- A run in any mode gives no number to a net that a supply or ground label names, on one sheet or across sheets, while other nets are numbered. <sub>`a_run_gives_no_number_to_a_supply_or_ground_net`</sub>
+- A signal label that continues on another sheet is still numbered, also when it looks a little like a supply name. <sub>`a_signal_label_across_sheets_is_still_numbered`</sub>
+- A net that carries a power rail symbol is a supply net whatever the name on the symbol. <sub>`a_power_mark_makes_a_supply_net`</sub>
+- The drawing, the DXF file and the wire list print the supply name where other nets print the number, without storing a number. <sub>`drawings_and_reports_print_the_supply_name`</sub>
+- A drawing with no wire number at all prints no supply name, so it looks as before until numbers are given. <sub>`an_unnumbered_drawing_prints_no_supply_name`</sub>
+- A number a person typed on a supply net stays through every run and is printed instead of the name. <sub>`a_typed_number_on_a_supply_net_stays_and_is_printed`</sub>
+- A number that an older file carries on a supply net, issued automatically, also stays. <sub>`an_automatic_number_already_on_a_supply_net_stays`</sub>
+- The run "all" replaces typed numbers, including ones that are not digits, and never a fixed one. <sub>`renumber_all_replaces_typed_numbers_and_keeps_fixed_ones`</sub>
+- The run "all" turns every replaced number into an automatic one, also when the new number happens to equal the typed one; a number listed as kept stays manual, and one undo brings the states back. <sub>`renumber_all_makes_a_number_automatic_even_when_its_text_stays`</sub>
+- The run "all" also replaces a typed number on a labelled net that stays on one sheet. <sub>`renumber_all_replaces_a_typed_number_on_a_one_sheet_labelled_net`</sub>
+- A net with a signal label that stays on one sheet gets a number in every mode and scope, whether the whole project, its sheet or its wire is chosen. <sub>`a_one_sheet_signal_label_is_numbered_in_every_mode_and_scope`</sub>
+- Numbering only what has no number leaves the numbers already on labelled nets as they are, in every state. <sub>`append_keeps_existing_numbers_on_labelled_nets`</sub>
+- A supply name is printed on every wire of its net, also behind a terminal jumper, so no wire is left with neither a number nor a name. <sub>`the_supply_name_is_printed_behind_a_terminal_jumper`</sub>
+- A label whose name comes from a power rail symbol on another sheet prints that name on its own sheet too. <sub>`a_label_named_by_a_mark_on_another_sheet_prints_the_name`</sub>
+
+### tutorial_pages
+
+- Drawing with the tables of every tutorial page, by the rules of the drawing tools, gives the finished sample. <sub>`pages_lead_to_the_finished_samples`</sub>
+
+### tutorial_samples
+
+- The stored sample files equal the generator output. <sub>`stored_files_match_generator`</sub>
+- Building a sample twice gives the same bytes. <sub>`generation_is_deterministic`</sub>
+- Every sample can be opened again and keeps the project information for the title block. <sub>`samples_reopen_with_title_block`</sub>
+- The sample folder holds only the generated files. <sub>`sample_folder_holds_only_the_samples`</sub>
+- The drawings are tidy: on the grid, nothing overlaps, no wire runs over a reference or a part number, and the only <sub>`drawings_are_tidy`</sub>
+- What the page cannot set (potentials of the marks and relay terminal numbers) does not change the circuit: without it <sub>`drawings_made_by_hand_give_the_same_results`</sub>
+- Every note is on the 2.5 mm grid, because the pointer snaps to it when a reader places the note from the page. <sub>`notes_are_on_the_grid`</sub>
+- The control power supply PS1 is entered as a DC source of 24 V, as the pages tell the reader. <sub>`control_supplies_are_entered_as_direct_current`</sub>
+- Every lamp of circuit 10 has its rated current, so none of them is left out of the current calculation. <sub>`every_lamp_of_the_conveyor_panel_has_a_rated_current`</sub>
+- Circuit 5: the numbers of the two contactors are fixed, so renumbering the references does not swap them. <sub>`forward_and_reverse_contactors_keep_their_numbers`</sub>
+- Circuit 7: the straight control wires are at least 10 mm long, and at least 12.5 mm beside an interlock contact, so <sub>`star_delta_control_wires_have_room_for_their_notes`</sub>
+- Circuit 1: the AND lamp needs both buttons and the OR lamp needs either button. <sub>`push_button_and_lamp`</sub>
+- Circuit 2: the relay is energized by the start button and released by the stop button. <sub>`self_holding_relay`</sub>
+- Circuit 3: the two sheets share the DC nets, and the DC side after the rectifier is reported as not judged. <sub>`control_power_supply`</sub>
+- Circuit 3: the parts in the main line are joined by straight wires, and the DC rails run level and parallel. <sub>`control_power_supply_wires_run_straight`</sub>
+- Circuit 8: the emergency stop and a broken wire drop the relay, and reset energizes it again. <sub>`emergency_stop_and_reset`</sub>
+- Circuit 4: the start button energizes the contactor, which holds itself, and the stop button or the thermal relay <sub>`direct_on_line_motor_starter`</sub>
+- Circuit 5: either start button runs its direction and the other one cannot energize its contactor while that runs. <sub>`forward_and_reverse_with_interlock`</sub>
+- Circuit 5: whatever is operated, the two main contactors never short two phases together, because each coil goes <sub>`forward_and_reverse_never_close_together`</sub>
+- Circuit 5: the page places the overload lamp before the reverse lamp. With the two contactors fixed, renumbering the <sub>`renumbering_puts_the_lamps_in_drawing_order`</sub>
+- Circuit 6: the instantaneous contact follows the switch at once; the changeover contact moves only when the time has <sub>`on_delay_timer_changes_over_after_the_time`</sub>
+- Circuit 6: the flicker is shown step by step. K2 times while K3 is released; its contacts energize K3 and the lamp; <sub>`flicker_runs_through_its_three_steps`</sub>
+- Circuit 7: the start runs the motor in star, the elapsed time (simulated by operating the timer) changes it to delta, <sub>`star_delta_start`</sub>
+- Circuit 7: whatever is operated, the star and the delta contactor are never energized together. <sub>`star_and_delta_never_close_together`</sub>
+- Circuit 7: the motor is connected U1-W2, V1-U2 and W1-V2 in delta, the star contactor joins U2, V2 and W2, and the <sub>`star_delta_main_circuit_connections`</sub>
+- Circuit 7: the wire list follows the connection order of the nets after the thermal relay. Without the order, the <sub>`star_delta_wire_list_follows_the_connection_order`</sub>
+- Circuit 9: each input goes from the plus bus through its device to the PLC point, each output goes from the plus bus <sub>`plc_inputs_and_outputs`</sub>
+- Circuit 9: the assignment table of the drawing is the table of the two CSV files next to it, and it shows the device <sub>`plc_assignment_table_matches_the_csv_files`</sub>
+- Circuit 10: the netlist, the wire list and the parts list of the conveyor panel, with a 24V control supply. <sub>`conveyor_panel_connections`</sub>
+- Circuit 10: the control supply is taken after the main breaker. The only way from the power source to the input of <sub>`conveyor_control_supply_is_taken_after_the_main_breaker`</sub>
+- Circuit 10: start works only after reset, the conveyor holds itself, and stop, emergency stop and overload stop it. <sub>`conveyor_starts_only_after_reset_and_stops`</sub>
+- Circuit 10: the assignment table equals the two CSV files and shows what is connected to each used point. <sub>`conveyor_assignment_table_matches_the_csv_files`</sub>
+- Circuit 10: every part of the panel and the door is on the layout sheet, no footprints overlap, and only the field <sub>`conveyor_panel_layout_holds_every_panel_part`</sub>
+- Circuit 10: on the layout sheet every part number fits inside its outline, and every balloon stays clear of the <sub>`conveyor_panel_layout_texts_and_balloons_do_not_overlap`</sub>
+
+### wire_follow
+
+- In a star-delta main circuit, the three phase wires of the breaker each turn at their own height when the breaker is moved sideways, so no phase lies on another. <sub>`the_phases_of_a_moved_breaker_turn_at_different_heights`</sub>
+- Whichever part of the sample drawings, the demo or the bundled templates is moved, rotated or mirrored, the connections stay the same, every wire stays horizontal or vertical, no wire comes to lie on a wire of another net, and one undo restores the drawing exactly. Only a part whose pin is dropped on another net on purpose changes the connections. <sub>`transforming_any_part_keeps_connections_and_separates_wires`</sub>
+- Moving two parts together keeps the connections and keeps the wires of different nets apart in the same way. <sub>`moving_two_parts_together_keeps_connections`</sub>
+- Moving a part away and back keeps the connections, and in at least nine of ten cases gives back exactly the wires that were there before; the rest keep a different but equivalent path. <sub>`moving_a_part_back_restores_its_wires`</sub>
+- Moving a part in five small steps keeps the connections and does not pile up bends compared with one large move. <sub>`moving_in_steps_does_not_pile_up_bends`</sub>
+- The sample drawings, the demo and the bundled templates have no wires of different nets lying on each other, so verification does not report any. <sub>`the_sample_drawings_have_no_overlapping_wires`</sub>
+- The screen and the commands (MCP, Link API, the madake command) give following wires the same shape; both are checked against one list of cases. <sub>`the_shared_cases_match`</sub>
+
+### wire_number
+
+- Opening a drawing made before the wire number table keeps every printed number and fixed mark on every wire, including conflicts, supply names used as numbers and unnumbered wires. <sub>`migration_keeps_every_printed_number`</sub>
+- Opening an old drawing whose terminal jumper joins wires numbered 5 and 6 keeps each wire's own number and reports the net with two numbers. <sub>`migration_keeps_both_numbers_across_a_jumper`</sub>
+- A migrated drawing is saved with the table and without per-wire number text, and opening the saved file gives the same drawing. <sub>`a_saved_drawing_holds_numbers_only_in_the_table`</sub>
+- Numbering one wire numbers the whole net, and undo takes the number off the whole net again. <sub>`a_number_belongs_to_the_whole_net`</sub>
+- A number already used on another net is refused unless a duplicate is allowed, and then verification reports it. <sub>`a_number_used_on_another_net_needs_permission`</sub>
+- Cutting a numbered net in two keeps the number on both parts and verification reports one number on two nets. <sub>`a_split_net_keeps_the_number_and_is_reported`</sub>
+- Joining two numbered nets keeps both numbers and verification reports a net with two numbers; deleting one side removes its number from the table, and undo brings it back. <sub>`a_joined_net_keeps_both_numbers_and_is_reported`</sub>
+- A wire without its own number shows the net's number in the wire list and in the labels sent to the canvas. <sub>`an_unnumbered_wire_shows_the_number_of_its_net`</sub>
+- A client that writes the number text straight onto a wire entity gets an entry in the table, and an agent's batch of such writes is one undo step. <sub>`a_number_written_on_a_wire_goes_into_the_table`</sub>
+- Duplicating a sheet copies no wire numbers, and the originals stay. <sub>`a_duplicated_sheet_starts_without_numbers`</sub>
+- Pasting a copy of a numbered wire away from its net keeps the number text on the copy and verification reports it. <sub>`a_pasted_wire_keeps_the_number_and_is_reported`</sub>
+- A file whose wire points at a number that is not in the table is refused with a message, so the number is not lost silently. <sub>`a_file_with_a_missing_number_is_refused`</sub>
+- A number text written by hand on a wire of a saved file is kept, and the other wires of the old number keep theirs. <sub>`a_number_written_by_hand_into_a_file_is_kept`</sub>
+- A table entry with a wrong id inside, spaces around its text or the largest order number still opens, and new numbers can be added. <sub>`a_damaged_table_entry_is_repaired`</sub>
+- Spaces around a number in an old drawing are dropped when it is opened, so saving and opening it again gives the same drawing. <sub>`spaces_around_an_old_number_do_not_change_the_reopened_drawing`</sub>
+- A net that carried two names keeps the same net name after the old drawing is opened. <sub>`migration_keeps_the_name_of_a_net_with_two_names`</sub>
+- A client that does not know the number table can recolour a wire: the number keeps its state, its place in the order and the net name. <sub>`an_older_client_updating_a_wire_keeps_its_number`</sub>
+- A net name copied from the number goes away when a client writes another number on the wire. <sub>`a_name_copied_from_the_number_follows_the_number`</sub>
+- In one batch that adds a wire with a typed number and then numbers the drawing, only the generated number is automatic. <sub>`a_typed_number_stays_manual_in_a_batch_with_a_numbering_run`</sub>
+- Numbering everything again gives a net with two typed numbers, one of them not digits, one new number. <sub>`numbering_everything_replaces_both_typed_numbers_of_a_net`</sub>
+- The command that puts back the number table is only for undo and is refused from outside. <sub>`the_restore_command_is_refused_from_outside`</sub>
+- On a net with two numbers, changing the number shown for a wire without its own changes that number and leaves the other one. <sub>`changing_a_borrowed_number_changes_the_number_that_was_shown`</sub>
+- When one old-style command names two wires of one net with different numbers, each named wire gets the number given for it. <sub>`each_wire_named_in_one_command_gets_its_own_number`</sub>
+- Old and new number commands, wire edits and a deletion in one batch leave the table and the wires in agreement, and one undo restores the drawing. <sub>`a_batch_mixing_old_and_new_commands_stays_consistent`</sub>
+- Shortening a wire and adding the cut-off piece as a copy keeps the number on both pieces as one entry of the table. <sub>`a_trimmed_wire_keeps_its_number_on_both_pieces`</sub>
+- Re-routing the wires or arranging the parts keeps the number, its fixed mark and its single entry in the table, and one undo restores the drawing. <sub>`rerouting_and_arranging_keep_the_number`</sub>
+- Drafting a function sheet from a numbered drawing leaves the numbers already in the open drawing as they are. <sub>`drafting_a_sheet_keeps_the_numbers_of_the_drawing`</sub>
+- The wire list, the terminal chart, the netlist and the labels of the canvas give the same number for a wire that borrows it. <sub>`every_output_shows_the_same_borrowed_number`</sub>
+- In one batch, a number typed on a wire just before counts as used: the same text on another net is refused, and a text that was just replaced is free again. <sub>`a_number_typed_earlier_in_the_batch_counts_as_used`</sub>
+- Over many generated series of wire edits, in batches, refused batches, undo, redo and reverted agent turns, every wire's number agrees with the table, no unused number stays, and the saved file opens as the same drawing. <sub>`the_table_and_the_wires_never_drift_apart`</sub>
+
 
 ## Automation APIs (MCP / REST)
 
@@ -3854,6 +4557,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - In a place_mate list, mates repeating the same reference without poles are numbered 1, 2, 3 in list order, an explicit pole wins, a lone reference gets none, and both halves carry the pole attribute. <sub>`place_mate_list_numbers_the_poles`</sub>
 - place_mate numbering skips poles given explicitly for the same reference and treats a blank pole as none: [X, X pole "1", X] gets poles 2, 1, 3. <sub>`place_mate_numbering_skips_explicit_poles`</sub>
 - connect_cable draws the LTE harness in one call: four board wires to a breakout, one line to the USB plug, cores mapped by pin order; the netlist has four nets, ERC finds no unconnected pin, and one undo removes it all. <sub>`connect_cable_draws_a_breakout_harness_in_one_edit`</sub>
+- connect_cable without a reference does not take a number that a harness on another sheet already uses. <sub>`connect_cable_names_are_free_in_the_whole_project`</sub>
 - connect_cable with labels on the board side draws a labelled wire per core in one edit, answers the label names as the core ends, joins each core to its label net, refuses labels with single or a wrong count, and its description mentions labels. <sub>`connect_cable_labels_end_the_breakout_wires_at_net_labels`</sub>
 - If any cable in the list is wrong, connect_cable names its index and draws none of them; a correct list is drawn in one edit. <sub>`connect_cable_list_is_all_or_nothing`</sub>
 - connect_cable's description tells the agent that cores follow pin order and to use it instead of a fake breakout block. <sub>`connect_cable_is_described_for_the_agent`</sub>
@@ -5038,6 +5742,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - suggests W1 on an empty sheet and continues the W series afterwards <sub>`harness naming`</sub>
 - skips the numbers that cables on the sheet already use <sub>`harness naming`</sub>
 - ignores the references of parts when suggesting the next name <sub>`harness naming`</sub>
+- skips W numbers used by harnesses and cables on other sheets and by cable devices <sub>`names free in the whole drawing`</sub>
 - builds one add_entity command with the auto-suggested name <sub>`harnessAddCommand`</sub>
 - creates nothing for a degenerate rectangle (a plain click) <sub>`harnessAddCommand`</sub>
 
@@ -8202,6 +8907,9 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - offers no transform for a single text <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on parts, net labels and texts together <sub>`edit and view tools of screens 01 and 02`</sub>
 - offers transforms while placing and none while drawing a wire <sub>`edit and view tools of screens 01 and 02`</sub>
+- refuses a mirror that would join two nets and leaves the drawing unchanged <sub>`edit and view tools of screens 01 and 02`</sub>
+- turns a branch away from the wire it left without a refusal <sub>`edit and view tools of screens 01 and 02`</sub>
+- refuses a mirror that joins a wire even when a selected part only swaps its own pins <sub>`edit and view tools of screens 01 and 02`</sub>
 - rotates the selection with its wires as one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - sets one rotation on several parts in one edit <sub>`edit and view tools of screens 01 and 02`</sub>
 - never touches the wires a pin would only pass on its way to the new rotation <sub>`edit and view tools of screens 01 and 02`</sub>
@@ -8409,7 +9117,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 
 ### wireFollowCases
 
-- gives wires the same shape when a part is moved on the screen and through MCP or the madake command <sub>`the same wire shapes on the screen and in commands`</sub>
+- shapes wires and cable lines and refuses joining turns the same way on the screen and through MCP or the madake command <sub>`the same wire shapes on the screen and in commands`</sub>
 
 ### wireLegendPlacement
 

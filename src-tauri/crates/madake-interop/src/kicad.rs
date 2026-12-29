@@ -307,15 +307,10 @@ fn kicad_angle(inst: &madake_base::model::SymbolInstance) -> u16 {
     if inst.mirror { rotation } else { (360 - rotation) % 360 }
 }
 
-/// 同じ部品でも、KiCadのライブラリと本ライブラリでは図形の基準の向きが違うことがある (抵抗器はKiCadでは縦、
-/// 本ライブラリでは横)。ファイルに埋め込まれた定義のピンの位置に合う (回転, ミラー) を返す。
-/// ピンは名前がそろっていれば名前で (ダイオードはピン番号と極の対応が違う)、無ければ番号で対応付ける。
-fn library_orientation(root: &SExpr, sym: &SExpr, lib_id: &str, def: &madake_base::symbol::SymbolDef) -> (u16, bool) {
-    use madake_base::geometry::{rotate_local, Point};
+/// ファイルに埋め込まれた定義のピン: (番号, 名前, 位置)。定義が無ければNone。
+fn library_pins(root: &SExpr, sym: &SExpr, lib_id: &str) -> Option<Vec<(String, String, madake_base::geometry::Point)>> {
     let name = sym.child("lib_name").and_then(|n| n.arg_str(0)).unwrap_or(lib_id);
-    let Some(lib) = root.child("lib_symbols").and_then(|l| l.children("symbol").find(|s| s.arg_str(0) == Some(name))) else {
-        return (0, false);
-    };
+    let lib = root.child("lib_symbols").and_then(|l| l.children("symbol").find(|s| s.arg_str(0) == Some(name)))?;
     let text = |pin: &SExpr, key: &str| match pin.child(key) {
         Some(SExpr::List(items)) => match items.get(1) {
             Some(SExpr::Num(n)) => n.to_string(),
@@ -325,12 +320,38 @@ fn library_orientation(root: &SExpr, sym: &SExpr, lib_id: &str, def: &madake_bas
         _ => String::new(),
     };
     // KiCadのライブラリの座標は上向きが正
-    let theirs: Vec<(String, String, Point)> = lib
+    let pins = lib
         .children("symbol")
         .chain([lib])
         .flat_map(|unit| unit.children("pin"))
-        .filter_map(|pin| read_at(pin).map(|(x, y, _)| (text(pin, "number"), text(pin, "name"), Point::new(x, -y))))
+        .filter_map(|pin| {
+            read_at(pin).map(|(x, y, _)| (text(pin, "number"), text(pin, "name"), madake_base::geometry::Point::new(x, -y)))
+        })
         .collect();
+    Some(pins)
+}
+
+/// 自前の書き出しのシンボルのピンに付いている番号: (シンボルのピン番号, ファイルの番号)。
+/// KiCadで保存し直すとピンの並びは変わり得るので、埋め込まれた定義のピンの位置で対応付ける。
+fn file_numbers(root: &SExpr, sym: &SExpr, lib_id: &str, def: &madake_base::symbol::SymbolDef) -> Vec<(String, String)> {
+    let theirs = library_pins(root, sym, lib_id).unwrap_or_default();
+    def.pins
+        .iter()
+        .filter_map(|p| {
+            let found = theirs.iter().find(|t| madake_base::netlist::same_point(&t.2, &p.at))?;
+            Some((p.number.clone(), found.0.clone()))
+        })
+        .collect()
+}
+
+/// 同じ部品でも、KiCadのライブラリと本ライブラリでは図形の基準の向きが違うことがある (抵抗器はKiCadでは縦、
+/// 本ライブラリでは横)。ファイルに埋め込まれた定義のピンの位置に合う (回転, ミラー) を返す。
+/// ピンは名前がそろっていれば名前で (ダイオードはピン番号と極の対応が違う)、無ければ番号で対応付ける。
+fn library_orientation(root: &SExpr, sym: &SExpr, lib_id: &str, def: &madake_base::symbol::SymbolDef) -> (u16, bool) {
+    use madake_base::geometry::{rotate_local, Point};
+    let Some(theirs) = library_pins(root, sym, lib_id) else {
+        return (0, false);
+    };
     let by_name = def.pins.iter().all(|p| !p.name.is_empty() && theirs.iter().any(|t| t.1 == p.name));
     let pairs: Vec<(Point, Point)> = def
         .pins
@@ -514,6 +535,8 @@ pub fn import_kicad_sch(
         report.texts += 1;
     }
     // シンボル
+    // 自前の書き出しのシンボルの、ピンに書かれた番号
+    let mut file_terminals: std::collections::BTreeMap<Uuid, Vec<(String, String)>> = Default::default();
     let mut skipped: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for sym in root.children("symbol") {
         let Some(lib_id) = sym.child("lib_id").and_then(|l| l.arg_str(0)) else { continue };
@@ -624,12 +647,18 @@ pub fn import_kicad_sch(
         if let Some(unit) = unit.filter(|_| madake_base::relay_xref::relay_role(&symbol_id).is_none()) {
             attrs.insert(madake_base::block::UNIT_ATTR.to_string(), unit.to_string());
         }
+        let entity_id = Uuid::new_v4();
+        if own_id.is_some() && madake_base::device_function::has_terminals(&symbol_id) {
+            if let Some(def) = madake_base::symbol::resolve_symbol(&symbol_id) {
+                file_terminals.insert(entity_id, file_numbers(&root, sym, lib_id, &def));
+            }
+        }
         push(
             &mut sheet,
             Entity::Symbol(SymbolInstance {
                 device: None,
                 function,
-                id: Uuid::new_v4(),
+                id: entity_id,
                 symbol_id,
                 at: Point::new(x, y),
                 rotation,
@@ -656,6 +685,16 @@ pub fn import_kicad_sch(
     keep_shared_units(&mut sheet);
     let mut project = Project::new(project_name);
     project.sheets = vec![sheet];
+    // 読み込んだ後の番号がファイルと違うときだけ、機器表を作ってファイルの番号を残す
+    if !file_terminals.is_empty() {
+        let mut kept = project.clone();
+        madake_base::device_table::normalize(&mut kept);
+        let before = kept.clone();
+        madake_base::device_function::keep_terminals(&mut kept, &file_terminals);
+        if serde_json::to_value(&kept).ok() != serde_json::to_value(&before).ok() {
+            project = kept;
+        }
+    }
     // 取り込まない要素は黙って落とさず、種類と件数を返す (画面とCLIには警告として出る)
     let mut names = Vec::new();
     for (kind, name) in UNSUPPORTED_ITEMS {
@@ -1656,6 +1695,131 @@ mod tests {
             .collect();
         ids.sort();
         assert_eq!(ids, ["relay_coil", "relay_contact_no"]);
+    }
+
+    /// シンボルのある図面の、接点のピンに出る番号 (左から)。
+    fn contact_numbers(project: &madake_base::Project) -> Vec<Vec<String>> {
+        let mut out: Vec<(i64, Vec<String>)> = project.sheets[0]
+            .entities
+            .values()
+            .filter_map(|e| match e {
+                Entity::Symbol(s) if s.symbol_id != "relay_coil" => {
+                    let labels = madake_base::device_function::pin_labels(&project.devices, s).unwrap_or_default();
+                    Some((s.at.x as i64, labels.into_iter().map(|p| p.1).collect()))
+                }
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out.into_iter().map(|p| p.1).collect()
+    }
+
+    fn round_trip(project: &madake_base::Project) -> madake_base::Project {
+        let sheet = &project.sheets[0];
+        let (text, _) = export_project_kicad_sch(project, sheet.id, &defs(sheet)).unwrap();
+        let (read, _) = import_kicad_sch(&text, "p").unwrap();
+        madake_base::command::Engine::new(read).project().clone()
+    }
+
+    /// Exporting only the sheet of the contacts, with the coil on another sheet, and reading it back keeps the terminal numbers such as 13 and 14.
+    /// コイルが別のシートにある接点のシートだけを書き出して読み戻しても、13・14などの端子番号は変わらない。
+    #[test]
+    fn contact_numbers_survive_a_round_trip_without_the_coil() {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(relay_project());
+        let first = engine.project().sheets[0].id;
+        let coil = engine.project().sheets[0].entities[&uuid::Uuid::from_u128(1)].clone();
+        engine.execute(serde_json::from_value(serde_json::json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"})).unwrap()).unwrap();
+        let second = engine.project().sheets[1].id;
+        let mut moved = coil;
+        if let Entity::Symbol(s) = &mut moved {
+            s.id = uuid::Uuid::from_u128(9);
+        }
+        engine.execute(Command::DeleteEntities { sheet_id: first, ids: vec![uuid::Uuid::from_u128(1)] }).unwrap();
+        engine.execute(Command::AddEntity { sheet_id: second, entity: moved }).unwrap();
+        let project = engine.project().clone();
+        assert_eq!(contact_numbers(&project), [["13", "14"]]);
+        assert_eq!(contact_numbers(&round_trip(&project)), [["13", "14"]]);
+    }
+
+    /// Terminal numbers typed by hand for a relay come back unchanged from a KiCad export and import.
+    /// 手で指定したリレーの端子番号は、KiCadへ書き出して読み戻しても変わらない。
+    #[test]
+    fn hand_typed_contact_numbers_survive_a_round_trip() {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(relay_project());
+        let id = *engine.project().devices.keys().next().unwrap();
+        let mut functions = engine.project().devices[&id].functions.clone();
+        for f in &mut functions {
+            if f.terminals == ["13", "14"] {
+                f.terminals = vec!["43".into(), "44".into()];
+            }
+        }
+        engine.execute(Command::SetDeviceFunctions { id, functions }).unwrap();
+        let project = engine.project().clone();
+        assert_eq!(contact_numbers(&project), [["43", "44"]]);
+        assert_eq!(contact_numbers(&round_trip(&project)), [["43", "44"]]);
+    }
+
+    /// A changeover contact keeps which pin is common, NO and NC when the file was saved again by KiCad with the pins listed in another order, and a file without the numbers keeps the numbers of the relay.
+    /// KiCadで保存し直してピンの並びが変わったファイルでも、c接点の共通・a接点・b接点の端子番号は入れ替わらない。番号が空のファイルでは、リレーから決まる番号のままになる。
+    #[test]
+    fn a_changeover_contact_keeps_its_terminals_whatever_the_pin_order() {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(relay_project());
+        let sheet_id = engine.project().sheets[0].id;
+        engine.execute(Command::DeleteEntities { sheet_id, ids: vec![uuid::Uuid::from_u128(2)] }).unwrap();
+        let mut coil = engine.project().sheets[0].entities[&uuid::Uuid::from_u128(1)].clone();
+        if let Entity::Symbol(s) = &mut coil {
+            s.attrs.insert("contact_config".into(), "1CO".into());
+        }
+        engine.execute(Command::UpdateEntity { sheet_id, entity: coil }).unwrap();
+        let contact = serde_json::json!({"kind": "symbol", "id": uuid::Uuid::from_u128(3), "symbol_id": "relay_contact_co", "at": {"x": 80.0, "y": 50.0}, "reference": "K1"});
+        engine.execute(Command::AddEntity { sheet_id, entity: serde_json::from_value(contact).unwrap() }).unwrap();
+        let id = *engine.project().devices.keys().next().unwrap();
+        let mut functions = engine.project().devices[&id].functions.clone();
+        for f in functions.iter_mut().filter(|f| f.terminals.len() == 3) {
+            f.terminals = vec!["21".into(), "24".into(), "22".into()];
+        }
+        engine.execute(Command::SetDeviceFunctions { id, functions }).unwrap();
+        let project = engine.project().clone();
+        assert_eq!(contact_numbers(&project), [["21", "24", "22"]]);
+        let sheet = &project.sheets[0];
+        let (text, _) = export_project_kicad_sch(&project, sheet.id, &defs(sheet)).unwrap();
+        let read = |text: &str| Engine::new(import_kicad_sch(text, "p").unwrap().0).project().clone();
+        // シンボルのピンの行だけを逆の順にする
+        let mut lines: Vec<&str> = text.lines().collect();
+        let first = lines.iter().position(|l| l.starts_with("    (pin \"21\"")).unwrap();
+        lines[first..first + 3].reverse();
+        assert!(lines[first].starts_with("    (pin \"22\""), "{}", lines[first]);
+        assert_eq!(contact_numbers(&read(&lines.join("\n"))), [["21", "24", "22"]]);
+
+        let blank = ["21", "24", "22"].iter().fold(text, |t, n| {
+            t.replace(&format!("(pin \"{n}\""), "(pin \"\"").replace(&format!("(number \"{n}\""), "(number \"\"")
+        });
+        let project = read(&blank);
+        assert_eq!(contact_numbers(&project), [["11", "14", "12"]]);
+        assert!(project.devices.values().flat_map(|d| &d.functions).all(|f| f.terminals.iter().all(|t| !t.is_empty())));
+    }
+
+    /// A contact numbered like the coil of its relay stays a contact after a KiCad export and import.
+    /// リレーのコイルと同じ番号を付けた接点は、KiCadへ書き出して読み戻しても接点のままになる。
+    #[test]
+    fn a_contact_numbered_like_its_coil_stays_a_contact() {
+        use madake_base::command::{Command, Engine};
+        let mut engine = Engine::new(relay_project());
+        let id = *engine.project().devices.keys().next().unwrap();
+        let mut functions = engine.project().devices[&id].functions.clone();
+        for f in &mut functions {
+            f.terminals = vec!["3".into(), "4".into()];
+        }
+        engine.execute(Command::SetDeviceFunctions { id, functions }).unwrap();
+        let project = engine.project().clone();
+        assert_eq!(contact_numbers(&project), [["3", "4"]]);
+        // 読み込むたびにidが変わり、コイルと接点を見る順も変わる
+        for _ in 0..20 {
+            assert_eq!(contact_numbers(&round_trip(&project)), [["3", "4"]]);
+        }
     }
 
     /// Only the endings added for terminal numbers are removed when a file is read; the user's own symbol names stay whole.

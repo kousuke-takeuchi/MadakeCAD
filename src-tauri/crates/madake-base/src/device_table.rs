@@ -417,6 +417,8 @@ struct Table<'a> {
     vacated: BTreeSet<DeviceId>,
     /// この編集で入ったか、指し先が変わったシンボル (同じ機能を求めたら、前からあるシンボルが優先)。
     newcomers: BTreeSet<Loc>,
+    /// この編集で削除した、整え案でないシートのシンボル。
+    deleted: Vec<SymbolInstance>,
 }
 
 impl<'a> Table<'a> {
@@ -432,6 +434,7 @@ impl<'a> Table<'a> {
             links: BTreeMap::new(),
             vacated: BTreeSet::new(),
             newcomers: BTreeSet::new(),
+            deleted: Vec::new(),
         }
     }
 
@@ -513,6 +516,32 @@ impl<'a> Table<'a> {
     fn untag(&mut self, tag: &str, id: DeviceId) {
         if let Some(list) = self.by_tag.get_mut(tag) {
             list.retain(|d| *d != id);
+        }
+    }
+
+    /// 配置の無い機器 (削除した部品の型番だけを残した機器) へ、新しく置くシンボルが入る前に、前の部品に
+    /// 入力した電気特性を消す。新しい部品は自分の値で始まる (元に戻すと、機器ごと元の内容が戻る)。
+    /// リレーの接点はその機器の値を使うので、接点だけを置いたときは残す。同じ編集で削除した同じ部品を
+    /// 置き直すとき (ほかのシートへの移動など) も残す。
+    fn forget_inputs(&mut self, id: DeviceId, members: &[Loc]) {
+        let borrows = members.iter().all(|l| {
+            self.is_variant(*l) || self.defs.class(symbol(self.project, *l)) == ShareClass::Relay { coil: false }
+        });
+        if self.has_real(id) || borrows {
+            return;
+        }
+        if self.project.devices.get(&id).is_none_or(|d| d.electrical.is_empty()) {
+            return;
+        }
+        let moved = members.iter().map(|l| symbol(self.project, *l)).any(|s| {
+            self.deleted.iter().any(|d| d.device == Some(id) && d.symbol_id == s.symbol_id && d.value.trim() == s.value.trim())
+        });
+        if moved {
+            return;
+        }
+        self.touch(id);
+        if let Some(device) = self.project.devices.get_mut(&id) {
+            device.electrical.clear();
         }
     }
 
@@ -1219,6 +1248,7 @@ fn relink(table: &mut Table, changes: &[Change]) {
         let joined = table.find(&tag, &members, &[], near.as_ref()).filter(|id| own.is_none() || table.has_real(*id));
         let inputs = from.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone()).unwrap_or_default();
         if let Some(id) = joined {
+            table.forget_inputs(id, &members);
             members.iter().for_each(|loc| table.link(*loc, Some(id)));
             // 接点は、入った先の機器の値を使う
             let owners: Vec<Loc> =
@@ -1240,7 +1270,14 @@ fn relink(table: &mut Table, changes: &[Change]) {
     for ((incoming, tag, near), members) in arriving {
         let carried = incoming
             .filter(|d| table.tag_matches(*d, &tag) && !table.vacated.contains(d) && table.accepts(*d, &members));
-        match carried.or_else(|| table.find(&tag, &members, &[], near.as_ref())) {
+        let found = carried.or_else(|| {
+            let found = table.find(&tag, &members, &[], near.as_ref());
+            if let Some(id) = found {
+                table.forget_inputs(id, &members);
+            }
+            found
+        });
+        match found {
             Some(id) => members.iter().for_each(|loc| table.link(*loc, Some(id))),
             None => {
                 let source = incoming.and_then(|d| table.project.devices.get(&d)).map(|d| d.electrical.clone());
@@ -1354,6 +1391,7 @@ pub(crate) fn reconcile(
 
     let pending: BTreeSet<EntityId> = changes.iter().map(|c| c.loc.1).collect();
     let mut table = Table::new(project, Defs::new(false), &pending);
+    table.deleted = gone.iter().filter(|(_, variant)| !variant).map(|(s, _)| s.clone()).collect();
     // 値が無くなった・変わった機器、シンボルを削除で失った機器、シンボルを失い得る機器の全部
     let mut value_removed: BTreeSet<DeviceId> = BTreeSet::new();
     let mut deleted_from: BTreeSet<DeviceId> = restored.into_iter().collect();
@@ -1396,8 +1434,17 @@ pub(crate) fn reconcile(
             continue;
         }
         table.touch(id);
+        // ケーブルの図が指す機器は、シンボルが無くても残す ([`crate::cable_device`] が合わせる)
+        let cable = table
+            .project
+            .sheets
+            .iter()
+            .flat_map(|s| s.entities.values())
+            .any(|e| matches!(e, Entity::Cable(c) if c.device == Some(id)));
         if table.occupants.get(&id).is_some_and(|l| !l.is_empty()) {
             table.refresh(id, value_removed.contains(&id));
+        } else if cable {
+            continue;
         } else if removals.contains(&id)
             || !deleted_from.contains(&id)
             || table.project.devices[&id].parts.is_empty()

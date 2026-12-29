@@ -105,6 +105,57 @@ describe("edit and view tools of screens 01 and 02", () => {
     expect(canTransform("wire", sheetOf([part("R1", 0, 0)]), new Set(["R1"]), "rotate")).toBe(false);
   });
 
+  // ja: 回転や反転で接続が変わる場合は、図面を変えずに、警告を表示する
+  it("refuses a mirror that would join two nets and leaves the drawing unchanged", async () => {
+    const { doc, controller } = setup([wire("w1", [200, 100], [260, 100]), wire("w2", [230, 120], [230, 140]), wire("w3", [300, 80], [300, 90])]);
+    const log = vi.spyOn(useUiStore(), "log");
+    doc.selection = new Set(["w2", "w3"]);
+    await controller.transformAction("mirror_y")?.();
+    expect(sent).toHaveLength(0);
+    expect(log).toHaveBeenCalledWith(expect.any(String), "warning");
+  });
+
+  // ja: 枝分かれしていた配線を回転して離すだけなら、警告を出さずに実行する
+  it("turns a branch away from the wire it left without a refusal", async () => {
+    const { doc, controller } = setup([wire("w1", [200, 100], [260, 100]), wire("w2", [230, 100], [230, 120]), { kind: "junction", id: "j", at: { x: 230, y: 100 } }]);
+    doc.selection = new Set(["w2"]);
+    await controller.transformAction("rotate")?.();
+    expect(sent).toHaveLength(1);
+  });
+
+  // ja: 部品の2つのピンが入れ替わるだけのときも、一緒に選んだ配線がほかの接続につながる反転は断る
+  it("refuses a mirror that joins a wire even when a selected part only swaps its own pins", async () => {
+    const { doc, controller } = setup([
+      part("R1", 50, 50), wire("a", [55, 50], [80, 50]), wire("b", [45, 50], [20, 50]),
+      wire("c", [30, 70], [35, 70]), wire("d", [70, 80], [70, 90]), wire("e", [65, 65], [65, 75]),
+    ]);
+    // 範囲の中心は x=50。c の右の端は (65, 70) に移り、縦の配線 e の途中に載る
+    doc.selection = new Set(["R1", "c", "d"]);
+    await controller.transformAction("mirror_x")?.();
+    expect(sent).toHaveLength(0);
+  });
+
+  // ja: 端子台のジャンパか1本線のケーブルの芯で、すでにつながっている配線どうしが重なる反転は断らない
+  it.each(["jumper", "tie", "core"])("allows a mirror that puts together wires already joined by a %s", async (by) => {
+    const block = {
+      ...part("TB", 100, 200), symbol_id: "terminal_block_2p", device: "dev",
+      attrs: by === "jumper" ? { jumpers: "1-2" } : by === "tie" ? { strip_ties: "1=dev:1;2=dev:1" } : {},
+    } as Entity;
+    const run = {
+      kind: "cable", id: "W1", reference: "W1", points: [], run: [{ x: 0, y: 0 }, { x: 5, y: 0 }],
+      cores: [{ core: "1", color: "", wire: null, end_a: { kind: "pin", part: "TB", pin: "1" }, end_b: { kind: "wire", wire: "w2" } }],
+    } as unknown as Entity;
+    const { doc, controller } = setup([
+      block, wire("w1", [95, 200], [40, 200]), wire("w2", [105, 200], [160, 200]),
+      wire("branch", [160, 200], [160, 230]), wire("loose", [40, 200], [40, 260]), ...(by === "core" ? [run] : []),
+    ]);
+    doc.symbols = [resistor, { ...resistor, id: "terminal_block_2p" }];
+    // 選んだ2本の中心は x=100 なので、w1 と w2 の端につながる相手が入れ替わる
+    doc.selection = new Set(["loose", "branch"]);
+    await controller.transformAction("mirror_x")?.();
+    expect(sent).toHaveLength(1);
+  });
+
   // ja: 回転ボタンとRキーは同じ操作で、選んだ部品を90度回し、つながった配線を追従させる1回の編集を送る
   it("rotates the selection with its wires as one edit", async () => {
     const { doc, controller } = setup([part("R1", 50, 50), wire("w1", [55, 50], [70, 50])]);

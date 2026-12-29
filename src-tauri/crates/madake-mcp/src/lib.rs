@@ -2157,7 +2157,10 @@ impl MadakeMcp {
             let mut working = sheet.clone();
             let mut planned = Vec::with_capacity(specs.len());
             for (i, spec) in specs.iter().enumerate() {
-                let plan = plan_cable_run(&engine.project().devices, &working, &defs, spec).map_err(|e| {
+                // 省いた参照記号は、図面全体のハーネスとケーブルで使っていない番号にする
+                let mut spec = spec.clone();
+                spec.reference.get_or_insert_with(|| madake_core::harness::next_free_name(engine.project(), Some(&working)));
+                let plan = plan_cable_run(&engine.project().devices, &working, &defs, &spec).map_err(|e| {
                     let e = if single { e } else { format!("cables[{i}]: {e}。1本も引いていません") };
                     ErrorData::invalid_params(e, None)
                 })?;

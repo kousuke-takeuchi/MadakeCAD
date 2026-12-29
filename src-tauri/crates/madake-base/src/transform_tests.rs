@@ -1376,3 +1376,101 @@ fn a_label_on_a_pin_moves_with_the_part() {
     assert_eq!(p.rigid_ids, [id(1)]);
     assert!(passes(&shape(&wired, &p, 3), 25.0, 20.0));
 }
+
+fn connections(engine: &Engine) -> Vec<Vec<Uuid>> {
+    let sheet = &engine.project().sheets[0];
+    let mut nets: Vec<Vec<Uuid>> = crate::netlist::extract_netlist(sheet, &crate::symbol::sheet_symbol_defs(sheet))
+        .into_iter()
+        .map(|n| n.wire_ids)
+        .collect();
+    nets.iter_mut().for_each(|n| n.sort());
+    nets.sort();
+    nets
+}
+
+/// Turning or flipping a selection is refused when it would join separate nets, and nothing changes.
+/// 選んだものを回転・反転すると別々の接続がつながる場合は、操作を断り、図面を変えない。
+#[test]
+fn turning_a_selection_never_changes_the_net_list() {
+    // 回転: (0,0)-(20,0) は中心 (10,0) で縦になり、下の端が右の配線の途中に載る
+    // 反転: (0,0)-(10,0) は x=15 で折り返すと (30,0)-(20,0) になり、端が縦の配線の途中に載る
+    let cases = [
+        (vec![wire(1, &[(0.0, 0.0), (20.0, 0.0)]), wire(2, &[(0.0, 10.0), (20.0, 10.0)])], rotate(10.0, 0.0)),
+        (vec![wire(1, &[(0.0, 0.0), (10.0, 0.0)]), wire(2, &[(30.0, -5.0), (30.0, 5.0)])], mirror_x(15.0, 0.0)),
+        (vec![wire(1, &[(0.0, 0.0), (0.0, 10.0)]), wire(2, &[(-5.0, 30.0), (5.0, 30.0)])], mirror_y(0.0, 20.0)),
+        // 接続点が別の接続の配線の途中に載る
+        (vec![wire(1, &[(0.0, 0.0), (10.0, 0.0)]), junction(3, 0.0, 0.0), wire(2, &[(30.0, -5.0), (30.0, 5.0)])], mirror_x(15.0, 0.0)),
+    ];
+    for (entities, t) in cases {
+        let ids: Vec<u128> = entities.iter().map(|e| e.id().as_u128()).filter(|&n| n != 2).collect();
+        let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+        let (before, nets) = (snapshot(&engine), connections(&engine));
+        let result = engine.execute(command(sheet, &ids, t, true));
+        let error = result.expect_err(&format!("{t:?}: {nets:?} -> {:?}", connections(&engine))).to_string();
+        assert!(error.contains("接続が変わる"), "{error}");
+        assert_eq!(snapshot(&engine), before);
+        assert_eq!(engine.undo_depth(), 0);
+    }
+}
+
+/// A definition line of a cable follows the terminal strip its wires are on when the strip is moved, so it still crosses every core; one undo restores it.
+/// 端子台を動かすと、その配線にかかるケーブルの定義線が付いてきて、全部の芯を横切ったままになる。元に戻す1回で元の位置に戻る。
+#[test]
+fn a_cable_definition_line_follows_the_moved_terminal_strip() {
+    for (dx, dy) in [(0.0, 30.0), (30.0, 0.0), (0.0, -20.0)] {
+        // 抵抗器のピンは中心から ±7.5mm。右のピンから出る2本の配線を定義線が横切る
+        let entities = vec![
+            sym(1, 20.0, 40.0),
+            sym(2, 20.0, 50.0),
+            wire(3, &[(27.5, 40.0), (100.0, 40.0)]),
+            wire(4, &[(27.5, 50.0), (100.0, 50.0)]),
+        ];
+        let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+        let cable = json!({"id": id(9), "reference": "W1", "core_count": 0, "points": [pt(35.0, 35.0), pt(45.0, 55.0)]});
+        engine.execute(Command::AddCable { sheet_id: sheet, cable: serde_json::from_value(cable).unwrap() }).unwrap();
+        let before = snapshot(&engine);
+        engine.execute(command(sheet, &[1, 2], moved(dx, dy), true)).unwrap();
+        let Entity::Cable(c) = &engine.project().sheets[0].entities[&id(9)] else { panic!() };
+        let crossed = crate::cable::crossed_wires(&engine.project().sheets[0], c.points[0], c.points[1]);
+        assert_eq!(crossed.iter().map(|w| w.0).collect::<Vec<_>>(), [id(3), id(4)], "{dx},{dy}: {:?}", c.points);
+        engine.undo().unwrap().unwrap();
+        assert_eq!(snapshot(&engine), before);
+    }
+}
+
+/// Turning a selection is still refused for a wire end that joins another net when a part in the selection only swaps its own two pins.
+/// 選んだ部品の2つのピンが入れ替わるだけのときも、一緒に選んだ配線の端がほかの接続につながる反転は断る。
+#[test]
+fn a_part_that_swaps_its_pins_does_not_excuse_a_joining_wire() {
+    for follows in [true, false] {
+        // 部品は x=20 で左右が入れ替わる。配線5の端は (35,50) に移り、縦の配線6の途中に載る
+        let entities = vec![
+            sym(1, 20.0, 40.0),
+            wire(3, &[(27.5, 40.0), (60.0, 40.0)]),
+            wire(4, &[(12.5, 40.0), (0.0, 40.0)]),
+            wire(5, &[(0.0, 50.0), (5.0, 50.0)]),
+            wire(6, &[(35.0, 45.0), (35.0, 55.0)]),
+        ];
+        let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+        let ids: &[u128] = if follows { &[1, 5] } else { &[1, 3, 4, 5] };
+        let result = engine.execute(command(sheet, ids, mirror_x(20.0, 40.0), true));
+        assert!(result.is_err_and(|e| e.to_string().contains("接続が変わる")), "{ids:?}: {:?}", connections(&engine));
+    }
+}
+
+/// Turning a wire away from the wire it branched from is allowed, because it joins nothing.
+/// 枝分かれしていた配線を回転して離すだけなら、何もつながらないので実行する。
+#[test]
+fn turning_a_branch_away_from_its_wire_is_allowed() {
+    let entities = vec![
+        wire(1, &[(0.0, 0.0), (20.0, 0.0)]),
+        wire(2, &[(10.0, 0.0), (10.0, 20.0)]),
+        junction(3, 10.0, 0.0),
+    ];
+    let (mut engine, sheet) = engine_with(SheetKind::Schematic, entities);
+    let before = snapshot(&engine);
+    engine.execute(command(sheet, &[2], rotate(10.0, 10.0), true)).unwrap();
+    assert_eq!(connections(&engine), [vec![id(1)], vec![id(2)]]);
+    engine.undo().unwrap().unwrap();
+    assert_eq!(snapshot(&engine), before);
+}

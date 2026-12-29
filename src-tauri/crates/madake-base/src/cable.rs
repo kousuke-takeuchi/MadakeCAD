@@ -200,6 +200,11 @@ fn segment_hit(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
     ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
+/// 定義線 `a-b` が折れ線 `path` を横切るか。
+pub(crate) fn crosses(a: Point, b: Point, path: &[Point]) -> bool {
+    path.windows(2).any(|seg| segment_hit(a, b, seg[0], seg[1]).is_some())
+}
+
 /// 定義線 `a-b` が横切る配線を、`a`に近い順に返す (配線id, 線色)。1本の配線は1回だけ数える。
 pub fn crossed_wires(sheet: &Sheet, a: Point, b: Point) -> Vec<(EntityId, String)> {
     let mut hits: Vec<(f64, EntityId, String)> = Vec::new();

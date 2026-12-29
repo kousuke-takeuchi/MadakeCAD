@@ -7,7 +7,8 @@
 //   - 名前は参照記号と同じ命名規則 (W1, W2 …) で、既存の最大値+1を自動で提案する
 // 図面への反映は必ず Command 経由 (CLAUDE.md「アーキテクチャの絶対原則」)。
 
-import type { Command, Entity, Harness, Point, Sheet, Wire } from "../ipc";
+import type { Command, Entity, Harness, Point, Sheet, Wire, Device } from "../ipc";
+import { nextFreeName } from "./cable";
 
 /** 境界線上の点を「内側」と扱うための許容誤差 (mm)。svg.rs / harness.rs と同じ考え方。 */
 const EPS = 1e-9;
@@ -99,22 +100,22 @@ export function harnessWireCount(sheet: Sheet, harnessId: string): number {
   ).length;
 }
 
-/** 次に使うハーネス名 (このシートのハーネスとケーブルの W番号 の最大+1)。1件も無ければ "W1"。 */
-export function nextHarnessName(sheet: Sheet): string {
-  let max = 0;
-  for (const e of Object.values(sheet.entities)) {
-    const name = e.kind === "harness" ? e.name : e.kind === "cable" ? e.reference : "";
-    const m = /^W(\d+)$/.exec(name ?? "");
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return `${HARNESS_PREFIX}${max + 1}`;
+/** 次に使うハーネス名。ケーブルと番号を分け合い、図面全体で使っていないものにする。`sheets`は図面のほかのシート。 */
+export function nextHarnessName(sheet: Sheet, devices: Record<string, Device> = {}, sheets: Sheet[] = []): string {
+  return nextFreeName([sheet, ...sheets], devices);
 }
 
 /**
  * 矩形ドラッグ → ハーネス追加コマンド。名前は自動採番 (W1, W2 …)。
  * つぶれた矩形 (クリックしただけ) ではnullを返してコマンドを送らない。
  */
-export function harnessAddCommand(sheet: Sheet, a: Point, b: Point): Command | null {
+export function harnessAddCommand(
+  sheet: Sheet,
+  a: Point,
+  b: Point,
+  devices: Record<string, Device> = {},
+  sheets: Sheet[] = [],
+): Command | null {
   if (Math.abs(b.x - a.x) < MIN_SIZE || Math.abs(b.y - a.y) < MIN_SIZE) return null;
   return {
     type: "add_entity",
@@ -123,7 +124,7 @@ export function harnessAddCommand(sheet: Sheet, a: Point, b: Point): Command | n
       kind: "harness",
       id: crypto.randomUUID(),
       points: harnessRectPoints(a, b),
-      name: nextHarnessName(sheet),
+      name: nextHarnessName(sheet, devices, sheets),
       note: "",
     },
   };

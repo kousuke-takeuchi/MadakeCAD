@@ -3512,6 +3512,10 @@ msgid "次の場合は、理由が表示され、図面は変わりません。"
 msgstr "In the following cases, the reason is shown and the drawing does not change."
 
 #: how-to/automation/cli-transform
+msgid "画面の操作と同じく、移動などでケーブルの定義線が芯の配線から外れる場合は、定義線も同じように移動します。移動先で全部の芯を横切らない場合、定義線は移動しません。"
+msgstr "As on the screen, when a move or other transform would take a cable's definition line off its core wires, the definition line moves in the same way. If it would not cross all the cores at the new position, the definition line does not move."
+
+#: how-to/automation/cli-transform
 msgid "移動します。単位はmmです。"
 msgstr "Moves. The unit is mm."
 
@@ -3547,6 +3551,10 @@ msgstr "Move, rotate, and flip parts and shapes"
 #: how-to/automation/cli-transform
 msgid "部品を測っている寸法線を、その部品を含めずに回転する場合。"
 msgstr "A dimension line that measures a part is rotated without including that part."
+
+#: how-to/automation/cli-transform
+msgid "配線を追従させる回転と反転で、接続点や配線の端がほかの配線に重なり、接続が変わる場合。ほかの配線に重ならない位置へ移動してから実行してください。部品のピンが配線やピンに重なる場合は実行され、重なった場所は接続されます。"
+msgstr "A rotation or mirroring with wires following in which a junction or a wire end would land on another wire and change the connections. Move it to a place where it does not overlap other wires, then run it. If a pin of a part lands on a wire or a pin, the command runs and they are connected."
 
 #: how-to/automation/cli-transform how-to/editing/select-move-delete
 msgid "ダクト、盤の外形"
@@ -5575,6 +5583,10 @@ msgid "回転または反転する要素を選択します。"
 msgstr "Select the items to rotate or flip."
 
 #: how-to/editing/select-move-delete
+msgid "回転や反転で接続点や配線の端がほかの配線に重なり、接続が変わる場合は、実行されません。図面は変わらず、ステータスバーに理由が表示されます。ほかの配線やピンに重ならない位置へ移動してから操作してください。シンボルの端子が配線や端子に重なる場合は実行され、重なった場所は接続されます。"
+msgstr "If a rotation or mirror would place a junction or a wire end on another wire and change the connections, it is not performed. The drawing stays unchanged and the status bar shows the reason. Move the selection to a position where it does not overlap other wires or pins, and then try again. If a symbol pin lands on a wire or a pin, the operation is performed and the items are connected there."
+
+#: how-to/editing/select-move-delete
 msgid "図面上のシンボル、配線、図形などを選択して、移動、回転、反転、削除します。"
 msgstr "Select symbols, wires, shapes and other items on the drawing, then move, rotate, flip or delete them."
 
@@ -5638,6 +5650,10 @@ msgstr "Dimension line attached to a panel part"
 #: how-to/editing/select-move-delete
 msgid "矢印キー"
 msgstr "Arrow keys"
+
+#: how-to/editing/select-move-delete
+msgid "移動、回転、反転でケーブルの定義線が芯の配線から外れる場合は、定義線も同じように動きます。動かした先で全部の芯を横切らない場合、定義線は動きません。"
+msgstr "When a move, rotation, or mirror would take a cable's definition line off its core wires, the definition line moves in the same way. If it would not cross all the cores at the new position, the definition line does not move."
 
 #: how-to/editing/select-move-delete
 msgid "移動する"
@@ -8845,6 +8861,10 @@ msgstr "Import a KiCad schematic"
 #: how-to/import/kicad
 msgid "MadakeCADから書き出したシンボル"
 msgstr "Symbols exported from MadakeCAD"
+
+#: how-to/import/kicad
+msgid "MadakeCADから書き出したリレーと電磁接触器の接点は、端子番号（13、14など）も引き継ぎます。"
+msgstr "Contacts of relays and contactors exported from MadakeCAD also keep their terminal numbers (13, 14 and so on)."
 
 #: how-to/import/kicad
 msgid "MadakeCADのシンボル"
@@ -16123,6 +16143,10 @@ msgid "部品の定格を、プロパティの「電気特性」で確認し、�
 msgstr "Check and enter part ratings under **Electrical ratings** in the properties. Verification and simulation use these values."
 
 #: how-to/simulation/electrical
+msgid "部品をすべて削除してから、同じ参照記号で新しい部品を配置した場合、削除した部品に入力した値は引き継ぎません。元に戻すと、入力した値も戻ります。"
+msgstr "If you delete every symbol of a part and then place a new part with the same reference, the values you typed for the deleted part are not carried over. Undo brings the typed values back."
+
+#: how-to/simulation/electrical
 #, python-brace-format
 msgid "電位の指定と一覧の表示の手順は、{doc}`/how-to/wiring/potential`を参照してください。`madake` コマンドの`potential-set`と`potentials`も使えます（{doc}`/reference/cli-commands`）。"
 msgstr "For how to specify potentials and show the list, see {doc}`/how-to/wiring/potential`. You can also use `potential-set` and `potentials` of the `madake` command ({doc}`/reference/cli-commands`)."
@@ -20960,8 +20984,8 @@ msgid "［ハーネス］をクリックします。"
 msgstr "Click **Harness**."
 
 #: how-to/wiring/harness
-msgid "［プロパティ］の［名前］と［備考］を入力します。名前には、同じシートのハーネスとケーブルが使っていない番号が自動で付いています。"
-msgstr "Enter **Name** and **Note** in **Properties**. The name is filled in automatically with a number that no harness or cable on the same sheet uses."
+msgid "［プロパティ］の［名前］と［備考］を入力します。名前には、図面全体のハーネスとケーブルが使っていない番号が自動で付いています。"
+msgstr "Enter the [Name] and [Note] in [Properties]. The name is filled in automatically with a number that no harness or cable in the whole drawing uses."
 
 #: how-to/wiring/harness how-to/wiring/wire-attributes
 #: how-to/wiring/wire-legend how-to/wiring/wire-numbers

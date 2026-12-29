@@ -5,6 +5,7 @@
 // 図面は書き換えず、Engine に流す Command (move_entities / update_entity) の材料を返す。
 // ジャンクションの追加・削除は呼び出し側の役目。座標は用紙mm (左上原点、Y下向き)。
 import { throughPinKey, transformLocal } from "../canvas/dynamicSymbol";
+import { crosses, isCable, isRunCable } from "../canvas/cable";
 import { shapeBounds } from "../canvas/shapes";
 import type { Command, Entity, PinDef, Point, Sheet, SymbolDef, SymbolInstance, Wire } from "../ipc";
 import { assign, Bodies, bodyOf, forks, fromInside, groups, Marks, untangle, ways, type Body, type Lane, type Mark, type Wall } from "./wireLanes";
@@ -611,6 +612,7 @@ export function planTransform(
     plan.changedWires = changedWires.filter((w) => !bent.has(w.id));
   }
 
+  const restingBoxes = resting.map((w) => boxOf(w.points));
   /** 共有された位置から、すでに線を足した配線があるか (足すのは1本だけ)。 */
   const extendedFrom: Point[] = [];
   /**
@@ -622,12 +624,13 @@ export function planTransform(
     const to = transformPoint(end, by);
     if (same(to, end)) return null;
     // 元の配線に乗っていたもの
-    const onIt = [
-      ...fixedMarks,
-      ...restingEnds.filter((e) => e.owner !== w.id).map((e) => e.at),
-    ].filter((q) => onPath(q, path));
+    // 線を囲む矩形の外にあるものは、1区間ずつ調べない
+    const box = boxOf(path);
+    const onIt: Point[] = [];
+    for (const q of fixedMarks) if (inBox(q, box) && onPath(q, path)) onIt.push(q);
+    for (const e of restingEnds) if (e.owner !== w.id && inBox(e.at, box) && onPath(e.at, path)) onIt.push(e.at);
     // 動く端と同じ位置でつながっていれば端を引き剥がさず、元の位置を通ったままピンまで線を足す
-    const through = resting.filter((o) => o.id !== w.id && onPath(end, o.points));
+    const through = resting.filter((o, k) => o.id !== w.id && inBox(end, restingBoxes[k]) && onPath(end, o.points));
     const shared = !isDot(w) && (through.length > 0 || onIt.some((q) => same(q, end)));
     if (shared) {
       // ピンが、ここでつながっている配線 (形の変わらないもの) の上を滑っただけなら、線を足さなくてもつながっている
@@ -703,10 +706,32 @@ export function planTransform(
   });
   attachMiddlePins(resting, movingPins, fixedMarks, joints, walls, marks, bodiesAfter, plan);
   plan.stale = spentDots(ordered, (id) => selected.has(id) || carried.has(id), plan);
+  if ("kind" in t) followCableLines(ordered, t, selected, plan);
   return plan;
 }
 
 type WireEntity = Extract<Entity, { kind: "wire" }>;
+
+/**
+ * 選んでいない定義線ケーブルで、横切っていた芯の配線が定義線から外れるものは、定義線も同じ変形で動かす
+ * (動かした先で全部の芯を横切るときだけ。Rustの`follow_cable_lines`と同じ)。
+ */
+function followCableLines(entities: Entity[], t: Transform, selected: ReadonlySet<string>, plan: TransformPlan): void {
+  const changed = new Map(plan.changedWires.map((w) => [w.id, w.points]));
+  const wires = new Map(entities.flatMap((e) => (e.kind === "wire" ? [[e.id, e.points] as const] : [])));
+  for (const c of entities) {
+    if (!isCable(c) || isRunCable(c) || selected.has(c.id) || c.points.length !== 2) continue;
+    const [a, b] = c.points;
+    const crossed = (c.cores ?? []).flatMap((k) => {
+      const old = k.wire ? wires.get(k.wire) : undefined;
+      return old && crosses(a, b, old) ? [{ id: k.wire!, old }] : [];
+    });
+    const crossesAll = (p: Point, q: Point) => crossed.every(({ id, old }) => crosses(p, q, changed.get(id) ?? old));
+    if (crossesAll(a, b)) continue;
+    const [p, q] = [transformPoint(a, t), transformPoint(b, t)];
+    if (crossesAll(p, q)) plan.updates.push({ ...c, points: [p, q] });
+  }
+}
 
 /** 動く部品の元のピンと、その部品の変換。 */
 interface OldPin {

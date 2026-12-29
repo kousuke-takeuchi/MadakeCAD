@@ -133,17 +133,28 @@ export class Bodies {
   /** 部品の上を通る区間の数。 */
   over(points: Point[]): number {
     let count = 0;
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      const turn = ++this.turn;
-      this.eachCell(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), (key) => {
-        for (const n of this.cells.get(key) ?? []) {
+    for (let i = 1; i < points.length; i++) count += this.over2(points[i - 1], points[i]);
+    return count;
+  }
+
+  /** 区間1つが通る部品の数。 */
+  over2(a: Point, b: Point): number {
+    let count = 0;
+    const turn = ++this.turn;
+    const x1 = Math.floor(Math.max(a.x, b.x) / Bodies.CELL);
+    const y0 = Math.floor(Math.min(a.y, b.y) / Bodies.CELL);
+    const y1 = Math.floor(Math.max(a.y, b.y) / Bodies.CELL);
+    for (let x = Math.floor(Math.min(a.x, b.x) / Bodies.CELL); x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        const cell = this.cells.get(cellKey(x, y));
+        if (cell === undefined) continue;
+        for (let k = 0; k < cell.length; k++) {
+          const n = cell[k];
           if (this.seen[n] === turn) continue;
           this.seen[n] = turn;
           if (crossedBy(this.bodies[n], a, b)) count++;
         }
-      });
+      }
     }
     return count;
   }
@@ -363,27 +374,49 @@ export class Marks {
 
   /** 形が触れてはいけない印に触れる数。 */
   touched(points: Point[], net: number | null, free: Point[]): number {
-    const bad = (m: Mark) => (m.net === null || m.net !== net) && !free.some((f) => same(f, m.at));
     let count = 0;
-    const scan = (list: MarkRow[], c: number, from: number, to: number) => {
-      const lo = Math.min(from, to) - EPS;
-      const hi = Math.max(from, to) + EPS;
-      for (let r = lowerBound(list.length, (n) => list[n].c, c - EPS); r < list.length && list[r].c <= c + EPS; r++) {
-        const { marks } = list[r];
-        for (let k = lowerBound(marks.length, (n) => marks[n].along, lo); k < marks.length && marks[k].along <= hi; k++) {
-          if (bad(marks[k].mark)) count++;
-        }
-      }
-    };
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      if (Math.abs(a.y - b.y) <= EPS) scan(this.rows, a.y, a.x, b.x);
-      else if (Math.abs(a.x - b.x) <= EPS) scan(this.columns, a.x, a.y, b.y);
-      else for (const m of this.all) if (nearLine(m.at, a, b) && bad(m)) count++;
-    }
+    for (let i = 1; i < points.length; i++) count += this.touched2(points[i - 1], points[i], net, free);
     return count;
   }
+
+  /** 区間1つが触れる数。 */
+  touched2(a: Point, b: Point, net: number | null, free: Point[]): number {
+    if (Math.abs(a.y - b.y) <= EPS) return scan(this.rows, a.y, a.x, b.x, net, free);
+    if (Math.abs(a.x - b.x) <= EPS) return scan(this.columns, a.x, a.y, b.y, net, free);
+    let count = 0;
+    for (const m of this.all) if (nearLine(m.at, a, b) && forbidden(m, net, free)) count++;
+    return count;
+  }
+}
+
+function forbidden(m: Mark, net: number | null, free: Point[]): boolean {
+  if (m.net !== null && m.net === net) return false;
+  for (let i = 0; i < free.length; i++) if (same(free[i], m.at)) return false;
+  return true;
+}
+
+/** 1本の直線上の区間に触れてはいけない印の数。 */
+function scan(list: MarkRow[], c: number, from: number, to: number, net: number | null, free: Point[]): number {
+  const lo = Math.min(from, to) - EPS;
+  const hi = Math.max(from, to) + EPS;
+  let count = 0;
+  let r = 0;
+  for (let top = list.length; r < top; ) {
+    const mid = (r + top) >> 1;
+    if (list[mid].c < c - EPS) r = mid + 1;
+    else top = mid;
+  }
+  for (; r < list.length && list[r].c <= c + EPS; r++) {
+    const { marks } = list[r];
+    let k = 0;
+    for (let top = marks.length; k < top; ) {
+      const mid = (k + top) >> 1;
+      if (marks[mid].along < lo) k = mid + 1;
+      else top = mid;
+    }
+    for (; k < marks.length && marks[k].along <= hi; k++) if (forbidden(marks[k].mark, net, free)) count++;
+  }
+  return count;
 }
 
 /** `p`が線分abの上にあるか (両端を含む)。 */
@@ -457,14 +490,6 @@ function rowsOf(segs: Seg[]): Row[] {
   return rows;
 }
 
-/** `c`が`c0`〜`c1`、範囲が`lo`〜`hi`にかかる区間を順に渡す。 */
-function eachNear(rows: Row[], c0: number, c1: number, lo: number, hi: number, visit: (o: Seg) => void): void {
-  for (let i = lowerBound(rows.length, (n) => rows[n].c, c0); i < rows.length && rows[i].c <= c1; i++) {
-    const { segs, longest } = rows[i];
-    for (let k = lowerBound(segs.length, (n) => segs[n].lo, lo - longest); k < segs.length && segs[k].lo <= hi; k++) visit(segs[k]);
-  }
-}
-
 /** 形の決まっている配線。 */
 interface Walls {
   h: Row[];
@@ -472,32 +497,73 @@ interface Walls {
   slant: Slant[];
 }
 
-/** 区間`s`と、向きが同じ区間・直交する区間との関係を数える。`tips`は自分の両端 (端での接触は数えない)。 */
-function compare(s: Seg, horizontal: boolean, tips: Point[], other: Segs | Walls, score: Score): number {
+/** 向きが同じ区間どうしの重なりを数える。 */
+function beside(c: number, lo: number, hi: number, net: number, o: Seg, score: Score): void {
+  const gap = Math.abs(o.c - c);
+  if (gap >= GRID - EPS || Math.min(hi, o.hi) - Math.max(lo, o.lo) <= EPS) return;
+  if (o.net === net) {
+    if (gap <= EPS) score.along++;
+  } else if (gap <= EPS) score.overlap++;
+  else score.tight++;
+}
+
+/** 直交する区間どうしの接触を数える。交差していれば1を返す。 */
+function across(c: number, lo: number, hi: number, net: number, horizontal: boolean, first: Point, last: Point, o: Seg, score: Score): number {
+  if (o.net === net || o.c < lo - EPS || o.c > hi + EPS || c < o.lo - EPS || c > o.hi + EPS) return 0;
+  if (o.c > lo + EPS && o.c < hi - EPS && c > o.lo + EPS && c < o.hi - EPS) return 1;
+  const x = horizontal ? o.c : c;
+  const y = horizontal ? c : o.c;
+  if ((first.x - x) * (first.x - x) + (first.y - y) * (first.y - y) <= EPS * EPS) return 0;
+  if ((last.x - x) * (last.x - x) + (last.y - y) * (last.y - y) <= EPS * EPS) return 0;
+  score.corner++;
+  return 0;
+}
+
+/** `c`が`from`以上になる最初の並び。 */
+function firstRow(rows: Row[], from: number): number {
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid].c < from) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** 始点が`from`以上になる最初の区間。 */
+function firstSeg(segs: Seg[], from: number): number {
+  let lo = 0;
+  let hi = segs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (segs[mid].lo < from) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** 区間と、向きが同じ区間・直交する区間との関係を数える。`first`と`last`は自分の両端 (端での接触は数えない)。 */
+function compare(c: number, lo: number, hi: number, net: number, horizontal: boolean, first: Point, last: Point, other: Segs | Walls, score: Score): number {
   let crossings = 0;
-  const beside = (o: Seg) => {
-    const gap = Math.abs(o.c - s.c);
-    if (gap >= GRID - EPS || Math.min(s.hi, o.hi) - Math.max(s.lo, o.lo) <= EPS) return;
-    if (o.net === s.net) {
-      if (gap <= EPS) score.along++;
-    } else if (gap <= EPS) score.overlap++;
-    else score.tight++;
-  };
-  const across = (o: Seg) => {
-    if (o.net === s.net || o.c < s.lo - EPS || o.c > s.hi + EPS || s.c < o.lo - EPS || s.c > o.hi + EPS) return;
-    if (o.c > s.lo + EPS && o.c < s.hi - EPS && s.c > o.lo + EPS && s.c < o.hi - EPS) {
-      crossings++;
-      return;
-    }
-    const at = horizontal ? { x: o.c, y: s.c } : { x: s.c, y: o.c };
-    if (!tips.some((t) => same(t, at))) score.corner++;
-  };
+  const parallel = horizontal ? other.h : other.v;
+  const square = horizontal ? other.v : other.h;
   if ("min" in other) {
-    for (const o of horizontal ? other.h : other.v) beside(o);
-    for (const o of horizontal ? other.v : other.h) across(o);
-  } else {
-    eachNear(horizontal ? other.h : other.v, s.c - GRID, s.c + GRID, s.lo, s.hi, beside);
-    eachNear(horizontal ? other.v : other.h, s.lo - EPS, s.hi + EPS, s.c - EPS, s.c + EPS, across);
+    for (let i = 0; i < parallel.length; i++) beside(c, lo, hi, net, parallel[i] as Seg, score);
+    for (let i = 0; i < square.length; i++) crossings += across(c, lo, hi, net, horizontal, first, last, square[i] as Seg, score);
+    return crossings;
+  }
+  let rows = parallel as Row[];
+  for (let i = firstRow(rows, c - GRID); i < rows.length && rows[i].c <= c + GRID; i++) {
+    const { segs, longest } = rows[i];
+    for (let k = firstSeg(segs, lo - longest); k < segs.length && segs[k].lo <= hi; k++) beside(c, lo, hi, net, segs[k], score);
+  }
+  rows = square as Row[];
+  for (let i = firstRow(rows, lo - EPS); i < rows.length && rows[i].c <= hi + EPS; i++) {
+    const { segs, longest } = rows[i];
+    for (let k = firstSeg(segs, c - EPS - longest); k < segs.length && segs[k].lo <= c + EPS; k++) {
+      crossings += across(c, lo, hi, net, horizontal, first, last, segs[k], score);
+    }
   }
   return crossings;
 }
@@ -519,17 +585,16 @@ function compareSlant(a: Point, b: Point, c: Point, d: Point, tips: Point[], sco
 }
 
 /** 形と、ほかの配線の区間を比べる。交差の数を返す。 */
-function against(points: Point[], net: number, other: Segs | Walls, score: Score, limit = Infinity): number {
-  const tips = [points[0], points[points.length - 1]];
+function against(points: Point[], net: number, other: Segs | Walls, score: Score, tips = [points[0], points[points.length - 1]]): number {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
     const b = points[i];
     if (same(a, b)) continue;
     if (Math.abs(a.y - b.y) <= EPS) {
-      total += compare({ c: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x), net }, true, tips, other, score);
+      total += compare(a.y, Math.min(a.x, b.x), Math.max(a.x, b.x), net, true, tips[0], tips[1], other, score);
     } else if (Math.abs(a.x - b.x) <= EPS) {
-      total += compare({ c: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y), net }, false, tips, other, score);
+      total += compare(a.x, Math.min(a.y, b.y), Math.max(a.y, b.y), net, false, tips[0], tips[1], other, score);
     } else {
       const { h, v } = "min" in other ? other : { h: other.h.flatMap((r) => r.segs), v: other.v.flatMap((r) => r.segs) };
       for (const o of h) {
@@ -540,7 +605,6 @@ function against(points: Point[], net: number, other: Segs | Walls, score: Score
       }
     }
     for (const o of other.slant) if (o.net !== net) total += compareSlant(a, b, o.a, o.b, tips, score);
-    if (costOf(score) > limit) break;
   }
   return total;
 }
@@ -553,7 +617,10 @@ function retraces(points: Point[]): number {
   let count = 0;
   for (let i = 1; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
-      const [a, b, c, d] = [points[i - 1], points[i], points[j - 1], points[j]];
+      const a = points[i - 1];
+      const b = points[i];
+      const c = points[j - 1];
+      const d = points[j];
       const flat = Math.abs(a.y - b.y) <= EPS && Math.abs(c.y - d.y) <= EPS && Math.abs(a.y - c.y) <= EPS;
       const upright = Math.abs(a.x - b.x) <= EPS && Math.abs(c.x - d.x) <= EPS && Math.abs(a.x - c.x) <= EPS;
       const shared = flat
@@ -717,23 +784,22 @@ function fromMiddle(sorted: number[], middle: number): number[] {
   return out;
 }
 
-function extent(points: Point[]): { min: Point; max: Point } {
-  const min = { ...points[0] };
-  const max = { ...points[0] };
-  for (const p of points) {
-    min.x = Math.min(min.x, p.x);
-    min.y = Math.min(min.y, p.y);
-    max.x = Math.max(max.x, p.x);
-    max.y = Math.max(max.y, p.y);
-  }
-  return { min, max };
-}
-
 const samePath = (a: Point[], b: Point[]) => a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
+
+const NOTHING: Readonly<Score> = Object.freeze(zeroScore());
+
+/**
+ * 区間1つ分の数え上げ。形の良し悪しのうち、区間ごとの和になるもの。1本の形を選ぶ間は、ほかの配線・印・両端が
+ * 変わらないので、同じ区間は1回だけ数えればよい (試す形は同じ区間を何度も通る)。
+ */
+type Cache = Map<number, Map<number, Map<number, Score>>>[];
+
+const newCache = (): Cache => [new Map(), new Map()];
 
 class Field {
   /** これまでに試した形の数。 */
   private tried = 0;
+  private readonly scratch = zeroScore();
 
   constructor(
     private readonly lanes: Lane[],
@@ -744,36 +810,103 @@ class Field {
     private readonly crossed: boolean[][],
   ) {}
 
+  /** 区間`a-b`の数え上げ。`first`と`last`は形の両端。何にも触れない区間は`NOTHING`。 */
+  private segment(i: number, a: Point, b: Point, first: Point, last: Point, placed: (Segs | null)[]): Score {
+    const { net, free } = this.lanes[i];
+    const score = this.scratch;
+    score.along = score.overlap = score.tight = score.corner = score.tangle = 0;
+    const touch = this.marks.touched2(a, b, net, free);
+    const over = this.bodies.over2(a, b);
+    let cross = 0;
+    let tangle = 0;
+    // 向きと範囲は、比べる相手ごとに変わらないので、先に1回だけ求める
+    const dot = same(a, b);
+    const flat = Math.abs(a.y - b.y) <= EPS;
+    const straight = flat || Math.abs(a.x - b.x) <= EPS;
+    const c = flat ? a.y : a.x;
+    const lo = flat ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+    const hi = flat ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+    const tips = straight ? undefined : [first, last];
+    const count = (other: Segs | Walls): number => {
+      if (dot) return 0;
+      if (!straight) return against([a, b], net, other, score, tips);
+      let found = compare(c, lo, hi, net, flat, first, last, other, score);
+      for (let k = 0; k < other.slant.length; k++) {
+        const o = other.slant[k];
+        if (o.net !== net) found += compareSlant(a, b, o.a, o.b, [first, last], score);
+      }
+      return found;
+    };
+    cross = count(this.walls);
+    const x0 = Math.min(a.x, b.x) - GRID;
+    const x1 = Math.max(a.x, b.x) + GRID;
+    const y0 = Math.min(a.y, b.y) - GRID;
+    const y1 = Math.max(a.y, b.y) + GRID;
+    for (let j = 0; j < placed.length; j++) {
+      const other = placed[j];
+      if (!other || j === i || this.lanes[j].net === net) continue;
+      if (other.min.x > x1 || other.max.x < x0 || other.min.y > y1 || other.max.y < y0) continue;
+      if (this.crossed[i][j]) cross += count(other);
+      else tangle += count(other);
+    }
+    if (touch + over + cross + tangle + score.along + score.overlap + score.tight + score.corner + score.tangle === 0) return NOTHING;
+    return { ...score, touch, over, cross, tangle: score.tangle + tangle };
+  }
+
+  private cached(cache: Cache, i: number, a: Point, b: Point, first: Point, last: Point, placed: (Segs | null)[]): Score {
+    const flat = a.y === b.y;
+    // 斜めの線はまれなので、覚えない
+    if (!flat && a.x !== b.x) return this.segment(i, a, b, first, last, placed);
+    const rows = cache[flat ? 0 : 1];
+    const c = flat ? a.y : a.x;
+    const p = flat ? a.x : a.y;
+    const q = flat ? b.x : b.y;
+    const lo = p < q ? p : q;
+    const hi = p < q ? q : p;
+    let row = rows.get(c);
+    if (row === undefined) rows.set(c, (row = new Map()));
+    let starts = row.get(lo);
+    if (starts === undefined) row.set(lo, (starts = new Map()));
+    let found = starts.get(hi);
+    if (found === undefined) starts.set(hi, (found = this.segment(i, a, b, first, last, placed)));
+    return found;
+  }
+
   /**
    * 形の良し悪し。`limit`を渡すと、費用が`limit`を超えると分かった時点で打ち切ってnullを返す
    * (どの項も負にならないので、途中の費用は最後の費用を超えない)。
    */
   score(i: number, points: Point[], placed: (Segs | null)[]): Score;
-  score(i: number, points: Point[], placed: (Segs | null)[], limit: number): Score | null;
-  score(i: number, points: Point[], placed: (Segs | null)[], limit = Infinity): Score | null {
+  score(i: number, points: Point[], placed: (Segs | null)[], limit: number, cache: Cache): Score | null;
+  score(i: number, points: Point[], placed: (Segs | null)[], limit = Infinity, cache?: Cache): Score | null {
     const lane = this.lanes[i];
     const n = points.length;
+    const first = points[0];
+    const last = points[n - 1];
     const score = zeroScore();
     score.bends = n - 2;
     for (let k = 1; k < n; k++) score.length += Math.abs(points[k - 1].x - points[k].x) + Math.abs(points[k - 1].y - points[k].y);
-    if (lane.outward && fromInside(points[n - 2], points[n - 1], lane.outward)) score.inside++;
-    if (lane.farOutward && fromInside(points[1], points[0], lane.farOutward)) score.inside++;
+    if (lane.outward && fromInside(points[n - 2], last, lane.outward)) score.inside++;
+    if (lane.farOutward && fromInside(points[1], first, lane.farOutward)) score.inside++;
     if (costOf(score) > limit) return null;
-    score.touch = this.marks.touched(points, lane.net, lane.free);
-    if (costOf(score) > limit) return null;
-    score.over = Math.max(0, this.bodies.over(points) - lane.overBefore);
     score.retrace = retraces(points);
     if (costOf(score) > limit) return null;
-    score.cross = against(points, lane.net, this.walls, score, limit);
-    if (costOf(score) > limit) return null;
-    const { min, max } = extent(points);
-    for (let j = 0; j < placed.length; j++) {
-      const other = placed[j];
-      if (!other || j === i || this.lanes[j].net === lane.net) continue;
-      if (other.min.x > max.x + GRID || other.max.x < min.x - GRID || other.min.y > max.y + GRID || other.max.y < min.y - GRID) continue;
-      const count = against(points, lane.net, other, score);
-      if (this.crossed[i][j]) score.cross += count;
-      else score.tangle += count;
+    let over = 0;
+    for (let k = 1; k < n; k++) {
+      const a = points[k - 1];
+      const b = points[k];
+      const s = cache ? this.cached(cache, i, a, b, first, last, placed) : this.segment(i, a, b, first, last, placed);
+      over += s.over;
+      // ほとんどの区間は何にも触れない
+      if (s === NOTHING) continue;
+      score.touch += s.touch;
+      score.along += s.along;
+      score.overlap += s.overlap;
+      score.tight += s.tight;
+      score.corner += s.corner;
+      score.cross += s.cross;
+      score.tangle += s.tangle;
+      score.over = Math.max(0, over - lane.overBefore);
       if (costOf(score) > limit) return null;
     }
     return score;
@@ -784,6 +917,7 @@ class Field {
     const lane = this.lanes[i];
     const options = lane.options;
     let best = options[0];
+    const cache = newCache();
     let score = this.score(i, best, placed);
     if (isClean(score) && !pack) return best;
     const body = lane.body;
@@ -792,7 +926,11 @@ class Field {
     const consider = (points: Point[], extra: number) => {
       if (!keepsAll(points, lane.must)) return;
       this.tried++;
-      const s = this.score(i, points, placed, cost - extra + 1e-3);
+      // 長すぎる形と、長さと曲がりだけで今の形に勝てない形は、調べない (下の判定と同じ結果)
+      let length = 0;
+      for (let k = 1; k < points.length; k++) length += Math.abs(points[k - 1].x - points[k].x) + Math.abs(points[k - 1].y - points[k].y);
+      if ((length > longest && score.touch === 0) || (points.length - 2) * 20 + length * 0.1 > cost - extra + 1e-3) return;
+      const s = this.score(i, points, placed, cost - extra + 1e-3, cache);
       if (!s || (s.length > longest && score.touch === 0)) return;
       const c = costOf(s) + extra;
       if (c < cost - 1e-6) [best, score, cost] = [points, s, c];

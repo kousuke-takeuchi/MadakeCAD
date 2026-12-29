@@ -216,16 +216,41 @@ export function shieldEllipse(c: Cable): { center: Point; rx: number; ry: number
   };
 }
 
-/** 次のケーブル参照記号 (このシートのケーブルとハーネス、図面全体のケーブルの W 番号の続き)。 */
-export function nextCableReference(sheet: Sheet, devices: Record<string, Device> = {}): string {
+/**
+ * 図面全体で使っていない次の W 番号 (全シートのハーネスとケーブル、ケーブルの機器の最大+1)。1件も無ければ "W1"。
+ * Rust `next_free_name` と同じ。
+ */
+export function nextFreeName(sheets: Sheet[], devices: Record<string, Device> = {}): string {
   let max = 0;
-  const names = Object.values(sheet.entities).map((e) => (isCable(e) ? e.reference : e.kind === "harness" ? e.name : ""));
+  const names = sheets.flatMap((s) => Object.values(s.entities).map((e) => (isCable(e) ? e.reference : e.kind === "harness" ? e.name : "")));
   names.push(...Object.values(devices).map((d) => (d.kind === "cable" ? d.tag.product : "")));
   for (const name of names) {
     const m = /^W(\d+)$/.exec(name ?? "");
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `${CABLE_PREFIX}${max + 1}`;
+}
+
+/** 次のケーブル参照記号。`sheets`は図面のほかのシート。 */
+export function nextCableReference(sheet: Sheet, devices: Record<string, Device> = {}, sheets: Sheet[] = []): string {
+  return nextFreeName([sheet, ...sheets], devices);
+}
+
+/** 定義線 `a-b` が折れ線 `path` を横切るか (Rust `cable::crosses` と同じ)。 */
+export function crosses(a: Point, b: Point, path: Point[]): boolean {
+  const rx = b.x - a.x;
+  const ry = b.y - a.y;
+  return path.some((d, i) => {
+    if (i === 0) return false;
+    const c = path[i - 1];
+    const sx = d.x - c.x;
+    const sy = d.y - c.y;
+    const denom = rx * sy - ry * sx;
+    if (Math.abs(denom) < 1e-12) return false;
+    const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denom;
+    const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denom;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  });
 }
 
 /**
@@ -237,6 +262,7 @@ export function cableAddCommand(
   a: Point,
   b: Point,
   devices: Record<string, Device> = {},
+  sheets: Sheet[] = [],
 ): Command | null {
   if (Math.hypot(b.x - a.x, b.y - a.y) < MIN_LENGTH) return null;
   return {
@@ -244,7 +270,7 @@ export function cableAddCommand(
     sheet_id: sheet.id,
     cable: {
       id: crypto.randomUUID(),
-      reference: nextCableReference(sheet, devices),
+      reference: nextCableReference(sheet, devices, sheets),
       part_no: "",
       core_count: 0,
       sq: 0,

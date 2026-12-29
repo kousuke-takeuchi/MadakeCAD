@@ -11,7 +11,7 @@
 //! 導線まで全部その束の所属として電線リスト・端子台チャートのハーネス列に載ってしまう。
 
 use crate::geometry::Point;
-use crate::model::{Entity, Harness, Sheet, Wire};
+use crate::model::{Entity, Harness, Project, Sheet, Wire};
 
 /// 境界線上の点を「内側」と扱うための許容誤差 (mm)。
 /// 2.5mmグリッド上の点が浮動小数の誤差で外に落ちるのを防ぐ。
@@ -95,16 +95,25 @@ pub fn wire_count(sheet: &Sheet, harness: &Harness) -> usize {
 /// ハーネス名の接頭辞。参照記号と同じ命名規則 (W1, W2 …)。
 pub const HARNESS_PREFIX: &str = "W";
 
-/// 次に使うハーネス名 (このシートのハーネスとケーブルの W番号 の最大+1)。1件も無ければ "W1"。
-pub fn next_harness_name(sheet: &Sheet) -> String {
-    let max = sheet
-        .entities
+/// 次に使うハーネス名 (図面全体のハーネスとケーブルの W番号 の最大+1)。1件も無ければ "W1"。
+pub fn next_harness_name(project: &Project) -> String {
+    next_free_name(project, None)
+}
+
+/// [`next_harness_name`]に、まだ図面へ入れていない下書きのシート (`working`) の番号も数えたもの。
+pub fn next_free_name(project: &Project, working: Option<&Sheet>) -> String {
+    let drawn = project.sheets.iter().chain(working).flat_map(|s| s.entities.values()).filter_map(|e| match e {
+        Entity::Harness(h) => Some(h.name.as_str()),
+        Entity::Cable(c) => Some(c.reference.as_str()),
+        _ => None,
+    });
+    let devices = project
+        .devices
         .values()
-        .filter_map(|e| match e {
-            Entity::Harness(h) => Some(h.name.as_str()),
-            Entity::Cable(c) => Some(c.reference.as_str()),
-            _ => None,
-        })
+        .filter(|d| d.kind == crate::device::DeviceKind::Cable)
+        .map(|d| d.tag.product.as_str());
+    let max = drawn
+        .chain(devices)
         .filter_map(|name| name.strip_prefix(HARNESS_PREFIX))
         .filter_map(|n| n.parse::<u32>().ok())
         .max()
@@ -238,17 +247,23 @@ mod tests {
         assert_eq!(wire_count(&sheet, &h), 2);
     }
 
+    fn project_of(sheet: Sheet) -> Project {
+        let mut project = Project::new("t");
+        project.sheets = vec![sheet];
+        project
+    }
+
     /// A new harness is named W1 on an empty sheet and takes the next free number after existing ones.
     /// 新しいハーネスの名前は、何も無いシートではW1、既にあるときはその次の番号になる。
     #[test]
     fn the_next_harness_name_continues_the_w_series() {
         let empty = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
-        assert_eq!(next_harness_name(&empty), "W1");
+        assert_eq!(next_harness_name(&project_of(empty)), "W1");
         let sheet = sheet_with(vec![
             Entity::Harness(harness("W1", 0.0, 0.0, 10.0, 10.0)),
             Entity::Harness(harness("W3", 20.0, 0.0, 30.0, 10.0)),
         ]);
-        assert_eq!(next_harness_name(&sheet), "W4");
+        assert_eq!(next_harness_name(&project_of(sheet)), "W4");
     }
 
     /// A new harness does not take a number that a cable on the same sheet already uses.
@@ -257,7 +272,18 @@ mod tests {
     fn the_next_harness_name_skips_cable_references() {
         let mut sheet = Sheet::new("t", PaperSize::A3, Orientation::Landscape);
         crate::cable::test_support::attach_breakout_core(&mut sheet, Uuid::new_v4(), "red", 2.0, "SAMPLE");
-        assert_eq!(next_harness_name(&sheet), "W2");
+        assert_eq!(next_harness_name(&project_of(sheet)), "W2");
+    }
+
+    /// A new harness does not take a number that a harness or a cable on another sheet already uses.
+    /// 新しいハーネスの名前には、ほかのシートのハーネスやケーブルが使っている番号を使わない。
+    #[test]
+    fn the_next_harness_name_is_free_in_the_whole_project() {
+        let mut project = Project::new("t");
+        let mut other = sheet_with(vec![Entity::Harness(harness("W4", 0.0, 0.0, 10.0, 10.0))]);
+        crate::cable::test_support::attach_breakout_core(&mut other, Uuid::new_v4(), "red", 2.0, "SAMPLE");
+        project.sheets.push(other);
+        assert_eq!(next_harness_name(&project), "W5");
     }
 
     /// A rectangle drag produces four corner points regardless of the direction it was dragged in.

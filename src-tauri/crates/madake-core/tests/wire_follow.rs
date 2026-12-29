@@ -371,11 +371,17 @@ fn trimmed(sheet: &Sheet) -> serde_json::Value {
             Entity::Symbol(s) => {
                 let def = defs.get(s)?;
                 let pins: Vec<_> = def.pins.iter().map(|p| serde_json::json!([p.at.x, p.at.y, p.dir, through_pin_key(s, &def, &p.number)])).collect();
-                Some(serde_json::json!({"kind": "symbol", "id": s.id, "at": xy(&s.at), "rotation": s.rotation, "mirror": s.mirror, "pins": pins}))
+                let mut out = serde_json::json!({"kind": "symbol", "id": s.id, "at": xy(&s.at), "rotation": s.rotation, "mirror": s.mirror, "pins": pins});
+                if let Some(jumpers) = s.attrs.get("jumpers") {
+                    out["block"] = serde_json::json!({"symbol_id": s.symbol_id, "jumpers": jumpers});
+                }
+                Some(out)
             }
             Entity::Wire(w) => Some(serde_json::json!({"kind": "wire", "id": w.id, "points": w.points.iter().map(xy).collect::<Vec<_>>()})),
             Entity::Junction(j) => Some(serde_json::json!({"kind": "junction", "id": j.id, "at": xy(&j.at)})),
-            Entity::NetLabel(l) => Some(serde_json::json!({"kind": "net_label", "id": l.id, "at": xy(&l.at)})),
+            Entity::NetLabel(l) => Some(serde_json::json!({"kind": "net_label", "id": l.id, "at": xy(&l.at), "name": l.name})),
+            Entity::Cable(c) if c.is_run() => Some(serde_json::json!({"kind": "run_cable", "id": c.id, "run": c.run.iter().map(xy).collect::<Vec<_>>(), "cores": c.cores.iter().map(|k| serde_json::json!({"end_a": k.end_a, "end_b": k.end_b})).collect::<Vec<_>>()})),
+            Entity::Cable(c) => Some(serde_json::json!({"kind": "cable", "id": c.id, "points": c.points.iter().map(xy).collect::<Vec<_>>(), "cores": c.cores.iter().filter_map(|k| k.wire).collect::<Vec<_>>()})),
             _ => None,
         })
         .collect();
@@ -391,12 +397,120 @@ fn planned(sheet: &Sheet, ids: &[Uuid], t: &Transform) -> serde_json::Value {
     let xy = |p: &Point| serde_json::json!([p.x, p.y].map(|v| (v * 1e6).round() / 1e6 + 0.0));
     let path = |p: &Vec<Point>| p.iter().map(xy).collect::<Vec<_>>();
     let wires: BTreeMap<Uuid, _> = plan.changed_wires.iter().map(|(id, p)| (*id, path(p))).collect();
-    serde_json::json!({
+    let mut out = serde_json::json!({
         "wires": wires,
         "links": plan.links.iter().map(|w| path(&w.points)).collect::<Vec<_>>(),
         "ties": plan.ties.iter().map(xy).collect::<Vec<_>>(),
         "stale": plan.stale,
-    })
+    });
+    // 一緒に動く定義線と、コマンドが断る操作は、あるときだけ書く
+    let cables: BTreeMap<Uuid, _> = plan
+        .updates
+        .iter()
+        .filter_map(|e| if let Entity::Cable(c) = e { Some((c.id, path(&c.points))) } else { None })
+        .collect();
+    if !cables.is_empty() {
+        out["cables"] = serde_json::json!(cables);
+    }
+    let mut project = Project::new("p");
+    project.sheets.push(sheet.clone());
+    let command = Command::TransformEntities { sheet_id: sheet.id, ids: ids.to_vec(), transform: t.clone(), follow_wires: true };
+    if let Err(e) = Engine::new(project).execute(command) {
+        assert!(e.to_string().contains("接続が変わる"), "{e}");
+        out["refused"] = serde_json::json!(true);
+    }
+    out
+}
+
+/// 定義線のある束と、回すと別のネットに重なる配線の図面。それぞれ、確かめる操作を決めておく。
+fn edge_sheets() -> Vec<(&'static str, Sheet, Vec<(Vec<Uuid>, Transform)>)> {
+    let id = |n: u128| Uuid::from_u128(n);
+    let wire = |n: u128, a: (f64, f64), b: (f64, f64)| {
+        serde_json::json!({"kind":"wire","id":id(n),"points":[{"x":a.0,"y":a.1},{"x":b.0,"y":b.1}],"color":"red","sq":0.75})
+    };
+    let part = |n: u128, x: f64, y: f64, reference: &str| {
+        serde_json::json!({"kind":"symbol","id":id(n),"symbol_id":"resistor","at":{"x":x,"y":y},"rotation":0,"mirror":false,"reference":reference})
+    };
+    let sheet = |entities: Vec<serde_json::Value>| {
+        let mut sheet = Sheet::new("s", PaperSize::A3, Orientation::Landscape);
+        sheet.id = id(900);
+        for e in entities {
+            let e: Entity = serde_json::from_value(e).unwrap();
+            sheet.entities.insert(e.id(), e);
+        }
+        sheet
+    };
+    let at = |x: f64, y: f64| Some(Point { x, y });
+    let bundle = sheet(vec![
+        part(1, 100.0, 100.0, "R1"),
+        part(2, 100.0, 110.0, "R2"),
+        wire(10, (107.5, 100.0), (150.0, 100.0)),
+        wire(11, (107.5, 110.0), (150.0, 110.0)),
+        serde_json::json!({"kind":"cable","id":id(20),"reference":"W1","part_no":"","core_count":2,"sq":0.75,
+            "points":[{"x":130.0,"y":95.0},{"x":130.0,"y":115.0}],
+            "cores":[{"core":"1","wire":id(10),"color":"red","signal":""},{"core":"2","wire":id(11),"color":"red","signal":""}]}),
+    ]);
+    let all = vec![id(1), id(2), id(10), id(11)];
+    let bundle_cases = vec![
+        (all.clone(), step(30.0, 0.0)),
+        (all.clone(), step(0.0, 2.5)),
+        (all.clone(), Transform::Rotate { pivot: at(130.0, 105.0) }),
+        (all.clone(), Transform::MirrorX { pivot: at(120.0, 105.0) }),
+        (vec![id(1), id(2)], step(30.0, 0.0)),
+    ];
+    let join = sheet(vec![
+        wire(10, (200.0, 100.0), (260.0, 100.0)),
+        wire(11, (230.0, 120.0), (230.0, 140.0)),
+        part(1, 237.5, 160.0, "R1"),
+    ]);
+    let join_cases = vec![
+        (vec![id(11)], Transform::MirrorY { pivot: at(230.0, 110.0) }),
+        (vec![id(11)], Transform::Rotate { pivot: at(240.0, 110.0) }),
+        (vec![id(11)], Transform::Rotate { pivot: at(200.0, 170.0) }),
+        (vec![id(1)], Transform::MirrorY { pivot: at(230.0, 130.0) }),
+    ];
+    // 反転すると、左右の配線の端につながる枝が入れ替わる。左右がつながっていれば接続は変わらない
+    let swapped = |tied: Vec<serde_json::Value>| {
+        let mut entities = vec![
+            wire(10, (92.5, 200.0), (40.0, 200.0)),
+            wire(11, (107.5, 200.0), (160.0, 200.0)),
+            wire(12, (40.0, 200.0), (40.0, 240.0)),
+            wire(13, (160.0, 200.0), (160.0, 230.0)),
+        ];
+        entities.extend(tied);
+        sheet(entities)
+    };
+    let label = |n: u128, x: f64| serde_json::json!({"kind":"net_label","id":id(n),"at":{"x":x,"y":200.0},"name":"P24"});
+    let core = serde_json::json!({"kind":"cable","id":id(20),"reference":"W1","part_no":"","core_count":1,"sq":0.75,"points":[],
+        "run":[{"x":95.0,"y":220.0},{"x":105.0,"y":220.0}],
+        "cores":[{"core":"1","wire":null,"color":"red","signal":"","end_a":{"kind":"wire","wire":id(10)},"end_b":{"kind":"wire","wire":id(11)}}]});
+    let turn = || vec![(vec![id(12), id(13)], Transform::MirrorX { pivot: at(100.0, 220.0) })];
+    // 端子2の配線は、端子1の高さまで折り曲げて、左右の端を同じ高さにそろえる
+    let block = {
+        let symbol = serde_json::json!({"kind":"symbol","id":id(1),"symbol_id":"terminal_block_2p","at":{"x":100.0,"y":200.0},"rotation":0,"mirror":false,"reference":"TB1","attrs":{"jumpers":"1-2"}});
+        let only = sheet(vec![symbol.clone()]);
+        let symbols = sheet_symbol_defs(&only);
+        let Some(Entity::Symbol(s)) = only.entities.get(&id(1)) else { unreachable!() };
+        let ends = pin_positions(s, &DefIndex::new(&symbols).get(s).unwrap());
+        let end = |no: &str, right: bool| ends.iter().find(|(n, p)| n == no && (p.x > 100.0) == right).unwrap().1;
+        let (a, b) = (end("1", false), end("2", true));
+        sheet(vec![
+            symbol,
+            wire(10, (a.x, a.y), (40.0, a.y)),
+            serde_json::json!({"kind":"wire","id":id(11),"color":"red","sq":0.75,"points":[
+                {"x":b.x,"y":b.y},{"x":130.0,"y":b.y},{"x":130.0,"y":a.y},{"x":160.0,"y":a.y}]}),
+            wire(12, (40.0, a.y), (40.0, 240.0)),
+            wire(13, (160.0, a.y), (160.0, 240.0)),
+        ])
+    };
+    vec![
+        ("bundle", bundle, bundle_cases),
+        ("join", join, join_cases),
+        ("apart", swapped(vec![]), turn()),
+        ("same-label", swapped(vec![label(30, 60.0), label(31, 140.0)]), turn()),
+        ("same-core", swapped(vec![core]), turn()),
+        ("same-jumper", block, turn()),
+    ]
 }
 
 /// 画面側と突き合わせる図面: スターデルタ始動の主回路と、配線の途中にピンが載った小さい図面。
@@ -489,7 +603,21 @@ fn the_shared_cases_match() {
             }
         }
     }
+    for (name, sheet, edits) in edge_sheets() {
+        sheets.insert(name.into(), trimmed(&sheet));
+        for (ids, t) in edits {
+            cases.push(serde_json::json!({"sheet": name, "ids": ids, "transform": t, "plan": planned(&sheet, &ids, &t)}));
+        }
+    }
     assert!(cases.iter().any(|c| !c["plan"]["links"].as_array().unwrap().is_empty()));
+    assert!(cases.iter().any(|c| c["plan"]["refused"] == true));
+    // 枝が入れ替わる反転は、左右の配線がもともとつながっていなければ断り、つながっていれば実行する
+    let refused = |name: &str| cases.iter().any(|c| c["sheet"] == name && c["plan"]["refused"] == true);
+    assert!(refused("apart"));
+    for name in ["same-label", "same-core", "same-jumper"] {
+        assert!(!refused(name), "{name}");
+    }
+    assert!(cases.iter().any(|c| c["plan"]["cables"].is_object()));
     let current = serde_json::json!({"sheets": sheets, "cases": cases});
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wire_follow_cases.json");
     // 規則を変えたときは、MADAKE_WRITE_CASES=1 を付けて実行すると一覧を書き直す (画面側も同じ結果にすること)

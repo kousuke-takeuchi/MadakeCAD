@@ -29,14 +29,20 @@ ROOT = Path(__file__).resolve().parent.parent
 # (glob, section key). Order defines document order.
 RUST_SOURCES = [
     ("src-tauri/crates/madake-base/src/*.rs", "core"),
+    ("src-tauri/crates/madake-base/tests/*.rs", "core"),
     ("src-tauri/crates/madake-layout/src/*.rs", "core"),
+    ("src-tauri/crates/madake-layout/tests/*.rs", "core"),
     ("src-tauri/crates/madake-interop/src/*.rs", "core"),
+    ("src-tauri/crates/madake-interop/tests/*.rs", "core"),
     ("src-tauri/crates/madake-output/src/*.rs", "core"),
+    ("src-tauri/crates/madake-output/tests/*.rs", "core"),
     ("src-tauri/crates/madake-core/src/*.rs", "core"),
+    ("src-tauri/crates/madake-core/tests/*.rs", "core"),
     ("src-tauri/crates/madake-mcp/tests/*.rs", "api"),
     ("src-tauri/crates/madake-agent/tests/*.rs", "agent"),
     ("src-tauri/crates/madake-agent/src/*.rs", "agent"),
     ("src-tauri/crates/madake-cli/src/*.rs", "cli"),
+    ("src-tauri/crates/madake-cli/tests/*.rs", "cli"),
 ]
 TS_SOURCES = [("src/**/*.test.ts", "frontend")]
 PY_SOURCES = [("freecad-addon/tests/test_*.py", "freecad")]

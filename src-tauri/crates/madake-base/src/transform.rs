@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::geometry::{rotate_local, Point};
-use crate::model::{DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
+use crate::model::{Cable, DimAnchor, DimAxis, Entity, EntityId, Junction, ShapeKind, Sheet, SymbolInstance, Wire, WirePart};
 use crate::netlist::transform_local;
 use crate::symbol::{through_pin_key, PinDef, PinDir, SymbolDef};
 use crate::wire_lanes::{self, Body, Lane, Mark, Marks, Wall};
@@ -1038,7 +1038,99 @@ pub fn plan_transform<'a>(
     let resting: Vec<EntityId> = wires.iter().map(|w| w.id).filter(|id| !carried.contains(id)).collect();
     attach_middle_pins(sheet, &resting, &moving_pins, &fixed_marks, &joints, walls, &marks, &bodies.1, &mut plan);
     plan.stale = spent_dots(sheet, &selected, &carried, &plan);
+    follow_cable_lines(sheet, &t, &selected, &mut plan);
     Ok(plan)
+}
+
+/// 選んでいない定義線ケーブルで、横切っていた芯の配線が定義線から外れるものは、定義線も同じ変形で動かす
+/// (動かした先で全部の芯を横切るときだけ。そうでなければそのままにする)。
+fn follow_cable_lines(sheet: &Sheet, t: &Transform, selected: &BTreeSet<EntityId>, plan: &mut TransformPlan) {
+    let changed: HashMap<EntityId, &[Point]> =
+        plan.changed_wires.iter().map(|(id, p)| (*id, p.as_slice())).collect();
+    let mut lines = Vec::new();
+    for (id, e) in &sheet.entities {
+        let Entity::Cable(c) = e else { continue };
+        let [a, b] = c.points[..] else { continue };
+        if c.is_run() || selected.contains(id) {
+            continue;
+        }
+        let crossed: Vec<(EntityId, &[Point])> = c
+            .cores
+            .iter()
+            .filter_map(|k| match sheet.entities.get(&k.wire?) {
+                Some(Entity::Wire(w)) if crate::cable::crosses(a, b, &w.points) => Some((w.id, w.points.as_slice())),
+                _ => None,
+            })
+            .collect();
+        let crosses_all = |a: Point, b: Point| {
+            crossed.iter().all(|&(w, old)| crate::cable::crosses(a, b, changed.get(&w).copied().unwrap_or(old)))
+        };
+        if crosses_all(a, b) {
+            continue;
+        }
+        let (a, b) = (transform_point(a, t), transform_point(b, t));
+        if crosses_all(a, b) {
+            lines.push(Entity::Cable(Cable { points: vec![a, b], ..c.clone() }));
+        }
+    }
+    plan.updates.extend(lines);
+}
+
+/// ネットに入っているもの: 部品のピン (とポートの接点)、配線、ネットラベル。
+type NetItems = BTreeSet<(EntityId, String)>;
+
+/// シートのネットごとの中身。`wires` に無い配線は数えない。
+fn net_items(sheet: &Sheet, defs: &[SymbolDef], wires: &HashSet<EntityId>) -> Vec<NetItems> {
+    crate::netlist::sheet_netlist(sheet, defs, true)
+        .named()
+        .map(|(net, names)| {
+            let pins = net.pins.iter().map(|p| (p.entity_id, format!("{}\0{}", p.pin, p.contact.as_deref().unwrap_or_default())));
+            let drawn = net.wire_ids.iter().filter(|id| wires.contains(id)).map(|&id| (id, String::new()));
+            let labels = names.label_ids.iter().map(|&id| (id, "\0label".to_string()));
+            pins.chain(drawn).chain(labels).collect()
+        })
+        .collect()
+}
+
+/// 動かした部品のピンが、編集前は別のネットだったピンや配線の上に落ちたか (部品を重ねてつなぐ操作)。
+/// 一緒に動いた配線の、動く前の位置は数えない。
+fn pin_lands(before: &Sheet, after: &Sheet, defs: &[SymbolDef], moved: &[EntityId]) -> bool {
+    let nets = crate::netlist::extract_netlist(before, defs);
+    let by_id = crate::symbol::DefIndex::new(defs);
+    let pins = |sheet: &Sheet, inside: bool| -> Vec<(EntityId, String, Point)> {
+        sheet
+            .entities
+            .values()
+            .filter_map(|e| if let Entity::Symbol(s) = e { Some(s) } else { None })
+            .filter(|s| moved.contains(&s.id) == inside)
+            .filter_map(|s| by_id.get(s).map(|def| (s.id, crate::netlist::pin_positions(s, &def))))
+            .flat_map(|(id, pins)| pins.into_iter().map(move |(no, at)| (id, no, at)))
+            .collect()
+    };
+    let others = pins(before, false);
+    let has = |net: &crate::netlist::Net, id: EntityId, no: &str| net.pins.iter().any(|p| p.entity_id == id && p.pin == no);
+    pins(after, true).iter().any(|(id, no, p)| {
+        others.iter().any(|(other, q_no, q)| same(*p, *q) && !nets.iter().any(|n| has(n, *id, no) && has(n, *other, q_no)))
+            || before.entities.values().any(|e| {
+                let (Entity::Wire(w), Some(Entity::Wire(now))) = (e, after.entities.get(&e.id())) else { return false };
+                w.points.len() >= 2
+                    && on_path(*p, &w.points)
+                    && on_path(*p, &now.points)
+                    && !nets.iter().any(|n| has(n, *id, no) && n.wire_ids.contains(&w.id))
+            })
+    })
+}
+
+/// 編集で、別々だったネットがつながるか (離れるだけなら`false`。足した配線と消した配線は比べない)。
+fn joins_nets(before: &Sheet, after: &Sheet, defs: &[SymbolDef]) -> bool {
+    let wires: HashSet<EntityId> = before
+        .entities
+        .iter()
+        .filter(|(id, e)| matches!(e, Entity::Wire(_)) && after.entities.contains_key(id))
+        .map(|(&id, _)| id)
+        .collect();
+    let old = net_items(before, defs, &wires);
+    net_items(after, defs, &wires).iter().any(|now| now.len() >= 2 && !old.iter().any(|net| now.is_subset(net)))
 }
 
 /// 編集前の図面のつながりと、編集後の配線の位置。
@@ -1496,6 +1588,18 @@ pub fn transform_commands(
         let entity = Entity::Junction(Junction { id, at });
         after.entities.insert(id, entity.clone());
         commands.push(Command::AddEntity { sheet_id, entity });
+    }
+    // 回転と反転で、接続点や配線の端がほかのネットに重なってつながる場合は断る (離れるだけなら断らない)。部品のピンを重ねるのは
+    // つなぐ操作。平行移動は、配線の端をほかの配線へ重ねてつなぐ操作にも使う
+    if follow
+        && !matches!(t, Transform::Translate { .. })
+        && joins_nets(sheet, &after, &symbols)
+        && !pin_lands(sheet, &after, &symbols, ids)
+    {
+        let verb = if matches!(t, Transform::Rotate { .. }) { "回転" } else { "反転" };
+        return Err(CoreError::InvalidCommand(format!(
+            "{verb}すると接続が変わるため、{verb}できません。ほかの配線やピンに重ならないように、位置を移動してから操作してください"
+        )));
     }
     Ok(commands)
 }
