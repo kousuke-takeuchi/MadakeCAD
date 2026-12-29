@@ -9,6 +9,7 @@ import { useDocumentStore } from "../stores/document";
 import { useSimulationStore } from "../stores/simulation";
 import { electricalSettingsOpener } from "./electricalSettingsDialog";
 import { dropRows, sheetOfEntity, viewSheets } from "./simPanel";
+import { simulationFailure } from "./solveBand";
 
 const props = defineProps<{ loads: LoadDrop[]; sheetColumn: boolean }>();
 
@@ -18,6 +19,10 @@ const { t, te } = useI18n();
 const controller = inject<EditorController>("controller")!;
 const openSettings = electricalSettingsOpener();
 
+/** 電圧降下を受け取れなかった理由 (帯と同じ読める文。計算プログラムの出力は「詳細」)。 */
+const failure = computed(() => (sim.dropsError ? simulationFailure(sim.dropsError) : null));
+const showDetail = ref(false);
+watch(failure, () => (showDetail.value = false));
 const toggled = ref(new Set<string>());
 watch(() => sim.result, () => (toggled.value = new Set()));
 function toggle(reason: string) {
@@ -64,7 +69,13 @@ function pick(l: LoadDrop, sheet: Sheet | undefined) {
       <button class="link" @click="openSettings()">{{ t("simulation.drops.settings") }}</button>
     </div>
     <div v-if="sim.drops" class="limit" :class="{ warn: ignored }">{{ t("simulation.drops.basis") }}</div>
-    <div v-if="sim.dropsError" class="empty">{{ sim.dropsError }}</div>
+    <template v-if="failure">
+      <div class="empty">
+        {{ failure.textKey ? t(failure.textKey) : failure.text }}
+        <button v-if="failure.detail" class="link" :aria-expanded="showDetail" @click="showDetail = !showDetail">{{ t("verification.detail") }}</button>
+      </div>
+      <div v-if="showDetail && failure.detail" class="empty raw">{{ failure.detail }}</div>
+    </template>
     <div v-else-if="!sim.drops" class="empty">{{ t(sim.stale ? "simulation.band.staleText" : "simulation.drops.loading") }}</div>
     <div v-else-if="!loads.length" class="empty">{{ t("simulation.drops.none") }}</div>
     <table v-else class="tbl">
@@ -133,3 +144,6 @@ function pick(l: LoadDrop, sheet: Sheet | undefined) {
 </template>
 
 <style scoped src="./simTable.css"></style>
+<style scoped>
+.raw { font-family: var(--mono-font); white-space: pre-wrap; }
+</style>
