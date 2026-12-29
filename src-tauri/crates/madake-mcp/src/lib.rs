@@ -542,6 +542,7 @@ impl SharedDoc {
         sheet_id: Uuid,
         count: usize,
         origin: EditOrigin,
+        lang: Lang,
     ) -> Result<(Patch, madake_core::variants::VariantRun), String> {
         let (patch, run) = self.edit_with(|engine| {
             let (commands, run) = {
@@ -549,7 +550,7 @@ impl SharedDoc {
                 let sheet = project
                     .sheet(sheet_id)
                     .ok_or_else(|| format!("sheet not found: {sheet_id}"))?;
-                let (mut commands, run) = madake_core::variants::start_commands(sheet, count, project.sheets.len())?;
+                let (mut commands, run) = madake_core::variants::start_commands_in(sheet, count, project.sheets.len(), lang)?;
                 // 同じシートの案がすでにあるときは、案の名前に番号を付ける
                 for command in &mut commands {
                     if let Command::RestoreSheet { sheet, .. } = command {

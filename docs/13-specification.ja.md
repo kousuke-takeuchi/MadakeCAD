@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7331仕様項目**。
+全6領域・**7332仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -2615,6 +2615,7 @@
 - 案の複製は用紙・表題欄・改訂欄・シート種別・注記文字高と全エンティティを元のまま持ち、シートidとエンティティidだけ新しく、名前にラベルが付き、どのシートの複製かの印が付き、元id→新idの対応表が全要素分できる。 <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
 - 複製の引き出し線つき注記は「複製側の対象」を指すので、複製だけで成り立つ正しいシートになる。対象は複製の中に実在し、シートの外を指す参照は残らず、図面検証も引き出し線の対象欠落を出さない。 <sub>`duplicate_repoints_leader_lines_inside_the_copy`</sub>
 - 案の複製がある間も、元シートと各案のシート間クロスリファレンス住所 (`/2.B3`) は増えない。複製は「同じ参照記号を持つ別シート」として数えないため。 <sub>`variant_copies_do_not_grow_cross_reference_addresses`</sub>
+- 英語で開始した案のシートは「Variant A」「Variant B」という名前になり、日本語では「案A」「案B」になります。 <sub>`variant_sheets_are_named_in_the_language_of_the_start`</sub>
 - N案で開始すると既存シートの後ろへ入るRestoreSheetがN個でき、案ごとにラベルと対応表が付く。1〜4以外の数は拒否される。 <sub>`start_builds_one_restore_sheet_per_variant`</sub>
 - 採用すると、動かした要素は元idのまま更新、案で消えた要素は削除、案で増えた要素は新idで追加、変わらない要素は触らず、最後に全ての案シートが消える。 <sub>`adopt_maps_changes_back_to_original_ids`</sub>
 - 何も変わっていない案を採用すると、案シートを消すだけになる。引き出し線つき注記は複製側と元で対象idが違っても「変わっていない」と見なす。 <sub>`adopting_an_unchanged_variant_only_removes_sheets`</sub>

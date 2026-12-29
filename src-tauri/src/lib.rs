@@ -246,10 +246,11 @@ fn start_variants(
     state: State<AppState>,
     sheet_id: madake_core::SheetId,
     count: usize,
+    lang: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let (patch, run) = state
         .doc
-        .start_variants(sheet_id, count, madake_core::EditOrigin::User)?;
+        .start_variants(sheet_id, count, madake_core::EditOrigin::User, Lang::from_opt(lang.as_deref()))?;
     Ok(serde_json::json!({ "patch": patch, "run": run }))
 }
 

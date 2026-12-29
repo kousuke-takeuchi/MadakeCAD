@@ -2370,7 +2370,7 @@ const tauriIpc: Ipc = {
   newProject: (name: string) => invoke<Patch>("new_project", { name }),
   getTidyMetrics: (sheetId) => invoke<TidyMetrics>("get_tidy_metrics", { sheetId }),
   startVariants: (sheetId, count) =>
-    invoke<{ patch: Patch; run: VariantRun }>("start_variants", { sheetId, count }),
+    invoke<{ patch: Patch; run: VariantRun }>("start_variants", { sheetId, count, lang: lang() }),
   finishVariants: (run, chosenSheetId) =>
     invoke<Patch>("finish_variants", { run, chosenSheetId }),
   listTemplates: () => invoke<TemplateList>("list_templates"),
@@ -2575,7 +2575,7 @@ const httpIpc: Ipc = {
   startVariants: (sheetId, count) =>
     http<{ patch: Patch; run: VariantRun }>("/variants/start", {
       method: "POST",
-      body: JSON.stringify({ sheet_id: sheetId, count }),
+      body: JSON.stringify({ sheet_id: sheetId, count, lang: lang() }),
     }),
   finishVariants: (run, chosenSheetId) =>
     http<Patch>("/variants/finish", {

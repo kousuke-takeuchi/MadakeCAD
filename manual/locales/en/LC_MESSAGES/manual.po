@@ -1817,6 +1817,10 @@ msgid "表示中のシートが案の数だけ複製され、「シート名 · 
 msgstr "The shown sheet is duplicated once per variant, and the copies are added with names such as \"Sheet name · Variant A\" (シート名 · 案A). **Tidy variants** appears at the bottom of the screen. A separate conversation runs for each variant at the same time."
 
 #: how-to/agent/variants
+msgid "表示言語が日本語以外の場合、追加するシートは「シート名 · Variant A」のような名前になります。名前は追加した時点の言語で決まります。"
+msgstr "When the display language is not Japanese, the added sheets have names like \"Sheet name · Variant A\". The name is set in the language in use when the sheet is added."
+
+#: how-to/agent/variants
 msgid "複数の整え案を比較して採用する"
 msgstr "Compare several tidy variants and adopt one"
 

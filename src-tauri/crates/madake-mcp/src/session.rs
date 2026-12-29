@@ -449,7 +449,7 @@ mod tests {
         let doc = SharedDoc::new(Engine::new(Project::new("p")));
         let sheet_id = doc.snapshot().project.sheets[0].id;
         for _ in 0..2 {
-            doc.start_variants(sheet_id, 1, madake_core::command::EditOrigin::User).unwrap();
+            doc.start_variants(sheet_id, 1, madake_core::command::EditOrigin::User, madake_core::Lang::Ja).unwrap();
         }
         let names: Vec<String> = doc.snapshot().project.sheets.iter().map(|s| s.name.clone()).collect();
         assert_eq!(names, ["Sheet1", "Sheet1 · 案A", "Sheet1 · 案A (2)"]);

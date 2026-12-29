@@ -771,6 +771,9 @@ async fn post_import_dxf(
 struct VariantsStartBody {
     sheet_id: Uuid,
     count: usize,
+    /// 案のシートの名前の言語。`ja` は日本語、ほかの値は英語。省略は日本語。
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 /// 整えバリアントの開始: シートを`count`枚複製する (1回の編集)。案の情報を返す。
@@ -779,7 +782,7 @@ async fn post_variants_start(
     Json(body): Json<VariantsStartBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (patch, run) = doc
-        .start_variants(body.sheet_id, body.count, doc.mcp_origin())
+        .start_variants(body.sheet_id, body.count, doc.mcp_origin(), Lang::from_opt(body.lang.as_deref()))
         .map_err(bad_request)?;
     Ok(Json(serde_json::json!({ "patch": patch, "run": run })))
 }

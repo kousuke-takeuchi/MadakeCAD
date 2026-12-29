@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7331 specification clauses** across 6 areas.
+**7332 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -2615,6 +2615,7 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - A variant copy keeps the paper, title block, revision rows, sheet kind and note height of the original and every entity, with a new sheet id, new entity ids, the label in its name, a mark saying which sheet it copies, and a complete old-to-new id map. <sub>`duplicate_keeps_content_with_fresh_ids_and_a_full_map`</sub>
 - A leader note in the copy points at the copy of its target, so the copy is a valid sheet on its own: the target exists, nothing points outside the sheet, and the project's own verification finds no missing leader target. <sub>`duplicate_repoints_leader_lines_inside_the_copy`</sub>
 - While variant copies exist, the cross-reference addresses (`/2.B3`) of neither the original nor the copies change, because the copies do not count as another sheet carrying the same reference. <sub>`variant_copies_do_not_grow_cross_reference_addresses`</sub>
+- A run started in English names its sheets "Variant A", "Variant B", and the same run in Japanese names them 案A, 案B. <sub>`variant_sheets_are_named_in_the_language_of_the_start`</sub>
 - Starting a run with N variants yields N RestoreSheet commands appended after the existing sheets, each with its own label and id map; N outside 1..=4 is rejected. <sub>`start_builds_one_restore_sheet_per_variant`</sub>
 - Adopting a variant writes moved entities back under their original ids, deletes what the variant removed, adds what it created with fresh ids, leaves untouched entities alone, and finally removes every variant sheet. <sub>`adopt_maps_changes_back_to_original_ids`</sub>
 - Adopting an unchanged variant only removes the variant sheets: the leader note counts as unchanged although its target id differs between the copy and the original. <sub>`adopting_an_unchanged_variant_only_removes_sheets`</sub>
