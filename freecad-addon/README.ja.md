@@ -26,7 +26,7 @@ FreeCADのAddon Managerへの登録はOSS公開(M6)のときに行う。
 
 1. MadakeCADを起動する(起動中はLink APIが生きている)。
 2. FreeCADでワークベンチ**MadakeCAD Link**を選ぶ。パネルが右側にドッキングする。
-3. ポート(既定9310)を設定して**Connect**。状態行にプロジェクト名・revision・要素数が出て、表に選択中シートのネット(ネット名・線番・ラベル・`K1:A1, TB1:3`形式のピン・配線本数)が並ぶ。
+3. ポート(既定9310)を設定して**Connect**。状態行にプロジェクト名・revision・要素数が出て、表に選択中シートのネット(ネット名・線番・ラベル・`K1:A1, TB1:3`形式のピン・配線本数)が並ぶ。操作の結果は概要の下に表示し、次の操作、**Refresh**、**Connect**まで残る。
 4. **Follow live**(既定ON)でMadakeCADのイベントストリームを購読し、表示中シートが変わると再読込する。**Refresh**で手動再読込。
 5. **Parts**タブ(M5-2): 部品を選んで**Insert 3D model**(部品DBの`model_3d`にあるSTEP/IGES/BREPまたはFCStd。MadakeCADのプロパティの「3Dモデル」の行で登録)。オブジェクトに`madake_id`プロパティが付き、対応付けがMadakeCADに保存される。自分で置いたオブジェクトは**Link selected object**、解除は**Unlink**(オブジェクトの`madake_id`プロパティも削除するので、次の長さの書き戻しで再び対応付けられることはない)。
 6. **Wires**タブ(M5-2): **Link selected route**でDraft Wire(形状を持つ任意のオブジェクト)を配線に対応付け、**Measure routes → write back lengths**で対応付け済み経路をすべて計測し、確認のうえMadakeCADへ書き戻す(出所`freecad`、書き戻し全体を1回の編集として送るので**undo1回**)。

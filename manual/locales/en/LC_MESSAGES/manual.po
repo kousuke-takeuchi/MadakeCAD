@@ -8516,8 +8516,8 @@ msgid "手作業で入力した長さは、計測した値に置き換わりま�
 msgstr "Manually entered lengths are replaced by the measured values. The lengths of routes created per connection are recorded on the connection and output to the from-to wire list. One **Undo** in MadakeCAD reverts the whole write-back."
 
 #: how-to/freecad/write-back-lengths
-msgid "測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトと、`madake_connection`で接続を指すオブジェクトすべてです。 接続がMadakeCADにない経路の長さは、書き込まれません。経路の名前は、パネルに表示されます。 ［Wires］タブで［Unlink］した経路は、`madake_id`と`madake_connection`のプロパティが削除されるため、測定の対象から外れます。 ［Unlink］したときに閉じていたFreeCADのドキュメントの経路には、`madake_id`が残ります。対象から外す場合は、そのオブジェクトを削除するか、`madake_id`プロパティを空にします。"
-msgstr "The measurement covers all objects in the displayed FreeCAD document whose `madake_id` points to a wire or whose `madake_connection` points to a connection. The length of a route whose connection is not in MadakeCAD is not written. The route name is shown on the panel. A route removed with **Unlink** on the **Wires** tab has its `madake_id` and `madake_connection` properties deleted, so it is no longer measured. A route in a FreeCAD document that was closed at the time of **Unlink** keeps its `madake_id`. To exclude it, delete the object or clear its `madake_id` property."
+msgid "測定の対象は、表示中のFreeCADのドキュメントにある、`madake_id`が配線を指すオブジェクトと、`madake_connection`で接続を指すオブジェクトすべてです。 接続がMadakeCADにない経路の長さは、書き込まれません。経路の名前は、パネルに表示されます。操作の結果は、次の操作をするまでパネルに表示されます。 ［Wires］タブで［Unlink］した経路は、`madake_id`と`madake_connection`のプロパティが削除されるため、測定の対象から外れます。 ［Unlink］したときに閉じていたFreeCADのドキュメントの経路には、`madake_id`が残ります。対象から外す場合は、そのオブジェクトを削除するか、`madake_id`プロパティを空にします。"
+msgstr ""
 
 #: how-to/freecad/write-back-lengths
 msgid "確認の画面で［はい］をクリックします。FreeCADの表示言語が英語の場合は［Yes］です。"
