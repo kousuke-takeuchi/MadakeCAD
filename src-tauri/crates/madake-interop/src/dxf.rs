@@ -806,7 +806,7 @@ fn write_shapes(w: &mut Writer, ms: &str, sheet: &Sheet, ph: f64, report: &mut E
         }
         report.count("shape");
     }
-    report.skip("shape", broken, "頂点が足りず図面にも描けない図形");
+    report.skip("shape", broken, sheet.lang.pick("頂点が足りず図面にも描けない図形", "shapes with too few points to draw"));
 }
 
 /// 表 (凡例) の枠・罫線・文字を書く。行の中身は呼び出し元が導出したもの
@@ -1566,7 +1566,10 @@ fn write_dxf(
         report.skip(
             "symbol",
             count,
-            &format!("シンボル定義 {id} が見つからないので図形を書けない"),
+            &match sheet.lang {
+                madake_base::Lang::Ja => format!("シンボル定義 {id} が見つからないので図形を書けない"),
+                madake_base::Lang::En => format!("the graphics cannot be written because symbol definition {id} is not found"),
+            },
         );
     }
     w.pair(0, "ENDSEC");

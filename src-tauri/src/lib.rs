@@ -706,10 +706,12 @@ async fn export_kicad(
     state: State<'_, AppState>,
     sheet_id: madake_core::SheetId,
     path: String,
+    lang: Option<String>,
 ) -> Result<madake_core::ExportReport, String> {
+    let lang = Lang::from_opt(lang.as_deref());
     off_main(&state.doc, move |doc| {
         let _order = doc.lock_exports();
-        let (sch, report) = doc.sheet_kicad(Some(sheet_id))?;
+        let (sch, report) = doc.sheet_kicad(Some(sheet_id), lang)?;
         std::fs::write(&path, sch).map_err(|e| e.to_string())?;
         Ok(report)
     })

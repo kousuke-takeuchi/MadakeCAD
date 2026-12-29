@@ -901,6 +901,9 @@ pub struct SheetImageParams {
     pub px_per_mm: Option<f32>,
     /// 切り抜く範囲 (mm)。省略時はシート全体。文字の重なりなどは範囲を絞り倍率を上げて見る。
     pub region: Option<ImageRegion>,
+    /// 表示の言語。`en` なら図枠の見出しと線色の名前を英語で描く。省略時は日本語。
+    #[serde(default)]
+    pub lang: Option<String>,
 }
 
 /// シート画像の既定の倍率 (px/mm)。
@@ -912,8 +915,9 @@ pub fn sheet_image(
     sheet_id: Option<Uuid>,
     px_per_mm: Option<f32>,
     region: Option<ImageRegion>,
+    lang: Lang,
 ) -> Result<madake_core::raster::SheetImage, String> {
-    let svg = doc.sheet_svg(sheet_id, Lang::Ja)?;
+    let svg = doc.sheet_svg(sheet_id, lang)?;
     let region = region.map(|r| {
         madake_core::tidy::Rect::from_corners(Point::new(r.min_x, r.min_y), Point::new(r.max_x, r.max_y))
     });
@@ -2479,7 +2483,7 @@ impl MadakeMcp {
         use base64::Engine as _;
         let sheet_id = self.resolve_sheet(p.sheet_id)?;
         self.off_runtime(move |doc, _| {
-        let image = sheet_image(&doc, Some(sheet_id), p.px_per_mm, p.region)
+        let image = sheet_image(&doc, Some(sheet_id), p.px_per_mm, p.region, Lang::from_opt(p.lang.as_deref()))
             .map_err(|e| ErrorData::invalid_params(e, None))?;
         let info = serde_json::json!({
             "width": image.width,
@@ -2642,7 +2646,7 @@ impl MadakeMcp {
     async fn export_kicad(&self, Parameters(p): Parameters<ExportSheetParams>) -> Result<String, ErrorData> {
         self.off_runtime(move |doc, _| {
             let _order = doc.lock_exports();
-            let (sch, report) = doc.sheet_kicad(p.sheet_id).map_err(|_| internal("sheet not found"))?;
+            let (sch, report) = doc.sheet_kicad(p.sheet_id, Lang::from_opt(p.lang.as_deref())).map_err(|_| internal("sheet not found"))?;
             std::fs::write(&p.path, sch).map_err(internal)?;
             json_ok(&serde_json::json!({ "written": p.path, "report": report }))
         })

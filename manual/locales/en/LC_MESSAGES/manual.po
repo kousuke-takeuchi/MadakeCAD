@@ -1982,8 +1982,8 @@ msgid "端子台の一覧を表示する"
 msgstr "Show the list of terminal strips"
 
 #: how-to/automation/cli
-msgid "表示の言語を指定します。英語で表示する場合は `en` を指定します。"
-msgstr "Selects the display language. Specify `en` to display English."
+msgid "表示と書き出すファイルの言語を指定します。英語にする場合は `en` を指定します。"
+msgstr "Specifies the language of the display and of exported files. Specify `en` for English."
 
 #: how-to/automation/cli
 msgid "部品DBを検索する"
@@ -22032,8 +22032,8 @@ msgid "DXFだけで使えます。既定は名前に `WIRE` を含むレイヤ�
 msgstr "Can be used only with DXF. The default is the layers whose names contain `WIRE`."
 
 #: reference/cli-commands
-msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`--json` の出力と終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
-msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. The `--json` output and the exit codes do not change. The messages quoted on this page are the Japanese ones."
+msgid "`--lang en` を指定すると、結果、表、警告、エラー、`--help` が英語になります。`madake export` で書き出す帳票と図面では、見出しと標準の線色の名前が英語になります。`--json` を付けた場合は、出力も書き出すファイルも日本語のままです。終了コードは変わりません。このページで引用している表示の文言は、日本語のものです。"
+msgstr "With `--lang en`, results, tables, warnings, errors and `--help` are in English. In the reports and drawings that `madake export` writes, the headings and the names of the standard wire colors are in English. With `--json`, the output and the exported files stay in Japanese. Exit codes do not change. The display texts quoted on this page are the Japanese ones."
 
 #: reference/cli-commands
 msgid "`.mdkproj`、`.kicad_sch`、`.dxf` のファイルです（必須）。"
@@ -22457,8 +22457,8 @@ msgid "行の順は図面の内容だけで決まります。配線とケーブ�
 msgstr "The order of the rows depends only on the content of the drawing. The connections of wires and cable cores (in the order traced from the first terminal in reading order) are followed by the jumpers of terminal strips and the internal connections of mated connectors. Data with no connection is in the order of terminal numbers."
 
 #: reference/cli-commands
-msgid "表示の言語を指定します。`ja`は日本語、`en`は英語です。"
-msgstr "Selects the display language. `ja` is Japanese and `en` is English."
+msgid "表示と書き出すファイルの言語を指定します。`ja`は日本語、`en`は英語です。"
+msgstr "Specifies the language of the display and of exported files. `ja` is Japanese and `en` is English."
 
 #: reference/cli-commands
 msgid "計算ケースです。既定はなしです。"

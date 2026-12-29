@@ -201,7 +201,7 @@ fn exported_drawings_tell_the_parts_apart() {
     let all = |run: &dyn Fn(SheetId) -> String| sheets[..2].iter().map(|id| run(*id)).collect::<String>();
     check("svg", &all(&|id| doc.sheet_svg(Some(id), Default::default()).unwrap()), &["K1", "F1", "TB1", "PLC1"]);
     check("dxf", &all(&|id| doc.sheet_dxf(Some(id), Default::default()).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
-    check("kicad", &all(&|id| doc.sheet_kicad(Some(id)).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
+    check("kicad", &all(&|id| doc.sheet_kicad(Some(id), madake_core::Lang::Ja).unwrap().0), &["K1", "F1", "TB1", "PLC1"]);
 }
 
 /// The drawing itself keeps the reference alone, and a drawing without function and location is exported exactly as it is stored.
@@ -238,7 +238,7 @@ fn a_round_trip_keeps_the_parts_apart() {
     let mut back = Engine::new(Project::new("back"));
     let sheet_id = back.project().sheets[0].id;
     for id in &sheets[..2] {
-        let (text, _) = doc.sheet_kicad(Some(*id)).unwrap();
+        let (text, _) = doc.sheet_kicad(Some(*id), madake_core::Lang::Ja).unwrap();
         let (project, _) = madake_core::kicad::import_kicad_sch(&text, "x").unwrap();
         let entities = project.sheets.into_iter().flat_map(|s| s.entities.into_values());
         let commands = entities.map(|entity| Command::AddEntity { sheet_id, entity }).collect();

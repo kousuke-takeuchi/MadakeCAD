@@ -839,7 +839,7 @@ async fn post_export_kicad(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     off_runtime(doc, move |doc| {
         let _order = doc.lock_exports();
-        let (sch, report) = doc.sheet_kicad(body.sheet_id).map_err(|_| "sheet not found".to_string())?;
+        let (sch, report) = doc.sheet_kicad(body.sheet_id, Lang::from_opt(body.lang.as_deref())).map_err(|_| "sheet not found".to_string())?;
         std::fs::write(&body.path, sch).map_err(|e| e.to_string())?;
         Ok(Json(serde_json::json!({ "written": body.path, "report": report })))
     })

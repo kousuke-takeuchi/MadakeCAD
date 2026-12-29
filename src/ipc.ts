@@ -2432,7 +2432,7 @@ const tauriIpc: Ipc = {
   exportDxf: (sheetId: string, path: string) =>
     invoke<ExportReport>("export_dxf", { sheetId, path, lang: lang() }),
   exportKicad: (sheetId: string, path: string) =>
-    invoke<ExportReport>("export_kicad", { sheetId, path }),
+    invoke<ExportReport>("export_kicad", { sheetId, path, lang: lang() }),
   exportBom: (path: string) => invoke<void>("export_bom", { path, lang: lang() }),
   exportWireList: (path: string) => invoke<void>("export_wire_list", { path, lang: lang() }),
   searchProject: (query: string, kinds: SearchKind[]) =>
@@ -2704,7 +2704,7 @@ const httpIpc: Ipc = {
   exportKicad: async (sheetId, path) => {
     const res = await http<{ report: ExportReport }>("/export/kicad", {
       method: "POST",
-      body: JSON.stringify({ sheet_id: sheetId, path }),
+      body: JSON.stringify({ sheet_id: sheetId, path, lang: lang() }),
     });
     return res.report;
   },

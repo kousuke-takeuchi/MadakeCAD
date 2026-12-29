@@ -1055,7 +1055,7 @@ fn write_kicad_sch(
             report.skip(
                 kind,
                 count,
-                "KiCadの回路図に対応するものが無い (DXFなら書き出せる)",
+                sheet.lang.pick("KiCadの回路図に対応するものが無い (DXFなら書き出せる)", "KiCad schematics have no equivalent (DXF can export it)"),
             );
         }
     }
@@ -1201,7 +1201,7 @@ fn write_kicad_sch(
             .collect();
     // KiCadの線番はネットの名前になるので、1つのネットに複数ある接続ごとの線番は出さない
     if !sheet.connection_numbers.is_empty() {
-        report.skip("connection_number", sheet.connection_numbers.len(), "接続ごとの線番は、KiCadではネットの名前になるので書き出さない");
+        report.skip("connection_number", sheet.connection_numbers.len(), sheet.lang.pick("接続ごとの線番は、KiCadではネットの名前になるので書き出さない", "wire numbers per connection are not exported because KiCad uses them as net names"));
     }
     for (no, mut wire_ids) in madake_base::svg::wires_by_number(real, symbols) {
         wire_ids.retain(|id| !labelled.contains(id));
@@ -1317,7 +1317,10 @@ fn write_kicad_sch(
         report.skip(
             "symbol",
             count,
-            &format!("シンボル定義 {id} が見つからないので図形を埋め込めない"),
+            &match sheet.lang {
+                madake_base::Lang::Ja => format!("シンボル定義 {id} が見つからないので図形を埋め込めない"),
+                madake_base::Lang::En => format!("the graphics cannot be embedded because symbol definition {id} is not found"),
+            },
         );
     }
     out.push_str(")\n");

@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7413仕様項目**。
+全6領域・**7428仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -1323,6 +1323,7 @@
 - 1つのモジュールを点の範囲ごとに分けて置いた場合は重複にしない。 <sub>`pieces_of_one_module_are_not_duplicates`</sub>
 - 生成したI/Oページのモジュールは、配置済みのモジュールと同じものなので重複にしない。 <sub>`a_generated_page_is_not_a_duplicate_of_the_placed_module`</sub>
 - 2つのモジュールが同じ参照記号を使っていると、I/Oレポートのモジュール欄に重複と表示する。 <sub>`the_io_report_marks_a_duplicated_module_reference`</sub>
+- 重複の表示は、帳票の言語で書く。 <sub>`the_duplicate_mark_follows_the_language`</sub>
 - 生成したページを並べ替えると、分割したモジュールの「続き」に書かれたシート番号も新しくなる。 <sub>`moving_a_sheet_updates_the_continuation_numbers`</sub>
 - 生成したページより前のシートを削除すると「続き」の番号が詰まり、元に戻すと番号も戻る。 <sub>`removing_a_sheet_updates_the_continuation_numbers_and_undo_restores_them`</sub>
 - 利用者が書き換えた「続き」の文字は、シートを移動してもそのまま残る。 <sub>`a_rewritten_continuation_note_is_not_touched`</sub>
@@ -1643,6 +1644,8 @@
 - 部品カタログに無い型番も部品表の行は残り、カタログ由来の欄だけが空欄になる。 <sub>`a_part_missing_from_the_catalog_keeps_its_row_with_empty_catalog_columns`</sub>
 - 電線の単価は1mあたりとして扱い、電線集約行の金額は合計の長さ (m) × 単価になる。 <sub>`a_wire_roll_up_row_is_priced_per_metre`</sub>
 - 単価のある行が1つでもあれば、部品表の末尾に通貨ごとの合計行が付き、単価が無くて合計から除いた行の数も書かれる。 <sub>`the_bom_ends_with_a_total_per_currency_noting_rows_without_a_price`</sub>
+- 英語の合計行は、単価のない行の数を、1行なら単数形、2行以上なら複数形で書く。 <sub>`the_english_total_note_uses_singular_and_plural`</sub>
+- 日本語の部品表では、型番に (unassigned) と入力した部品も普通の型番として扱う。 <sub>`the_english_unassigned_word_is_an_ordinary_part_number_in_japanese`</sub>
 - 部品カタログで引き当てる型番は、部品表に出る空でない型番を1回ずつで、電線の「(未割当)」行は含まない。 <sub>`the_part_numbers_to_look_up_skip_blanks_and_the_unassigned_wire_row`</sub>
 - 部品表CSVは部品表の図面シートと同じ11列で、カタログ由来の欄が埋まる。 <sub>`the_bom_csv_carries_the_catalog_columns`</sub>
 - 端子台の付属品は部品表に型番ごとの1行として載り、数量欄に使用個数、参照記号欄に使っている端子台が入り、電線集約行の後ろに来る。 <sub>`bom_counts_terminal_accessories_by_part_number`</sub>
@@ -2866,6 +2869,8 @@
 ### wire_legend
 
 - 区間ケーブルの分岐の配線は芯の線色とケーブルの線径で数えるので、空欄の行を増やさない。 <sub>`a_breakout_wire_adds_no_blank_row`</sub>
+- 英語の凡例では、標準の線色はどの行でも英語の名前で、利用者が入力した線色は入力のまま表示する。 <sub>`english_rows_translate_only_standard_colours`</sub>
+- 電線品番凡例と盤の凡例の列見出しは、日本語でも英語でも列の幅に収まる。 <sub>`legend_headings_fit_their_columns`</sub>
 - 凡例ブロックを置いてもシートのネットリストは変わらない (電気的な意味を持たない作図要素だから)。 <sub>`a_legend_block_does_not_appear_in_the_netlist`</sub>
 - 凡例ブロックを置いても、そのブロックについての検証指摘は出ず、他の指摘も増減しない。 <sub>`a_legend_block_raises_no_verification_diagnostic`</sub>
 - 凡例ブロックを置いても部品表は変わらない (部品でもなく、電線の使用長も増やさない)。 <sub>`a_legend_block_does_not_change_the_bom`</sub>
@@ -2951,6 +2956,7 @@
 - 注記文字高を設定していないシートは、これまでどおり2.0mmの注記で描かれる。 <sub>`a_sheet_without_a_setting_keeps_the_default_note_height`</sub>
 - シートの注記文字高を1.4mmにすると、配線注記はちょうどその高さで描かれる。 <sub>`the_sheet_setting_is_the_wire_note_height`</sub>
 - 注記文字を小さくすると注記が配線に寄るので、5mm間隔で並ぶ配線でも読める余白が残る。 <sub>`smaller_annotation_text_moves_the_note_closer_to_the_wire`</sub>
+- 英語で訳す線色は標準の線色だけで、利用者が「青」と入力した色は、つないで書くときも入力のまま表示する。 <sub>`a_colour_typed_in_japanese_is_not_translated`</sub>
 - 折れ曲がったワイヤの注記は、いちばん長い直線部分に置かれて読みやすくなる。 <sub>`note_is_placed_on_the_longest_straight_run`</sub>
 
 ### 電線品番 (線色+線径の表)
@@ -3636,6 +3642,7 @@
 - 負荷・電圧降下一覧と保護機器一覧は、載せるものがなくても、見出しだけのCSVと図枠付きのページで書き出せる。 <sub>`the_protection_reports_have_csv_and_pages`</sub>
 - 2つの帳票は、依頼では load-table と protection-table と指定する。PDF一括出力には、選んだときだけ付く。 <sub>`the_protection_reports_are_requested_by_name`</sub>
 - 図面シートでは、長い理由は下の行に続けて全文を載せる。列の見出しも省略しない。 <sub>`long_reasons_continue_on_the_rows_below`</sub>
+- 英語の長い理由は語の区切りで次の行に続け、保護機器の種類は省略せずに表示する。 <sub>`english_text_breaks_between_words`</sub>
 
 ### raster
 
@@ -3923,6 +3930,7 @@
 - POST /api/v1/export/report はハーネス表、マークチューブデータ、電線切断リストを書き出し、件数は注記を除いた行数になる。 <sub>`export_report_writes_the_manufacturing_outputs`</sub>
 - GET /api/v1/verify は lang=en を指定すると指摘の文章を英語で返し、指定がなければ日本語で返します。コードは同じです。 <sub>`verify_returns_english_messages_when_asked`</sub>
 - POST /api/v1/export/report は lang=en を指定するとCSVの見出しを英語で書き出し、指定がなければ日本語で書き出します。先に日本語で書き出した後でも英語になります。 <sub>`export_report_writes_english_headings_when_asked`</sub>
+- POST /api/v1/export/kicad と /export/dxf は、書き出さなかったものの説明を、lang=en を指定すると英語で、指定がなければ日本語で返します。 <sub>`export_kicad_and_dxf_explain_skipped_items_in_the_language`</sub>
 
 ### 回路マクロ (REST)
 
@@ -4031,6 +4039,7 @@
 ### sheet_image
 
 - シート画像は既定で 4 px/mm のシート全体のPNGで、mm で範囲を指定すると一部を拡大できる。 <sub>`the_sheet_image_is_a_png_of_the_sheet_or_a_region`</sub>
+- シート画像は既定では日本語で、英語を指定すると英語で描く。SVG出力と同じ見た目になる。 <sub>`the_sheet_image_follows_the_language`</sub>
 - ツール結果の画像を表示できない経路 (ツール窓口を通るAPI系) には、巨大なbase64の代わりに短い説明を返す。 <sub>`the_bridge_replaces_the_image_with_a_short_note`</sub>
 - ツールの説明には、編集した後に図面を目で確かめるよう書かれている。 <sub>`the_image_tool_tells_the_agent_to_look_after_editing`</sub>
 
@@ -4608,6 +4617,7 @@
 - --terminalの値はUUID表記のときだけentity idとして扱い、それ以外は参照記号とみなす。 <sub>`uuid_shaped_values_are_recognized`</sub>
 - PDF一括出力で送る帳票名の綴りは、Link API・MCPのJSON表記と同じになる。 <sub>`report_kind_json_names_match_the_link_api`</sub>
 - アプリ未起動時は不可解なエラーではなく、ポート付きの明快なメッセージを出す。 <sub>`not_running_error_is_explicit`</sub>
+- 書き出しは、--lang en を指定するとどの種類でも英語を頼み、指定しなければ言語を付けない。 <sub>`exports_send_the_chosen_language`</sub>
 
 ### 人間向け整形出力
 
@@ -4842,6 +4852,11 @@
 - 表示言語が日本語なら、図枠の見出しと線色の名前は日本語のままです。 <sub>`drawing language`</sub>
 - 英語では、同梱の図枠の見出し、線色の名前、凡例の列見出しを英語で描きます。 <sub>`drawing language`</sub>
 - 利用者が作った図枠の文字と、対訳のない語は、英語でも変えません。 <sub>`drawing language`</sub>
+- 利用者が入力した線色は、固定の語 (青、記号、他) と同じ文字でも訳しません。 <sub>`drawing language`</sub>
+- 英語の凡例では、標準の線色はどの行でも英語の名前で、利用者が入力した線色は入力のまま表示します。 <sub>`drawing language`</sub>
+- 画面の図面で使う対訳は、SVG、PDF、DXFの出力で使う対訳と同じです。 <sub>`drawing language`</sub>
+- 帳票の英語の題名は、［帳票の生成］の画面に表示する帳票名と同じです。 <sub>`drawing language`</sub>
+- 図面を描く画面とプレビューは、表示言語を変えると描き直します。 <sub>`drawing language`</sub>
 
 ### dynamicSymbol
 

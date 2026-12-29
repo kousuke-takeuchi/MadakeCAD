@@ -209,8 +209,9 @@ impl SharedDoc {
     }
 
     /// シートのKiCad回路図と書き出しの報告。
-    pub fn sheet_kicad(&self, sheet_id: Option<SheetId>) -> Result<(String, madake_core::ExportReport), String> {
+    pub fn sheet_kicad(&self, sheet_id: Option<SheetId>, lang: Lang) -> Result<(String, madake_core::ExportReport), String> {
         self.compute(&self.snapshot(), |project| {
+            let project = &*project.shown_in(lang);
             let sheet = sheet_of(project, sheet_id)?;
             madake_core::kicad::export_project_kicad_sch(project, sheet.id, &sheet_symbol_defs(sheet))
                 .ok_or_else(|| "sheet not found".to_string())

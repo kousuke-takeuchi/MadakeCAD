@@ -717,7 +717,7 @@ async fn a_connector_pin_is_placed_five_millimetres_from_the_box() {
     // 右辺1本・名前なし: 外形15×10、右辺は x = 107.5、接続点は 112.5
     let placed = place_block(&bridge, sheet, "39", 100.0, 100.0, r#"{"right":[{"no":"U1","connector":"usb_a_f","contacts":["VBUS","D-","D+","GND"]}]}"#).await;
     assert_eq!(placed["pins"][0]["x"], 112.5);
-    let image = madake_mcp::sheet_image(&doc, None, None, None).expect("画像");
+    let image = madake_mcp::sheet_image(&doc, None, None, None, madake_core::Lang::Ja).expect("画像");
     assert_eq!(&image.png[..4], b"\x89PNG");
 }
 
