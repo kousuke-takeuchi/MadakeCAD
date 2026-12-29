@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7381仕様項目**。
+全6領域・**7394仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -707,6 +707,13 @@
 - 既にある機器の参照記号に変えたコイルは、その機器の値を上書きせず、ない項目だけを足します。 <sub>`joining_a_device_does_not_overwrite_its_values`</sub>
 - 電気の設定の画面が読む値は、検証が使う許容電流の表と、既定の設定と同じになる。 <sub>`the_reference_values_come_from_the_tables_in_use`</sub>
 
+### english_text_tests
+
+- 英語の指摘は、つながっていない端が1つなら "1 end"、2つなら "2 ends" と書きます。 <sub>`loose_wire_ends_are_counted_in_singular_and_plural`</sub>
+- 英語のケーブルの芯の指摘は、1本なら "Core ... is"、複数なら "Cores ... are" と書きます。 <sub>`cable_cores_are_named_in_singular_and_plural`</sub>
+- 接続順を使えない理由の英語は、端子が1つか複数かに合った動詞で書きます。 <sub>`order_reasons_agree_with_the_number_of_terminals`</sub>
+- 英語の文章は、"Electrical ratings"、"power mark"、"color" など、英語の画面と同じ用語を使います。 <sub>`english_messages_use_the_words_of_the_screen`</sub>
+
 ### 図枠テンプレート (プロットフレーム)
 
 - ロゴが隣のPNGを指すテンプレートは、画像がdata URIとして読み込まれた状態で一覧に出る。 <sub>`a_logo_png_next_to_the_template_is_loaded`</sub>
@@ -796,6 +803,7 @@
 - 形式2から現行までのすべての版が、形式の変更の表に順に1つずつ説明付きで載っている。 <sub>`every_format_version_has_one_migration_step`</sub>
 - 古いファイルを開くと、その版より後の変換が、まずファイルの中身に、次に読み込んだ図面に順に行われる。置き場の無かった値と、開いたファイルの版も分かる。 <sub>`an_older_file_runs_the_raw_part_and_then_the_typed_part`</sub>
 - 増分0など使えない線番の書式が書かれたファイルは、書式を既定に戻して知らせます。付いている線番はそのままで、採番も終わります。 <sub>`a_file_with_an_unusable_wire_number_format_opens_with_the_default`</sub>
+- 使えない線番の書式の知らせは、英語で求めると、どの理由でも全文が英語になります。 <sub>`the_reason_for_resetting_the_number_format_is_in_english`</sub>
 - すでに現行の版のファイルには変換を行わず、知らせる内容も無い。 <sub>`a_current_file_runs_no_step`</sub>
 - 変換に失敗したら、途中まで変換した図面を返さず、エラーにして開かない。 <sub>`a_failing_step_refuses_to_open_the_file`</sub>
 - アプリより新しい形式のファイルは、両方の版番号を示して断る。 <sub>`a_newer_file_is_refused_before_its_contents_are_read`</sub>
@@ -1497,6 +1505,7 @@
 - 消費電力から求めた電流は計算電流に載せ、入力していない定格電流は空欄にする。 <sub>`a_rated_current_that_was_not_entered_is_blank`</sub>
 - 値の欄が型番だけなら定格電圧は空欄にし、電圧が書かれていればその文字を載せる。名称は日本語で載せる。 <sub>`a_part_number_is_not_listed_as_a_rated_voltage`</sub>
 - 定格がなく下流の電線もたどれない保護機器は、保護機器一覧に両方の理由を載せる。 <sub>`a_device_without_rating_or_wires_gives_both_reasons`</sub>
+- 判定していない電線の英語の知らせは、1本なら "1 wire"、複数なら "2 wires" と書きます。 <sub>`unjudged_wires_are_counted_in_singular_and_plural_in_english`</sub>
 
 ### rating
 
@@ -1852,6 +1861,7 @@
 - 計算ケースを当てると、その開路・置き換え・故障が足される。同じ依頼で直接指定した値はケースより優先する。 <sub>`a_study_case_is_applied_on_top_of_explicit_options`</sub>
 - 計算ケースの操作する機器は、依頼で指定した機器に重複なく足されます。 <sub>`a_study_case_adds_its_operated_devices`</sub>
 - 計算ケースを指定した依頼はそのケースの条件で計算し、無いケースの id はエラーになる。 <sub>`options_for_case_applies_the_named_case`</sub>
+- 無い計算ケースを指定したときのエラーは、英語でも受け取れます。 <sub>`an_unknown_study_case_is_reported_in_english`</sub>
 - 計算ケースの故障のうち、プロジェクトの別のシートにあるものは、このシートの計算では外す (「見つかりません」と言わない)。どのシートにも無い対象の故障は残し、計算で注意を出す。 <sub>`faults_on_other_sheets_are_left_out`</sub>
 - 計算ケースで指定した機器のうち、別のシートにあるものは、このシートの計算では外します。どのシートにもない機器は残し、注意を出します。 <sub>`devices_on_other_sheets_are_left_out`</sub>
 - ngspiceが一部の値しか返さないときは、0Vを表示せずにシミュレーションがエラーになる。 <sub>`a_partial_solution_fails_the_simulation`</sub>
@@ -2792,6 +2802,7 @@
 - 主スイッチとヒューズの先にあるHブリッジは、リレーだけを分けて計算し、主スイッチは常に閉じたままです。 <sub>`an_h_bridge_behind_a_main_switch_keeps_the_switch_closed`</sub>
 - 2つのスイッチの先に正転・逆転のモータが3台または5台ある回路では、部品を置いた順によらず、細い正転側の電線を必ず指摘します。 <sub>`a_thin_forward_feed_of_reversing_motors_is_always_reported`</sub>
 - 計算しきれない数の正転・逆転のモータがあると、計算していない接触器の名前を警告と計算の前提に示します。 <sub>`contactors_left_out_of_the_calculation_are_named`</sub>
+- 計算していない接触器が複数あるとき、日本語の文章は名前を「、」で、英語の文章はコンマで区切ります。 <sub>`several_left_out_contactors_are_listed_in_each_language`</sub>
 - 短絡させる接点を区別できないときは、すべて閉じた状態で計算していることを警告します。 <sub>`contacts_without_a_reference_are_reported_as_undecided`</sub>
 - 接点を閉じても電源が短絡しないシートには通知を出さず、これまでどおり判定します。 <sub>`a_sheet_without_a_contact_short_has_no_note`</sub>
 - ネットラベルでつないだ2枚のシートに描いた正転と逆転の回路も、プロジェクトの検証で分けて計算します。 <sub>`a_reversing_circuit_on_two_sheets_is_calculated_separately`</sub>
@@ -6861,6 +6872,11 @@
 ### relocalize
 
 - 表示言語を変えると、出ている検証結果とシミュレーション結果を図面の編集なしで受け取り直す <sub>`installRelocalize`</sub>
+- 検証の実行中に表示言語を変えると、始めた範囲のまま新しい言語の結果を表示する <sub>`installRelocalize`</sub>
+- 言語の変更による受け取り直しの間に閉じたパネルは、閉じたままにする <sub>`installRelocalize`</sub>
+- 実行中の回路計算は1回だけ新しい言語で受け取り直し、重ねて始めない <sub>`installRelocalize`</sub>
+- 文章が同じ英語のままの言語どうし (英語から中国語など) の変更では、受け取り直さない <sub>`installRelocalize`</sub>
+- 端子台のチャートを受け取り直せないときは、理由をエディタに表示する <sub>`installRelocalize`</sub>
 
 ### settingsFailure
 

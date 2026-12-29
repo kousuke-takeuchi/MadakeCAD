@@ -2,6 +2,7 @@
 
 import { defineStore } from "pinia";
 import { ipc, type CheckCounts, type Diagnostic, type SolveStatus } from "../ipc";
+import { inRustLanguage } from "../composables/rustLanguage";
 import { countClasses, type FindingClass } from "./severity";
 import { useDocumentStore } from "./document";
 
@@ -76,15 +77,15 @@ export const useVerificationStore = defineStore("verification", {
   actions: {
     /**
      * 検証を実行して結果パネルを開く。sheetId=nullで全シート。失敗しても例外にせず error に残す。
-     * 待つ間に別の検証が始まったら、この結果は使わずに false を返す。
+     * 待つ間に別の検証が始まったら、この結果は使わずに false を返す。openPanel=false ではパネルの開閉を変えない。
      */
-    async run(sheetId: string | null): Promise<boolean> {
+    async run(sheetId: string | null, openPanel = true): Promise<boolean> {
       const no = (this.runNo += 1);
       this.running = true;
       // 古い版のアプリ本体は結果にrevisionを付けないので、そのときは始めたときの図面の番号を使う
       const revisionAtStart = useDocumentStore().revision;
       try {
-        const report = await ipc.verifyReport(sheetId);
+        const report = await inRustLanguage(() => ipc.verifyReport(sheetId));
         if (no !== this.runNo) return false;
         this.diagnostics = report.diagnostics.filter((d) => !BAND_CODES.has(d.code));
         this.solve = report.solve;
@@ -111,15 +112,13 @@ export const useVerificationStore = defineStore("verification", {
         this.error = e instanceof Error ? e.message : String(e);
       }
       this.running = false;
-      this.panelOpen = true;
+      if (openPanel) this.panelOpen = true;
       return true;
     },
-    /** 表示言語が変わったときに、出ている結果を同じ範囲で受け取り直す。パネルの開閉は変えない。 */
+    /** 表示言語が変わったときに、出ている結果を同じ範囲で受け取り直す。実行中の検証は、自分で新しい言語の結果を受け取る。 */
     async relocalize() {
-      if (this.solve === null && this.error === null) return;
-      const open = this.panelOpen;
-      await this.run(this.sheetId);
-      this.panelOpen = open;
+      if (this.running || (this.solve === null && this.error === null)) return;
+      await this.run(this.sheetId, false);
     },
     /** 一覧に出すシートを選ぶ。検証していないシートを選んだときは、全シートを検証し直す。 */
     async filterSheet(sheetId: string | null) {
