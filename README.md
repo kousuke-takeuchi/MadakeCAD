@@ -30,7 +30,7 @@ Draw schematics with JIS C 0617 symbols, check the wiring, calculate the circuit
 - **PLC I/O and panel layout**: an I/O table that generates the I/O sheets, and a 2D panel sheet with rails, ducts and item balloons that match the bill of materials.
 - **Fourteen reports**: from-to wire list, terminal chart and diagram, bill of materials, cable list, mark tube data and more, as framed pages in one PDF with the schematics, or as CSV (except the terminal diagram).
 - **AI assistant, MCP, REST API and CLI**: every edit goes through the same commands as an edit by hand, so it can be undone.
-- **Data exchange**: KiCad schematics and DXF in both directions, and an add-on that links parts and wire lengths with FreeCAD (not yet tested in FreeCAD itself).
+- **Data exchange**: KiCad schematics and DXF in both directions, and an add-on that links parts and wire lengths with FreeCAD (checked with FreeCAD 26.3 on macOS only).
 
 <div align="center">
 <img src="docs/images/drawing-set.png" alt="Eight of the 24 pages of a drawing set: cover, main circuit, control circuit, panel layout, wire list, terminal chart, terminal diagram and bill of materials" width="860">
