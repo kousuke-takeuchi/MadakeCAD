@@ -71,7 +71,8 @@ function functionName(row: Extract<DeviceRow, { type: "function" }>): string {
   return t(spec.key, spec.params ?? {});
 }
 
-function onRow(row: DeviceRow) {
+function onRow(row: DeviceRow, event: MouseEvent) {
+  (event.currentTarget as HTMLElement).focus(); // macOSのwebviewはクリックでフォーカスを移さない (F2のため)
   devices.select(rowKey(row));
   if (row.type === "device") {
     devices.toggle(row.reference);
@@ -164,7 +165,7 @@ watch(
           v-if="row.type === 'device'"
           class="row device"
           :class="{ on: devices.selectedKey === rowKey(row) }"
-          @click="onRow(row)"
+          @click="onRow(row, $event)"
           @keydown.f2.prevent="renameDevice(row.device)"
           @contextmenu.prevent="onContextMenu($event, row.device)"
         >
@@ -178,7 +179,8 @@ watch(
           :class="{ on: devices.selectedKey === rowKey(row) }"
           draggable="true"
           :title="t('devices.unplacedHint')"
-          @click="onRow(row)"
+          @click="onRow(row, $event)"
+          @keydown.f2.prevent="renameDevice(row.device)"
           @dragstart="onDragStart($event, row.reference, row.unplaced)"
           @contextmenu.prevent="menu = { x: $event.clientX, y: $event.clientY, device: row.device, unplaced: row.unplaced }"
         >
@@ -191,7 +193,8 @@ watch(
           v-else
           class="row fn"
           :class="{ on: devices.selectedKey === rowKey(row) }"
-          @click="onRow(row)"
+          @click="onRow(row, $event)"
+          @keydown.f2.prevent="renameDevice(row.device)"
           @contextmenu.prevent="onContextMenu($event, row.device)"
         >
           <span class="fn-name">{{ functionName(row) }}</span>

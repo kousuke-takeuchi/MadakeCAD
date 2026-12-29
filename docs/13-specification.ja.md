@@ -10,7 +10,7 @@
 ここに載っている挙動は、テスト実行のたびに証明される。
 
 
-全6領域・**7325仕様項目**。
+全6領域・**7327仕様項目**。
 
 
 ## コアドメイン (madake-core)
@@ -5933,6 +5933,11 @@
 - 接点の参照記号をK1にして位置を入力すると、その位置のリレーへ移すことを名前で案内し、使用中のエラーにしない <sub>`device aspects`</sub>
 - 機能と位置に =、+、- は入力できない <sub>`device aspects`</sub>
 - 複数選択では部品のシンボルを数え、ケーブルや配線を除いたデバイスに、入力した欄だけを適用する <sub>`device aspects`</sub>
+
+### devicePanelKeys
+
+- デバイスの行だけでなく、その下の本体や接点の行、未配置の接点の行でも、F2で参照記号の変更に移る <sub>`keys on the rows of the device tab`</sub>
+- 行をクリックすると、macOSのアプリでもその行がキー入力を受け取り、続けて押したF2が効く <sub>`keys on the rows of the device tab`</sub>
 
 ### deviceReference
 

@@ -10,7 +10,7 @@ This document is the living, always-verified specification of MadakeCAD:
 if a behavior is listed here, a test proves it on every run of the suite.
 
 
-**7325 specification clauses** across 6 areas.
+**7327 specification clauses** across 6 areas.
 
 
 ## Core domain (madake-core)
@@ -5933,6 +5933,11 @@ if a behavior is listed here, a test proves it on every run of the suite.
 - names the relay a lone contact joins when two relays share the reference <sub>`device aspects`</sub>
 - rejects the signs in function and location <sub>`device aspects`</sub>
 - applies only the filled fields to the devices of the selected parts <sub>`device aspects`</sub>
+
+### devicePanelKeys
+
+- starts the change of the reference with F2 on every kind of row <sub>`keys on the rows of the device tab`</sub>
+- gives the clicked row the keyboard focus, also in the macOS app <sub>`keys on the rows of the device tab`</sub>
 
 ### deviceReference
 

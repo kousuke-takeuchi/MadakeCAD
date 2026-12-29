@@ -23483,8 +23483,8 @@ msgid "配線、折れ線を確定"
 msgstr "Finish the wire or polyline"
 
 #: reference/shortcuts
-msgid "配線だけを選択しているときは［線番］の欄へ移動。それ以外は表示中のシートの名前を変更"
-msgstr "Go to the **Wire no.** field when only wires are selected. Otherwise, rename the sheet shown"
+msgid "配線だけを選択しているときは［線番］の欄へ移動。デバイスタブの行を選択しているときは［参照記号］の欄へ移動。それ以外は表示中のシートの名前を変更"
+msgstr "Go to the **Wire no.** field when only wires are selected. Go to the **Designator** field when a row of the Devices tab is selected. Otherwise, rename the sheet shown"
 
 #: reference/shortcuts
 msgid "配線の作図中に、横の線から先に引く"
