@@ -417,6 +417,8 @@ struct Table<'a> {
     vacated: BTreeSet<DeviceId>,
     /// この編集で入ったか、指し先が変わったシンボル (同じ機能を求めたら、前からあるシンボルが優先)。
     newcomers: BTreeSet<Loc>,
+    /// この編集で削除した、整え案でないシートのシンボル。
+    deleted: Vec<SymbolInstance>,
 }
 
 impl<'a> Table<'a> {
@@ -432,6 +434,7 @@ impl<'a> Table<'a> {
             links: BTreeMap::new(),
             vacated: BTreeSet::new(),
             newcomers: BTreeSet::new(),
+            deleted: Vec::new(),
         }
     }
 
@@ -518,11 +521,22 @@ impl<'a> Table<'a> {
 
     /// 配置の無い機器 (削除した部品の型番だけを残した機器) へ、新しく置くシンボルが入る前に、前の部品に
     /// 入力した電気特性を消す。新しい部品は自分の値で始まる (元に戻すと、機器ごと元の内容が戻る)。
+    /// リレーの接点はその機器の値を使うので、接点だけを置いたときは残す。同じ編集で削除した同じ部品を
+    /// 置き直すとき (ほかのシートへの移動など) も残す。
     fn forget_inputs(&mut self, id: DeviceId, members: &[Loc]) {
-        if self.has_real(id) || members.iter().all(|l| self.is_variant(*l)) {
+        let borrows = members.iter().all(|l| {
+            self.is_variant(*l) || self.defs.class(symbol(self.project, *l)) == ShareClass::Relay { coil: false }
+        });
+        if self.has_real(id) || borrows {
             return;
         }
         if self.project.devices.get(&id).is_none_or(|d| d.electrical.is_empty()) {
+            return;
+        }
+        let moved = members.iter().map(|l| symbol(self.project, *l)).any(|s| {
+            self.deleted.iter().any(|d| d.device == Some(id) && d.symbol_id == s.symbol_id && d.value.trim() == s.value.trim())
+        });
+        if moved {
             return;
         }
         self.touch(id);
@@ -1375,6 +1389,7 @@ pub(crate) fn reconcile(
 
     let pending: BTreeSet<EntityId> = changes.iter().map(|c| c.loc.1).collect();
     let mut table = Table::new(project, Defs::new(false), &pending);
+    table.deleted = gone.iter().filter(|(_, variant)| !variant).map(|(s, _)| s.clone()).collect();
     // 値が無くなった・変わった機器、シンボルを削除で失った機器、シンボルを失い得る機器の全部
     let mut value_removed: BTreeSet<DeviceId> = BTreeSet::new();
     let mut deleted_from: BTreeSet<DeviceId> = restored.into_iter().collect();

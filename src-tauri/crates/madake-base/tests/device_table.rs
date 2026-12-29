@@ -1036,3 +1036,86 @@ fn a_replaced_drawing_without_devices_gets_them() {
     assert_eq!(tagged(e.project(), "K1").len(), 1);
     assert_eq!(tagged(e.project(), "CN1").len(), 1);
 }
+
+/// Placing a reserved contact of a relay whose symbols were all deleted keeps the ratings typed for that relay.
+/// シンボルを全部削除したリレーの未配置の接点を置いても、そのリレーに入力した定格は残る。
+#[test]
+fn placing_a_contact_keeps_the_ratings_of_its_relay() {
+    let (mut e, sheet) = engine();
+    let coil = add(&mut e, sheet, sym("relay_coil", "K1", "DEMO-K1"));
+    let device = get(&e, coil).device.unwrap();
+    let values = serde_json::from_value(json!({ "coil_a": 0.1 })).unwrap();
+    e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+    let kept = e.project().devices[&device].electrical.clone();
+    delete(&mut e, sheet, &[coil]);
+    let contact = add(&mut e, sheet, sym("relay_contact_no", "K1", ""));
+    assert_eq!(get(&e, contact).device, Some(device));
+    assert_eq!(e.project().devices[&device].electrical, kept);
+}
+
+/// A new switch does not take over the contact rating typed for a deleted switch with the same reference.
+/// 新しく置いたスイッチは、同じ参照記号の削除したスイッチに入力した接点の定格を引き継がない。
+#[test]
+fn a_new_switch_drops_the_rating_of_a_deleted_one() {
+    let (mut e, sheet) = engine();
+    let old = add(&mut e, sheet, sym("switch_spst", "SW1", "DEMO-SW"));
+    let device = get(&e, old).device.unwrap();
+    let values = serde_json::from_value(json!({ "contact_a": 5.0 })).unwrap();
+    e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+    delete(&mut e, sheet, &[old]);
+    let new = add(&mut e, sheet, sym("switch_spst", "SW1", ""));
+    let now = get(&e, new).device.unwrap();
+    assert!(e.project().devices[&now].electrical.is_empty());
+}
+
+/// Moving a part to another sheet in one edit, as a deletion and an addition without a device id, keeps its typed ratings; replacing it with another part number does not.
+/// 部品をほかのシートへ1回の編集 (削除と、機器の指定がない追加) で移すと、入力した定格は残る。別の型番の部品に置き換えたときは残らない。
+#[test]
+fn a_part_moved_to_another_sheet_in_one_edit_keeps_its_ratings() {
+    for (value, kept) in [("DEMO-F1", true), ("DEMO-F2", false)] {
+        let (mut e, sheet) = engine();
+        e.execute(serde_json::from_value(json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"})).unwrap()).unwrap();
+        let other = e.project().sheets[1].id;
+        let old = add(&mut e, sheet, sym("fuse", "F1", "DEMO-F1"));
+        let device = get(&e, old).device.unwrap();
+        let values = serde_json::from_value(json!({ "rated_a": 2.0 })).unwrap();
+        e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+        let before = text(&e);
+        let new = sym("fuse", "F1", value);
+        let id = new.id();
+        let edit = vec![
+            Command::DeleteEntities { sheet_id: sheet, ids: vec![old] },
+            Command::AddEntity { sheet_id: other, entity: new },
+        ];
+        e.execute_batch(edit, EditOrigin::User).unwrap();
+        let now = get(&e, id).device.unwrap();
+        assert_eq!(!e.project().devices[&now].electrical.is_empty(), kept, "{value}");
+        undo_redo_is_exact(&mut e, &before);
+    }
+}
+
+/// Cutting a part and pasting it on another sheet keeps the ratings typed for it.
+/// 部品を切り取ってほかのシートへ貼り付けても、入力した定格は残る。
+#[test]
+fn a_part_cut_and_pasted_keeps_its_ratings() {
+    let (mut e, sheet) = engine();
+    e.execute(serde_json::from_value(json!({"type": "add_sheet", "name": "2", "size": "A3", "orientation": "Landscape"})).unwrap()).unwrap();
+    let other = e.project().sheets[1].id;
+    let old = add(&mut e, sheet, sym("fuse", "F1", "DEMO-F1"));
+    let device = get(&e, old).device.unwrap();
+    let values = serde_json::from_value(json!({ "rated_a": 2.0 })).unwrap();
+    e.execute(Command::SetDeviceElectrical { id: device, values }).unwrap();
+    let rated = |e: &Engine, sheet: SheetId| {
+        let ids: Vec<Uuid> = e.project().sheet(sheet).unwrap().entities.keys().copied().collect();
+        let view = madake_base::electrical::view(e.project(), sheet, &ids, &Default::default()).unwrap();
+        view.fields.into_iter().find(|f| f.field == madake_base::electrical_data::Field::RatedA).unwrap().text
+    };
+    let typed = rated(&e, sheet);
+    assert!(typed.contains('2'), "{typed}");
+    let meta = serde_json::from_value(json!({"name": "m"})).unwrap();
+    let copied = madake_base::macros::save_macro(e.project(), sheet, &[old], &meta).unwrap();
+    delete(&mut e, sheet, &[old]);
+    let at = madake_base::geometry::Point::new(50.0, 50.0);
+    madake_base::macros::insert_macro(&mut e, &copied, None, None, other, at, 0, EditOrigin::User).unwrap();
+    assert_eq!(rated(&e, other), typed);
+}
