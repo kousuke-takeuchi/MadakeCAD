@@ -13,7 +13,7 @@ Draw schematics with JIS C 0617 symbols, check the wiring, calculate the circuit
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](#license)
 
-[Download](#install) · [Quick start](#quick-start) · [User manual (Japanese)](manual/index.md) · [Documentation](#documentation) · [日本語](README.ja.md)
+[Website](https://kousuke-takeuchi.github.io/MadakeCAD/) · [Download](#install) · [Quick start](#quick-start) · [User manual](https://kousuke-takeuchi.github.io/MadakeCAD/manual/) · [Documentation](#documentation) · [日本語](README.ja.md)
 
 <img src="manual/_images/tutorials-forward-reverse-finished.png" alt="Forward/reverse motor circuit in MadakeCAD: main circuit on the left, 24 V control circuit on the right, with wire numbers, wire sizes, contact references and a JIS title block" width="860">
 

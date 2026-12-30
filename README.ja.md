@@ -13,7 +13,7 @@ JIS C 0617の図記号で回路図を作成し、1つのプロジェクトファ
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green)](#ライセンス)
 
-[ダウンロード](#インストール) · [クイックスタート](#クイックスタート) · [取扱説明書](manual/index.md) · [ドキュメント](#ドキュメント) · [English](README.md)
+[公式サイト](https://kousuke-takeuchi.github.io/MadakeCAD/ja/) · [ダウンロード](#インストール) · [クイックスタート](#クイックスタート) · [取扱説明書](https://kousuke-takeuchi.github.io/MadakeCAD/ja/manual/) · [ドキュメント](#ドキュメント) · [English](README.md)
 
 <img src="manual/_images/tutorials-forward-reverse-finished.png" alt="MadakeCADで作成した電動機の正逆転回路。左に主回路、右に24Vの制御回路があり、線番、線径、接点の参照、JISの表題欄が表示されている" width="860">
 

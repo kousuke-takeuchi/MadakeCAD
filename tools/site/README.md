@@ -8,6 +8,7 @@ GitHub Pages で公開するサイトのビルド。外部のライブラリは�
 | 見た目、画像 | `design/opendesign/site/`（`site.css`、`site.js`、`assets/`）と `design/opendesign/tokens.css` |
 | 冒頭の図面 | `site/sheet.svg`。サンプル回路05を `madake export svg` で書き出したもの |
 | そのまま公開するファイル | `site/public/`。Google Search Console の所有権の確認用ファイル（`google*.html`）を置く。登録後も削除しない。削除すると所有権の確認が無効になる |
+| アクセス解析のタグ | `site/analytics.html`。`--release` を指定したビルドだけで、トップページと取扱説明書の全ページに入れる。配布するオフラインの説明書には入れない |
 | 出力 | `site/dist/`（コミットしない） |
 
 ## ビルドと確認
@@ -21,6 +22,7 @@ python3 -m http.server 5202 --bind 127.0.0.1 --directory site/dist
 - `--manual-ja`、`--manual-en` に、`tools/manual/build.py` の出力フォルダを指定すると（日本語は `madakecad-manual-<release>`、英語は `madakecad-manual-en-<release>`）、取扱説明書を `/ja/manual/`、`/manual/` に置き、リンク先のページがあることを確認する。`--manual-en` を省略すると、英語のページから日本語の取扱説明書へリンクする。
 - `--release` に `gh release view --json tagName,publishedAt,assets` の出力を指定すると、公開用のリンクになる。v0.5.0 以前のリリースと、インストーラーがそろっていないリリースではエラーになる（v0.5.0 はサンプル回路を開けない）。
 - サイトと取扱説明書のページの一覧を `sitemap.xml` に書き出す。
+- 検索エンジン向けの情報を入れる。トップページには、言語ごとのURL、共有用の画像、ソフトウェアの情報（JSON-LD）を入れる。取扱説明書の各ページには、正規のURL、日本語と英語の対応、説明文（見出しの直後の段落。段落がないページは `site/descriptions.json`）、階層（パンくずリスト）を入れる。取扱説明書の索引と検索のページは、検索結果に表示しない。
 - 外部のファイルの読み込み、ないファイルやアンカーへのリンクもエラーになる。
 
 ## 公開

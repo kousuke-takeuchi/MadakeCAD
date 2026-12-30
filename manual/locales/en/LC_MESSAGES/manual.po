@@ -2286,6 +2286,10 @@ msgid "どのシートにも無いピン"
 msgstr "Pins on no sheet"
 
 #: how-to/automation/cli-draft
+msgid "コマンドで機能シートを下書きする"
+msgstr "Draft a function sheet with a command"
+
+#: how-to/automation/cli-draft
 msgid "ブロックのピンの間隔です。2.5または5.0（既定）です。"
 msgstr "The pin pitch of blocks: 2.5 or 5.0 (default)."
 
@@ -2456,10 +2460,6 @@ msgstr "A connector contact drawn in the middle of a wire is given (the connecti
 #: how-to/automation/cli-draft
 msgid "電源とするネット名の一覧です。配線せず、電源の印を付けます。"
 msgstr "A list of net names treated as power. They are not wired, and power marks are attached."
-
-#: how-to/automation/cli-draft how-to/sheets/draft-sheet
-msgid "機能シートを下書きする"
-msgstr "Draft a function sheet"
 
 #: how-to/automation/cli-exec
 msgid "JSONファイルに書いた編集コマンドを順に実行します。元に戻す操作とやり直しも、コマンドで実行できます。"
@@ -14231,6 +14231,10 @@ msgstr "A drawing with device and pin information is saved in another file."
 #: how-to/sheets/draft-sheet
 msgid "機器を列に追加"
 msgstr "Add devices to columns"
+
+#: how-to/sheets/draft-sheet
+msgid "機能シートを下書きする"
+msgstr "Draft a function sheet"
 
 #: how-to/sheets/draft-sheet
 msgid "照合が一致しない場合も、作成したシートは残ります。通知の［検証結果を表示］をクリックすると、下の［検証結果］パネルに不一致の内容が表示されます。"

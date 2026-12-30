@@ -1,0 +1,42 @@
+{
+  "about/index.html": {
+    "ja": "MadakeCADの取扱説明書の対象製品、バージョン、対応OS、表記の決まりです。",
+    "en": "The product, version and supported systems this MadakeCAD manual covers, and the notation it uses."
+  },
+  "explanation/concepts.html": {
+    "ja": "プロジェクト、シート、シンボル、ネット、機器など、MadakeCADの図面を構成する要素とその関係を説明します。",
+    "en": "How projects, sheets, symbols, nets and devices fit together in a MadakeCAD drawing."
+  },
+  "explanation/index.html": {
+    "ja": "MadakeCADの仕組みと考え方の説明です。図面の構成と、図面から帳票や検証結果を作成する流れを確認できます。",
+    "en": "Background on how MadakeCAD works: how a drawing is built up, and how reports and checks come from it."
+  },
+  "how-to/symbols/sensors-valves.html": {
+    "ja": "近接スイッチ、電磁弁、6端子の電動機のシンボルを電気回路図に配置し、配線する手順です。",
+    "en": "How to place and wire the symbols of proximity switches, solenoid valves and 6-terminal motors in a schematic."
+  },
+  "reference/glossary.html": {
+    "ja": "線番、参照記号など、MadakeCADと電気図面で使用する用語の一覧です。",
+    "en": "Terms used in MadakeCAD and in electrical drawings, such as wire number and reference designation."
+  },
+  "reference/index.html": {
+    "ja": "MadakeCADの画面、コマンド、ショートカット、ファイル形式、検証のメッセージ、用語の一覧です。",
+    "en": "Reference for the MadakeCAD screen, commands, shortcuts, file formats, verification messages and terms."
+  },
+  "reference/shortcuts.html": {
+    "ja": "MadakeCADのキーボードショートカットとマウス操作の一覧です。macOS、Windows、Linuxのキーを確認できます。",
+    "en": "Keyboard shortcuts and mouse operations of MadakeCAD on macOS, Windows and Linux."
+  },
+  "troubleshooting/common-issues.html": {
+    "ja": "MadakeCADで保存できない、ファイルを開けない、madakeコマンドから接続できないなどの場合の、原因と対処の一覧です。",
+    "en": "Causes and solutions when MadakeCAD cannot save or open a file, or the madake command cannot connect."
+  },
+  "troubleshooting/index.html": {
+    "ja": "MadakeCADで問題が発生したときの確認方法と対処です。",
+    "en": "What to check and do when something goes wrong in MadakeCAD."
+  },
+  "tutorials/index.html": {
+    "ja": "押しボタンと表示灯の回路からコンベヤ制御盤まで、10件のサンプル回路を作成しながらMadakeCADの操作を学ぶチュートリアルです。",
+    "en": "Learn MadakeCAD by drawing ten sample circuits, from a push button with a lamp to a conveyor control panel."
+  }
+}
